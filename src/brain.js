@@ -9,16 +9,16 @@ const MAX_CONTEXT_MESSAGES = 12;
 function detectMood(text) {
   const value = String(text || '').toLowerCase();
 
-  if (/\\b(thank you|thanks|love|great|awesome|😂|🤣|haha)\\b/.test(value)) {
+  if (/\b(thank you|thanks|love|great|awesome|😂|🤣|haha)\b/.test(value)) {
     return 'possibly positive or playful';
   }
-  if (/\\b(angry|stupid|idiot|hate|shut up|fight|annoyed)\\b/.test(value)) {
+  if (/\b(angry|stupid|idiot|hate|shut up|fight|annoyed)\b/.test(value)) {
     return 'possibly tense or frustrated';
   }
-  if (/\\b(sad|sorry|lost|scared|worried|help me|😭)\\b/.test(value)) {
+  if (/\b(sad|sorry|lost|scared|worried|help me|😭)\b/.test(value)) {
     return 'possibly upset or seeking support';
   }
-  if (/\\b(urgent|emergency|danger|help now)\\b/.test(value)) {
+  if (/\b(urgent|emergency|danger|help now)\b/.test(value)) {
     return 'possibly urgent';
   }
   return 'neutral or unclear';
@@ -92,13 +92,13 @@ ${proactiveInstructions}`;
 function fallback(text, mood) {
   const value = String(text || '').trim().toLowerCase();
 
-  if (/^(hi|hello|hey|yo)\\b/.test(value)) {
+  if (/^(hi|hello|hey|yo)\b/.test(value)) {
     return `Hey! ${botName} here 😄 What's happening?`;
   }
-  if (/\\bwho are you\\b/.test(value)) {
+  if (/\bwho are you\b/.test(value)) {
     return `I'm ${botName} — the group's adaptive AI assistant. I can chat, answer questions and support fair moderation.`;
   }
-  if (/\\b(thank you|thanks)\\b/.test(value)) return 'Anytime 😄';
+  if (/\b(thank you|thanks)\b/.test(value)) return 'Anytime 😄';
   if (mood === 'possibly urgent') {
     return 'If someone may be in immediate danger, contact local emergency services or someone nearby who can help right now.';
   }
