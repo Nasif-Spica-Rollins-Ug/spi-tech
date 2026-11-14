@@ -40,10 +40,10 @@ const IDLE_COOLDOWN_MINUTES = Math.max(
   Number(process.env.IDLE_CHAT_COOLDOWN_MINUTES || 60)
 );
 
-function getText(message) {
-  let content = message.message || {};
+function unwrapMessage(message) {
+  let content = message?.message || {};
 
-  // Baileys can wrap message content in ephemeral or view-once envelopes.
+  // Baileys can wrap content and reply metadata in ephemeral/view-once envelopes.
   for (let depth = 0; depth < 5; depth += 1) {
     const wrapped =
       content.ephemeralMessage?.message ||
@@ -54,6 +54,12 @@ function getText(message) {
     if (!wrapped) break;
     content = wrapped;
   }
+
+  return content;
+}
+
+function getText(message) {
+  const content = unwrapMessage(message);
 
   return content.conversation
     || content.extendedTextMessage?.text
@@ -210,9 +216,10 @@ export async function handleMessage(sock, message) {
     await getGroupRoles(sock, remoteJid, sender);
   const botKeys = getBotKeys(sock);
 
-  const contextInfo = message.message?.extendedTextMessage?.contextInfo
-    || message.message?.imageMessage?.contextInfo
-    || message.message?.videoMessage?.contextInfo
+  const unwrappedMessage = unwrapMessage(message);
+  const contextInfo = unwrappedMessage.extendedTextMessage?.contextInfo
+    || unwrappedMessage.imageMessage?.contextInfo
+    || unwrappedMessage.videoMessage?.contextInfo
     || {};
   const mentionedJids = contextInfo.mentionedJid || [];
   const isMentioned = mentionedJids.some((id) =>
