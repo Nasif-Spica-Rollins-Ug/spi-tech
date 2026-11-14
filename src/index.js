@@ -5,15 +5,12 @@ import pino from 'pino';
 import * as baileys from '@whiskeysockets/baileys';
 import { handleMessage } from './message-handler.js';
 
-// Support different Baileys export formats
 const makeWASocket =
   typeof baileys.default === 'function'
     ? baileys.default
     : typeof baileys.default?.default === 'function'
       ? baileys.default.default
-      : typeof baileys.makeWASocket === 'function'
-        ? baileys.makeWASocket
-        : null;
+      : baileys.makeWASocket;
 
 const {
   DisconnectReason,
@@ -21,48 +18,46 @@ const {
   fetchLatestBaileysVersion
 } = baileys;
 
-if (
-  !makeWASocket ||
-  !DisconnectReason ||
-  !useMultiFileAuthState ||
-  !fetchLatestBaileysVersion
-) {
-  throw new Error('Baileys exports are missing or incompatible.');
+if (typeof makeWASocket !== 'function') {
+  throw new Error('Baileys makeWASocket function was not found.');
 }
 
-// Read the WhatsApp number from Render environment variables
-const phoneNumber = process.env.WHATSAPP_PHONE_NUMBER;
-
-if (!phoneNumber || !/^\d+$/.test(phoneNumber)) {
-  throw new Error(
-    'WHATSAPP_PHONE_NUMBER is missing or invalid. Use country code and digits only.'
-  );
+if (!useMultiFileAuthState || !fetchLatestBaileysVersion) {
+  throw new Error('Required Baileys functions are missing.');
 }
 
-const logger = pino({ level: process.env.LOG_LEVEL || 'info' });
-
-// Small web server for Render health checks
 const app = express();
-let whatsappConnected = false;
+const PORT = process.env.PORT || 3000;
 
-app.get('/', (_req, res) => {
-  res.send('Spi_tech is running.');
+const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '')
+  .replace(/\D/g, '');
+
+if (!phoneNumber) {
+  throw new Error('WHATSAPP_PHONE_NUMBER is missing in Render environment variables.');
+}
+
+const logger = pino({ level: 'info' });
+
+let sock;
+let isConnected = false;
+let reconnectTimer;
+let pairingCodeRequested = false;
+
+app.get('/', (req, res) => {
+  res.send('Spi_tech server is running.');
 });
 
-app.get('/health', (_req, res) => {
-  res.status(whatsappConnected ? 200 : 503).json({
+app.get('/health', (req, res) => {
+  res.json({
     service: 'Spi_tech',
-    whatsapp: whatsappConnected ? 'connected' : 'not connected'
+    server: 'running',
+    whatsapp: isConnected ? 'connected' : 'not connected'
   });
 });
 
-const PORT = process.env.PORT || 3000;
-
-app.listen(PORT, '0.0.0.0', () => {
+app.listen(PORT, () => {
   console.log(`Spi_tech server listening on port ${PORT}`);
 });
-
-let reconnecting = false;
 
 async function startWhatsApp() {
   try {
@@ -73,33 +68,30 @@ async function startWhatsApp() {
 
     const { version } = await fetchLatestBaileysVersion();
 
-    const sock = makeWASocket({
+    sock = makeWASocket({
       version,
-      auth: state,
       logger,
-      browser: ['Spi_tech', 'Chrome', '1.0.0'],
+      auth: state,
+      browser: ['Ubuntu', 'Chrome', '20.0.04'],
       printQRInTerminal: false,
-      markOnlineOnConnect: false
+      markOnlineOnConnect: false,
+      syncFullHistory: false
     });
 
-    let pairingCodeRequested = false;
-
-    // Save WhatsApp authentication whenever it changes
     sock.ev.on('creds.update', saveCreds);
 
-    // Handle connection changes and phone-number pairing
     sock.ev.on('connection.update', async (update) => {
       const { connection, lastDisconnect, qr } = update;
 
       if (
         qr &&
-        !sock.authState.creds.registered &&
+        !state.creds.registered &&
         !pairingCodeRequested
       ) {
         pairingCodeRequested = true;
 
         try {
-          console.log('Requesting WhatsApp pairing code...');
+          console.log('Requesting a fresh WhatsApp pairing code...');
 
           const code = await sock.requestPairingCode(phoneNumber);
 
@@ -112,61 +104,52 @@ async function startWhatsApp() {
           );
         } catch (error) {
           pairingCodeRequested = false;
-          console.error(
-            'Could not request pairing code:',
-            error.message
-          );
+          console.error('Could not request pairing code:', error.message);
         }
       }
 
       if (connection === 'open') {
-        whatsappConnected = true;
-        console.log('Spi_tech is successfully connected to WhatsApp!');
+        isConnected = true;
+        console.log('Spi_tech WhatsApp connection: OPEN');
       }
 
       if (connection === 'close') {
-        whatsappConnected = false;
+        isConnected = false;
 
         const statusCode =
           lastDisconnect?.error?.output?.statusCode;
 
-        const shouldReconnect =
-          statusCode !== DisconnectReason.loggedOut;
-
         console.log(
           'WhatsApp connection closed. Status:',
-          statusCode ?? 'unknown'
+          statusCode || 'unknown'
         );
 
-        if (shouldReconnect && !reconnecting) {
-          reconnecting = true;
-
-          console.log('Restarting WhatsApp connection...');
-
-          setTimeout(async () => {
-            reconnecting = false;
-            await startWhatsApp();
-          }, 5000);
-        } else if (!shouldReconnect) {
-          console.error(
-            'WhatsApp logged out. Please reconnect the account.'
+        if (statusCode === DisconnectReason.loggedOut) {
+          console.log(
+            'WhatsApp logged out. A new pairing is required.'
           );
+          return;
         }
+
+        console.log('Reconnecting Spi_tech in 5 seconds...');
+
+        clearTimeout(reconnectTimer);
+
+        reconnectTimer = setTimeout(() => {
+          pairingCodeRequested = false;
+          startWhatsApp();
+        }, 5000);
       }
     });
 
-    // Pass incoming messages to Spi_tech's brain
-    sock.ev.on('messages.upsert', async ({ messages }) => {
-      for (const message of messages) {
-        if (!message.message) continue;
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+      if (type !== 'notify') return;
 
+      for (const message of messages) {
         try {
           await handleMessage(sock, message);
         } catch (error) {
-          console.error(
-            'Message handling error:',
-            error.message
-          );
+          console.error('Message handling error:', error);
         }
       }
     });
@@ -174,15 +157,14 @@ async function startWhatsApp() {
   } catch (error) {
     console.error('WhatsApp startup error:', error);
 
-    if (!reconnecting) {
-      reconnecting = true;
+    clearTimeout(reconnectTimer);
 
-      setTimeout(async () => {
-        reconnecting = false;
-        await startWhatsApp();
-      }, 10000);
-    }
+    reconnectTimer = setTimeout(() => {
+      pairingCodeRequested = false;
+      startWhatsApp();
+    }, 10000);
   }
 }
 
 startWhatsApp();
+        
