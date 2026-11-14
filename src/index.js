@@ -32,16 +32,15 @@ const PORT = process.env.PORT || 3000;
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '')
   .replace(/\D/g, '');
 
-if (!phoneNumber) {
-  throw new Error('WHATSAPP_PHONE_NUMBER is missing in Render environment variables.');
-}
-
 const logger = pino({ level: 'info' });
 
-let sock;
+let sock = null;
 let isConnected = false;
-let reconnectTimer;
+let isStarting = false;
+let reconnectTimer = null;
 let pairingCodeRequested = false;
+let lastConnectionUpdate = null;
+let lastIncomingMessageAt = null;
 
 app.get('/', (req, res) => {
   res.send('Spi_tech server is running.');
@@ -51,7 +50,10 @@ app.get('/health', (req, res) => {
   res.json({
     service: 'Spi_tech',
     server: 'running',
-    whatsapp: isConnected ? 'connected' : 'not connected'
+    whatsapp: isConnected ? 'connected' : 'not connected',
+    starting: isStarting,
+    lastConnectionUpdate,
+    lastIncomingMessageAt
   });
 });
 
@@ -59,7 +61,24 @@ app.listen(PORT, () => {
   console.log(`Spi_tech server listening on port ${PORT}`);
 });
 
+function scheduleReconnect(delay) {
+  if (reconnectTimer) return;
+
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    pairingCodeRequested = false;
+    startWhatsApp();
+  }, delay);
+}
+
 async function startWhatsApp() {
+  if (isStarting) {
+    console.log('WhatsApp startup already in progress.');
+    return;
+  }
+
+  isStarting = true;
+
   try {
     console.log('Starting Spi_tech WhatsApp connection...');
 
@@ -68,7 +87,7 @@ async function startWhatsApp() {
 
     const { version } = await fetchLatestBaileysVersion();
 
-    sock = makeWASocket({
+    const currentSock = makeWASocket({
       version,
       logger,
       auth: state,
@@ -78,34 +97,39 @@ async function startWhatsApp() {
       syncFullHistory: false
     });
 
-    sock.ev.on('creds.update', saveCreds);
+    sock = currentSock;
 
-    sock.ev.on('connection.update', async (update) => {
+    currentSock.ev.on('creds.update', saveCreds);
+
+    currentSock.ev.on('connection.update', async (update) => {
+      if (sock !== currentSock) return;
+
       const { connection, lastDisconnect, qr } = update;
 
-      if (
-        qr &&
-        !state.creds.registered &&
-        !pairingCodeRequested
-      ) {
-        pairingCodeRequested = true;
+      if (qr && !state.creds.registered && !pairingCodeRequested) {
+        if (!phoneNumber) {
+          console.error('Pairing required, but WHATSAPP_PHONE_NUMBER is missing.');
+        } else {
+          pairingCodeRequested = true;
 
-        try {
-          console.log('Requesting a fresh WhatsApp pairing code...');
+          try {
+            console.log('Requesting WhatsApp pairing code...');
 
-          const code = await sock.requestPairingCode(phoneNumber);
+            const code = await currentSock.requestPairingCode(phoneNumber);
 
-          console.log('================================');
-          console.log('SPI_TECH WHATSAPP PAIRING CODE:');
-          console.log(code);
-          console.log('================================');
-          console.log(
-            'Enter this code in WhatsApp > Linked Devices > Link with phone number instead.'
-          );
-        } catch (error) {
-          pairingCodeRequested = false;
-          console.error('Could not request pairing code:', error.message);
+            console.log('WhatsApp pairing code:', code);
+            console.log(
+              'Enter it in WhatsApp > Linked Devices > Link with phone number instead.'
+            );
+          } catch (error) {
+            pairingCodeRequested = false;
+            console.error('Pairing code request failed:', error.message);
+          }
         }
+      }
+
+      if (connection) {
+        lastConnectionUpdate = new Date().toISOString();
       }
 
       if (connection === 'open') {
@@ -115,39 +139,44 @@ async function startWhatsApp() {
 
       if (connection === 'close') {
         isConnected = false;
+        sock = null;
 
         const statusCode =
           lastDisconnect?.error?.output?.statusCode;
 
-        console.log(
+        console.error(
           'WhatsApp connection closed. Status:',
           statusCode || 'unknown'
         );
 
         if (statusCode === DisconnectReason.loggedOut) {
-          console.log(
-            'WhatsApp logged out. A new pairing is required.'
-          );
+          console.error('WhatsApp logged out. A new pairing is required.');
           return;
         }
 
-        console.log('Reconnecting Spi_tech in 5 seconds...');
-
-        clearTimeout(reconnectTimer);
-
-        reconnectTimer = setTimeout(() => {
-          pairingCodeRequested = false;
-          startWhatsApp();
-        }, 5000);
+        console.log('Scheduling WhatsApp reconnection...');
+        scheduleReconnect(5000);
       }
     });
 
-    sock.ev.on('messages.upsert', async ({ messages, type }) => {
-      if (type !== 'notify') return;
+    currentSock.ev.on('messages.upsert', async ({ messages, type }) => {
+      if (sock !== currentSock || type !== 'notify') return;
 
-      for (const message of messages) {
+      const incoming = messages.filter(
+        (message) => !message.key?.fromMe
+      );
+
+      if (incoming.length === 0) return;
+
+      lastIncomingMessageAt = new Date().toISOString();
+
+      console.log(
+        `WhatsApp delivered ${incoming.length} incoming message(s).`
+      );
+
+      for (const message of incoming) {
         try {
-          await handleMessage(sock, message);
+          await handleMessage(currentSock, message);
         } catch (error) {
           console.error('Message handling error:', error);
         }
@@ -157,14 +186,13 @@ async function startWhatsApp() {
   } catch (error) {
     console.error('WhatsApp startup error:', error);
 
-    clearTimeout(reconnectTimer);
+    isConnected = false;
+    sock = null;
 
-    reconnectTimer = setTimeout(() => {
-      pairingCodeRequested = false;
-      startWhatsApp();
-    }, 10000);
+    scheduleReconnect(10000);
+  } finally {
+    isStarting = false;
   }
 }
 
 startWhatsApp();
-        
