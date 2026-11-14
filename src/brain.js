@@ -46,7 +46,7 @@ export function isAwaitingGroupReply(groupId) {
   const list = recentContext.get(groupId) || [];
   const last = list[list.length - 1];
   const lastText = last?.parts?.map((part) => part.text || '').join('') || '';
-  return last?.role === 'model' && /\?\s*(?:[😂🤣😅😊😉])?$/.test(lastText.trim());
+  return last?.role === 'model' && lastText.includes('?');
 }
 
 function instructions(mood, style, profile, proactive) {
