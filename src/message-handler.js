@@ -12,7 +12,11 @@ import {
   clearLearnedStyle,
   addBan,
   removeBan,
-  isBanned
+  isBanned,
+  getBans,
+  getBotSettings,
+  updateBotSettings,
+  isGroupEnabled
 } from './store.js';
 
 import {
@@ -82,7 +86,7 @@ function isQuestionLike(text) {
 
 function phoneNumberToJid(value) {
   if (typeof value !== 'string') return null;
-  const digits = value.replace(/[^\\d]/g, '');
+  const digits = value.replace(/\\D/g, '');
   if (digits.length < 7 || digits.length > 15) return null;
   return `${digits}@s.whatsapp.net`;
 }
@@ -112,7 +116,8 @@ function participantKeys(participant) {
     participant?.id,
     participant?.jid,
     participant?.lid,
-    participant?.phoneNumber
+    participant?.phoneNumber,
+    phoneNumberToJid(String(participant?.phoneNumber || ''))
   );
 }
 
@@ -169,6 +174,7 @@ function scheduleIdleConversation(sock, groupId) {
   const timer = setTimeout(async () => {
     idleTimers.delete(groupId);
     if (lastActivity.get(groupId) !== activityAt) return;
+    if (!(await isGroupEnabled(groupId))) return;
 
     const lastProactive = idleCooldowns.get(groupId) || 0;
     const cooldownMs = IDLE_COOLDOWN_MINUTES * 60 * 1000;
@@ -201,9 +207,101 @@ export async function handleMessage(sock, message) {
   const remoteJid = message.key?.remoteJid;
   const sender = message.key?.participant || message.key?.remoteJid;
 
-  if (!remoteJid?.endsWith('@g.us') || !sender || message.key?.fromMe) {
+  if (!remoteJid || !sender || message.key?.fromMe) return;
+
+  // The owner's private chat is Spi_tech's control centre.
+  if (remoteJid.endsWith('@s.whatsapp.net') || remoteJid.endsWith('@lid')) {
+    const privateText = getText(message).trim();
+    if (!privateText) return;
+
+    const ownerDigits = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\\D/g, '');
+    const senderDigits = String(remoteJid.split('@')[0] || '').replace(/\\D/g, '');
+    const isOwner = Boolean(ownerDigits && senderDigits === ownerDigits);
+
+    if (isOwner && privateText.startsWith(prefix)) {
+      const commandText = privateText.slice(prefix.length).trim();
+      const firstSpace = commandText.search(/\\s/);
+      const action = (firstSpace === -1 ? commandText : commandText.slice(0, firstSpace)).toLowerCase();
+      const targetName = firstSpace === -1 ? '' : commandText.slice(firstSpace).trim();
+
+      if (action === 'status' && !targetName) {
+        const settings = await getBotSettings();
+        const overrides = Object.values(settings.groupOverrides || {});
+        const enabledOverrides = overrides.filter(Boolean).length;
+        const disabledOverrides = overrides.length - enabledOverrides;
+        return sock.sendMessage(remoteJid, {
+          text: `Spi_tech status:\\nAll groups: ${settings.groupsEnabled ? 'ON' : 'OFF'}\\nAll private chats: ${settings.privateEnabled ? 'ON' : 'OFF'}\\nIndividual group overrides: ${enabledOverrides} ON, ${disabledOverrides} OFF.`
+        });
+      }
+
+      if (action === 'start' || action === 'stop') {
+        const enabled = action === 'start';
+        if (!targetName) {
+          await updateBotSettings((settings) => ({
+            ...settings,
+            groupsEnabled: enabled,
+            privateEnabled: enabled,
+            groupOverrides: {}
+          }));
+          return sock.sendMessage(remoteJid, {
+            text: enabled
+              ? 'Spi_tech is now ON in all groups and private chats.'
+              : 'Spi_tech is now PAUSED in all groups and private chats.'
+          });
+        }
+
+        if (targetName.toLowerCase() === 'private') {
+          await updateBotSettings((settings) => ({
+            ...settings,
+            privateEnabled: enabled
+          }));
+          return sock.sendMessage(remoteJid, {
+            text: `Spi_tech is now ${enabled ? 'ON' : 'OFF'} in all private chats.`
+          });
+        }
+
+        let groups = {};
+        try {
+          groups = await sock.groupFetchAllParticipating();
+        } catch (error) {
+          console.error('Spi_tech could not load group names:', error.message);
+        }
+        const requestedName = targetName.toLocaleLowerCase();
+        const matches = Object.entries(groups).filter(([, group]) =>
+          String(group.subject || '').trim().toLocaleLowerCase() === requestedName
+        );
+        if (matches.length !== 1) {
+          return sock.sendMessage(remoteJid, {
+            text: matches.length > 1
+              ? 'More than one group has that name. Please use a more distinctive group name.'
+              : `I couldn't find a group named "${targetName}". Check the group name and try again.`
+          });
+        }
+
+        const [groupId] = matches[0];
+        await updateBotSettings((settings) => ({
+          ...settings,
+          groupOverrides: {
+            ...(settings.groupOverrides || {}),
+            [groupId]: enabled
+          }
+        }));
+        return sock.sendMessage(remoteJid, {
+          text: `Spi_tech is now ${enabled ? 'ON' : 'OFF'} in "${targetName}".`
+        });
+      }
+    }
+
+    // Non-owner private conversations are handled only when the owner enables them.
+    const settings = await getBotSettings();
+    if (!settings.privateEnabled || privateText.startsWith(prefix)) return;
+    const answer = await think(remoteJid, privateText);
+    if (answer) await sock.sendMessage(remoteJid, { text: answer });
     return;
   }
+
+  if (!remoteJid.endsWith('@g.us')) return;
+  if (!(await isGroupEnabled(remoteJid))) return;
 
   clearIdleTimer(remoteJid);
   lastActivity.set(remoteJid, Date.now());
@@ -357,6 +455,19 @@ export async function handleMessage(sock, message) {
         ...targetKeys,
         ...participantKeys(targetParticipant)
       ]);
+
+      // A number-based unban must also match the phone-number alias saved
+      // when the member was originally banned, even if WhatsApp exposes a LID.
+      if (command === 'unban' && args[0]) {
+        const requestedDigits = args[0].replace(/\\D/g, '');
+        const bans = await getBans(remoteJid);
+        for (const bannedJid of Object.keys(bans)) {
+          const bannedDigits = bannedJid.split('@')[0].replace(/\\D/g, '');
+          if (requestedDigits && bannedDigits === requestedDigits) {
+            storedKeys.add(bannedJid);
+          }
+        }
+      }
 
       if (command === 'warn') {
         const reason = args.slice(1).join(' ') || 'Admin warning';
