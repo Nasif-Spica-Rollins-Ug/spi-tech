@@ -1,3 +1,4 @@
+
 import {
   containsLink,
   isLikelySpam,
@@ -47,7 +48,10 @@ function getText(message) {
 
 function normalizeJid(value) {
   if (typeof value !== 'string' || !value) return null;
-  return value.split(':')[0].toLowerCase();
+
+  return value
+    .toLowerCase()
+    .replace(/:\d+(?=@)/, '');
 }
 
 function identityKeys(...values) {
@@ -88,6 +92,16 @@ function getBotKeys(sock) {
   );
 }
 
+// Temporary diagnostic helper.
+function maskJid(value) {
+  if (typeof value !== 'string') return null;
+
+  const [number, domain] = value.split('@');
+
+  return `${String(number).slice(-3)}@${domain || 'unknown'}`;
+}
+
+// Admin detection with diagnostic logging.
 async function getGroupRoles(sock, groupId, sender) {
   try {
     const metadata = await sock.groupMetadata(groupId);
@@ -104,6 +118,24 @@ async function getGroupRoles(sock, groupId, sender) {
       identitiesMatch(participantKeys(participant), botKeys)
     );
 
+    console.log('Spi_tech admin identity diagnostic:', {
+      bot: {
+        id: maskJid(sock.user?.id),
+        lid: maskJid(sock.user?.lid),
+        phoneNumber: maskJid(sock.user?.phoneNumber)
+      },
+      botMatched: Boolean(botParticipant),
+      botIsAdmin: Boolean(botParticipant?.admin),
+      adminParticipants: participants
+        .filter((participant) => participant.admin)
+        .map((participant) => ({
+          id: maskJid(participant.id),
+          lid: maskJid(participant.lid),
+          phoneNumber: maskJid(participant.phoneNumber),
+          admin: participant.admin
+        }))
+    });
+
     return {
       isAdmin: Boolean(senderParticipant?.admin),
       botIsAdmin: Boolean(botParticipant?.admin),
@@ -112,7 +144,6 @@ async function getGroupRoles(sock, groupId, sender) {
   } catch (error) {
     console.error('Spi_tech group metadata error:', error.message);
 
-    // Fail closed for admin actions if membership cannot be verified.
     return {
       isAdmin: false,
       botIsAdmin: false,
@@ -150,7 +181,6 @@ function scheduleIdleConversation(sock, groupId) {
         alreadyInContext: true
       });
 
-      // Check again in case someone spoke while Gemini was thinking.
       if (!answer || lastActivity.get(groupId) !== activityAt) return;
 
       await sock.sendMessage(groupId, { text: answer });
@@ -183,21 +213,23 @@ export async function handleMessage(sock, message) {
     return;
   }
 
-  // Every human message resets the idle timer, including commands.
   clearIdleTimer(remoteJid);
   lastActivity.set(remoteJid, Date.now());
 
   const text = getText(message).trim();
 
-  // Media without a caption still counts as activity, but doesn't
-  // start a new idle timer because there is no conversational text.
   if (!text) return;
 
   const isCommand = text.startsWith(prefix);
-  const { isAdmin, botIsAdmin, participants } =
-    await getGroupRoles(sock, remoteJid, sender);
+
+  const {
+    isAdmin,
+    botIsAdmin,
+    participants
+  } = await getGroupRoles(sock, remoteJid, sender);
 
   const botKeys = getBotKeys(sock);
+
   const mentionedJids =
     message.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
 
@@ -205,12 +237,11 @@ export async function handleMessage(sock, message) {
     identitiesMatch(identityKeys(id), botKeys)
   );
 
-  // Learn aggregate word counts only; don't persist raw messages.
   if (!isCommand) {
     await learnWords(remoteJid, text);
   }
 
-  // Moderation is only applied to non-admin messages.
+  // Automatic moderation.
   if (!isAdmin && !isCommand) {
     if (
       bool(process.env.AUTO_REMOVE_LINKS ?? 'true') &&
@@ -241,6 +272,7 @@ export async function handleMessage(sock, message) {
     }
   }
 
+  // Commands.
   if (isCommand) {
     const [rawCommand, ...args] = text
       .slice(prefix.length)
@@ -343,6 +375,7 @@ export async function handleMessage(sock, message) {
       }
 
       const targetKeys = identityKeys(target);
+
       const botIsTarget = identitiesMatch(targetKeys, botKeys);
       const senderIsTarget = identitiesMatch(
         targetKeys,
@@ -387,6 +420,129 @@ export async function handleMessage(sock, message) {
           text: removed
             ? `The bot-managed ban has been lifted for @${target.split('@')[0]}.`
             : 'That member was not on my bot-managed ban list.',
+          mentions: [target]
+        });
+      }
+
+      if (command === 'ban') {
+        for (const key of storedKeys) {
+          await addBan(remoteJid, key, 'Admin-issued ban');
+        }
+      }
+
+      try {
+        await removeMember(sock, remoteJid, target);
+
+        return sock.sendMessage(remoteJid, {
+          text: command === 'ban'
+            ? `@${target.split('@')[0]} has been removed and added to my ban list. I will remove them again if they rejoin.`
+            : `@${target.split('@')[0]} has been removed from the group.`,
+          mentions: [target]
+        });
+      } catch (error) {
+        console.error(`Spi_tech ${command} error:`, error.message);
+
+        return sock.sendMessage(remoteJid, {
+          text: command === 'ban'
+            ? 'I saved the ban, but could not remove the member. Check my admin permissions.'
+            : 'I could not remove that member. Check my admin permissions.'
+        });
+      }
+    }
+
+    return;
+  }
+
+  // Remember ordinary group messages in temporary memory.
+  rememberGroupMessage(remoteJid, text);
+
+  scheduleIdleConversation(sock, remoteJid);
+
+  const botName = (process.env.BOT_NAME || 'Spi_tech').toLowerCase();
+  const lowerText = text.toLowerCase();
+  const addressedByName = lowerText.startsWith(botName);
+
+  if (isMentioned || addressedByName) {
+    const cleaned = addressedByName
+      ? text.slice(botName.length).replace(/^[,: ]+/, '')
+      : text;
+
+    const answer = await think(remoteJid, cleaned || text, {
+      alreadyInContext: true
+    });
+
+    if (answer) {
+      await sock.sendMessage(remoteJid, { text: answer });
+    }
+  }
+}
+
+// Enforce bot-managed bans when members rejoin.
+export async function handleParticipantUpdate(sock, update) {
+  const groupId = update?.id;
+  const action = update?.action;
+  const joinedParticipants = update?.participants || [];
+
+  if (!groupId?.endsWith('@g.us') || action !== 'add') return;
+
+  try {
+    const metadata = await sock.groupMetadata(groupId);
+    const botKeys = getBotKeys(sock);
+
+    const botParticipant = (metadata.participants || []).find(
+      (participant) =>
+        identitiesMatch(participantKeys(participant), botKeys)
+    );
+
+    if (!botParticipant?.admin) return;
+
+    for (const participantId of joinedParticipants) {
+      const joinedKeys = identityKeys(participantId);
+
+      const member = (metadata.participants || []).find(
+        (participant) =>
+          identitiesMatch(participantKeys(participant), joinedKeys)
+      );
+
+      const allKeys = new Set([
+        ...joinedKeys,
+        ...participantKeys(member)
+      ]);
+
+      let banned = false;
+
+      for (const key of allKeys) {
+        if (await isBanned(groupId, key)) {
+          banned = true;
+          break;
+        }
+      }
+
+      if (!banned) continue;
+
+      const memberJid = member?.id || participantId;
+
+      console.log(
+        'Spi_tech: Removing a member on the bot-managed ban list.'
+      );
+
+      try {
+        await removeMember(sock, groupId, memberJid);
+      } catch (error) {
+        console.error(
+          'Spi_tech could not enforce a rejoin ban:',
+          error.message
+        );
+      }
+    }
+  } catch (error) {
+    console.error(
+      'Spi_tech participant update error:',
+      error.message
+    );
+  }
+}
+t.',
           mentions: [target]
         });
       }
