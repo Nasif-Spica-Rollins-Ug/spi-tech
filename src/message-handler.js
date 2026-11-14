@@ -253,7 +253,7 @@ export async function handleMessage(sock, message) {
           `${prefix}warn @member [reason] (admin)\n` +
           `${prefix}kick @member (admin)\n` +
           `${prefix}ban @member (admin)\n` +
-          `${prefix}unban @member (admin)\n` +
+          `${prefix}unban @member or international-number (admin)\n` +
           `${prefix}tone adaptive|funny|calm|direct (admin)\n` +
           `${prefix}clearstyle (admin)`
       });
