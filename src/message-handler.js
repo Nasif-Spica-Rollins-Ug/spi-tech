@@ -84,7 +84,7 @@ function isQuestionLike(text) {
     || /^(is|are|was|were|do|does|did|can|could|would|will|should|has|have)\b/.test(value);
 }
 
-function phoneNumberToJid(value) {
+export function phoneNumberToJid(value) {
   if (typeof value !== 'string') return null;
   const digits = value.replace(/\D/g, '');
   if (digits.length < 7 || digits.length > 15) return null;
