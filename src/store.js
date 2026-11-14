@@ -9,7 +9,12 @@ const emptyStore = () => ({
   groups: {},
   users: {},
   wordCounts: {},
-  bans: {}
+  bans: {},
+  botSettings: {
+    groupsEnabled: true,
+    privateEnabled: false,
+    groupOverrides: {}
+  }
 });
 
 let writeQueue = Promise.resolve();
@@ -25,7 +30,12 @@ async function readStore() {
       groups: parsed.groups || {},
       users: parsed.users || {},
       wordCounts: parsed.wordCounts || {},
-      bans: parsed.bans || {}
+      bans: parsed.bans || {},
+      botSettings: {
+        ...emptyStore().botSettings,
+        ...(parsed.botSettings || {}),
+        groupOverrides: parsed.botSettings?.groupOverrides || {}
+      }
     };
   } catch (error) {
     if (error.code === 'ENOENT') return emptyStore();
@@ -187,4 +197,33 @@ export async function isBanned(groupId, userId) {
 export async function getBans(groupId) {
   const db = await readStore();
   return db.bans[groupId] || {};
+}
+
+
+// Owner-controlled operating modes. These settings share the existing JSON store.
+export async function getBotSettings() {
+  const db = await readStore();
+  return db.botSettings || emptyStore().botSettings;
+}
+
+export async function updateBotSettings(updater) {
+  return serialize(async () => {
+    const db = await readStore();
+    const current = {
+      ...emptyStore().botSettings,
+      ...(db.botSettings || {}),
+      groupOverrides: db.botSettings?.groupOverrides || {}
+    };
+    db.botSettings = updater(current);
+    await writeStore(db);
+    return db.botSettings;
+  });
+}
+
+export async function isGroupEnabled(groupId) {
+  const settings = await getBotSettings();
+  if (Object.hasOwn(settings.groupOverrides || {}, groupId)) {
+    return settings.groupOverrides[groupId] === true;
+  }
+  return settings.groupsEnabled !== false;
 }
