@@ -62,10 +62,10 @@ function isQuestionLike(text) {
   if (!value) return false;
   if (value.includes('?')) return true;
 
-  // Catch common natural questions even when members omit punctuation.
-  return /^(who|what|when|where|why|how|which|whose|whom)\\b/.test(value)
-    || /\\b(what did i miss|what is happening|what's happening|whats happening|what's going on|whats going on|anyone know|does anyone know|can someone explain|who knows)\\b/.test(value)
-    || /^(is|are|was|were|do|does|did|can|could|would|will|should|has|have)\\b/.test(value);
+  // Catch ordinary questions and short conversational follow-ups without punctuation.
+  return /^(who|what|when|where|why|how|which|whose|whom)\b/.test(value)
+    || /\b(what did i miss|what is happening|what's happening|whats happening|what's going on|whats going on|anyone know|does anyone know|can someone explain|who knows|how about you|how abt you|abt u|about u|and you|and u|wbu)\b/.test(value)
+    || /^(is|are|was|were|do|does|did|can|could|would|will|should|has|have)\b/.test(value);
 }
 
 function phoneNumberToJid(value) {
