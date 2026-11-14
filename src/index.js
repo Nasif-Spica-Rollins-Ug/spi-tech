@@ -1,9 +1,13 @@
-
 import 'dotenv/config';
 import express from 'express';
 import pino from 'pino';
 import * as baileys from '@whiskeysockets/baileys';
-import { handleMessage } from './message-handler.js';
+
+import {
+  handleMessage,
+  handleParticipantUpdate,
+  clearIdleTimers
+} from './message-handler.js';
 
 const makeWASocket =
   typeof baileys.default === 'function'
@@ -108,14 +112,17 @@ async function startWhatsApp() {
 
       if (qr && !state.creds.registered && !pairingCodeRequested) {
         if (!phoneNumber) {
-          console.error('Pairing required, but WHATSAPP_PHONE_NUMBER is missing.');
+          console.error(
+            'Pairing required, but WHATSAPP_PHONE_NUMBER is missing.'
+          );
         } else {
           pairingCodeRequested = true;
 
           try {
             console.log('Requesting WhatsApp pairing code...');
 
-            const code = await currentSock.requestPairingCode(phoneNumber);
+            const code =
+              await currentSock.requestPairingCode(phoneNumber);
 
             console.log('WhatsApp pairing code:', code);
             console.log(
@@ -140,6 +147,7 @@ async function startWhatsApp() {
       if (connection === 'close') {
         isConnected = false;
         sock = null;
+        clearIdleTimers();
 
         const statusCode =
           lastDisconnect?.error?.output?.statusCode;
@@ -150,7 +158,9 @@ async function startWhatsApp() {
         );
 
         if (statusCode === DisconnectReason.loggedOut) {
-          console.error('WhatsApp logged out. A new pairing is required.');
+          console.error(
+            'WhatsApp logged out. A new pairing is required.'
+          );
           return;
         }
 
@@ -183,11 +193,22 @@ async function startWhatsApp() {
       }
     });
 
+    currentSock.ev.on('group-participants.update', async (update) => {
+      if (sock !== currentSock) return;
+
+      try {
+        await handleParticipantUpdate(currentSock, update);
+      } catch (error) {
+        console.error('Participant update handling error:', error);
+      }
+    });
+
   } catch (error) {
     console.error('WhatsApp startup error:', error);
 
     isConnected = false;
     sock = null;
+    clearIdleTimers();
 
     scheduleReconnect(10000);
   } finally {
