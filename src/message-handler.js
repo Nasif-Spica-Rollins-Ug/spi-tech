@@ -57,6 +57,17 @@ function getText(message) {
     || '';
 }
 
+function isQuestionLike(text) {
+  const value = String(text || '').trim().toLowerCase();
+  if (!value) return false;
+  if (value.includes('?')) return true;
+
+  // Catch common natural questions even when members omit punctuation.
+  return /^(who|what|when|where|why|how|which|whose|whom)\\b/.test(value)
+    || /\\b(what did i miss|what is happening|what's happening|whats happening|what's going on|whats going on|anyone know|does anyone know|can someone explain|who knows)\\b/.test(value)
+    || /^(is|are|was|were|do|does|did|can|could|would|will|should|has|have)\\b/.test(value);
+}
+
 function normalizeJid(value) {
   if (typeof value !== 'string' || !value) return null;
 
@@ -386,7 +397,7 @@ export async function handleMessage(sock, message) {
   );
   const addressedByName = botNamePattern.test(text);
 
-  if (isMentioned || addressedByName) {
+  const questionDetected = isQuestionLike(text);\n\n  if (isMentioned || addressedByName || questionDetected) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
@@ -396,7 +407,7 @@ export async function handleMessage(sock, message) {
           .trim()
       : text;
 
-    console.log('Spi_tech: responding to a message addressed by name or mention.');
+    console.log('Spi_tech: responding to a name mention or detected question.');
     const answer = await think(remoteJid, cleaned || text, {
       alreadyInContext: true
     });
