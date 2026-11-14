@@ -15,7 +15,7 @@ import {
   isBanned
 } from './store.js';
 
-import { think, rememberGroupMessage } from './brain.js';
+import { think, rememberGroupMessage, isAwaitingGroupReply } from './brain.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -62,10 +62,10 @@ function isQuestionLike(text) {
   if (!value) return false;
   if (value.includes('?')) return true;
 
-  // Catch common natural questions even when members omit punctuation.
-  return /^(who|what|when|where|why|how|which|whose|whom)\\b/.test(value)
-    || /\\b(what did i miss|what is happening|what's happening|whats happening|what's going on|whats going on|anyone know|does anyone know|can someone explain|who knows)\\b/.test(value)
-    || /^(is|are|was|were|do|does|did|can|could|would|will|should|has|have)\\b/.test(value);
+  // Catch ordinary questions and short conversational follow-ups without punctuation.
+  return /^(who|what|when|where|why|how|which|whose|whom)\b/.test(value)
+    || /\b(what did i miss|what is happening|what's happening|whats happening|what's going on|whats going on|anyone know|does anyone know|can someone explain|who knows|how about you|how abt you|abt u|about u|and you|and u|wbu)\b/.test(value)
+    || /^(is|are|was|were|do|does|did|can|could|would|will|should|has|have)\b/.test(value);
 }
 
 function phoneNumberToJid(value) {
@@ -204,11 +204,15 @@ export async function handleMessage(sock, message) {
     await getGroupRoles(sock, remoteJid, sender);
   const botKeys = getBotKeys(sock);
 
-  const mentionedJids =
-    message.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
+  const contextInfo = message.message?.extendedTextMessage?.contextInfo
+    || message.message?.imageMessage?.contextInfo
+    || message.message?.videoMessage?.contextInfo
+    || {};
+  const mentionedJids = contextInfo.mentionedJid || [];
   const isMentioned = mentionedJids.some((id) =>
     identitiesMatch(identityKeys(id), botKeys)
   );
+  const isReplyToBot = identitiesMatch(identityKeys(contextInfo.participant), botKeys);
 
   if (!isCommand) await learnWords(remoteJid, text);
 
@@ -394,7 +398,8 @@ export async function handleMessage(sock, message) {
     return;
   }
 
-  rememberGroupMessage(remoteJid, text);
+  const wasAwaitingBotReply = isAwaitingGroupReply(remoteJid);
+  rememberGroupMessage(remoteJid, text, message.pushName || sender.split('@')[0]);
   scheduleIdleConversation(sock, remoteJid);
 
   const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
@@ -408,7 +413,7 @@ export async function handleMessage(sock, message) {
 
   const questionDetected = isQuestionLike(text);
 
-  if (isMentioned || addressedByName || questionDetected) {
+  if (isMentioned || addressedByName || isReplyToBot || wasAwaitingBotReply || questionDetected) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
