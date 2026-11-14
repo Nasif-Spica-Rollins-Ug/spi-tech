@@ -40,6 +40,15 @@ export function rememberGroupMessage(groupId, text, speaker = 'Group member') {
   addMessage(groupId, 'user', `${speaker}: ${text}`);
 }
 
+// A human's next message may be a direct answer to the bot's last question,
+// even when it has no question mark and no WhatsApp quote metadata.
+export function isAwaitingGroupReply(groupId) {
+  const list = recentContext.get(groupId) || [];
+  const last = list[list.length - 1];
+  const lastText = last?.parts?.map((part) => part.text || '').join('') || '';
+  return last?.role === 'model' && /\?\s*(?:[😂🤣😅😊😉])?$/.test(lastText.trim());
+}
+
 function instructions(mood, style, profile, proactive) {
   const tones = {
     adaptive: 'Adapt your tone to the group and the current conversation.',
