@@ -18,7 +18,9 @@ import {
 import {
   think,
   rememberGroupMessage,
-  isAwaitingGroupReply
+  startDirectGroupConversation,
+  isInDirectGroupConversation,
+  endDirectGroupConversation
 } from './brain.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
@@ -402,18 +404,32 @@ export async function handleMessage(sock, message) {
     return;
   }
 
-  const wasAwaitingBotReply = isAwaitingGroupReply(remoteJid);
   const quotedText = contextInfo.quotedMessage
     ? getText({ message: contextInfo.quotedMessage }).trim()
     : '';
-  const botNameForContext = process.env.BOT_NAME || 'Spi_tech';
+  const speaker = message.pushName || sender.split('@')[0];
+  const senderIdentity = [...identityKeys(sender)][0] || sender;
+
+  // A swipe-reply to Spi_tech starts a direct conversational turn. Messages
+  // from that same sender continue it until 10 minutes of silence or a clear
+  // reply to another human. Other members never inherit this turn.
+  if (isReplyToBot) {
+    startDirectGroupConversation(remoteJid, senderIdentity);
+  } else if (quotedText) {
+    endDirectGroupConversation(remoteJid, senderIdentity);
+  }
+  const inDirectConversation =
+    isInDirectGroupConversation(remoteJid, senderIdentity);
+
   rememberGroupMessage(
     remoteJid,
     text,
-    message.pushName || sender.split('@')[0],
+    speaker,
     quotedText
       ? {
-          speaker: isReplyToBot ? botNameForContext : 'another group member',
+          speaker: isReplyToBot
+            ? (process.env.BOT_NAME || 'Spi_tech')
+            : 'another group member',
           text: quotedText
         }
       : null
@@ -431,7 +447,7 @@ export async function handleMessage(sock, message) {
 
   const questionDetected = isQuestionLike(text);
 
-  if (isMentioned || addressedByName || isReplyToBot || wasAwaitingBotReply || questionDetected) {
+  if (isMentioned || addressedByName || isReplyToBot || inDirectConversation || questionDetected) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
