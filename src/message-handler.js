@@ -86,7 +86,7 @@ function isQuestionLike(text) {
 
 function phoneNumberToJid(value) {
   if (typeof value !== 'string') return null;
-  const digits = value.replace(/\\D/g, '');
+  const digits = value.replace(/\D/g, '');
   if (digits.length < 7 || digits.length > 15) return null;
   return `${digits}@s.whatsapp.net`;
 }
@@ -214,7 +214,7 @@ export async function handleMessage(sock, message) {
     const privateText = getText(message).trim();
     if (!privateText) return;
 
-    const ownerDigits = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\\D/g, '');
+    const ownerDigits = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
     const senderAliases = [
       remoteJid,
       message.key?.remoteJidAlt,
@@ -222,7 +222,7 @@ export async function handleMessage(sock, message) {
       message.key?.participant,
       message.key?.participantAlt
     ].filter(Boolean).map((value) =>
-      String(value).split('@')[0].replace(/\\D/g, '')
+      String(value).split('@')[0].replace(/\D/g, '')
     );
     const isOwner = Boolean(ownerDigits && senderAliases.includes(ownerDigits));
 
@@ -467,10 +467,10 @@ export async function handleMessage(sock, message) {
       // A number-based unban must also match the phone-number alias saved
       // when the member was originally banned, even if WhatsApp exposes a LID.
       if (command === 'unban' && args[0]) {
-        const requestedDigits = args[0].replace(/\\D/g, '');
+        const requestedDigits = args[0].replace(/\D/g, '');
         const bans = await getBans(remoteJid);
         for (const bannedJid of Object.keys(bans)) {
-          const bannedDigits = bannedJid.split('@')[0].replace(/\\D/g, '');
+          const bannedDigits = bannedJid.split('@')[0].replace(/\D/g, '');
           if (requestedDigits && bannedDigits === requestedDigits) {
             storedKeys.add(bannedJid);
           }
