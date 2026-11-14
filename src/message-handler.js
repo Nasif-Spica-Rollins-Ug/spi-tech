@@ -15,7 +15,11 @@ import {
   isBanned
 } from './store.js';
 
-import { think, rememberGroupMessage, isAwaitingGroupReply } from './brain.js';
+import {
+  think,
+  rememberGroupMessage,
+  isAwaitingGroupReply
+} from './brain.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -399,7 +403,21 @@ export async function handleMessage(sock, message) {
   }
 
   const wasAwaitingBotReply = isAwaitingGroupReply(remoteJid);
-  rememberGroupMessage(remoteJid, text, message.pushName || sender.split('@')[0]);
+  const quotedText = contextInfo.quotedMessage
+    ? getText({ message: contextInfo.quotedMessage }).trim()
+    : '';
+  const botNameForContext = process.env.BOT_NAME || 'Spi_tech';
+  rememberGroupMessage(
+    remoteJid,
+    text,
+    message.pushName || sender.split('@')[0],
+    quotedText
+      ? {
+          speaker: isReplyToBot ? botNameForContext : 'another group member',
+          text: quotedText
+        }
+      : null
+  );
   scheduleIdleConversation(sock, remoteJid);
 
   const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
