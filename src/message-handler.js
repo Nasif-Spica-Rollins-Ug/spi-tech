@@ -68,6 +68,13 @@ function isQuestionLike(text) {
     || /^(is|are|was|were|do|does|did|can|could|would|will|should|has|have)\\b/.test(value);
 }
 
+function phoneNumberToJid(value) {
+  if (typeof value !== 'string') return null;
+  const digits = value.replace(/[^\\d]/g, '');
+  if (digits.length < 7 || digits.length > 15) return null;
+  return `${digits}@s.whatsapp.net`;
+}
+
 function normalizeJid(value) {
   if (typeof value !== 'string' || !value) return null;
 
@@ -234,7 +241,7 @@ export async function handleMessage(sock, message) {
       .trim()
       .split(/\s+/);
     const command = (rawCommand || '').toLowerCase();
-    const target = mentionedJids[0];
+    const target = mentionedJids[0] || (command === 'unban' ? phoneNumberToJid(args[0]) : null);
 
     if (command === 'help') {
       return sock.sendMessage(remoteJid, {
@@ -311,7 +318,9 @@ export async function handleMessage(sock, message) {
       }
       if (!target) {
         return sock.sendMessage(remoteJid, {
-          text: `Mention a member. Example: ${prefix}${command} @member`
+          text: command === 'unban'
+            ? `Mention the member or use their full international number. Example: ${prefix}unban 2567XXXXXXXX`
+            : `Mention a member. Example: ${prefix}${command} @member`
         });
       }
 
@@ -324,12 +333,6 @@ export async function handleMessage(sock, message) {
           text: 'You cannot target yourself or the bot.'
         });
       }
-      if (!botIsAdmin) {
-        return sock.sendMessage(remoteJid, {
-          text: 'Please make me a group admin before using moderation actions.'
-        });
-      }
-
       const targetParticipant = participants.find((participant) =>
         identitiesMatch(participantKeys(participant), targetKeys)
       );
@@ -353,7 +356,13 @@ export async function handleMessage(sock, message) {
           text: removed
             ? `The bot-managed ban has been lifted for @${target.split('@')[0]}.`
             : 'That member was not on my bot-managed ban list.',
-          mentions: [target]
+          mentions: mentionedJids[0] ? [target] : []
+        });
+      }
+
+      if (!botIsAdmin) {
+        return sock.sendMessage(remoteJid, {
+          text: 'Please make me a group admin before using moderation actions.'
         });
       }
 
