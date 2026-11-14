@@ -381,7 +381,7 @@ export async function handleMessage(sock, message) {
   const escapedBotName = botName.replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&');
   // Recognise the bot name as a separate phrase anywhere in the message.
   const botNamePattern = new RegExp(
-    \`(^|[^\\p{L}\\p{N}_])\${escapedBotName}(?=$|[^\\p{L}\\p{N}_])\`,
+    '(^|[^\\p{L}\\p{N}_])' + escapedBotName + '(?=$|[^\\p{L}\\p{N}_])',
     'iu'
   );
   const addressedByName = botNamePattern.test(text);
@@ -390,9 +390,9 @@ export async function handleMessage(sock, message) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
-          .replace(/\\s+([,;:])/g, '$1')
-          .replace(/^[\\s,;:]+/, '')
-          .replace(/\\s+/g, ' ')
+          .replace(/\s+([,;:])/g, '$1')
+          .replace(/^[\s,;:]+/, '')
+          .replace(/\s+/g, ' ')
           .trim()
       : text;
 
