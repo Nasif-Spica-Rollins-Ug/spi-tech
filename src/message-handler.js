@@ -406,7 +406,9 @@ export async function handleMessage(sock, message) {
   );
   const addressedByName = botNamePattern.test(text);
 
-  const questionDetected = isQuestionLike(text);\n\n  if (isMentioned || addressedByName || questionDetected) {
+  const questionDetected = isQuestionLike(text);
+
+  if (isMentioned || addressedByName || questionDetected) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
