@@ -377,7 +377,8 @@ export async function handleMessage(sock, message) {
   rememberGroupMessage(remoteJid, text);
   scheduleIdleConversation(sock, remoteJid);
 
-  const botName = (process.env.BOT_NAME || 'Spi_tech').toLowerCase();
+  const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
+  const escapedBotName = botName.replace(/[.*+?^${}()|[\]\\]/g, '\\  const botName = (process.env.BOT_NAME || 'Spi_tech').toLowerCase();
   const lowerText = text.toLowerCase();
   const addressedByName = lowerText.startsWith(botName);
 
@@ -385,6 +386,30 @@ export async function handleMessage(sock, message) {
     const cleaned = addressedByName
       ? text.slice(botName.length).replace(/^[,: ]+/, '')
       : text;
+    const answer = await think(remoteJid, cleaned || text, {
+      alreadyInContext: true
+    });
+    if (answer) await sock.sendMessage(remoteJid, { text: answer });
+  }');
+  // Recognise the bot name as a separate phrase anywhere in the message,
+  // not only when it is the first word. Unicode boundaries support group languages.
+  const botNamePattern = new RegExp(
+    `(^|[^\\p{L}\\p{N}_])${escapedBotName}(?=$|[^\\p{L}\\p{N}_])`,
+    'iu'
+  );
+  const addressedByName = botNamePattern.test(text);
+
+  if (isMentioned || addressedByName) {
+    const cleaned = addressedByName
+      ? text
+          .replace(botNamePattern, '$1')
+          .replace(/\\s+([,;:])/g, '$1')
+          .replace(/^[\\s,;:]+/, '')
+          .replace(/\\s+/g, ' ')
+          .trim()
+      : text;
+
+    console.log('Spi_tech: responding to a message addressed by name or mention.');
     const answer = await think(remoteJid, cleaned || text, {
       alreadyInContext: true
     });
