@@ -2,33 +2,43 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   rememberBotReply,
-  rememberGroupMessage,
-  isAwaitingGroupReply,
+  startDirectGroupConversation,
+  isInDirectGroupConversation,
+  endDirectGroupConversation,
   clearVolatileContext
 } from '../src/brain.js';
 
-test('a bot question opens a short-lived reply window', () => {
-  const group = 'test-question-window@g.us';
+test('a swipe-reply to the bot starts a direct conversation for that sender', () => {
+  const group = 'test-direct-thread@g.us';
   clearVolatileContext(group);
-  rememberBotReply(group, 'How was your day?');
-  assert.equal(isAwaitingGroupReply(group), true);
-  clearVolatileContext(group);
-  assert.equal(isAwaitingGroupReply(group), false);
-});
-
-test('a bot statement without a question closes the reply window', () => {
-  const group = 'test-statement-window@g.us';
-  clearVolatileContext(group);
-  rememberBotReply(group, 'That sounds great.');
-  assert.equal(isAwaitingGroupReply(group), false);
+  startDirectGroupConversation(group, 'member-1');
+  assert.equal(isInDirectGroupConversation(group, 'member-1'), true);
   clearVolatileContext(group);
 });
 
-test('human messages can be added while a reply window remains open', () => {
-  const group = 'test-intervening-message@g.us';
+test('another group member cannot inherit someone else\'s direct conversation', () => {
+  const group = 'test-sender-isolation@g.us';
   clearVolatileContext(group);
-  rememberBotReply(group, 'What do you think?');
-  rememberGroupMessage(group, 'The match starts at 8', 'Alex');
-  assert.equal(isAwaitingGroupReply(group), true);
+  startDirectGroupConversation(group, 'member-1');
+  assert.equal(isInDirectGroupConversation(group, 'member-2'), false);
+  assert.equal(isInDirectGroupConversation(group, 'member-1'), true);
+  clearVolatileContext(group);
+});
+
+test('a quoted reply to another human ends that sender\'s direct bot conversation', () => {
+  const group = 'test-thread-end@g.us';
+  clearVolatileContext(group);
+  startDirectGroupConversation(group, 'member-1');
+  endDirectGroupConversation(group, 'member-1');
+  assert.equal(isInDirectGroupConversation(group, 'member-1'), false);
+  clearVolatileContext(group);
+});
+
+test('the bot reply remains part of the conversation context', () => {
+  const group = 'test-bot-context@g.us';
+  clearVolatileContext(group);
+  rememberBotReply(group, 'Nice one 😂');
+  // No direct thread is opened merely because the bot sent a message.
+  assert.equal(isInDirectGroupConversation(group, 'member-1'), false);
   clearVolatileContext(group);
 });
