@@ -402,6 +402,7 @@ export async function handleMessage(sock, message) {
     });
     if (answer) await sock.sendMessage(remoteJid, { text: answer });
   }
+}
 
 // Baileys participant updates contain participant objects (not always JID strings).
 // Compare every available identity so phone-number and LID forms can both match.
