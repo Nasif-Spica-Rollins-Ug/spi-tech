@@ -1,0 +1,24 @@
+name: Validate Spi_tech
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [repair/stabilize-spi-tech]
+
+jobs:
+  syntax-and-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Check JavaScript syntax
+        run: |
+          node --check src/index.js
+          node --check src/message-handler.js
+          node --check src/brain.js
+          node --check src/moderation.js
+          node --check src/store.js
