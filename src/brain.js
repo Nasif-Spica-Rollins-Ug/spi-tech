@@ -9,33 +9,27 @@ const MAX_CONTEXT_MESSAGES = 12;
 function detectMood(text) {
   const value = String(text || '').toLowerCase();
 
-  if (/\b(thank you|thanks|love|great|awesome|😂|🤣|haha)\b/.test(value)) {
+  if (/\\b(thank you|thanks|love|great|awesome|😂|🤣|haha)\\b/.test(value)) {
     return 'possibly positive or playful';
   }
-
-  if (/\b(angry|stupid|idiot|hate|shut up|fight|annoyed)\b/.test(value)) {
+  if (/\\b(angry|stupid|idiot|hate|shut up|fight|annoyed)\\b/.test(value)) {
     return 'possibly tense or frustrated';
   }
-
-  if (/\b(sad|sorry|lost|scared|worried|help me|😭)\b/.test(value)) {
+  if (/\\b(sad|sorry|lost|scared|worried|help me|😭)\\b/.test(value)) {
     return 'possibly upset or seeking support';
   }
-
-  if (/\b(urgent|emergency|danger|help now)\b/.test(value)) {
+  if (/\\b(urgent|emergency|danger|help now)\\b/.test(value)) {
     return 'possibly urgent';
   }
-
   return 'neutral or unclear';
 }
 
 function addMessage(groupId, role, text) {
   const list = recentContext.get(groupId) || [];
-
   list.push({
     role,
     parts: [{ text: String(text).slice(0, 1000) }]
   });
-
   recentContext.set(groupId, list.slice(-MAX_CONTEXT_MESSAGES));
 }
 
@@ -56,14 +50,14 @@ function instructions(mood, style, profile, proactive) {
 
   const proactiveInstructions = proactive
     ? `
-You are joining a group conversation after at least five minutes without
-a human reply. Make one short, natural contribution based on the recent
-conversation. You may share an observation, a relevant thought, a light
-joke, a reaction, or an occasional question.
+You are joining a group conversation only after at least two minutes without
+a human reply. Make at most one short, natural contribution based on the
+recent conversation. You may share a relevant observation, useful thought,
+light joke, reaction, or occasional question.
 Do not announce that you are checking whether people are active.
-Do not force a question. Do not repeat an earlier point.
-If the conversation is serious, sensitive, or appears finished, stay quiet
-by returning an empty response.
+Do not force a question or repeat an earlier point.
+If the conversation is serious, sensitive, finished, or has no useful opening,
+stay quiet by returning an empty response.
 `
     : '';
 
@@ -77,10 +71,11 @@ Do not assume someone's feelings or diagnose them.
 
 Group language hints: ${style.length ? style.join(', ') : 'not learned yet'}.
 
-Understand and naturally adapt to the languages used by the group,
+Understand and naturally adapt to the languages actually used by the group,
 including English, everyday Luganda and English-Luganda code-switching.
-Follow the group's actual language rather than forcing slang or a language
-they are not using. Do not default to Kiswahili.
+Follow the group's current language mix, including other languages where
+possible. Mirror code-switching naturally without forcing slang, stereotypes,
+or a language the group is not using. Do not default to Kiswahili.
 
 Keep replies natural and usually brief. Vary your style: sometimes a
 reaction, observation, useful thought, joke or question. Do not end every
@@ -97,26 +92,19 @@ ${proactiveInstructions}`;
 function fallback(text, mood) {
   const value = String(text || '').trim().toLowerCase();
 
-  if (/^(hi|hello|hey|yo)\b/.test(value)) {
+  if (/^(hi|hello|hey|yo)\\b/.test(value)) {
     return `Hey! ${botName} here 😄 What's happening?`;
   }
-
-  if (/\bwho are you\b/.test(value)) {
+  if (/\\bwho are you\\b/.test(value)) {
     return `I'm ${botName} — the group's adaptive AI assistant. I can chat, answer questions and support fair moderation.`;
   }
-
-  if (/\b(thank you|thanks)\b/.test(value)) {
-    return `Anytime 😄`;
-  }
-
+  if (/\\b(thank you|thanks)\\b/.test(value)) return 'Anytime 😄';
   if (mood === 'possibly urgent') {
     return 'If someone may be in immediate danger, contact local emergency services or someone nearby who can help right now.';
   }
-
   if (mood === 'possibly upset or seeking support') {
     return "I'm listening. You can tell me a little more if you'd like.";
   }
-
   return 'My AI service is temporarily unavailable. Try me again in a moment.';
 }
 
@@ -131,9 +119,7 @@ async function askGemini(groupId, style, profile, mood, proactive) {
 
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-
   const history = recentContext.get(groupId) || [];
-
   if (history.length === 0) return null;
 
   const response = await fetch(url, {
@@ -144,9 +130,7 @@ async function askGemini(groupId, style, profile, mood, proactive) {
     },
     body: JSON.stringify({
       systemInstruction: {
-        parts: [{
-          text: instructions(mood, style, profile, proactive)
-        }]
+        parts: [{ text: instructions(mood, style, profile, proactive) }]
       },
       contents: history,
       generationConfig: {
@@ -167,7 +151,6 @@ async function askGemini(groupId, style, profile, mood, proactive) {
   }
 
   const data = await response.json();
-
   return data.candidates?.[0]?.content?.parts
     ?.map((part) => part.text || '')
     .join('')
@@ -183,9 +166,7 @@ export async function think(
   const now = Date.now();
   const last = groupCooldowns.get(groupId) || 0;
 
-  // Stay silent during cooldown rather than sending repeated warnings.
   if (now - last < 3000) return null;
-
   groupCooldowns.set(groupId, now);
 
   const mood = detectMood(text);
@@ -196,18 +177,9 @@ export async function think(
       getGroupProfile(groupId)
     ]);
 
-    if (text && !alreadyInContext) {
-      addMessage(groupId, 'user', text);
-    }
+    if (text && !alreadyInContext) addMessage(groupId, 'user', text);
 
-    const answer = await askGemini(
-      groupId,
-      style,
-      profile,
-      mood,
-      proactive
-    );
-
+    const answer = await askGemini(groupId, style, profile, mood, proactive);
     if (answer) {
       addMessage(groupId, 'model', answer);
       return answer.slice(0, 1500);
@@ -216,12 +188,10 @@ export async function think(
     console.error('Spi_tech brain error:', error.message);
   }
 
-  // An idle contribution should never be replaced with an error message.
   if (proactive) return null;
-
   return fallback(text, mood);
 }
 
 export function clearVolatileContext(groupId) {
   recentContext.delete(groupId);
-                      }
+}
