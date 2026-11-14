@@ -1,59 +1,92 @@
+
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const DATA_DIR = './data';
 const STORE_FILE = path.join(DATA_DIR, 'group-memory.json');
 
+const emptyStore = () => ({
+  groups: {},
+  users: {},
+  wordCounts: {},
+  bans: {}
+});
+
+let writeQueue = Promise.resolve();
+
 async function readStore() {
   await fs.mkdir(DATA_DIR, { recursive: true });
+
   try {
-    return JSON.parse(await fs.readFile(STORE_FILE, 'utf8'));
-  } catch {
-    return { groups: {}, users: {}, wordCounts: {} };
+    const parsed = JSON.parse(await fs.readFile(STORE_FILE, 'utf8'));
+    return {
+      ...emptyStore(),
+      ...parsed,
+      groups: parsed.groups || {},
+      users: parsed.users || {},
+      wordCounts: parsed.wordCounts || {},
+      bans: parsed.bans || {}
+    };
+  } catch (error) {
+    if (error.code === 'ENOENT') return emptyStore();
+    throw error;
   }
 }
 
 async function writeStore(data) {
   await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(STORE_FILE, JSON.stringify(data, null, 2));
+
+  const temporaryFile = `${STORE_FILE}.tmp`;
+  await fs.writeFile(temporaryFile, JSON.stringify(data, null, 2));
+  await fs.rename(temporaryFile, STORE_FILE);
+}
+
+function serialize(operation) {
+  const result = writeQueue.then(operation);
+  writeQueue = result.catch(() => {});
+  return result;
+}
+
+function defaultGroup() {
+  return {
+    warnings: {},
+    recentHashes: [],
+    messageCount: 0,
+    learnedWords: {},
+    profile: { tone: 'adaptive', notes: [] },
+    settings: { linksAllowed: false }
+  };
 }
 
 export async function getGroup(groupId) {
   const db = await readStore();
-  return db.groups[groupId] || {
-    warnings: {},
-    recentHashes: [],
-    messageCount: 0,
-    learnedWords: {},
-    profile: { tone: "adaptive", notes: [] },
-    settings: { linksAllowed: false }
-  };
+  return db.groups[groupId] || defaultGroup();
 }
 
 export async function updateGroup(groupId, updater) {
-  const db = await readStore();
-  const current = db.groups[groupId] || {
-    warnings: {},
-    recentHashes: [],
-    messageCount: 0,
-    learnedWords: {},
-    profile: { tone: "adaptive", notes: [] },
-    settings: { linksAllowed: false }
-  };
-  db.groups[groupId] = updater(current);
-  await writeStore(db);
-  return db.groups[groupId];
+  return serialize(async () => {
+    const db = await readStore();
+    const current = db.groups[groupId] || defaultGroup();
+    db.groups[groupId] = updater(current);
+    await writeStore(db);
+    return db.groups[groupId];
+  });
 }
 
 export async function addWarning(groupId, userId, reason) {
   let count = 0;
+
   await updateGroup(groupId, (group) => {
     group.warnings ||= {};
     group.warnings[userId] ||= [];
-    group.warnings[userId].push({ reason, at: new Date().toISOString() });
+    group.warnings[userId].push({
+      reason,
+      at: new Date().toISOString()
+    });
     count = group.warnings[userId].length;
     return group;
   });
+
   return count;
 }
 
@@ -62,28 +95,40 @@ export async function getWarnings(groupId, userId) {
   return group.warnings?.[userId]?.length || 0;
 }
 
-// Learns only aggregate word frequencies. It does not save raw message text.
 export async function learnWords(groupId, text) {
-  const words = String(text || '').toLowerCase().match(/[a-z]{4,}/g) || [];
-  const ignored = new Set(['that','this','with','have','your','from','what','when','where','will','just','they','them','then','there','here','about','would','could','should']);
+  const words = String(text || '').toLowerCase()
+    .match(/[a-z]{4,}/g) || [];
+
+  const ignored = new Set([
+    'that', 'this', 'with', 'have', 'your', 'from',
+    'what', 'when', 'where', 'will', 'just', 'they',
+    'them', 'then', 'there', 'here', 'about',
+    'would', 'could', 'should'
+  ]);
+
   await updateGroup(groupId, (group) => {
     group.learnedWords ||= {};
+
     for (const word of words) {
       if (ignored.has(word)) continue;
-      group.learnedWords[word] = Math.min(100, (group.learnedWords[word] || 0) + 1);
+      group.learnedWords[word] = Math.min(
+        100,
+        (group.learnedWords[word] || 0) + 1
+      );
     }
+
     return group;
   });
 }
 
 export async function getGroupStyle(groupId) {
   const group = await getGroup(groupId);
+
   return Object.entries(group.learnedWords || {})
     .sort((a, b) => b[1] - a[1])
     .slice(0, 12)
     .map(([word]) => word);
 }
-
 
 export async function getGroupProfile(groupId) {
   const group = await getGroup(groupId);
@@ -103,4 +148,43 @@ export async function clearLearnedStyle(groupId) {
     group.learnedWords = {};
     return group;
   });
+}
+
+// Persistent bot-managed bans, separate from one-time kicks.
+export async function addBan(groupId, userId, reason = 'Group ban') {
+  return serialize(async () => {
+    const db = await readStore();
+    db.bans[groupId] ||= {};
+
+    db.bans[groupId][userId] = {
+      reason,
+      at: new Date().toISOString()
+    };
+
+    await writeStore(db);
+    return db.bans[groupId][userId];
+  });
+}
+
+export async function removeBan(groupId, userId) {
+  return serialize(async () => {
+    const db = await readStore();
+    db.bans[groupId] ||= {};
+
+    const existed = Boolean(db.bans[groupId][userId]);
+    delete db.bans[groupId][userId];
+
+    await writeStore(db);
+    return existed;
+  });
+}
+
+export async function isBanned(groupId, userId) {
+  const db = await readStore();
+  return Boolean(db.bans[groupId]?.[userId]);
+}
+
+export async function getBans(groupId) {
+  const db = await readStore();
+  return db.bans[groupId] || {};
 }
