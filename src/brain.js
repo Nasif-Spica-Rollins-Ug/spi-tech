@@ -105,56 +105,105 @@ function fallback(text, mood) {
   if (mood === 'possibly upset or seeking support') {
     return "I'm listening. You can tell me a little more if you'd like.";
   }
-  return 'My AI service is temporarily unavailable. Try me again in a moment.';
+  return `I got your message, but my AI service is temporarily busy. Please try me again shortly.`;
+}
+
+const RETRYABLE_GEMINI_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+const GEMINI_REQUEST_TIMEOUT_MS = Math.max(
+  5000,
+  Number(process.env.GEMINI_REQUEST_TIMEOUT_MS || 15000)
+);
+
+async function requestGeminiModel(model, apiKey, payload, attempts = 2) {
+  const url =
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(GEMINI_REQUEST_TIMEOUT_MS)
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const answer = data.candidates?.[0]?.content?.parts
+          ?.map((part) => part.text || '')
+          .join('')
+          .trim();
+
+        if (answer) return { answer, retryable: false };
+
+        console.warn(`Spi_tech Gemini model ${model} returned no text.`);
+        return { answer: null, retryable: true };
+      }
+
+      const details = await response.text().catch(() => '');
+      const retryable = RETRYABLE_GEMINI_STATUSES.has(response.status);
+      console.error(
+        `Spi_tech Gemini API error: model=${model}, HTTP ${response.status}, attempt=${attempt}.`,
+        details.slice(0, 500)
+      );
+
+      if (!retryable) return { answer: null, retryable: false };
+    } catch (error) {
+      console.error(
+        `Spi_tech Gemini request failed: model=${model}, attempt=${attempt}.`,
+        error.message
+      );
+    }
+
+    if (attempt < attempts) {
+      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+    }
+  }
+
+  return { answer: null, retryable: true };
 }
 
 async function askGemini(groupId, style, profile, mood, proactive) {
   const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
   if (!apiKey) {
     console.error('Spi_tech: GEMINI_API_KEY is missing.');
     return null;
   }
 
-  const url =
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const configuredModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  // Gemini 2.5 Flash models have reached their shutdown window. Migrate an
+  // old configured value to the current stable Flash model automatically.
+  const model = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(configuredModel)
+    ? 'gemini-3.8-flash'
+    : configuredModel;
+  const fallbackModel = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
   const history = recentContext.get(groupId) || [];
   if (history.length === 0) return null;
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-goog-api-key': apiKey
+  const payload = {
+    systemInstruction: {
+      parts: [{ text: instructions(mood, style, profile, proactive) }]
     },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: instructions(mood, style, profile, proactive) }]
-      },
-      contents: history,
-      generationConfig: {
-        maxOutputTokens: 220,
-        temperature: 0.85
-      }
-    }),
-    signal: AbortSignal.timeout(45000)
-  });
+    contents: history,
+    generationConfig: {
+      maxOutputTokens: 220,
+      temperature: 0.85
+    }
+  };
 
-  if (!response.ok) {
-    const details = await response.text().catch(() => '');
-    console.error(
-      `Spi_tech Gemini API error: HTTP ${response.status}.`,
-      details.slice(0, 800)
-    );
-    return null;
-  }
+  const primary = await requestGeminiModel(model, apiKey, payload, 2);
+  if (primary.answer) return primary.answer;
 
-  const data = await response.json();
-  return data.candidates?.[0]?.content?.parts
-    ?.map((part) => part.text || '')
-    .join('')
-    .trim() || null;
+  // Only switch models for temporary availability/time-out failures.
+  if (!primary.retryable || fallbackModel === model) return null;
+
+  console.warn(`Spi_tech: trying backup Gemini model ${fallbackModel}.`);
+  const backup = await requestGeminiModel(fallbackModel, apiKey, payload, 1);
+  return backup.answer;
 }
 
 export async function think(
