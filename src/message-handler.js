@@ -15,7 +15,7 @@ import {
   isBanned
 } from './store.js';
 
-import { think, rememberGroupMessage } from './brain.js';
+import { think, rememberGroupMessage, isAwaitingGroupReply } from './brain.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -398,6 +398,7 @@ export async function handleMessage(sock, message) {
     return;
   }
 
+  const wasAwaitingBotReply = isAwaitingGroupReply(remoteJid);
   rememberGroupMessage(remoteJid, text, message.pushName || sender.split('@')[0]);
   scheduleIdleConversation(sock, remoteJid);
 
@@ -412,7 +413,7 @@ export async function handleMessage(sock, message) {
 
   const questionDetected = isQuestionLike(text);
 
-  if (isMentioned || addressedByName || isReplyToBot || questionDetected) {
+  if (isMentioned || addressedByName || isReplyToBot || wasAwaitingBotReply || questionDetected) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
