@@ -60,7 +60,7 @@ function getText(message) {
 function normalizeJid(value) {
   if (typeof value !== 'string' || !value) return null;
 
-  return value.toLowerCase().replace(/:\\d+(?=@)/, '');
+  return value.toLowerCase().replace(/:\d+(?=@)/, '');
 }
 
 function identityKeys(...values) {
@@ -221,22 +221,22 @@ export async function handleMessage(sock, message) {
     const [rawCommand, ...args] = text
       .slice(prefix.length)
       .trim()
-      .split(/\\s+/);
+      .split(/\s+/);
     const command = (rawCommand || '').toLowerCase();
     const target = mentionedJids[0];
 
     if (command === 'help') {
       return sock.sendMessage(remoteJid, {
         text:
-          `Commands:\\n` +
-          `${prefix}help\\n` +
-          `${prefix}ask your question\\n` +
-          `${prefix}warnings @member\\n` +
-          `${prefix}warn @member [reason] (admin)\\n` +
-          `${prefix}kick @member (admin)\\n` +
-          `${prefix}ban @member (admin)\\n` +
-          `${prefix}unban @member (admin)\\n` +
-          `${prefix}tone adaptive|funny|calm|direct (admin)\\n` +
+          `Commands:\n` +
+          `${prefix}help\n` +
+          `${prefix}ask your question\n` +
+          `${prefix}warnings @member\n` +
+          `${prefix}warn @member [reason] (admin)\n` +
+          `${prefix}kick @member (admin)\n` +
+          `${prefix}ban @member (admin)\n` +
+          `${prefix}unban @member (admin)\n` +
+          `${prefix}tone adaptive|funny|calm|direct (admin)\n` +
           `${prefix}clearstyle (admin)`
       });
     }
