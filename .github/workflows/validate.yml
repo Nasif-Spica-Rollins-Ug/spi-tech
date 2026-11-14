@@ -15,6 +15,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - name: Run conversation logic tests
+        run: npm test
       - name: Check JavaScript syntax
         run: |
           node --check src/index.js
