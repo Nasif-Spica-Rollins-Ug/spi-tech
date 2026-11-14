@@ -378,26 +378,10 @@ export async function handleMessage(sock, message) {
   scheduleIdleConversation(sock, remoteJid);
 
   const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
-  const escapedBotName = botName.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
+  const escapedBotName = botName.replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&');
   // Recognise the bot name as a separate phrase anywhere in the message.
   const botNamePattern = new RegExp(
     \`(^|[^\\p{L}\\p{N}_])\${escapedBotName}(?=$|[^\\p{L}\\p{N}_])\`,
-    'iu'
-  );
-  const addressedByName = botNamePattern.test(text);
-  if (isMentioned || addressedByName) {
-    const cleaned = addressedByName
-      ? text.slice(botName.length).replace(/^[,: ]+/, '')
-      : text;
-    const answer = await think(remoteJid, cleaned || text, {
-      alreadyInContext: true
-    });
-    if (answer) await sock.sendMessage(remoteJid, { text: answer });
-  }');
-  // Recognise the bot name as a separate phrase anywhere in the message,
-  // not only when it is the first word. Unicode boundaries support group languages.
-  const botNamePattern = new RegExp(
-    `(^|[^\\p{L}\\p{N}_])${escapedBotName}(?=$|[^\\p{L}\\p{N}_])`,
     'iu'
   );
   const addressedByName = botNamePattern.test(text);
@@ -418,7 +402,6 @@ export async function handleMessage(sock, message) {
     });
     if (answer) await sock.sendMessage(remoteJid, { text: answer });
   }
-}
 
 // Baileys participant updates contain participant objects (not always JID strings).
 // Compare every available identity so phone-number and LID forms can both match.
