@@ -18,7 +18,9 @@ import {
 import {
   think,
   rememberGroupMessage,
-  isAwaitingGroupReply
+  startDirectGroupConversation,
+  isInDirectGroupConversation,
+  endDirectGroupConversation
 } from './brain.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
@@ -38,10 +40,10 @@ const IDLE_COOLDOWN_MINUTES = Math.max(
   Number(process.env.IDLE_CHAT_COOLDOWN_MINUTES || 60)
 );
 
-function getText(message) {
-  let content = message.message || {};
+function unwrapMessage(message) {
+  let content = message?.message || {};
 
-  // Baileys can wrap message content in ephemeral or view-once envelopes.
+  // Baileys can wrap content and reply metadata in ephemeral/view-once envelopes.
   for (let depth = 0; depth < 5; depth += 1) {
     const wrapped =
       content.ephemeralMessage?.message ||
@@ -52,6 +54,12 @@ function getText(message) {
     if (!wrapped) break;
     content = wrapped;
   }
+
+  return content;
+}
+
+function getText(message) {
+  const content = unwrapMessage(message);
 
   return content.conversation
     || content.extendedTextMessage?.text
@@ -208,9 +216,10 @@ export async function handleMessage(sock, message) {
     await getGroupRoles(sock, remoteJid, sender);
   const botKeys = getBotKeys(sock);
 
-  const contextInfo = message.message?.extendedTextMessage?.contextInfo
-    || message.message?.imageMessage?.contextInfo
-    || message.message?.videoMessage?.contextInfo
+  const unwrappedMessage = unwrapMessage(message);
+  const contextInfo = unwrappedMessage.extendedTextMessage?.contextInfo
+    || unwrappedMessage.imageMessage?.contextInfo
+    || unwrappedMessage.videoMessage?.contextInfo
     || {};
   const mentionedJids = contextInfo.mentionedJid || [];
   const isMentioned = mentionedJids.some((id) =>
@@ -402,18 +411,32 @@ export async function handleMessage(sock, message) {
     return;
   }
 
-  const wasAwaitingBotReply = isAwaitingGroupReply(remoteJid);
   const quotedText = contextInfo.quotedMessage
     ? getText({ message: contextInfo.quotedMessage }).trim()
     : '';
-  const botNameForContext = process.env.BOT_NAME || 'Spi_tech';
+  const speaker = message.pushName || sender.split('@')[0];
+  const senderIdentity = [...identityKeys(sender)][0] || sender;
+
+  // A swipe-reply to Spi_tech starts a direct conversational turn. Messages
+  // from that same sender continue it until 10 minutes of silence or a clear
+  // reply to another human. Other members never inherit this turn.
+  if (isReplyToBot) {
+    startDirectGroupConversation(remoteJid, senderIdentity);
+  } else if (quotedText) {
+    endDirectGroupConversation(remoteJid, senderIdentity);
+  }
+  const inDirectConversation =
+    isInDirectGroupConversation(remoteJid, senderIdentity);
+
   rememberGroupMessage(
     remoteJid,
     text,
-    message.pushName || sender.split('@')[0],
+    speaker,
     quotedText
       ? {
-          speaker: isReplyToBot ? botNameForContext : 'another group member',
+          speaker: isReplyToBot
+            ? (process.env.BOT_NAME || 'Spi_tech')
+            : 'another group member',
           text: quotedText
         }
       : null
@@ -431,7 +454,7 @@ export async function handleMessage(sock, message) {
 
   const questionDetected = isQuestionLike(text);
 
-  if (isMentioned || addressedByName || isReplyToBot || wasAwaitingBotReply || questionDetected) {
+  if (isMentioned || addressedByName || isReplyToBot || inDirectConversation || questionDetected) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')

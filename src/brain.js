@@ -5,23 +5,11 @@ const recentContext = new Map();
 const groupCooldowns = new Map();
 
 const MAX_CONTEXT_MESSAGES = 20;
-const pendingBotReplies = new Map();
-const PENDING_REPLY_WINDOW_MS = 4 * 60 * 1000;
-const MAX_HUMAN_MESSAGES_AFTER_BOT_QUESTION = 5;
-
-function getPendingBotReply(groupId) {
-  const pending = pendingBotReplies.get(groupId);
-  if (!pending) return null;
-
-  const expired = Date.now() - pending.createdAt > PENDING_REPLY_WINDOW_MS;
-  const exhausted = pending.humanMessages >= MAX_HUMAN_MESSAGES_AFTER_BOT_QUESTION;
-  if (expired || exhausted) {
-    pendingBotReplies.delete(groupId);
-    return null;
-  }
-
-  return pending;
-}
+// A swipe-reply to one of the bot's messages opens a private conversational
+// turn inside the group for that sender. Their next messages keep the turn
+// alive while they remain engaged; silence naturally expires it.
+const activeGroupConversations = new Map();
+const DIRECT_CONVERSATION_IDLE_MS = 10 * 60 * 1000;
 
 function detectMood(text) {
   const value = String(text || '').toLowerCase();
@@ -60,9 +48,6 @@ export function rememberGroupMessage(
 ) {
   if (!text?.trim()) return;
 
-  const pending = getPendingBotReply(groupId);
-  if (pending) pending.humanMessages += 1;
-
   const quoted = replyContext?.text
     ? `[Replying to ${replyContext.speaker || 'a group member'}'s message: "${String(replyContext.text).slice(0, 500)}"]\n`
     : '';
@@ -70,24 +55,41 @@ export function rememberGroupMessage(
   addMessage(groupId, 'user', `${quoted}${speaker}: ${text}`);
 }
 
-// Keep a bot question open briefly so a reply can still be recognised when
-// another member posts first. The model, not this timer, decides whether a
-// later message is actually addressed to Spi_tech.
+// Store the bot's reply in the shared group context.
 export function rememberBotReply(groupId, text) {
   addMessage(groupId, 'model', text);
-
-  if (String(text || '').includes('?')) {
-    pendingBotReplies.set(groupId, {
-      createdAt: Date.now(),
-      humanMessages: 0
-    });
-  } else {
-    pendingBotReplies.delete(groupId);
-  }
 }
 
-export function isAwaitingGroupReply(groupId) {
-  return Boolean(getPendingBotReply(groupId));
+// A WhatsApp swipe-reply to a bot message explicitly starts a conversation
+// with that sender. Keep it open while that same person continues messaging.
+export function startDirectGroupConversation(groupId, senderId) {
+  if (!groupId || !senderId) return;
+  activeGroupConversations.set(groupId, {
+    senderId: String(senderId),
+    lastMessageAt: Date.now()
+  });
+}
+
+export function isInDirectGroupConversation(groupId, senderId) {
+  const active = activeGroupConversations.get(groupId);
+  if (!active || !senderId) return false;
+
+  if (Date.now() - active.lastMessageAt > DIRECT_CONVERSATION_IDLE_MS) {
+    activeGroupConversations.delete(groupId);
+    return false;
+  }
+
+  if (active.senderId !== String(senderId)) return false;
+
+  active.lastMessageAt = Date.now();
+  return true;
+}
+
+export function endDirectGroupConversation(groupId, senderId) {
+  const active = activeGroupConversations.get(groupId);
+  if (active && (!senderId || active.senderId === String(senderId))) {
+    activeGroupConversations.delete(groupId);
+  }
 }
 
 function instructions(mood, style, profile, proactive) {
@@ -164,6 +166,15 @@ being discussed. Recognise indirect answers, short replies, follow-up
 questions, jokes, callbacks, corrections, and references such as "that one",
 "same", "why though", or "and you?" when the context makes their meaning
 clear. A person can answer you without using your name or a question mark.
+
+A WhatsApp swipe-right/quoted reply to one of your messages is a strong
+signal that the person is speaking directly to you. Treat the quoted message
+as the exact conversational anchor and answer it naturally, without asking
+them to mention your name. After that, keep chatting with that same person
+when their next messages naturally continue the exchange, even if they do
+not quote you again. Follow the thread until the person goes quiet or clearly
+moves on to a conversation with someone else. Do not treat other members'
+messages as part of that person's direct conversation.
 
 Do not assume a message is for you merely because it arrives after you
 asked a question. Check whether its meaning fits your question and the
@@ -351,5 +362,5 @@ export async function think(
 
 export function clearVolatileContext(groupId) {
   recentContext.delete(groupId);
-  pendingBotReplies.delete(groupId);
+  activeGroupConversations.delete(groupId);
 }
