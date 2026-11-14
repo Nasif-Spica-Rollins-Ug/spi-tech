@@ -378,10 +378,13 @@ export async function handleMessage(sock, message) {
   scheduleIdleConversation(sock, remoteJid);
 
   const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
-  const escapedBotName = botName.replace(/[.*+?^${}()|[\]\\]/g, '\\  const botName = (process.env.BOT_NAME || 'Spi_tech').toLowerCase();
-  const lowerText = text.toLowerCase();
-  const addressedByName = lowerText.startsWith(botName);
-
+  const escapedBotName = botName.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
+  // Recognise the bot name as a separate phrase anywhere in the message.
+  const botNamePattern = new RegExp(
+    \`(^|[^\\p{L}\\p{N}_])\${escapedBotName}(?=$|[^\\p{L}\\p{N}_])\`,
+    'iu'
+  );
+  const addressedByName = botNamePattern.test(text);
   if (isMentioned || addressedByName) {
     const cleaned = addressedByName
       ? text.slice(botName.length).replace(/^[,: ]+/, '')
