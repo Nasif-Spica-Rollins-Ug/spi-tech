@@ -116,19 +116,19 @@ function fallback(text, mood) {
   const value = String(text || '').trim().toLowerCase();
 
   if (/^(hi|hello|hey|yo)\b/.test(value)) {
-    return `Hey! ${botName} here 😄 What's happening?`;
+    return `Hey 😄 what's up?`;
   }
   if (/\bwho are you\b/.test(value)) {
-    return `I'm ${botName} — the group's adaptive AI assistant. I can chat, answer questions and support fair moderation.`;
+    return `I'm ${botName} — here to help the group 😄`;
   }
   if (/\b(thank you|thanks)\b/.test(value)) return 'Anytime 😄';
   if (mood === 'possibly urgent') {
-    return 'If someone may be in immediate danger, contact local emergency services or someone nearby who can help right now.';
+    return 'If someone is in danger rn, get nearby help or contact emergency services.';
   }
   if (mood === 'possibly upset or seeking support') {
-    return "I'm listening. You can tell me a little more if you'd like.";
+    return 'I hear you. Want to talk about it?' ;
   }
-  return `I got your message, but my AI service is temporarily busy. Please try me again shortly.`;
+  return `My AI is busy rn. Try me again in a bit.`;
 }
 
 const RETRYABLE_GEMINI_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
