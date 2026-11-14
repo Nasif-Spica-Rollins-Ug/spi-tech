@@ -175,8 +175,8 @@ async function askGemini(groupId, style, profile, mood, proactive) {
   }
 
   const configuredModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-  // Gemini 2.5 Flash models have reached their shutdown window. Migrate an
-  // old configured value to the current stable Flash model automatically.
+  // The previous 2.5 Flash endpoint was returning repeated capacity errors.
+  // Prefer the current stable Flash model for this service unless overridden.
   const model = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(configuredModel)
     ? 'gemini-3.8-flash'
     : configuredModel;
