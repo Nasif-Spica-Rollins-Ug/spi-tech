@@ -215,8 +215,16 @@ export async function handleMessage(sock, message) {
     if (!privateText) return;
 
     const ownerDigits = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\\D/g, '');
-    const senderDigits = String(remoteJid.split('@')[0] || '').replace(/\\D/g, '');
-    const isOwner = Boolean(ownerDigits && senderDigits === ownerDigits);
+    const senderAliases = [
+      remoteJid,
+      message.key?.remoteJidAlt,
+      message.key?.senderPn,
+      message.key?.participant,
+      message.key?.participantAlt
+    ].filter(Boolean).map((value) =>
+      String(value).split('@')[0].replace(/\\D/g, '')
+    );
+    const isOwner = Boolean(ownerDigits && senderAliases.includes(ownerDigits));
 
     if (isOwner && privateText.startsWith(prefix)) {
       const commandText = privateText.slice(prefix.length).trim();
