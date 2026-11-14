@@ -204,11 +204,15 @@ export async function handleMessage(sock, message) {
     await getGroupRoles(sock, remoteJid, sender);
   const botKeys = getBotKeys(sock);
 
-  const mentionedJids =
-    message.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
+  const contextInfo = message.message?.extendedTextMessage?.contextInfo
+    || message.message?.imageMessage?.contextInfo
+    || message.message?.videoMessage?.contextInfo
+    || {};
+  const mentionedJids = contextInfo.mentionedJid || [];
   const isMentioned = mentionedJids.some((id) =>
     identitiesMatch(identityKeys(id), botKeys)
   );
+  const isReplyToBot = identitiesMatch(identityKeys(contextInfo.participant), botKeys);
 
   if (!isCommand) await learnWords(remoteJid, text);
 
@@ -394,7 +398,7 @@ export async function handleMessage(sock, message) {
     return;
   }
 
-  rememberGroupMessage(remoteJid, text);
+  rememberGroupMessage(remoteJid, text, message.pushName || sender.split('@')[0]);
   scheduleIdleConversation(sock, remoteJid);
 
   const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
@@ -408,7 +412,7 @@ export async function handleMessage(sock, message) {
 
   const questionDetected = isQuestionLike(text);
 
-  if (isMentioned || addressedByName || questionDetected) {
+  if (isMentioned || addressedByName || isReplyToBot || questionDetected) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
