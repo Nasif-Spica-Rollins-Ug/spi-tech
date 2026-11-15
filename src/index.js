@@ -2,6 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import pino from 'pino';
 import * as baileys from '@whiskeysockets/baileys';
+import { Pool } from 'pg';
+import { useSupabaseAuthState } from './supabase-auth.js';
 
 import {
   handleMessage,
@@ -86,8 +88,28 @@ async function startWhatsApp() {
   try {
     console.log('Starting Spi_tech WhatsApp connection...');
 
-    const { state, saveCreds } =
-      await useMultiFileAuthState('./auth_info');
+    let state;
+    let saveCreds;
+
+    if (process.env.DATABASE_URL) {
+      if (!globalThis.spiTechSupabasePool) {
+        globalThis.spiTechSupabasePool = new Pool({
+          connectionString: process.env.DATABASE_URL,
+          max: 5,
+          idleTimeoutMillis: 30000,
+          connectionTimeoutMillis: 10000
+        });
+      }
+      const authState = await useSupabaseAuthState(globalThis.spiTechSupabasePool, './auth_info');
+      state = authState.state;
+      saveCreds = authState.saveCreds;
+      console.log('WhatsApp auth storage: Supabase PostgreSQL.');
+    } else {
+      const authState = await useMultiFileAuthState('./auth_info');
+      state = authState.state;
+      saveCreds = authState.saveCreds;
+      console.log('WhatsApp auth storage: local auth_info folder (DATABASE_URL not set).');
+    }
 
     const { version } = await fetchLatestBaileysVersion();
 
