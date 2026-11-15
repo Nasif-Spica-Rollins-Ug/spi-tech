@@ -21,6 +21,7 @@ import {
 
 import {
   think,
+  thinkPrivate,
   rememberGroupMessage,
   startDirectGroupConversation,
   isInDirectGroupConversation,
@@ -228,7 +229,7 @@ export async function handleMessage(sock, message) {
 
     if (isOwner && privateText.startsWith(prefix)) {
       const commandText = privateText.slice(prefix.length).trim();
-      const firstSpace = commandText.search(/\\s/);
+      const firstSpace = commandText.search(/\s/);
       const action = (firstSpace === -1 ? commandText : commandText.slice(0, firstSpace)).toLowerCase();
       const targetName = firstSpace === -1 ? '' : commandText.slice(firstSpace).trim();
 
@@ -300,10 +301,10 @@ export async function handleMessage(sock, message) {
       }
     }
 
-    // Non-owner private conversations are handled only when the owner enables them.
+    // The verified owner can always talk privately; other private chats remain opt-in.
     const settings = await getBotSettings();
-    if (!settings.privateEnabled || privateText.startsWith(prefix)) return;
-    const answer = await think(remoteJid, privateText);
+    if ((!isOwner && !settings.privateEnabled) || privateText.startsWith(prefix)) return;
+    const answer = await thinkPrivate(remoteJid, privateText, { isOwner });
     if (answer) await sock.sendMessage(remoteJid, { text: answer });
     return;
   }
