@@ -85,9 +85,16 @@ function isQuestionLike(text) {
     || /^(is|are|was|were|do|does|did|can|could|would|will|should|has|have)\b/.test(value);
 }
 
+function normalizePhoneDigits(value) {
+  let digits = String(value || '').replace(/\D/g, '');
+  // Accept the common Ugandan format 256 0XX... as 256 XX...
+  if (digits.startsWith('2560')) digits = '256' + digits.slice(4);
+  return digits;
+}
+
 export function phoneNumberToJid(value) {
   if (typeof value !== 'string') return null;
-  const digits = value.replace(/\D/g, '');
+  const digits = normalizePhoneDigits(value);
   if (digits.length < 7 || digits.length > 15) return null;
   return `${digits}@s.whatsapp.net`;
 }
@@ -468,10 +475,10 @@ export async function handleMessage(sock, message) {
       // A number-based unban must also match the phone-number alias saved
       // when the member was originally banned, even if WhatsApp exposes a LID.
       if (command === 'unban' && args[0]) {
-        const requestedDigits = args[0].replace(/\D/g, '');
+        const requestedDigits = normalizePhoneDigits(args[0]);
         const bans = await getBans(remoteJid);
         for (const bannedJid of Object.keys(bans)) {
-          const bannedDigits = bannedJid.split('@')[0].replace(/\D/g, '');
+          const bannedDigits = normalizePhoneDigits(bannedJid.split('@')[0]);
           if (requestedDigits && bannedDigits === requestedDigits) {
             storedKeys.add(bannedJid);
           }
