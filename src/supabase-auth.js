@@ -8,7 +8,7 @@ import { BufferJSON, initAuthCreds, proto } from '@whiskeysockets/baileys';
  * IDs mirror Baileys multi-file auth filenames for one-time migration.
  */
 export async function useSupabaseAuthState(pool, folder = './auth_info') {
-  const safeId = (file) => file.replace(/\\//g, '__').replace(/:/g, '-');
+  const safeId = (file) => file.replace(/\//g, '__').replace(/:/g, '-');
 
   const readData = async (file) => {
     const result = await pool.query('SELECT value FROM public.whatsapp_auth WHERE id = $1', [safeId(file)]);
