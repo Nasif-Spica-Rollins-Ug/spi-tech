@@ -3,7 +3,7 @@ import express from 'express';
 import pino from 'pino';
 import * as baileys from '@whiskeysockets/baileys';
 import { Pool } from 'pg';
-import { useSupabaseAuthState } from './supabase-auth.js';
+import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
 
 import {
   handleMessage,
@@ -181,8 +181,22 @@ async function startWhatsApp() {
 
         if (statusCode === DisconnectReason.loggedOut) {
           console.error(
-            'WhatsApp logged out. A new pairing is required.'
+            'WhatsApp logged out. Clearing only the saved WhatsApp auth records before requesting a new pairing.'
           );
+
+          if (process.env.DATABASE_URL && globalThis.spiTechSupabasePool) {
+            try {
+              const deleted = await clearSupabaseAuthState(globalThis.spiTechSupabasePool);
+              console.log(`Cleared ${deleted} saved WhatsApp auth record(s). A fresh pairing will be requested.`);
+              pairingCodeRequested = false;
+              scheduleReconnect(1500);
+            } catch (error) {
+              console.error('Could not clear logged-out WhatsApp auth records:', error.message);
+              console.error('Automatic re-pairing stopped to avoid repeatedly using an invalid session.');
+            }
+          } else {
+            console.error('No Supabase auth store is configured; manual WhatsApp re-pairing is required.');
+          }
           return;
         }
 
