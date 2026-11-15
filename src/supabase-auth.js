@@ -8,7 +8,7 @@ import { BufferJSON, initAuthCreds, proto } from '@whiskeysockets/baileys';
  * IDs mirror Baileys multi-file auth filenames for one-time migration.
  */
 export async function useSupabaseAuthState(pool, folder = './auth_info') {
-  const safeId = (file) => file.replace(/\//g, '__').replace(/:/g, '-');
+  const safeId = (file) => file.replace(/\\//g, '__').replace(/:/g, '-');
 
   const readData = async (file) => {
     const result = await pool.query('SELECT value FROM public.whatsapp_auth WHERE id = $1', [safeId(file)]);
@@ -79,4 +79,14 @@ export async function useSupabaseAuthState(pool, folder = './auth_info') {
   };
 
   return { state: { creds, keys }, saveCreds: () => writeData('creds.json', creds) };
+}
+
+/**
+ * Remove only the saved Baileys auth records after WhatsApp explicitly
+ * reports the session as logged out. The table is dedicated to this bot's
+ * WhatsApp auth state; the table itself and its schema remain untouched.
+ */
+export async function clearSupabaseAuthState(pool) {
+  const result = await pool.query('DELETE FROM public.whatsapp_auth');
+  return result.rowCount ?? 0;
 }
