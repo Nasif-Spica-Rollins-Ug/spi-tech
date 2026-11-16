@@ -387,7 +387,7 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
       model,
       messages,
       ...(isGptOss
-        ? { max_completion_tokens: payload.generationConfig?.maxOutputTokens || 120, reasoning_effort: 'low' }
+        ? { max_completion_tokens: Math.max(1024, payload.generationConfig?.maxOutputTokens || 120), reasoning_effort: 'low' }
         : { max_tokens: payload.generationConfig?.maxOutputTokens || 120, temperature: payload.generationConfig?.temperature ?? 0.8 })
     };
     const response = await fetch(endpoint, {
