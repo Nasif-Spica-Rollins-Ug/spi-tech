@@ -28,6 +28,8 @@ import {
   endDirectGroupConversation
 } from './brain.js';
 
+import { handleOwnerCommand } from './owner-commands.js';
+
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
 
