@@ -220,11 +220,27 @@ ${proactiveInstructions}`;
 }
 
 function bluntComeback(text) {
-  const value = String(text || '').trim().toLowerCase();
-  if (/\b(go to hell|go to h[e3]ll)\b/.test(value)) return 'You first.';
-  if (/\b(fuck\s*(you|u)|f\s*u)\b/.test(value)) return 'Fuck you too.';
-  if (/\b(fuck off|piss off)\b/.test(value)) return 'Make me.';
-  if (/\b(shut up)\b/.test(value)) return 'You first. Try it.';
+  const value = String(text || '').normalize('NFKC').trim().toLowerCase();
+  // Keep this lexicon focused on direct, non-discriminatory insults or dismissals.
+  // It is deliberately expandable; no finite list can cover every language/dialect.
+  const replies = [
+    [/\b(go to hell|go to h[e3]ll|vete al infierno|va au diable|روح للجحيم)\b/u, 'You first.'],
+    [/\b(fuck\s*(you|u)|f\s*u|fuck off|vai se ferrar|va te faire foutre)\b/u, 'Fuck you too.'],
+    [/\b(piss off|get lost|scram|vai embora|dégage)\b/u, 'Make me.'],
+    [/\b(shut up|shut it|cállate|ta gueule|fica quieto)\b/u, 'You first. Try it.'],
+    [/\b(you are|you’re|youre|ur|u are) (such a )?(idiot|moron|fool|dumbass|asshole|jerk|loser|clown|stupid|useless)\b/u, 'And yet you came looking for me.'],
+    [/\b(you are|you’re|youre|ur|u are) (a )?(bastard|nuisance|piece of work)\b/u, 'Look who’s talking.'],
+    [/\b(enda zako|we enda|nenda eyo)\b/u, 'Wewe kwanza.'],
+    [/\b(oli musiru|oli mulalu|genda eyo|leka obusiru)\b/u, 'Wewe sooka.'],
+    [/\b(wewe ni mjinga|mjinga wewe|enda zako|potea)\b/u, 'Wewe kwanza.'],
+    [/\b(tu es idiot|espèce d'idiot|imbécile)\b/u, 'Regarde-toi d’abord.'],
+    [/\b(eres idiota|eres un idiota|imbécil)\b/u, 'Mírate primero.'],
+    [/\b(você é idiota|és um idiota|seu idiota)\b/u, 'Olha quem fala.']
+  ];
+
+  for (const [pattern, response] of replies) {
+    if (pattern.test(value)) return response;
+  }
   return null;
 }
 
