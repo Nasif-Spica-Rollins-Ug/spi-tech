@@ -1,0 +1,295 @@
+import {
+  getBotSettings, updateBotSettings, isGroupEnabled,
+  getGroup, getGroupStyle, getGroupProfile, getWarningCount,
+  getBans, addBan, removeBan, resetGroupData, setGroupTone,
+  clearLearnedStyle
+} from './store.js';
+import { warnMember, removeMember } from './moderation.js';
+
+const digits = (value) => String(value || '').replace(/\\D/g, '');
+const phoneJid = (value) => {
+  let number = digits(value);
+  if (number.startsWith('2560')) number = '256' + number.slice(4);
+  if (number.length < 7 || number.length > 15) return null;
+  return number + '@s.whatsapp.net';
+};
+const sameNumber = (a, b) => {
+  const left = digits(a);
+  const right = digits(b);
+  return left && right && (left === right || left.endsWith(right) || right.endsWith(left));
+};
+const send = (sock, chat, text) => sock.sendMessage(chat, { text });
+
+async function listGroups(sock) {
+  return await sock.groupFetchAllParticipating();
+}
+function findGroup(groups, name) {
+  const needle = String(name || '').trim().toLocaleLowerCase();
+  if (!needle) return null;
+  const matches = Object.entries(groups).filter(([, group]) =>
+    String(group.subject || '').trim().toLocaleLowerCase() === needle
+  );
+  return matches.length === 1 ? matches[0] : null;
+}
+async function resolveGroup(sock, name, chat) {
+  let groups;
+  try { groups = await listGroups(sock); }
+  catch (error) {
+    console.error('Owner command could not fetch WhatsApp groups:', error.message);
+    await send(sock, chat, 'I could not load your groups right now. Please try again.');
+    return null;
+  }
+  const match = findGroup(groups, name);
+  if (!match) {
+    const close = Object.values(groups).filter(g =>
+      String(g.subject || '').toLocaleLowerCase().includes(String(name).toLocaleLowerCase())
+    );
+    await send(sock, chat, close.length
+      ? 'That group name is not exact. Use !groups to copy its exact name.'
+      : 'I could not find that group. Use !groups to see the names.');
+    return null;
+  }
+  return { id: match[0], group: match[1], groups };
+}
+function formatGroupMenu(name, prefix) {
+  return `Group: ${name}
+${prefix}group ${name} status
+${prefix}group ${name} on|off
+${prefix}group ${name} tone adaptive|funny|calm|direct
+${prefix}group ${name} memory
+${prefix}group ${name} learned
+${prefix}group ${name} warnings +256...
+${prefix}group ${name} warn +256... [reason]
+${prefix}group ${name} kick +256...
+${prefix}group ${name} ban +256...
+${prefix}group ${name} unban +256...
+${prefix}group ${name} reset confirm`;
+}
+async function groupMemory(groupId) {
+  const [data, words, bans] = await Promise.all([
+    getGroup(groupId), getGroupStyle(groupId), getBans(groupId)
+  ]);
+  const warningCount = Object.values(data.warnings || {}).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+  const learnedCount = Object.keys(data.learnedWords || {}).length;
+  return `Stored group information:
+Tone: ${data.profile?.tone || 'adaptive'}
+Learned vocabulary: ${learnedCount} words
+Warnings recorded: ${warningCount}
+Bot-managed bans: ${Object.keys(bans).length}
+Top words: ${words.join(', ') || 'none'}
+Raw chat transcripts are not stored.`;
+}
+async function memberForNumber(sock, groupId, number) {
+  const wanted = digits(number);
+  if (!wanted) return null;
+  const metadata = await sock.groupMetadata(groupId);
+  const participants = metadata.participants || [];
+  const participant = participants.find(p =>
+    [p.phoneNumber, p.id, p.jid, p.lid].some(value => sameNumber(value, wanted))
+  );
+  if (!participant) return { jid: phoneJid(number), aliases: [phoneJid(number)].filter(Boolean), present: false, botAdmin: participants.some(p => p.admin && (p.id === sock.user?.id || p.jid === sock.user?.id)) };
+  const aliases = [...new Set([participant.id, participant.jid, participant.lid, participant.phoneNumber, phoneJid(participant.phoneNumber || number)].filter(Boolean))];
+  const botDigits = digits(sock.user?.id?.split('@')[0] || sock.user?.phoneNumber);
+  const bot = participants.find(p => [p.id, p.jid, p.lid, p.phoneNumber].some(v => sameNumber(v, botDigits)));
+  return { jid: participant.id || participant.jid || phoneJid(number), aliases, present: true, botAdmin: Boolean(bot?.admin), participant };
+}
+
+async function groupCommand(sock, chat, prefix, args) {
+  const groups = await listGroups(sock);
+  const input = args.join(' ').trim();
+  const entries = Object.entries(groups);
+  const matches = entries
+    .filter(([, group]) => input.toLocaleLowerCase().startsWith(String(group.subject || '').toLocaleLowerCase()))
+    .sort((a, b) => String(b[1].subject || '').length - String(a[1].subject || '').length);
+  if (!matches.length) return send(sock, chat, 'I could not match that group name. Use !groups first.');
+  const [groupId, group] = matches[0];
+  const rest = input.slice(String(group.subject || '').length).trim();
+  const [actionRaw, ...params] = rest.split(/\\s+/);
+  const action = (actionRaw || '').toLowerCase();
+  if (!action) return send(sock, chat, formatGroupMenu(group.subject, prefix));
+
+  if (action === 'status') {
+    const [settings, profile, bans] = await Promise.all([getBotSettings(), getGroupProfile(groupId), getBans(groupId)]);
+    const enabled = Object.hasOwn(settings.groupOverrides || {}, groupId) ? settings.groupOverrides[groupId] : settings.groupsEnabled !== false;
+    const metadata = await sock.groupMetadata(groupId);
+    const bot = (metadata.participants || []).find(p => p.admin && [p.id,p.jid,p.lid].some(v => sameNumber(v, digits(sock.user?.id?.split('@')[0]))));
+    return send(sock, chat, `${group.subject}
+Bot: ${enabled ? 'ON' : 'OFF'}
+Tone: ${profile.tone || 'adaptive'}
+Members: ${metadata.participants?.length || 0}
+Bot admin: ${bot ? 'yes' : 'no'}
+Bot-managed bans: ${Object.keys(bans).length}`);
+  }
+  if (action === 'on' || action === 'off') {
+    const enabled = action === 'on';
+    await updateBotSettings(s => ({ ...s, groupOverrides: { ...(s.groupOverrides || {}), [groupId]: enabled } }));
+    return send(sock, chat, `Spi_tech is now ${enabled ? 'ON' : 'OFF'} in "${group.subject}".`);
+  }
+  if (action === 'tone') {
+    const tone = (params[0] || '').toLowerCase();
+    if (!['adaptive','funny','calm','direct'].includes(tone)) return send(sock, chat, `Choose: ${prefix}group ${group.subject} tone adaptive|funny|calm|direct`);
+    await setGroupTone(groupId, tone);
+    return send(sock, chat, `Tone for "${group.subject}" is now ${tone}.`);
+  }
+  if (action === 'memory') return send(sock, chat, await groupMemory(groupId));
+  if (action === 'learned') {
+    const words = await getGroupStyle(groupId);
+    return send(sock, chat, `Learned words for "${group.subject}": ${words.join(', ') || 'none'}`);
+  }
+  if (action === 'reset') {
+    if ((params[0] || '').toLowerCase() !== 'confirm') return send(sock, chat, `This clears stored warnings, learned words, bans and group settings for "${group.subject}". To confirm: ${prefix}group ${group.subject} reset confirm`);
+    await resetGroupData(groupId);
+    return send(sock, chat, `Stored group data reset for "${group.subject}".`);
+  }
+  if (['warnings','warn','kick','ban','unban'].includes(action)) {
+    const number = params[0];
+    if (!number || !phoneJid(number)) return send(sock, chat, `Use an international number, e.g. ${prefix}group ${group.subject} ${action} 2567XXXXXXXX`);
+    const member = await memberForNumber(sock, groupId, number);
+    if (action === 'warnings') {
+      const count = await getWarningCount(groupId, member.jid);
+      return send(sock, chat, `Warnings for ${number}: ${count}`);
+    }
+    if (action === 'unban') {
+      const bans = await getBans(groupId);
+      let removed = false;
+      for (const key of Object.keys(bans)) if (sameNumber(key.split('@')[0], number)) removed = (await removeBan(groupId, key)) || removed;
+      return send(sock, chat, removed ? `Ban lifted for ${number}.` : `${number} was not on the bot-managed ban list.`);
+    }
+    if (!member.botAdmin) return send(sock, chat, 'I need to be a group admin before I can remove members.');
+    if (action === 'warn') {
+      const reason = params.slice(1).join(' ') || 'Owner warning';
+      await warnMember(sock, groupId, member.jid, reason);
+      return;
+    }
+    if (action === 'ban') {
+      for (const alias of member.aliases) await addBan(groupId, alias, 'Owner-issued ban');
+    }
+    if (!member.present) return send(sock, chat, 'That member is not currently in the group. The ban was saved if you chose ban.');
+    try {
+      await removeMember(sock, groupId, member.jid);
+      return send(sock, chat, action === 'ban' ? `${number} removed and added to the bot-managed ban list.` : `${number} removed from the group once.`);
+    } catch (error) {
+      console.error('Remote owner moderation failed:', error.message);
+      return send(sock, chat, action === 'ban' ? 'The ban was saved, but removal failed. Check my admin permissions.' : 'Removal failed. Check my admin permissions.');
+    }
+  }
+  return send(sock, chat, formatGroupMenu(group.subject, prefix));
+}
+
+export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') {
+  const [rawAction, ...args] = String(commandText || '').trim().split(/\\s+/);
+  const action = (rawAction || '').toLowerCase();
+  if (!action) return true;
+
+  if (action === 'help') {
+    await send(sock, chat, `Spi_tech owner control centre
+1. Global controls: ${prefix}start, ${prefix}stop, ${prefix}start private, ${prefix}stop private, ${prefix}status
+2. Groups: ${prefix}groups, ${prefix}group <group name>
+3. AI: ${prefix}ai auto|groq|gemini|status
+4. Information: ${prefix}groupinfo <name>, ${prefix}memory <name>, ${prefix}learned <name>, ${prefix}features
+5. Reset: ${prefix}resetgroup <name> confirm
+
+Group actions: ${prefix}group <name> on|off|status|tone|memory|learned|warnings|warn|kick|ban|unban|reset.
+Only your verified private chat can use owner controls.`);
+    return true;
+  }
+  if (action === 'status') {
+    const settings = await getBotSettings();
+    const overrides = Object.values(settings.groupOverrides || {});
+    await send(sock, chat, `Spi_tech status
+All groups: ${settings.groupsEnabled === false ? 'OFF' : 'ON'}
+All private chats: ${settings.privateEnabled ? 'ON' : 'OFF'}
+AI mode: ${settings.aiMode || 'auto'}
+Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v => !v).length} OFF`);
+    return true;
+  }
+  if (action === 'start' || action === 'stop') {
+    const enabled = action === 'start';
+    const target = args.join(' ').trim();
+    if (!target) {
+      await updateBotSettings(s => ({ ...s, groupsEnabled: enabled, privateEnabled: enabled, groupOverrides: {} }));
+      await send(sock, chat, `Spi_tech is now ${enabled ? 'ON' : 'PAUSED'} in all groups and private chats.`);
+      return true;
+    }
+    if (target.toLowerCase() === 'private') {
+      await updateBotSettings(s => ({ ...s, privateEnabled: enabled }));
+      await send(sock, chat, `Spi_tech is now ${enabled ? 'ON' : 'OFF'} in all private chats.`);
+      return true;
+    }
+    const resolved = await resolveGroup(sock, target, chat);
+    if (!resolved) return true;
+    await updateBotSettings(s => ({ ...s, groupOverrides: { ...(s.groupOverrides || {}), [resolved.id]: enabled } }));
+    await send(sock, chat, `Spi_tech is now ${enabled ? 'ON' : 'OFF'} in "${resolved.group.subject}".`);
+    return true;
+  }
+  if (action === 'ai') {
+    const mode = (args[0] || 'status').toLowerCase();
+    const settings = await getBotSettings();
+    if (mode === 'status') {
+      await send(sock, chat, `AI mode: ${settings.aiMode || 'auto'} (auto = Groq first, Gemini backup; optional OpenRouter last).`);
+      return true;
+    }
+    if (!['auto','groq','gemini'].includes(mode)) {
+      await send(sock, chat, `Choose: ${prefix}ai auto, ${prefix}ai groq, or ${prefix}ai gemini.`);
+      return true;
+    }
+    await updateBotSettings(s => ({ ...s, aiMode: mode }));
+    await send(sock, chat, `AI mode saved: ${mode}.${mode === 'auto' ? ' Groq first, Gemini backup.' : mode === 'groq' ? ' Groq only.' : ' Gemini only.'}`);
+    return true;
+  }
+  if (action === 'groups') {
+    let groups;
+    try { groups = await listGroups(sock); }
+    catch (error) { console.error('Owner groups command failed:', error.message); await send(sock, chat, 'I could not load groups right now.'); return true; }
+    const rows = Object.values(groups).map(g => `• ${g.subject || '(unnamed group)'}`).sort();
+    await send(sock, chat, rows.length ? `Your groups ( ${rows.length} ):\\n${rows.join('\\n')}\\n\\nUse ${prefix}group <exact group name> for controls.` : 'Spi_tech is not currently in any groups.');
+    return true;
+  }
+  if (action === 'group') {
+    try { await groupCommand(sock, chat, prefix, args); }
+    catch (error) { console.error('Owner group command failed:', error.message); await send(sock, chat, 'That group action failed. Check the group name and my admin permissions, then try again.'); }
+    return true;
+  }
+  if (['groupinfo','memory','learned','resetgroup'].includes(action)) {
+    const name = args.join(' ').replace(/\\s+confirm$/i, '').trim();
+    if (!name) { await send(sock, chat, `Usage: ${prefix}${action} <exact group name>`); return true; }
+    const resolved = await resolveGroup(sock, name, chat);
+    if (!resolved) return true;
+    if (action === 'groupinfo') {
+      const metadata = await sock.groupMetadata(resolved.id);
+      const settings = await getBotSettings();
+      const enabled = Object.hasOwn(settings.groupOverrides || {}, resolved.id) ? settings.groupOverrides[resolved.id] : settings.groupsEnabled !== false;
+      const bans = await getBans(resolved.id);
+      await send(sock, chat, `Group: ${resolved.group.subject}
+Members: ${metadata.participants?.length || 0}
+Spi_tech: ${enabled ? 'ON' : 'OFF'}
+Description: ${metadata.desc || 'not set'}
+Bot-managed bans: ${Object.keys(bans).length}`);
+      return true;
+    }
+    if (action === 'memory') { await send(sock, chat, await groupMemory(resolved.id)); return true; }
+    if (action === 'learned') { await send(sock, chat, `Learned words: ${(await getGroupStyle(resolved.id)).join(', ') || 'none'}`); return true; }
+    if (action === 'resetgroup') {
+      if (!args.join(' ').toLowerCase().endsWith(' confirm')) {
+        await send(sock, chat, `This clears all stored warnings, learned words, bot-managed bans and group settings for "${resolved.group.subject}". Confirm with ${prefix}resetgroup ${resolved.group.subject} confirm.`);
+        return true;
+      }
+      await resetGroupData(resolved.id);
+      await send(sock, chat, `Stored data reset for "${resolved.group.subject}".`);
+      return true;
+    }
+  }
+  if (action === 'features') {
+    await send(sock, chat, `Spi_tech features
+• WhatsApp group and private chat replies
+• Owner controls and per-group enable/disable
+• Group tone and learned vocabulary
+• Warnings, one-time kicks and bot-managed rejoin bans
+• Groq/Gemini AI selection with automatic fallback mode
+• Group context, direct reply threads and idle conversation
+• Group memory inspection and reset
+Note: group chat transcripts are held temporarily in RAM, not saved as permanent transcripts.`);
+    return true;
+  }
+  return false;
+}
