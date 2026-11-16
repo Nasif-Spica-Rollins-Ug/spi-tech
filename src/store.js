@@ -1,6 +1,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { Pool } from 'pg';
 
 const DATA_DIR = './data';
 const STORE_FILE = path.join(DATA_DIR, 'group-memory.json');
@@ -19,8 +20,25 @@ const emptyStore = () => ({
 });
 
 let writeQueue = Promise.resolve();
+let storePool = null;
+let storeTableReady = null;
+
+async function getPersistentStore() {
+  if (!process.env.DATABASE_URL) return null;
+  if (!storePool) storePool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } });
+  if (!storeTableReady) storeTableReady = storePool.query('CREATE TABLE IF NOT EXISTS public.spi_tech_store (id text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+  await storeTableReady;
+  return storePool;
+}
 
 async function readStore() {
+  const pool = await getPersistentStore();
+  if (pool) {
+    const result = await pool.query('SELECT value FROM public.spi_tech_store WHERE id = $1', ['main']);
+    const parsed = result.rows[0]?.value;
+    if (!parsed) return emptyStore();
+    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto' } };
+  }
   await fs.mkdir(DATA_DIR, { recursive: true });
 
   try {
@@ -46,6 +64,11 @@ async function readStore() {
 }
 
 async function writeStore(data) {
+  const pool = await getPersistentStore();
+  if (pool) {
+    await pool.query('INSERT INTO public.spi_tech_store (id, value, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value, updated_at = now()', ['main', JSON.stringify(data)]);
+    return;
+  }
   await fs.mkdir(DATA_DIR, { recursive: true });
 
   const temporaryFile = `${STORE_FILE}.tmp`;
