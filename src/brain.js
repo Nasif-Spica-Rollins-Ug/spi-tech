@@ -221,10 +221,6 @@ ${proactiveInstructions}`;
 
 function bluntComeback(text) {
   const value = String(text || '').trim().toLowerCase();
-  const blunt = bluntComeback(value);
-  if (blunt) return blunt;
-  const planReply = planFallback(value, chatId);
-  if (planReply) return planReply;
   if (/\b(go to hell|go to h[e3]ll)\b/.test(value)) return 'You first.';
   if (/\b(fuck\s*(you|u)|f\s*u)\b/.test(value)) return 'Fuck you too.';
   if (/\b(fuck off|piss off)\b/.test(value)) return 'Make me.';
@@ -247,6 +243,10 @@ function planFallback(text, chatId) {
 
 function fallback(text, mood, chatId = null) {
   const value = String(text || '').trim().toLowerCase();
+  const blunt = bluntComeback(value);
+  if (blunt) return blunt;
+  const planReply = planFallback(value, chatId);
+  if (planReply) return planReply;
   if (/\b(who (made|created|built) you|who is your creator|who owns you)\b/.test(value)) {
     return 'I was created by Nasif Spica Rollins.';
   }
