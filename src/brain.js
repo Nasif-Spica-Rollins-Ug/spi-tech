@@ -386,6 +386,8 @@ export async function think(
 
   const blunt = bluntComeback(text);
   if (blunt) { rememberBotReply(groupId, blunt); return blunt; }
+  const planReply = planFallback(text, groupId);
+  if (planReply) { rememberBotReply(groupId, planReply); return planReply; }
 
   const mood = detectMood(text);
 
@@ -463,6 +465,8 @@ export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
 
   const blunt = bluntComeback(text);
   if (blunt) { addMessage(chatId, 'user', text); rememberBotReply(chatId, blunt); return blunt; }
+  const planReply = planFallback(text, chatId);
+  if (planReply) { addMessage(chatId, 'user', text); rememberBotReply(chatId, planReply); return planReply; }
 
   const mood = detectMood(text);
   try {
