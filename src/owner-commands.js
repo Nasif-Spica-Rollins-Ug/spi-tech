@@ -13,6 +13,12 @@ const phoneJid = (value) => {
   if (number.length < 7 || number.length > 15) return null;
   return number + '@s.whatsapp.net';
 };
+const normalizeJid = (value) => String(value || '').toLowerCase().replace(/:\\d+(?=@)/, '');
+const sameIdentity = (participant, sock) => {
+  const botIds = new Set([sock.user?.id, sock.user?.lid, phoneJid(sock.user?.phoneNumber)].filter(Boolean).map(normalizeJid));
+  return [participant?.id, participant?.jid, participant?.lid, phoneJid(participant?.phoneNumber)]
+    .filter(Boolean).some(value => botIds.has(normalizeJid(value)));
+};
 const sameNumber = (a, b) => {
   const left = digits(a);
   const right = digits(b);
@@ -89,8 +95,7 @@ async function memberForNumber(sock, groupId, number) {
   );
   if (!participant) return { jid: phoneJid(number), aliases: [phoneJid(number)].filter(Boolean), present: false, botAdmin: participants.some(p => p.admin && (p.id === sock.user?.id || p.jid === sock.user?.id)) };
   const aliases = [...new Set([participant.id, participant.jid, participant.lid, participant.phoneNumber, phoneJid(participant.phoneNumber || number)].filter(Boolean))];
-  const botDigits = digits(sock.user?.id?.split('@')[0] || sock.user?.phoneNumber);
-  const bot = participants.find(p => [p.id, p.jid, p.lid, p.phoneNumber].some(v => sameNumber(v, botDigits)));
+  const bot = participants.find(p => sameIdentity(p, sock));
   return { jid: participant.id || participant.jid || phoneJid(number), aliases, present: true, botAdmin: Boolean(bot?.admin), participant };
 }
 
@@ -112,7 +117,7 @@ async function groupCommand(sock, chat, prefix, args) {
     const [settings, profile, bans] = await Promise.all([getBotSettings(), getGroupProfile(groupId), getBans(groupId)]);
     const enabled = Object.hasOwn(settings.groupOverrides || {}, groupId) ? settings.groupOverrides[groupId] : settings.groupsEnabled !== false;
     const metadata = await sock.groupMetadata(groupId);
-    const bot = (metadata.participants || []).find(p => p.admin && [p.id,p.jid,p.lid].some(v => sameNumber(v, digits(sock.user?.id?.split('@')[0]))));
+    const bot = (metadata.participants || []).find(p => p.admin && sameIdentity(p, sock));
     return send(sock, chat, `${group.subject}
 Bot: ${enabled ? 'ON' : 'OFF'}
 Tone: ${profile.tone || 'adaptive'}
@@ -146,8 +151,8 @@ Bot-managed bans: ${Object.keys(bans).length}`);
     if (!number || !phoneJid(number)) return send(sock, chat, `Use an international number, e.g. ${prefix}group ${group.subject} ${action} 2567XXXXXXXX`);
     const member = await memberForNumber(sock, groupId, number);
     if (action === 'warnings') {
-      const count = await getWarningCount(groupId, member.jid);
-      return send(sock, chat, `Warnings for ${number}: ${count}`);
+      const counts = await Promise.all(member.aliases.map(alias => getWarningCount(groupId, alias)));
+      return send(sock, chat, `Warnings for ${number}: ${Math.max(0, ...counts)}`);
     }
     if (action === 'unban') {
       const bans = await getBans(groupId);
