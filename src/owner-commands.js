@@ -1,10 +1,10 @@
 import {
   getBotSettings, updateBotSettings, isGroupEnabled,
-  getGroup, getGroupStyle, getGroupProfile, getWarningCount,
+  getGroup, getGroupStyle, getGroupProfile,
   getBans, addBan, removeBan, resetGroupData, setGroupTone,
   clearLearnedStyle
 } from './store.js';
-import { warnMember, removeMember } from './moderation.js';
+import { warnMember, removeMember, getWarningCount } from './moderation.js';
 
 const digits = (value) => String(value || '').replace(/\D/g, '');
 const phoneJid = (value) => {
