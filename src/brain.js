@@ -259,7 +259,7 @@ function fallback(text, mood, chatId = null) {
   if (mood === 'possibly upset or seeking support') {
     return 'I hear you. Want to talk about it?' ;
   }
-  return geminiQuotaExhausted ? 'My free AI request limit is reached for now.' : 'I can’t reach my AI service right now.';
+  return 'I’m having trouble reaching my AI service right now. Please try again shortly.';
 }
 
 const RETRYABLE_GEMINI_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
@@ -368,7 +368,10 @@ async function askGemini(groupId, style, profile, mood, proactive, customInstruc
 }
 
 async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payload }) {
-  if (!apiKey) return null;
+  if (!apiKey) {
+    console.warn(`Spi_tech ${provider}: API key is missing; skipping provider.`);
+    return null;
+  }
   const messages = [
     { role: 'system', content: payload.systemInstruction?.parts?.map((p) => p.text || '').join('\\n') || '' },
     ...(payload.contents || []).map((item) => ({
@@ -376,33 +379,50 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
       content: item.parts?.map((p) => p.text || '').join('\\n') || ''
     }))
   ].filter((m) => m.content);
+
   try {
+    console.info(`Spi_tech ${provider}: sending request; model=${model}, messages=${messages.length}.`);
+    const isGptOss = model.startsWith('openai/gpt-oss-');
+    const requestBody = {
+      model,
+      messages,
+      ...(isGptOss
+        ? { max_completion_tokens: payload.generationConfig?.maxOutputTokens || 120, reasoning_effort: 'low' }
+        : { max_tokens: payload.generationConfig?.maxOutputTokens || 120, temperature: payload.generationConfig?.temperature ?? 0.8 })
+    };
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         authorization: `Bearer ${apiKey}`,
-        ...(provider === 'openrouter' ? {
+        ...(provider.toLowerCase() === 'openrouter' ? {
           'HTTP-Referer': 'https://spi-tech-5c59.onrender.com',
           'X-Title': 'Spi_tech'
         } : {})
       },
-      body: JSON.stringify({
-        model,
-        messages,
-        max_tokens: payload.generationConfig?.maxOutputTokens || 120,
-        temperature: payload.generationConfig?.temperature ?? 0.8
-      }),
-      signal: AbortSignal.timeout(20000)
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(25000)
     });
     if (!response.ok) {
       const details = await response.text().catch(() => '');
-      console.error(`Spi_tech ${provider} error: HTTP ${response.status}.`, details.slice(0, 350));
+      console.error(`Spi_tech ${provider} error: HTTP ${response.status}.`, details.slice(0, 500));
       return null;
     }
+
     const data = await response.json();
-    const answer = data.choices?.[0]?.message?.content;
-    return typeof answer === 'string' && answer.trim() ? answer.trim() : null;
+    const message = data.choices?.[0]?.message;
+    const rawAnswer = message?.content;
+    const answer = typeof rawAnswer === 'string'
+      ? rawAnswer.trim()
+      : Array.isArray(rawAnswer)
+        ? rawAnswer.map((part) => typeof part === 'string' ? part : part?.text || '').join('').trim()
+        : '';
+    if (!answer) {
+      console.error(`Spi_tech ${provider}: HTTP success but response contained no text.`);
+      return null;
+    }
+    console.info(`Spi_tech ${provider}: response received successfully.`);
+    return answer;
   } catch (error) {
     console.error(`Spi_tech ${provider} request failed:`, error.message);
     return null;
