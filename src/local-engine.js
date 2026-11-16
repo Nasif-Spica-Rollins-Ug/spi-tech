@@ -5,7 +5,7 @@ function normalizeForMatching(input) {
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[0@]/g, (c) => c === '0' ? 'o' : 'a')
-    .replace(/[!1]/g, (c) => c === '1' ? 'i' : 'i')
+    .replace(/1/g, 'i')
     .replace(/\b(ph)uck\b/g, 'fuck')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .replace(/([\p{L}])\1{2,}/gu, '$1$1')
@@ -25,7 +25,7 @@ const insultPatterns = [
 export function bluntComeback(input) {
   const value = normalizeForMatching(input);
   if (!value) return null;
-  const compact = value.replace(/\\s+/g, '');
+  const compact = value.replace(/\s+/g, '');
   for (const item of insultPatterns) {
     if (item.pattern.test(value) || item.pattern.test(compact)) {
       const index = [...value].reduce((sum, char) => sum + char.codePointAt(0), 0) % item.replies.length;
