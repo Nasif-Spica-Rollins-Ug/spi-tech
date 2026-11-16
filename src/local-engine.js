@@ -25,8 +25,9 @@ const insultPatterns = [
 export function bluntComeback(input) {
   const value = normalizeForMatching(input);
   if (!value) return null;
+  const compact = value.replace(/\\s+/g, '');
   for (const item of insultPatterns) {
-    if (item.pattern.test(value)) {
+    if (item.pattern.test(value) || item.pattern.test(compact)) {
       const index = [...value].reduce((sum, char) => sum + char.codePointAt(0), 0) % item.replies.length;
       return item.replies[index];
     }
