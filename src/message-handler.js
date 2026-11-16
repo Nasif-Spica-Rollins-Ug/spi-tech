@@ -235,77 +235,9 @@ export async function handleMessage(sock, message) {
     const isOwner = Boolean(ownerDigits && senderAliases.includes(ownerDigits));
 
     if (isOwner && privateText.startsWith(prefix)) {
-      const commandText = privateText.slice(prefix.length).trim();
-      const firstSpace = commandText.search(/\s/);
-      const action = (firstSpace === -1 ? commandText : commandText.slice(0, firstSpace)).toLowerCase();
-      const targetName = firstSpace === -1 ? '' : commandText.slice(firstSpace).trim();
-
-      if (action === 'status' && !targetName) {
-        const settings = await getBotSettings();
-        const overrides = Object.values(settings.groupOverrides || {});
-        const enabledOverrides = overrides.filter(Boolean).length;
-        const disabledOverrides = overrides.length - enabledOverrides;
-        return sock.sendMessage(remoteJid, {
-          text: `Spi_tech status:\\nAll groups: ${settings.groupsEnabled ? 'ON' : 'OFF'}\\nAll private chats: ${settings.privateEnabled ? 'ON' : 'OFF'}\\nIndividual group overrides: ${enabledOverrides} ON, ${disabledOverrides} OFF.`
-        });
-      }
-
-      if (action === 'start' || action === 'stop') {
-        const enabled = action === 'start';
-        if (!targetName) {
-          await updateBotSettings((settings) => ({
-            ...settings,
-            groupsEnabled: enabled,
-            privateEnabled: enabled,
-            groupOverrides: {}
-          }));
-          return sock.sendMessage(remoteJid, {
-            text: enabled
-              ? 'Spi_tech is now ON in all groups and private chats.'
-              : 'Spi_tech is now PAUSED in all groups and private chats.'
-          });
-        }
-
-        if (targetName.toLowerCase() === 'private') {
-          await updateBotSettings((settings) => ({
-            ...settings,
-            privateEnabled: enabled
-          }));
-          return sock.sendMessage(remoteJid, {
-            text: `Spi_tech is now ${enabled ? 'ON' : 'OFF'} in all private chats.`
-          });
-        }
-
-        let groups = {};
-        try {
-          groups = await sock.groupFetchAllParticipating();
-        } catch (error) {
-          console.error('Spi_tech could not load group names:', error.message);
-        }
-        const requestedName = targetName.toLocaleLowerCase();
-        const matches = Object.entries(groups).filter(([, group]) =>
-          String(group.subject || '').trim().toLocaleLowerCase() === requestedName
-        );
-        if (matches.length !== 1) {
-          return sock.sendMessage(remoteJid, {
-            text: matches.length > 1
-              ? 'More than one group has that name. Please use a more distinctive group name.'
-              : `I couldn't find a group named "${targetName}". Check the group name and try again.`
-          });
-        }
-
-        const [groupId] = matches[0];
-        await updateBotSettings((settings) => ({
-          ...settings,
-          groupOverrides: {
-            ...(settings.groupOverrides || {}),
-            [groupId]: enabled
-          }
-        }));
-        return sock.sendMessage(remoteJid, {
-          text: `Spi_tech is now ${enabled ? 'ON' : 'OFF'} in "${targetName}".`
-        });
-      }
+      const handled = await handleOwnerCommand(sock, remoteJid, privateText.slice(prefix.length), prefix);
+      if (handled) return;
+      return sock.sendMessage(remoteJid, { text: `Unknown owner command. Send ${prefix}help to see the control panel.` });
     }
 
     // The verified owner can always talk privately; other private chats remain opt-in.
