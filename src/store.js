@@ -13,7 +13,8 @@ const emptyStore = () => ({
   botSettings: {
     groupsEnabled: true,
     privateEnabled: false,
-    groupOverrides: {}
+    groupOverrides: {},
+    aiMode: 'auto'
   }
 });
 
@@ -34,7 +35,8 @@ async function readStore() {
       botSettings: {
         ...emptyStore().botSettings,
         ...(parsed.botSettings || {}),
-        groupOverrides: parsed.botSettings?.groupOverrides || {}
+        groupOverrides: parsed.botSettings?.groupOverrides || {},
+      aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto'
       }
     };
   } catch (error) {
@@ -226,4 +228,16 @@ export async function isGroupEnabled(groupId) {
     return settings.groupOverrides[groupId] === true;
   }
   return settings.groupsEnabled !== false;
+}
+
+export async function resetGroupData(groupId) {
+  return serialize(async () => {
+    const db = await readStore();
+    delete db.groups[groupId];
+    delete db.bans[groupId];
+    delete db.wordCounts[groupId];
+    if (db.botSettings?.groupOverrides) delete db.botSettings.groupOverrides[groupId];
+    await writeStore(db);
+    return true;
+  });
 }
