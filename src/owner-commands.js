@@ -6,7 +6,7 @@ import {
 } from './store.js';
 import { warnMember, removeMember } from './moderation.js';
 
-const digits = (value) => String(value || '').replace(/\\D/g, '');
+const digits = (value) => String(value || '').replace(/\D/g, '');
 const phoneJid = (value) => {
   let number = digits(value);
   if (number.startsWith('2560')) number = '256' + number.slice(4);
@@ -104,7 +104,7 @@ async function groupCommand(sock, chat, prefix, args) {
   if (!matches.length) return send(sock, chat, 'I could not match that group name. Use !groups first.');
   const [groupId, group] = matches[0];
   const rest = input.slice(String(group.subject || '').length).trim();
-  const [actionRaw, ...params] = rest.split(/\\s+/);
+  const [actionRaw, ...params] = rest.split(/\s+/);
   const action = (actionRaw || '').toLowerCase();
   if (!action) return send(sock, chat, formatGroupMenu(group.subject, prefix));
 
@@ -177,7 +177,7 @@ Bot-managed bans: ${Object.keys(bans).length}`);
 }
 
 export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') {
-  const [rawAction, ...args] = String(commandText || '').trim().split(/\\s+/);
+  const [rawAction, ...args] = String(commandText || '').trim().split(/\s+/);
   const action = (rawAction || '').toLowerCase();
   if (!action) return true;
 
@@ -242,7 +242,7 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
     try { groups = await listGroups(sock); }
     catch (error) { console.error('Owner groups command failed:', error.message); await send(sock, chat, 'I could not load groups right now.'); return true; }
     const rows = Object.values(groups).map(g => `• ${g.subject || '(unnamed group)'}`).sort();
-    await send(sock, chat, rows.length ? `Your groups ( ${rows.length} ):\\n${rows.join('\\n')}\\n\\nUse ${prefix}group <exact group name> for controls.` : 'Spi_tech is not currently in any groups.');
+    await send(sock, chat, rows.length ? `Your groups ( ${rows.length} ):\n${rows.join('\n')}\n\nUse ${prefix}group <exact group name> for controls.` : 'Spi_tech is not currently in any groups.');
     return true;
   }
   if (action === 'group') {
@@ -251,7 +251,7 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
     return true;
   }
   if (['groupinfo','memory','learned','resetgroup'].includes(action)) {
-    const name = args.join(' ').replace(/\\s+confirm$/i, '').trim();
+    const name = args.join(' ').replace(/\s+confirm$/i, '').trim();
     if (!name) { await send(sock, chat, `Usage: ${prefix}${action} <exact group name>`); return true; }
     const resolved = await resolveGroup(sock, name, chat);
     if (!resolved) return true;
