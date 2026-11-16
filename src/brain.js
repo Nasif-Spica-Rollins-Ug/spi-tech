@@ -367,6 +367,89 @@ async function askGemini(groupId, style, profile, mood, proactive, customInstruc
   return backup.answer;
 }
 
+async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payload }) {
+  if (!apiKey) return null;
+  const messages = [
+    { role: 'system', content: payload.systemInstruction?.parts?.map((p) => p.text || '').join('\\n') || '' },
+    ...(payload.contents || []).map((item) => ({
+      role: item.role === 'model' ? 'assistant' : 'user',
+      content: item.parts?.map((p) => p.text || '').join('\\n') || ''
+    }))
+  ].filter((m) => m.content);
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${apiKey}`,
+        ...(provider === 'openrouter' ? {
+          'HTTP-Referer': 'https://spi-tech-5c59.onrender.com',
+          'X-Title': 'Spi_tech'
+        } : {})
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        max_tokens: payload.generationConfig?.maxOutputTokens || 120,
+        temperature: payload.generationConfig?.temperature ?? 0.8
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) {
+      const details = await response.text().catch(() => '');
+      console.error(`Spi_tech ${provider} error: HTTP ${response.status}.`, details.slice(0, 350));
+      return null;
+    }
+    const data = await response.json();
+    const answer = data.choices?.[0]?.message?.content;
+    return typeof answer === 'string' && answer.trim() ? answer.trim() : null;
+  } catch (error) {
+    console.error(`Spi_tech ${provider} request failed:`, error.message);
+    return null;
+  }
+}
+
+// Provider order: Groq primary, existing Gemini backup, optional OpenRouter backup.
+// Missing keys and exhausted providers are skipped without blocking local replies.
+async function askAIProviders(groupId, style, profile, mood, proactive, customInstructions = null) {
+  const history = recentContext.get(groupId) || [];
+  if (!history.length) return null;
+  const payload = {
+    systemInstruction: {
+      parts: [{ text: customInstructions || instructions(mood, style, profile, proactive) }]
+    },
+    contents: history,
+    generationConfig: { maxOutputTokens: 100, temperature: 0.85 }
+  };
+
+  if (process.env.GROQ_API_KEY) {
+    const groqAnswer = await requestOpenAICompatible({
+      provider: 'Groq',
+      apiKey: process.env.GROQ_API_KEY,
+      model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+      endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+      payload
+    });
+    if (groqAnswer) return groqAnswer;
+  } else {
+    console.warn('Spi_tech: GROQ_API_KEY is not configured; skipping primary provider.');
+  }
+
+  const geminiAnswer = await askGemini(groupId, style, profile, mood, proactive, customInstructions);
+  if (geminiAnswer) return geminiAnswer;
+
+  if (process.env.OPENROUTER_API_KEY) {
+    return await requestOpenAICompatible({
+      provider: 'openrouter',
+      apiKey: process.env.OPENROUTER_API_KEY,
+      model: process.env.OPENROUTER_MODEL || 'openrouter/free',
+      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+      payload
+    });
+  }
+  return null;
+}
+
 export async function think(
   groupId,
   userText,
@@ -396,7 +479,7 @@ export async function think(
 
     if (text && !alreadyInContext) addMessage(groupId, 'user', text);
 
-    const answer = await askGemini(groupId, style, profile, mood, proactive);
+    const answer = await askAIProviders(groupId, style, profile, mood, proactive);
     if (answer) {
       if (answer.trim() === '[[SILENT]]') return null;
       rememberBotReply(groupId, answer);
@@ -471,7 +554,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
   try {
     addMessage(chatId, 'user', text);
     const profile = { tone: 'adaptive' };
-    const answer = await askGemini(
+    const answer = await askAIProviders(
       chatId,
       [],
       profile,
