@@ -3,6 +3,7 @@ import { getGroupStyle, getGroupProfile } from './store.js';
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
 const groupCooldowns = new Map();
+let geminiQuotaExhausted = false;
 
 const MAX_CONTEXT_MESSAGES = 20;
 // A swipe-reply to one of the bot's messages opens a private conversational
@@ -218,8 +219,34 @@ when it did not.
 ${proactiveInstructions}`;
 }
 
-function fallback(text, mood) {
+function bluntComeback(text) {
   const value = String(text || '').trim().toLowerCase();
+  if (/\b(go to hell|go to h[e3]ll)\b/.test(value)) return 'You first.';
+  if (/\b(fuck\s*(you|u)|f\s*u)\b/.test(value)) return 'Fuck you too.';
+  if (/\b(fuck off|piss off)\b/.test(value)) return 'Make me.';
+  if (/\b(shut up)\b/.test(value)) return 'You first. Try it.';
+  return null;
+}
+
+function planFallback(text, chatId) {
+  if (!/\bplan\s+(ki|gani|nni|what)\b|\bwhat'?s the plan\b/i.test(text)) return null;
+  const history = recentContext.get(chatId) || [];
+  const previous = history.slice(0, -1).reverse().find((entry) =>
+    entry.parts?.some((part) => /\b(plan|arrangement|meeting|meet up)\b/i.test(part.text || ''))
+  );
+  if (previous) {
+    const excerpt = String(previous.parts?.map((part) => part.text || '').join(' ') || '').slice(0, 140);
+    return excerpt ? `Earlier you mentioned: ${excerpt}` : 'We mentioned a plan earlier.';
+  }
+  return 'No plan has been discussed here yet. Which plan?';
+}
+
+function fallback(text, mood, chatId = null) {
+  const value = String(text || '').trim().toLowerCase();
+  const blunt = bluntComeback(value);
+  if (blunt) return blunt;
+  const planReply = planFallback(value, chatId);
+  if (planReply) return planReply;
   if (/\b(who (made|created|built) you|who is your creator|who owns you)\b/.test(value)) {
     return 'I was created by Nasif Spica Rollins.';
   }
@@ -237,7 +264,7 @@ function fallback(text, mood) {
   if (mood === 'possibly upset or seeking support') {
     return 'I hear you. Want to talk about it?' ;
   }
-  return `My AI is busy rn. Try me again in a bit.`;
+  return geminiQuotaExhausted ? 'My free AI request limit is reached for now.' : 'I can’t reach my AI service right now.';
 }
 
 const RETRYABLE_GEMINI_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
@@ -276,6 +303,12 @@ async function requestGeminiModel(model, apiKey, payload, attempts = 2) {
       }
 
       const details = await response.text().catch(() => '');
+      const dailyQuotaExceeded = response.status === 429 && /free_tier_requests|per day|daily.*limit|limit.*per day/i.test(details);
+      if (dailyQuotaExceeded) {
+        geminiQuotaExhausted = true;
+        console.error('Spi_tech: Gemini free-tier daily request quota is exhausted; pausing AI requests until service restart.');
+        return { answer: null, retryable: false };
+      }
       const retryable = RETRYABLE_GEMINI_STATUSES.has(response.status);
       console.error(
         `Spi_tech Gemini API error: model=${model}, HTTP ${response.status}, attempt=${attempt}.`,
@@ -299,6 +332,7 @@ async function requestGeminiModel(model, apiKey, payload, attempts = 2) {
 }
 
 async function askGemini(groupId, style, profile, mood, proactive, customInstructions = null) {
+  if (geminiQuotaExhausted) return null;
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
@@ -350,6 +384,11 @@ export async function think(
   if (now - last < 3000) return null;
   groupCooldowns.set(groupId, now);
 
+  const blunt = bluntComeback(text);
+  if (blunt) { rememberBotReply(groupId, blunt); return blunt; }
+  const planReply = planFallback(text, groupId);
+  if (planReply) { rememberBotReply(groupId, planReply); return planReply; }
+
   const mood = detectMood(text);
 
   try {
@@ -371,7 +410,7 @@ export async function think(
   }
 
   if (proactive) return null;
-  return fallback(text, mood);
+  return fallback(text, mood, groupId);
 }
 
 
@@ -424,6 +463,11 @@ export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
   if (now - last < 1500) return null;
   groupCooldowns.set(cooldownKey, now);
 
+  const blunt = bluntComeback(text);
+  if (blunt) { addMessage(chatId, 'user', text); rememberBotReply(chatId, blunt); return blunt; }
+  const planReply = planFallback(text, chatId);
+  if (planReply) { addMessage(chatId, 'user', text); rememberBotReply(chatId, planReply); return planReply; }
+
   const mood = detectMood(text);
   try {
     addMessage(chatId, 'user', text);
@@ -445,7 +489,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
     console.error('Spi_tech private brain error:', error.message);
   }
 
-  const reply = fallback(text, mood);
+  const reply = fallback(text, mood, chatId);
   rememberBotReply(chatId, reply);
   return reply;
 }
