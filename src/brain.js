@@ -372,8 +372,9 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
     console.warn(`Spi_tech ${provider}: API key is missing; skipping provider.`);
     return null;
   }
+  const isGptOss = model.startsWith('openai/gpt-oss-');
   const messages = [
-    { role: 'system', content: payload.systemInstruction?.parts?.map((p) => p.text || '').join('\\n') || '' },
+    { role: isGptOss ? 'developer' : 'system', content: payload.systemInstruction?.parts?.map((p) => p.text || '').join('\\n') || '' },
     ...(payload.contents || []).map((item) => ({
       role: item.role === 'model' ? 'assistant' : 'user',
       content: item.parts?.map((p) => p.text || '').join('\\n') || ''
@@ -382,12 +383,11 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
 
   try {
     console.info(`Spi_tech ${provider}: sending request; model=${model}, messages=${messages.length}.`);
-    const isGptOss = model.startsWith('openai/gpt-oss-');
     const requestBody = {
       model,
       messages,
       ...(isGptOss
-        ? { max_completion_tokens: payload.generationConfig?.maxOutputTokens || 120, reasoning_effort: 'low' }
+        ? { max_completion_tokens: Math.max(1024, payload.generationConfig?.maxOutputTokens || 120), reasoning_effort: 'low' }
         : { max_tokens: payload.generationConfig?.maxOutputTokens || 120, temperature: payload.generationConfig?.temperature ?? 0.8 })
     };
     const response = await fetch(endpoint, {
