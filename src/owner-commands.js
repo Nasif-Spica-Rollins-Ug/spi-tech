@@ -13,7 +13,7 @@ const phoneJid = (value) => {
   if (number.length < 7 || number.length > 15) return null;
   return number + '@s.whatsapp.net';
 };
-const normalizeJid = (value) => String(value || '').toLowerCase().replace(/:\\d+(?=@)/, '');
+const normalizeJid = (value) => String(value || '').toLowerCase().replace(/:\d+(?=@)/, '');
 const sameIdentity = (participant, sock) => {
   const botIds = new Set([sock.user?.id, sock.user?.lid, phoneJid(sock.user?.phoneNumber)].filter(Boolean).map(normalizeJid));
   return [participant?.id, participant?.jid, participant?.lid, phoneJid(participant?.phoneNumber)]
