@@ -1,4 +1,4 @@
-import { getGroupStyle, getGroupProfile } from './store.js';
+import { getGroupStyle, getGroupProfile, getBotSettings } from './store.js';
 import { bluntComeback, localConversationReply } from './local-engine.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
@@ -442,7 +442,10 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
     generationConfig: { maxOutputTokens: 100, temperature: 0.85 }
   };
 
-  if (process.env.GROQ_API_KEY) {
+  const settings = await getBotSettings();
+  const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
+
+  if (mode !== 'gemini' && process.env.GROQ_API_KEY) {
     const groqAnswer = await requestOpenAICompatible({
       provider: 'Groq',
       apiKey: process.env.GROQ_API_KEY,
@@ -455,10 +458,12 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
     console.warn('Spi_tech: GROQ_API_KEY is not configured; skipping primary provider.');
   }
 
-  const geminiAnswer = await askGemini(groupId, style, profile, mood, proactive, customInstructions);
-  if (geminiAnswer) return geminiAnswer;
+  if (mode !== 'groq') {
+    const geminiAnswer = await askGemini(groupId, style, profile, mood, proactive, customInstructions);
+    if (geminiAnswer) return geminiAnswer;
+  }
 
-  if (process.env.OPENROUTER_API_KEY) {
+  if (mode === 'auto' && process.env.OPENROUTER_API_KEY) {
     return await requestOpenAICompatible({
       provider: 'openrouter',
       apiKey: process.env.OPENROUTER_API_KEY,
