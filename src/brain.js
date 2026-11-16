@@ -1,4 +1,5 @@
 import { getGroupStyle, getGroupProfile } from './store.js';
+import { bluntComeback, localConversationReply } from './local-engine.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
@@ -219,14 +220,6 @@ when it did not.
 ${proactiveInstructions}`;
 }
 
-function bluntComeback(text) {
-  const value = String(text || '').trim().toLowerCase();
-  if (/\b(go to hell|go to h[e3]ll)\b/.test(value)) return 'You first.';
-  if (/\b(fuck\s*(you|u)|f\s*u)\b/.test(value)) return 'Fuck you too.';
-  if (/\b(fuck off|piss off)\b/.test(value)) return 'Make me.';
-  if (/\b(shut up)\b/.test(value)) return 'You first. Try it.';
-  return null;
-}
 
 function planFallback(text, chatId) {
   if (!/\bplan\s+(ki|gani|nni|what)\b|\bwhat'?s the plan\b/i.test(text)) return null;
@@ -245,6 +238,8 @@ function fallback(text, mood, chatId = null) {
   const value = String(text || '').trim().toLowerCase();
   const blunt = bluntComeback(value);
   if (blunt) return blunt;
+  const localReply = localConversationReply(text, mood);
+  if (localReply) return localReply;
   const planReply = planFallback(value, chatId);
   if (planReply) return planReply;
   if (/\b(who (made|created|built) you|who is your creator|who owns you)\b/.test(value)) {
@@ -386,6 +381,8 @@ export async function think(
 
   const blunt = bluntComeback(text);
   if (blunt) { rememberBotReply(groupId, blunt); return blunt; }
+  const localReply = localConversationReply(text, detectMood(text));
+  if (localReply) { rememberBotReply(groupId, localReply); return localReply; }
   const planReply = planFallback(text, groupId);
   if (planReply) { rememberBotReply(groupId, planReply); return planReply; }
 
@@ -465,6 +462,8 @@ export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
 
   const blunt = bluntComeback(text);
   if (blunt) { addMessage(chatId, 'user', text); rememberBotReply(chatId, blunt); return blunt; }
+  const localReply = localConversationReply(text, detectMood(text));
+  if (localReply) { addMessage(chatId, 'user', text); rememberBotReply(chatId, localReply); return localReply; }
   const planReply = planFallback(text, chatId);
   if (planReply) { addMessage(chatId, 'user', text); rememberBotReply(chatId, planReply); return planReply; }
 
