@@ -1,4 +1,5 @@
 import { getGroupStyle, getGroupProfile } from './store.js';
+import { bluntComeback, localConversationReply } from './local-engine.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
@@ -219,14 +220,6 @@ when it did not.
 ${proactiveInstructions}`;
 }
 
-function bluntComeback(text) {
-  const value = String(text || '').trim().toLowerCase();
-  if (/\b(go to hell|go to h[e3]ll)\b/.test(value)) return 'You first.';
-  if (/\b(fuck\s*(you|u)|f\s*u)\b/.test(value)) return 'Fuck you too.';
-  if (/\b(fuck off|piss off)\b/.test(value)) return 'Make me.';
-  if (/\b(shut up)\b/.test(value)) return 'You first. Try it.';
-  return null;
-}
 
 function planFallback(text, chatId) {
   if (!/\bplan\s+(ki|gani|nni|what)\b|\bwhat'?s the plan\b/i.test(text)) return null;
@@ -245,6 +238,8 @@ function fallback(text, mood, chatId = null) {
   const value = String(text || '').trim().toLowerCase();
   const blunt = bluntComeback(value);
   if (blunt) return blunt;
+  const localReply = localConversationReply(text, mood);
+  if (localReply) return localReply;
   const planReply = planFallback(value, chatId);
   if (planReply) return planReply;
   if (/\b(who (made|created|built) you|who is your creator|who owns you)\b/.test(value)) {
@@ -372,6 +367,89 @@ async function askGemini(groupId, style, profile, mood, proactive, customInstruc
   return backup.answer;
 }
 
+async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payload }) {
+  if (!apiKey) return null;
+  const messages = [
+    { role: 'system', content: payload.systemInstruction?.parts?.map((p) => p.text || '').join('\\n') || '' },
+    ...(payload.contents || []).map((item) => ({
+      role: item.role === 'model' ? 'assistant' : 'user',
+      content: item.parts?.map((p) => p.text || '').join('\\n') || ''
+    }))
+  ].filter((m) => m.content);
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${apiKey}`,
+        ...(provider === 'openrouter' ? {
+          'HTTP-Referer': 'https://spi-tech-5c59.onrender.com',
+          'X-Title': 'Spi_tech'
+        } : {})
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        max_tokens: payload.generationConfig?.maxOutputTokens || 120,
+        temperature: payload.generationConfig?.temperature ?? 0.8
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) {
+      const details = await response.text().catch(() => '');
+      console.error(`Spi_tech ${provider} error: HTTP ${response.status}.`, details.slice(0, 350));
+      return null;
+    }
+    const data = await response.json();
+    const answer = data.choices?.[0]?.message?.content;
+    return typeof answer === 'string' && answer.trim() ? answer.trim() : null;
+  } catch (error) {
+    console.error(`Spi_tech ${provider} request failed:`, error.message);
+    return null;
+  }
+}
+
+// Provider order: Groq primary, existing Gemini backup, optional OpenRouter backup.
+// Missing keys and exhausted providers are skipped without blocking local replies.
+async function askAIProviders(groupId, style, profile, mood, proactive, customInstructions = null) {
+  const history = recentContext.get(groupId) || [];
+  if (!history.length) return null;
+  const payload = {
+    systemInstruction: {
+      parts: [{ text: customInstructions || instructions(mood, style, profile, proactive) }]
+    },
+    contents: history,
+    generationConfig: { maxOutputTokens: 100, temperature: 0.85 }
+  };
+
+  if (process.env.GROQ_API_KEY) {
+    const groqAnswer = await requestOpenAICompatible({
+      provider: 'Groq',
+      apiKey: process.env.GROQ_API_KEY,
+      model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+      endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+      payload
+    });
+    if (groqAnswer) return groqAnswer;
+  } else {
+    console.warn('Spi_tech: GROQ_API_KEY is not configured; skipping primary provider.');
+  }
+
+  const geminiAnswer = await askGemini(groupId, style, profile, mood, proactive, customInstructions);
+  if (geminiAnswer) return geminiAnswer;
+
+  if (process.env.OPENROUTER_API_KEY) {
+    return await requestOpenAICompatible({
+      provider: 'openrouter',
+      apiKey: process.env.OPENROUTER_API_KEY,
+      model: process.env.OPENROUTER_MODEL || 'openrouter/free',
+      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+      payload
+    });
+  }
+  return null;
+}
+
 export async function think(
   groupId,
   userText,
@@ -386,6 +464,8 @@ export async function think(
 
   const blunt = bluntComeback(text);
   if (blunt) { rememberBotReply(groupId, blunt); return blunt; }
+  const localReply = localConversationReply(text, detectMood(text));
+  if (localReply) { rememberBotReply(groupId, localReply); return localReply; }
   const planReply = planFallback(text, groupId);
   if (planReply) { rememberBotReply(groupId, planReply); return planReply; }
 
@@ -399,7 +479,7 @@ export async function think(
 
     if (text && !alreadyInContext) addMessage(groupId, 'user', text);
 
-    const answer = await askGemini(groupId, style, profile, mood, proactive);
+    const answer = await askAIProviders(groupId, style, profile, mood, proactive);
     if (answer) {
       if (answer.trim() === '[[SILENT]]') return null;
       rememberBotReply(groupId, answer);
@@ -465,6 +545,8 @@ export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
 
   const blunt = bluntComeback(text);
   if (blunt) { addMessage(chatId, 'user', text); rememberBotReply(chatId, blunt); return blunt; }
+  const localReply = localConversationReply(text, detectMood(text));
+  if (localReply) { addMessage(chatId, 'user', text); rememberBotReply(chatId, localReply); return localReply; }
   const planReply = planFallback(text, chatId);
   if (planReply) { addMessage(chatId, 'user', text); rememberBotReply(chatId, planReply); return planReply; }
 
@@ -472,7 +554,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
   try {
     addMessage(chatId, 'user', text);
     const profile = { tone: 'adaptive' };
-    const answer = await askGemini(
+    const answer = await askAIProviders(
       chatId,
       [],
       profile,
