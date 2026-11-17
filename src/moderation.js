@@ -43,7 +43,15 @@ export async function warnMember(sock, groupId, userId, reason) {
     count >= limit &&
     process.env.AUTO_REMOVE_REPEAT_OFFENDERS === 'true'
   ) {
-    await removeMember(sock, groupId, userId);
+    try {
+      await removeMember(sock, groupId, userId);
+    } catch (error) {
+      // A warning must still succeed when the bot lacks removal permissions.
+      console.error('Spi_tech could not remove a repeat offender:', error.message);
+      await sock.sendMessage(groupId, {
+        text: 'I reached the warning limit, but I could not remove the member. Please check my group admin permissions.'
+      });
+    }
   }
 
   return count;
