@@ -1,5 +1,5 @@
 import { getGroupStyle, getGroupProfile, getBotSettings } from './store.js';
-import { bluntComeback, localConversationReply } from './local-engine.js';
+import { bluntComeback, localConversationReply, addNaturalLugandaPrefix } from './local-engine.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
@@ -133,8 +133,13 @@ Do not assume someone's feelings or diagnose them.
 
 Group language hints: ${style.length ? style.join(', ') : 'not learned yet'}.
 
-Use the group's actual language mix. Prefer English when appropriate and
-use only occasional natural Luganda; never force Luganda into every reply.
+Use the group's actual language mix. English may be the main language,
+but in ordinary casual group banter usually begin with one very short,
+natural Luganda acknowledgement such as "Kale", "Yee", "Nedda", or "Bambi",
+then continue in English or the group's mixed language. Keep Luganda to that
+small opening; do not turn the whole reply into Luganda or repeat the prefix
+in every message. Skip it for serious, urgent, technical, or detailed factual
+answers, and adapt when the group clearly prefers another language.
 
 Understand East African and international informal speech, code-switching,
 and shorthand. Expressions such as "plan ki?", "plan gani?", "plan nni?",
@@ -490,7 +495,7 @@ export async function think(
   const blunt = bluntComeback(text);
   if (blunt) { rememberBotReply(groupId, blunt); return blunt; }
   const localReply = localConversationReply(text, detectMood(text));
-  if (localReply) { rememberBotReply(groupId, localReply); return localReply; }
+  if (localReply) { const reply = addNaturalLugandaPrefix(localReply, text); rememberBotReply(groupId, reply); return reply; }
   const planReply = planFallback(text, groupId);
   if (planReply) { rememberBotReply(groupId, planReply); return planReply; }
 
@@ -507,15 +512,16 @@ export async function think(
     const answer = await askAIProviders(groupId, style, profile, mood, proactive);
     if (answer) {
       if (answer.trim() === '[[SILENT]]') return null;
-      rememberBotReply(groupId, answer);
-      return answer.slice(0, 500);
+      const reply = addNaturalLugandaPrefix(answer, text);
+      rememberBotReply(groupId, reply);
+      return reply.slice(0, 500);
     }
   } catch (error) {
     console.error('Spi_tech brain error:', error.message);
   }
 
   if (proactive) return null;
-  return fallback(text, mood, groupId);
+  return addNaturalLugandaPrefix(fallback(text, mood, groupId), text);
 }
 
 
