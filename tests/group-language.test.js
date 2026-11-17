@@ -21,3 +21,11 @@ test('serious or urgent messages are not prefixed', () => {
 test('existing Luganda openings are not duplicated', () => {
   assert.equal(addNaturalLugandaPrefix('Kale, alright.', 'haha'), 'Kale, alright.');
 });
+
+test('casual group questions can still receive a Luganda opening', () => {
+  assert.match(addNaturalLugandaPrefix('I am good, you?', 'haha?'), /^Kale, /);
+});
+
+test('technical explanations stay clear without an unnecessary prefix', () => {
+  assert.equal(addNaturalLugandaPrefix('Artificial intelligence is...', 'Explain artificial intelligence'), 'Artificial intelligence is...');
+});
