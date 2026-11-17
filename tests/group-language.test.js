@@ -29,3 +29,7 @@ test('casual group questions can still receive a Luganda opening', () => {
 test('technical explanations stay clear without an unnecessary prefix', () => {
   assert.equal(addNaturalLugandaPrefix('Artificial intelligence is...', 'Explain artificial intelligence'), 'Artificial intelligence is...');
 });
+
+test('empty replies remain empty', () => {
+  assert.equal(addNaturalLugandaPrefix('', 'haha'), '');
+});
