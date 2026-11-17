@@ -44,6 +44,9 @@ export function addNaturalLugandaPrefix(reply, input) {
   if (/[?？]/u.test(message) || /^(who|what|when|where|why|how|which|is|are|was|were|do|does|did|can|could|would|will|should)\b/i.test(message)) return answer;
   if (/\b(emergency|urgent|hospital|sick|ill|pain|died|death|funeral|sorry for your loss|suicide|hurt|scared|afraid|help me|serious)\b/i.test(message)) return answer;
   if (/^(kale|yee|yyee|nedda|bambi|weewa|gyebale|oli otya)\b[,!\s]/i.test(answer)) return answer;
+  // Keep Luganda occasional rather than mechanically prefixing every turn.
+  const score = [...message.toLowerCase()].reduce((sum, char) => sum + char.codePointAt(0), 0);
+  if (score % 3 !== 0) return answer;
   const prefix = /^(yes|yeah|yep|yup|sure|true|exactly)\b/i.test(message)
     ? 'Yee,'
     : /^(no|nope|nah|not really)\b/i.test(message)
