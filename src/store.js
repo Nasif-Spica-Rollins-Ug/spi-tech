@@ -26,7 +26,16 @@ let storeTableReady = null;
 async function getPersistentStore() {
   if (!process.env.DATABASE_URL) return null;
   if (!storePool) storePool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } });
-  if (!storeTableReady) storeTableReady = storePool.query('CREATE TABLE IF NOT EXISTS public.spi_tech_store (id text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+  if (!storeTableReady) {
+    storeTableReady = storePool
+      .query('CREATE TABLE IF NOT EXISTS public.spi_tech_store (id text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())')
+      .catch((error) => {
+        // Do not permanently cache a rejected initialization promise. A later
+        // request may succeed after a transient database/network interruption.
+        storeTableReady = null;
+        throw error;
+      });
+  }
   await storeTableReady;
   return storePool;
 }

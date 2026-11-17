@@ -160,12 +160,12 @@ Bot-managed bans: ${Object.keys(bans).length}`);
       for (const key of Object.keys(bans)) if (sameNumber(key.split('@')[0], number)) removed = (await removeBan(groupId, key)) || removed;
       return send(sock, chat, removed ? `Ban lifted for ${number}.` : `${number} was not on the bot-managed ban list.`);
     }
-    if (!member.botAdmin) return send(sock, chat, 'I need to be a group admin before I can remove members.');
     if (action === 'warn') {
       const reason = params.slice(1).join(' ') || 'Owner warning';
       await warnMember(sock, groupId, member.jid, reason);
       return;
     }
+    if (!member.botAdmin) return send(sock, chat, 'I need to be a group admin before I can remove members.');
     if (action === 'ban') {
       for (const alias of member.aliases) await addBan(groupId, alias, 'Owner-issued ban');
     }

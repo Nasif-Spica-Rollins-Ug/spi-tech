@@ -35,6 +35,26 @@ export function bluntComeback(input) {
   return null;
 }
 
+// Add one restrained Luganda touch to casual group banter. This is deliberately
+// skipped for questions, serious/supportive messages, and technical requests.
+export function addNaturalLugandaPrefix(reply, input) {
+  const answer = String(reply || '').trim();
+  const message = String(input || '').trim();
+  if (!answer || !message || message.length > 160) return answer;
+  if (/\b(emergency|urgent|hospital|sick|ill|pain|died|death|funeral|sorry for your loss|suicide|hurt|scared|afraid|help me|serious)\b/i.test(message)) return answer;
+  if (/\b(explain in detail|step by step|artificial intelligence|programming|javascript|python|database|algorithm|equation|calculate|diagnosis|medical advice)\b/i.test(message)) return answer;
+  if (/^(kale|yee|yyee|nedda|bambi|weewa|gyebale|oli otya)\b[,!\s]/i.test(answer)) return answer;
+  // Keep Luganda occasional rather than mechanically prefixing every turn.
+  const score = [...message.toLowerCase()].reduce((sum, char) => sum + char.codePointAt(0), 0);
+  if (score % 3 !== 0) return answer;
+  const prefix = /^(yes|yeah|yep|yup|sure|true|exactly)\b/i.test(message)
+    ? 'Yee,'
+    : /^(no|nope|nah|not really)\b/i.test(message)
+      ? 'Nedda,'
+      : 'Kale,';
+  return `${prefix} ${answer}`;
+}
+
 export function localConversationReply(input, mood = 'neutral or unclear') {
   const value = normalizeForMatching(input);
   if (!value) return null;

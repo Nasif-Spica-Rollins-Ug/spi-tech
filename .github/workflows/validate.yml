@@ -24,3 +24,5 @@ jobs:
           node --check src/brain.js
           node --check src/moderation.js
           node --check src/store.js
+          node --check src/local-engine.js
+          node --check src/owner-commands.js
