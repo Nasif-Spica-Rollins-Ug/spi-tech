@@ -41,8 +41,8 @@ export function addNaturalLugandaPrefix(reply, input) {
   const answer = String(reply || '').trim();
   const message = String(input || '').trim();
   if (!answer || !message || message.length > 160) return answer;
-  if (/[?？]/u.test(message) || /^(who|what|when|where|why|how|which|is|are|was|were|do|does|did|can|could|would|will|should)\b/i.test(message)) return answer;
   if (/\b(emergency|urgent|hospital|sick|ill|pain|died|death|funeral|sorry for your loss|suicide|hurt|scared|afraid|help me|serious)\b/i.test(message)) return answer;
+  if (/\b(explain in detail|step by step|artificial intelligence|programming|javascript|python|database|algorithm|equation|calculate|diagnosis|medical advice)\b/i.test(message)) return answer;
   if (/^(kale|yee|yyee|nedda|bambi|weewa|gyebale|oli otya)\b[,!\s]/i.test(answer)) return answer;
   // Keep Luganda occasional rather than mechanically prefixing every turn.
   const score = [...message.toLowerCase()].reduce((sum, char) => sum + char.codePointAt(0), 0);
