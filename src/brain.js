@@ -379,10 +379,10 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
   }
   const isGptOss = model.startsWith('openai/gpt-oss-');
   const messages = [
-    { role: isGptOss ? 'developer' : 'system', content: payload.systemInstruction?.parts?.map((p) => p.text || '').join('\\n') || '' },
+    { role: isGptOss ? 'developer' : 'system', content: payload.systemInstruction?.parts?.map((p) => p.text || '').join('\n') || '' },
     ...(payload.contents || []).map((item) => ({
       role: item.role === 'model' ? 'assistant' : 'user',
-      content: item.parts?.map((p) => p.text || '').join('\\n') || ''
+      content: item.parts?.map((p) => p.text || '').join('\n') || ''
     }))
   ].filter((m) => m.content);
 
