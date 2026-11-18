@@ -30,6 +30,7 @@ import {
 
 import { handleOwnerCommand } from './owner-commands.js';
 import { processIncomingMedia } from './media.js';
+import { isLikelyEnglish } from './local-engine.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -278,12 +279,20 @@ export async function handleMessage(sock, message) {
     return;
   }
   if (incomingMedia?.text) {
+    if (incomingMedia.kind === 'audio' && !isLikelyEnglish(incomingMedia.text)) {
+      console.log('Spi_tech: ignoring a non-English or unclear voice transcript.');
+      return;
+    }
     const mediaContext = incomingMedia.kind === 'image'
       ? `[A group member shared an image. Visual contents: ${incomingMedia.text}]`
       : `[A group member shared a voice note. Transcript: ${incomingMedia.text}]`;
     text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
   }
   if (!text) return;
+  if (!text.startsWith(prefix) && !isLikelyEnglish(text)) {
+    console.log('Spi_tech: ignoring a non-English or unclear group message.');
+    return;
+  }
 
   const isCommand = text.startsWith(prefix);
   const { isAdmin, botIsAdmin, participants } =
@@ -502,6 +511,11 @@ export async function handleMessage(sock, message) {
   const quotedText = contextInfo.quotedMessage
     ? getText({ message: contextInfo.quotedMessage }).trim()
     : '';
+  if (!isLikelyEnglish(text) || (quotedText && !isLikelyEnglish(quotedText))) {
+    console.log('Spi_tech: ignoring a non-English or unclear group message.');
+    return;
+  }
+
   const speaker = message.pushName || sender.split('@')[0];
   const senderIdentity = [...identityKeys(sender)][0] || sender;
 

@@ -1,5 +1,35 @@
 // Deterministic local response layer. Runs before Gemini in group and private chats.
 // Keep vocabulary explicit and expandable; avoid matching substrings inside unrelated words.
+const englishClueWords = new Set((
+  `a about above after again against all am an and any are around as at be because been before being below between both but by can could did do does doing down during each few for from further get got had has have having he her here hers him his how i if in into is it its itself just me more most my myself no nor not of off on once only or other our ours out over own same she should so some such than that the their theirs them themselves then there these they this those through to too under until up very was we were what when where which while who whom why will with you your yours yes okay ok hi hey hello thanks thank thankyou please sorry morning evening tonight today tomorrow yesterday now later already really maybe probably still also just people person group chat message messages meeting plan time thing things anyone someone somebody everybody everyone good great fine cool nice sure right correct exactly done work worked working go going come coming need want like know think thought understand understood mean means said says tell ask asking answer answers help explain happen happened happening happenning happened use using make made take took see saw look looking say said talk talking spoke speak speaking friend friends guys bro mate man woman women he she they them it we us me my i you our their can could would should may might must not dont don't cant can't won't isn't aren't wasn't weren't didn't haven't hasn't what's who's how's i'm you're we're they're i've you've we've that's there's here's it'll we'll they'll they're`.split(/\s+/)
+));
+const nonEnglishMarkers = new Set((
+  'kale yee nedda bambi weewa gyebale webale oli otya oli otya nnyo naye wano munange banange nnyo nyo kati ate oba leka tugende tufunye tufanyeje mpola mukwano ssebo nyabo mazima awo eyo eno nze ggwe ffe mmwe bo tuli muli ndi oli ki kiki kiwo kiino kiwandiiko kubanga bwe kubanga kubanga bwetyo bwetyo nnyo nnyo nnyo genda enda zako oli musiru'.split(/\s+/)
+));
+
+/**
+ * Conservative English gate for group replies. Short common acknowledgements
+ * are allowed; longer messages need clear English vocabulary and no common
+ * Luganda markers. Ambiguous or code-switched text is ignored.
+ */
+export function isLikelyEnglish(input) {
+  const words = String(input || '').toLowerCase().match(/[\p{L}']+/gu) || [];
+  if (!words.length) return false;
+  if (words.some((word) => nonEnglishMarkers.has(word))) return false;
+
+  const shortEnglish = new Set([
+    'hi', 'hey', 'hello', 'yo', 'ok', 'okay', 'yes', 'yeah', 'yep', 'yup',
+    'no', 'nope', 'nah', 'lol', 'lmao', 'haha', 'thanks', 'thank', 'thx',
+    'ty', 'please', 'sorry', 'morning', 'evening', 'night', 'bye', 'later',
+    'sure', 'cool', 'nice', 'great', 'fine', 'done', 'bro', 'guys', 'true',
+    'exactly', 'right', 'welcome', 'congrats', 'congratulations'
+  ]);
+  if (words.length <= 2) return words.every((word) => shortEnglish.has(word) || englishClueWords.has(word));
+
+  const clues = words.filter((word) => englishClueWords.has(word)).length;
+  return clues >= 1 && clues / words.length >= 0.25;
+}
+
 function normalizeForMatching(input) {
   return String(input || '')
     .normalize('NFKC')
@@ -18,7 +48,7 @@ const insultPatterns = [
   { pattern: /\b(fuck you|fuck u|f u|fu|fuck off|f off|f off|piss off|motherfucker|mother fucker|muthafucka|mf|asshole|arsehole|bastard|dickhead|dumbass|jackass|piece of shit|son of a bitch|shithead|prick|wanker|twat)\b/, replies: ['Watch your mouth. Or don’t.', 'That your best shot?', 'You done?'] },
   { pattern: /\b(shut up|stfu|s t f u)\b/, replies: ['Make me.', 'You first.'] },
   { pattern: /\b(you are stupid|you re stupid|ur stupid|idiot|moron|fool|imbecile|clown)\b/, replies: ['Look who’s talking.', 'Try a better one.'] },
-  { pattern: /\b(genda eyo|oli musiru|oli musiru nnyo|enda zako|potea|wewe ni mjinga|mjinga|malaya)\b/, replies: ['Sooka wewe.', 'Keep that energy.'] },
+  { pattern: /\b(potea|wewe ni mjinga|mjinga|malaya)\b/, replies: ['Sooka wewe.', 'Keep that energy.'] },
   { pattern: /\b(vete|va te faire foutre|idiot|imbecile|mierda|vete al carajo|filho da puta|vai se ferrar|puta)\b/, replies: ['That all you got?', 'Back at you.'] }
 ];
 
@@ -33,26 +63,6 @@ export function bluntComeback(input) {
     }
   }
   return null;
-}
-
-// Add one restrained Luganda touch to casual group banter. This is deliberately
-// skipped for questions, serious/supportive messages, and technical requests.
-export function addNaturalLugandaPrefix(reply, input) {
-  const answer = String(reply || '').trim();
-  const message = String(input || '').trim();
-  if (!answer || !message || message.length > 160) return answer;
-  if (/\b(emergency|urgent|hospital|sick|ill|pain|died|death|funeral|sorry for your loss|suicide|hurt|scared|afraid|help me|serious)\b/i.test(message)) return answer;
-  if (/\b(explain in detail|step by step|artificial intelligence|programming|javascript|python|database|algorithm|equation|calculate|diagnosis|medical advice)\b/i.test(message)) return answer;
-  if (/^(kale|yee|yyee|nedda|bambi|weewa|gyebale|oli otya)\b[,!\s]/i.test(answer)) return answer;
-  // Keep Luganda occasional rather than mechanically prefixing every turn.
-  const score = [...message.toLowerCase()].reduce((sum, char) => sum + char.codePointAt(0), 0);
-  if (score % 3 !== 0) return answer;
-  const prefix = /^(yes|yeah|yep|yup|sure|true|exactly)\b/i.test(message)
-    ? 'Yee,'
-    : /^(no|nope|nah|not really)\b/i.test(message)
-      ? 'Nedda,'
-      : 'Kale,';
-  return `${prefix} ${answer}`;
 }
 
 export function localConversationReply(input, mood = 'neutral or unclear') {
