@@ -1,5 +1,5 @@
 import { getGroupStyle, getGroupProfile, getBotSettings } from './store.js';
-import { bluntComeback, localConversationReply, addNaturalLugandaPrefix } from './local-engine.js';
+import { bluntComeback, localConversationReply, isLikelyEnglish } from './local-engine.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
@@ -131,28 +131,14 @@ ${tones[profile.tone] || tones.adaptive}
 Emotional cue: ${mood}. This is only an uncertain text-based signal.
 Do not assume someone's feelings or diagnose them.
 
-Group language hints: ${style.length ? style.join(', ') : 'not learned yet'}.
+Group language policy: English only. Never use Luganda or another language.
+Only respond to messages that are clearly written in English. If a message is
+not English, is mixed with another language, or its meaning is uncertain,
+return exactly [[SILENT]]. Do not guess, translate, or invent meaning.
 
-Use the group's actual language mix. English may be the main language,
-but in ordinary casual group banter usually begin with one very short,
-natural Luganda acknowledgement such as "Kale", "Yee", "Nedda", or "Bambi",
-then continue in English or the group's mixed language. Keep Luganda to that
-small opening; do not turn the whole reply into Luganda or repeat the prefix
-in every message. Skip it for serious, urgent, technical, or detailed factual
-answers, and adapt when the group clearly prefers another language.
-
-Understand East African and international informal speech, code-switching,
-and shorthand. Expressions such as "plan ki?", "plan gani?", "plan nni?",
-"what's the plan?", "tufanyeje?", "now what?", and "so what's next?" often
-ask what the next step or arrangement is. Interpret them from the recent
-group conversation: if a plan was discussed, summarise it; if no plan is
-known, say so briefly and ask what they mean. Do not mistake these phrases
-for meaningless text or invent a plan.
-
-Understand common worldwide texting slang and abbreviations, including
-forms such as 2de, 2morrow, 4ne, pliz, becoz, btw, rn, idk, ngl, lol and fr.
-Use them sparingly and naturally when they fit the speaker and context; do
-not cram slang into every sentence. Understand slang from context too.
+Understand common English texting slang and abbreviations such as btw, rn,
+idk, ngl, lol and fr when the surrounding sentence makes the meaning clear.
+Use slang sparingly and naturally.
 
 Keep replies extremely short and natural: usually a short phrase or one
 sentence, ideally 2–8 words. Match the exact conversational moment. If someone says "hello there", reply only "How are you?" Do not add a
@@ -226,8 +212,8 @@ return exactly [[SILENT]].
 For questions about what happened, what someone missed, who said something,
 or what is going on in this group, use ONLY the recent conversation history
 provided for this WhatsApp group. Never fill gaps with guesses or outside
-information. If the chat does not contain the answer, say briefly that it
-isn't clear from the chat.
+information. If the chat does not clearly contain the answer, return exactly
+[[SILENT]] rather than guessing or giving an unrelated answer.
 
 For general-knowledge questions asked in the group, answer from your general
 knowledge even when you were not named. Keep the answer short unless asked
@@ -532,7 +518,7 @@ export async function think(
   const flirtReply = playfulFlirtReply(text);
   if (flirtReply) { rememberBotReply(groupId, flirtReply); return flirtReply; }
   const localReply = localConversationReply(text, detectMood(text));
-  if (localReply) { const reply = addNaturalLugandaPrefix(localReply, text); rememberBotReply(groupId, reply); return reply; }
+  if (localReply) { rememberBotReply(groupId, localReply); return localReply; }
   const planReply = planFallback(text, groupId);
   if (planReply) { rememberBotReply(groupId, planReply); return planReply; }
 
@@ -558,7 +544,7 @@ export async function think(
   }
 
   if (proactive) return null;
-  return addNaturalLugandaPrefix(fallback(text, mood, groupId), text);
+  return null;
 }
 
 
