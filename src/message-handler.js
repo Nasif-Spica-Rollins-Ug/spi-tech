@@ -223,18 +223,6 @@ export async function handleMessage(sock, message) {
   // The owner's private chat is Spi_tech's control centre.
   if (remoteJid.endsWith('@s.whatsapp.net') || remoteJid.endsWith('@lid')) {
     let privateText = getText(message).trim();
-    const privateMedia = await processIncomingMedia(sock, message);
-    if (privateMedia?.error) {
-      await sock.sendMessage(remoteJid, { text: `I received your ${privateMedia.kind}, but couldn't process it: ${privateMedia.error}` });
-      return;
-    }
-    if (privateMedia?.text) {
-      const mediaContext = privateMedia.kind === 'image'
-        ? `[The user sent an image. Visual contents: ${privateMedia.text}]`
-        : `[Voice note transcript: ${privateMedia.text}]`;
-      privateText = [mediaContext, privateText && `Caption: ${privateText}`].filter(Boolean).join('\n');
-    }
-    if (!privateText) return;
 
     const ownerDigits = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
     const senderAliases = [
@@ -257,6 +245,21 @@ export async function handleMessage(sock, message) {
     // The verified owner can always talk privately; other private chats remain opt-in.
     const settings = await getBotSettings();
     if ((!isOwner && !settings.privateEnabled) || privateText.startsWith(prefix)) return;
+
+    // Only process private media when this private conversation is permitted.
+    const privateMedia = await processIncomingMedia(sock, message);
+    if (privateMedia?.error) {
+      await sock.sendMessage(remoteJid, { text: `I received your ${privateMedia.kind}, but couldn't process it: ${privateMedia.error}` });
+      return;
+    }
+    if (privateMedia?.text) {
+      const mediaContext = privateMedia.kind === 'image'
+        ? `[The user sent an image. Visual contents: ${privateMedia.text}]`
+        : `[Voice note transcript: ${privateMedia.text}]`;
+      privateText = [mediaContext, privateText && `Caption: ${privateText}`].filter(Boolean).join('\n');
+    }
+    if (!privateText) return;
+
     const answer = await thinkPrivate(remoteJid, privateText, { isOwner });
     if (answer) await sock.sendMessage(remoteJid, { text: answer });
     return;
@@ -301,7 +304,7 @@ export async function handleMessage(sock, message) {
   if (!isCommand) await learnWords(remoteJid, text);
 
   // Automatic moderation never overrides group-admin messages or commands.
-  if (!isAdmin && !isCommand) {
+  if (!isAdmin && !isCommand && !incomingMedia) {
     if (bool(process.env.AUTO_REMOVE_LINKS ?? 'true') && containsLink(text)) {
       if (botIsAdmin) {
         await sock.sendMessage(remoteJid, { delete: message.key });
