@@ -538,7 +538,7 @@ export async function handleMessage(sock, message) {
 
   const questionDetected = isQuestionLike(text);
 
-  if (isMentioned || addressedByName || isReplyToBot || inDirectConversation || questionDetected) {
+  if (isMentioned || addressedByName || isReplyToBot || inDirectConversation || questionDetected || Boolean(incomingMedia)) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
