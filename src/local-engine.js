@@ -1,33 +1,41 @@
 // Deterministic local response layer. Runs before Gemini in group and private chats.
-// Keep vocabulary explicit and expandable; avoid matching substrings inside unrelated words.
-const englishClueWords = new Set((
-  `a about above after again against all am an and any are around as at be because been before being below between both but by can could did do does doing down during each few for from further get got had has have having he her here hers him his how i if in into is it its itself just me more most my myself no nor not of off on once only or other our ours out over own same she should so some such than that the their theirs them themselves then there these they this those through to too under until up very was we were what when where which while who whom why will with you your yours yes okay ok hi hey hello thanks thank thankyou please sorry morning evening tonight today tomorrow yesterday now later already really maybe probably still also just people person group chat message messages meeting plan time thing things anyone someone somebody everybody everyone good great fine cool nice sure right correct exactly done work worked working go going come coming need want like know think thought understand understood mean means said says tell ask asking answer answers help explain happen happened happening happenning happened use using make made take took see saw look looking say said talk talking spoke speak speaking friend friends guys bro mate man woman women he she they them it we us me my i you our their can could would should may might must not dont don't cant can't won't isn't aren't wasn't weren't didn't haven't hasn't what's who's how's i'm you're we're they're i've you've we've that's there's here's it'll we'll they'll they're`.split(/\s+/)
-));
-const nonEnglishMarkers = new Set((
-  'kale yee nedda bambi weewa gyebale webale oli otya oli otya nnyo naye wano munange banange nnyo nyo kati ate oba leka tugende tufunye tufanyeje mpola mukwano ssebo nyabo mazima awo eyo eno nze ggwe ffe mmwe bo tuli muli ndi oli ki kiki kiwo kiino kiwandiiko kubanga bwe kubanga kubanga bwetyo bwetyo nnyo nnyo nnyo genda enda zako oli musiru'.split(/\s+/)
-));
+// This is a casual-English signal list, not a grammar or professional-writing test.
+const englishClueWords = new Set('a about above after again against all am an and any are around as at be because been before being below between both but by can could did do does doing down during each few for from further get got had has have having he her here hers him his how i if in into is it its itself just me more most my myself no nor not of off on once only or other our ours out over own same she should so some such than that the their theirs them themselves then there these they this those through to too under until up very was we were what when where which while who whom why will with you your yours yes okay ok hi hey hello thanks thank thankyou please sorry morning evening tonight today tomorrow yesterday now later already really maybe probably still also people person group chat message messages meeting plan time thing things anyone someone somebody everybody everyone good great fine cool nice sure right correct exactly done work worked working go going come coming need want like know think thought understand understood mean means said says tell ask asking answer answers help explain happen happened happening use using make made take took see saw look looking say talk talking spoke speak speaking friend friends guys bro mate man woman women them us our their would may might must dont don't cant can't won't isn't aren't wasn't weren't didn't haven't hasn't what's who's how's i'm you're we're they're i've you've we've that's there's here's it'll we'll they'll im ur u r cuz coz gonna wanna gotta finna lowkey highkey tryna gotcha lemme gimme kinda sorta yall y'all ain't dunno cause bc btw rn idk ngl imo imho tbh fr ong bruh fam dude bro sis bestie mate lol lmao lmfao imfao rofl haha hahaha hehe omg omfg wtf tf af ffs smh istg fml asap lmk wyd wya hbu wbu hmu ikr nvm jk thx ty pls plz sry sup yup yep nah nope yea yeah ya luv lyk bcuz fkn fuck fucking fucked shit shitty damn hell bitch bastard ass asshole piss pissed crap dick dickhead dumbass mf stfu gtfo wth wdym 2moro 2day 2nite 4real b4 l8r dead crazy funny wild legit literally mood same bet slay sus cap nocap facts frfr period chill vibe vibes'.split(/\s+/));
+const nonEnglishMarkers = new Set('kale yee nedda bambi weewa gyebale webale oli otya nnyo naye wano munange banange kati ate oba leka tugende tufunye mpola mukwano ssebo nyabo mazima awo eyo eno nze ggwe ffe mmwe bo tuli muli ndi ki kiki kubanga bwetyo genda zako musiru'.split(/\s+/));
 
 /**
- * Conservative English gate for group replies. Short common acknowledgements
- * are allowed; longer messages need clear English vocabulary and no common
- * Luganda markers. Ambiguous or code-switched text is ignored.
+ * A permissive English/casual-text gate. It accepts slang, abbreviations,
+ * typos, emojis, and ordinary profanity; it is not a grammar checker.
+ * Known Luganda markers still cause mixed-language messages to be ignored.
  */
 export function isLikelyEnglish(input) {
-  const words = String(input || '').toLowerCase().match(/[\p{L}']+/gu) || [];
+  const words = String(input || '').toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
   if (!words.length) return false;
   if (words.some((word) => nonEnglishMarkers.has(word))) return false;
 
   const shortEnglish = new Set([
-    'hi', 'hey', 'hello', 'yo', 'ok', 'okay', 'yes', 'yeah', 'yep', 'yup',
-    'no', 'nope', 'nah', 'lol', 'lmao', 'haha', 'thanks', 'thank', 'thx',
-    'ty', 'please', 'sorry', 'morning', 'evening', 'night', 'bye', 'later',
-    'sure', 'cool', 'nice', 'great', 'fine', 'done', 'bro', 'guys', 'true',
-    'exactly', 'right', 'welcome', 'congrats', 'congratulations'
+    'hi', 'hey', 'hello', 'yo', 'sup', 'ok', 'okay', 'yes', 'yeah', 'yea',
+    'yep', 'yup', 'no', 'nope', 'nah', 'lol', 'lmao', 'lmfao', 'imfao',
+    'rofl', 'haha', 'hehe', 'omg', 'wtf', 'tf', 'bruh', 'bro', 'fam',
+    'thanks', 'thank', 'thx', 'ty', 'please', 'pls', 'plz', 'sorry', 'sry',
+    'morning', 'evening', 'night', 'bye', 'later', 'rn', 'idk', 'ngl',
+    'fr', 'ong', 'ikr', 'smh', 'wyd', 'wya', 'hbu', 'wbu', 'hmu', 'lmk',
+    'tbh', 'imo', 'nvm', 'jk', 'bet', 'facts', 'mood', 'same', 'cool',
+    'nice', 'great', 'fine', 'done', 'guys', 'true', 'exactly', 'right',
+    'welcome', 'congrats', 'congratulations', 'fuck', 'shit', 'damn',
+    'hell', 'bitch', 'ass', 'af', 'ffs', 'stfu', 'gtfo', '2moro',
+    '2day', '2nite', '4real', 'b4', 'l8r', 'u', 'ur', 'lyk', 'cuz',
+    'coz', 'bc', 'yall', "y'all", "ain't", 'gonna', 'wanna', 'gotta',
+    'finna', 'lowkey', 'highkey', 'fkn'
   ]);
-  if (words.length <= 2) return words.every((word) => shortEnglish.has(word) || englishClueWords.has(word));
+  if (words.length <= 3) {
+    return words.every((word) => shortEnglish.has(word) || englishClueWords.has(word));
+  }
 
-  const clues = words.filter((word) => englishClueWords.has(word)).length;
-  return clues >= 1 && clues / words.length >= 0.25;
+  const clues = words.filter((word) =>
+    englishClueWords.has(word) || shortEnglish.has(word)
+  ).length;
+  return clues >= 1 && clues / words.length >= 0.2;
 }
 
 function normalizeForMatching(input) {
