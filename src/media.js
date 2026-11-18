@@ -14,7 +14,7 @@ function isRetryable(error) {
   return error?.name === 'AbortError'
     || error?.name === 'TimeoutError'
     || /fetch failed|network|temporar|timed? ?out/i.test(error?.message || '')
-    || [429, 500, 502, 503, 504].some((status) =>
+    || [408, 429, 500, 502, 503, 504].some((status) =>
       String(error?.message || '').includes(`HTTP ${status}`)
     );
 }
@@ -104,7 +104,7 @@ async function askGeminiForMedia({ apiKey, model, mimeType, bytes, prompt }) {
   }
   if (lastError?.name === 'TimeoutError' || lastError?.name === 'AbortError'
       || /aborted due to timeout/i.test(lastError?.message || '')) {
-    throw new Error('Gemini took too long to analyse the media after two attempts. Please try again shortly.');
+    throw new Error('Gemini took too long to analyse the media after three attempts. Please try again shortly.');
   }
   throw lastError;
 }
@@ -139,6 +139,38 @@ async function transcribeWithGroq(bytes, mimeType) {
   const result = await response.json();
   const transcript = String(result.text || '').trim();
   return transcript || null;
+}
+
+/**
+ * Transcribe with the normal multimodal model first, then switch to Google's
+ * dedicated transcription model only after a transient provider failure.
+ * This keeps image handling and the text-response model untouched.
+ */
+export async function transcribeWithGeminiFallback({ apiKey, mimeType, bytes, prompt }) {
+  const primaryModel = process.env.GEMINI_MEDIA_MODEL || 'gemini-3.5-flash-lite';
+  const fallbackModel = process.env.GEMINI_TRANSCRIPTION_MODEL || 'gemini-3.5-transcribe';
+
+  try {
+    return await askGeminiForMedia({
+      apiKey, model: primaryModel, mimeType, bytes, prompt
+    });
+  } catch (primaryError) {
+    if (!isRetryable(primaryError) || fallbackModel === primaryModel) {
+      throw primaryError;
+    }
+    console.warn(
+      `Spi_tech: Gemini voice model ${primaryModel} unavailable; trying dedicated transcription model ${fallbackModel}.`
+    );
+    try {
+      return await askGeminiForMedia({
+        apiKey, model: fallbackModel, mimeType, bytes, prompt
+      });
+    } catch (fallbackError) {
+      throw new Error(
+        `Gemini voice transcription failed on both models. Primary: ${primaryError.message}; fallback: ${fallbackError.message}`
+      );
+    }
+  }
 }
 
 /**
@@ -198,10 +230,8 @@ export async function processIncomingMedia(sock, message) {
     }
     if (!transcript && process.env.GEMINI_API_KEY) {
       stage = 'Gemini voice transcription';
-      const model = process.env.GEMINI_MEDIA_MODEL || 'gemini-3.5-flash-lite';
-      transcript = await askGeminiForMedia({
+      transcript = await transcribeWithGeminiFallback({
         apiKey: process.env.GEMINI_API_KEY,
-        model,
         mimeType,
         bytes,
         prompt: 'Transcribe this audio faithfully. Preserve Luganda, English, Swahili and code-switching as spoken. Do not translate, paraphrase, or invent words. Return only the transcript. If speech is unclear, mark the uncertain portion.'
