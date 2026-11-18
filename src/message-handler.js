@@ -302,42 +302,6 @@ export async function handleMessage(sock, message) {
   );
   const isReplyToBot = identitiesMatch(identityKeys(contextInfo.participant), botKeys);
 
-  // Limit human-to-human tagging to three per sender, per group, per local day.
-  // Commands (including moderation commands) and mentions directed at the bot are exempt.
-  if (!isCommand && mentionedJids.length) {
-    const mentionTargets = [...new Set(
-      mentionedJids
-        .filter((id) => !identitiesMatch(identityKeys(id), botKeys))
-        .map((id) => normalizeJid(id))
-        .filter(Boolean)
-    )];
-    if (mentionTargets.length) {
-      const mentionSender = [...identityKeys(
-        sender,
-        message.key?.participantAlt,
-        message.key?.senderPn
-      )][0] || sender;
-      const quota = await consumeDailyMentionQuota(
-        remoteJid,
-        mentionSender,
-        mentionTargets.length,
-        3
-      );
-      if (!quota.allowed) {
-        if (botIsAdmin) {
-          await sock.sendMessage(remoteJid, { delete: message.key });
-        }
-        const resetZone = process.env.BOT_TIME_ZONE || 'Africa/Kampala';
-        await sock.sendMessage(remoteJid, {
-          text: botIsAdmin
-            ? `Daily tag limit reached. You can tag other members 3 times per day in this group; your limit resets at midnight (${resetZone}).`
-            : `Daily tag limit reached. You can tag other members 3 times per day in this group. I need admin permissions to remove extra-tag messages.`
-        });
-        return;
-      }
-    }
-  }
-
   if (!isCommand) await learnWords(remoteJid, text);
 
   // Automatic moderation never overrides group-admin messages or commands.
@@ -533,6 +497,42 @@ export async function handleMessage(sock, message) {
 
     // Unknown commands are ignored and never sent to the AI.
     return;
+  }
+
+  // Limit human-to-human tagging to three per sender, per group, per local day.
+  // Commands (including moderation commands) and mentions directed at the bot are exempt.
+  if (!isCommand && mentionedJids.length) {
+    const mentionTargets = [...new Set(
+      mentionedJids
+        .filter((id) => !identitiesMatch(identityKeys(id), botKeys))
+        .map((id) => normalizeJid(id))
+        .filter(Boolean)
+    )];
+    if (mentionTargets.length) {
+      const mentionSender = [...identityKeys(
+        sender,
+        message.key?.participantAlt,
+        message.key?.senderPn
+      )][0] || sender;
+      const quota = await consumeDailyMentionQuota(
+        remoteJid,
+        mentionSender,
+        mentionTargets.length,
+        3
+      );
+      if (!quota.allowed) {
+        if (botIsAdmin) {
+          await sock.sendMessage(remoteJid, { delete: message.key });
+        }
+        const resetZone = process.env.BOT_TIME_ZONE || 'Africa/Kampala';
+        await sock.sendMessage(remoteJid, {
+          text: botIsAdmin
+            ? `Daily tag limit reached. You can tag other members 3 times per day in this group; your limit resets at midnight (${resetZone}).`
+            : `Daily tag limit reached. You can tag other members 3 times per day in this group. I need admin permissions to remove extra-tag messages.`
+        });
+        return;
+      }
+    }
   }
 
   const quotedText = contextInfo.quotedMessage
