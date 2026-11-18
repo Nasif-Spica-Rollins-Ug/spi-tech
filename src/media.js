@@ -6,7 +6,7 @@ const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 60000;
 const DOWNLOAD_TIMEOUT_MS = 45000;
-const MAX_PROVIDER_ATTEMPTS = 2;
+const MAX_PROVIDER_ATTEMPTS = 3;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -99,7 +99,7 @@ async function askGeminiForMedia({ apiKey, model, mimeType, bytes, prompt }) {
       const retry = attempt < MAX_PROVIDER_ATTEMPTS && isRetryable(error);
       console.warn(`Spi_tech Gemini media attempt ${attempt} failed:`, error.message);
       if (!retry) break;
-      await sleep(1200);
+      await sleep(1200 * (2 ** (attempt - 1)));
     }
   }
   if (lastError?.name === 'TimeoutError' || lastError?.name === 'AbortError'
@@ -198,7 +198,7 @@ export async function processIncomingMedia(sock, message) {
     }
     if (!transcript && process.env.GEMINI_API_KEY) {
       stage = 'Gemini voice transcription';
-      const model = process.env.GEMINI_MEDIA_MODEL || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+      const model = process.env.GEMINI_MEDIA_MODEL || 'gemini-3.5-flash-lite';
       transcript = await askGeminiForMedia({
         apiKey: process.env.GEMINI_API_KEY,
         model,
