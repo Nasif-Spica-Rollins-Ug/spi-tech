@@ -31,7 +31,7 @@ async function download(sock, message, maxBytes) {
     message,
     'buffer',
     {},
-    { logger, reuploadRequest: sock.updateMediaMessage }
+    { logger, reuploadRequest: (msg) => sock.updateMediaMessage(msg) }
   );
   const data = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
   if (!data.length || data.length > maxBytes) {
@@ -124,10 +124,10 @@ export async function processIncomingMedia(sock, message) {
       if (Number(meta.fileLength || 0) > MAX_IMAGE_BYTES) {
         throw new Error('That image is too large. Please send an image smaller than 6 MB.');
       }
-      const bytes = await download(sock, message, MAX_IMAGE_BYTES);
       if (!process.env.GEMINI_API_KEY) {
-        throw new Error('Image understanding is not configured because the Gemini API key is unavailable.');
+        throw new Error('Image understanding is unavailable because the Gemini API key is not configured.');
       }
+      const bytes = await download(sock, message, MAX_IMAGE_BYTES);
       const model = process.env.GEMINI_MEDIA_MODEL || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
       const description = await askGeminiForMedia({
         apiKey: process.env.GEMINI_API_KEY,
@@ -144,6 +144,9 @@ export async function processIncomingMedia(sock, message) {
     if (!/^audio\//.test(mimeType)) throw new Error('The attached voice note has an unsupported audio type.');
     if (Number(meta.fileLength || 0) > MAX_AUDIO_BYTES) {
       throw new Error('That voice note is too large. Please send audio smaller than 8 MB.');
+    }
+    if (process.env.GROQ_TRANSCRIPTION_ENABLED !== 'true' && !process.env.GEMINI_API_KEY) {
+      throw new Error('Voice transcription is unavailable because no free transcription provider is configured.');
     }
     const bytes = await download(sock, message, MAX_AUDIO_BYTES);
     let transcript = null;
