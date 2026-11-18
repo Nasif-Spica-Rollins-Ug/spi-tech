@@ -26,3 +26,4 @@ jobs:
           node --check src/store.js
           node --check src/local-engine.js
           node --check src/owner-commands.js
+          node --check src/media.js

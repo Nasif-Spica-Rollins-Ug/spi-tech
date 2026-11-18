@@ -1,0 +1,174 @@
+import { downloadMediaMessage } from '@whiskeysockets/baileys';
+import pino from 'pino';
+
+const logger = pino({ level: 'silent' });
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+const REQUEST_TIMEOUT_MS = 20000;
+
+function unwrap(message) {
+  let content = message?.message || {};
+  for (let depth = 0; depth < 5; depth += 1) {
+    const wrapped =
+      content.ephemeralMessage?.message ||
+      content.viewOnceMessage?.message ||
+      content.viewOnceMessageV2?.message ||
+      content.viewOnceMessageV2Extension?.message;
+    if (!wrapped) break;
+    content = wrapped;
+  }
+  return content;
+}
+
+function mediaKind(content) {
+  if (content.imageMessage) return 'image';
+  if (content.audioMessage) return 'audio';
+  return null;
+}
+
+async function download(sock, message, maxBytes) {
+  const buffer = await downloadMediaMessage(
+    message,
+    'buffer',
+    {},
+    { logger, reuploadRequest: (msg) => sock.updateMediaMessage(msg) }
+  );
+  const data = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  if (!data.length || data.length > maxBytes) {
+    throw new Error('Media is empty or exceeds the supported size limit.');
+  }
+  return data;
+}
+
+async function askGeminiForMedia({ apiKey, model, mimeType, bytes, prompt }) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-goog-api-key': apiKey
+    },
+    body: JSON.stringify({
+      contents: [{
+        role: 'user',
+        parts: [
+          { text: prompt },
+          { inlineData: { mimeType, data: bytes.toString('base64') } }
+        ]
+      }],
+      generationConfig: { maxOutputTokens: 500, temperature: 0.2 }
+    }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Gemini media request failed (HTTP ${response.status}): ${detail.slice(0, 240)}`);
+  }
+  const result = await response.json();
+  const text = result.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text || '')
+    .join('')
+    .trim();
+  if (!text) throw new Error('Gemini returned no media understanding text.');
+  return text.slice(0, 2500);
+}
+
+async function transcribeWithGroq(bytes, mimeType) {
+  // Groq transcription is usage-billed. Keep it disabled unless the owner explicitly opts in.
+  const apiKey = process.env.GROQ_API_KEY;
+  if (process.env.GROQ_TRANSCRIPTION_ENABLED !== 'true' || !apiKey) return null;
+  const extension = mimeType.includes('ogg') ? 'ogg'
+    : mimeType.includes('mpeg') ? 'mp3'
+      : mimeType.includes('mp4') ? 'm4a'
+        : mimeType.includes('wav') ? 'wav'
+          : mimeType.includes('amr') ? 'amr' : 'audio';
+  const form = new FormData();
+  form.append('file', new Blob([bytes], { type: mimeType }), `voice-note.${extension}`);
+  form.append('model', process.env.GROQ_TRANSCRIPTION_MODEL || 'whisper-large-v3-turbo');
+  form.append('response_format', 'json');
+  form.append(
+    'prompt',
+    'Transcribe faithfully. Preserve the original language, Luganda words, English-Luganda code-switching, names and slang. Do not translate or invent missing words.'
+  );
+  const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${apiKey}` },
+    body: form,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Groq transcription failed (HTTP ${response.status}): ${detail.slice(0, 240)}`);
+  }
+  const result = await response.json();
+  const transcript = String(result.text || '').trim();
+  return transcript || null;
+}
+
+/**
+ * Converts supported WhatsApp media into bounded text for the existing brain.
+ * Errors are returned to the caller and never thrown into the message loop.
+ */
+export async function processIncomingMedia(sock, message) {
+  const content = unwrap(message);
+  const kind = mediaKind(content);
+  if (!kind) return null;
+
+  try {
+    if (kind === 'image') {
+      const meta = content.imageMessage;
+      const mimeType = String(meta.mimetype || 'image/jpeg').toLowerCase();
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+        throw new Error('This image format is not supported. Please send JPEG, PNG or WebP.');
+      }
+      if (Number(meta.fileLength || 0) > MAX_IMAGE_BYTES) {
+        throw new Error('That image is too large. Please send an image smaller than 6 MB.');
+      }
+      if (!process.env.GEMINI_API_KEY) {
+        throw new Error('Image understanding is unavailable because the Gemini API key is not configured.');
+      }
+      const bytes = await download(sock, message, MAX_IMAGE_BYTES);
+      const model = process.env.GEMINI_MEDIA_MODEL || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+      const description = await askGeminiForMedia({
+        apiKey: process.env.GEMINI_API_KEY,
+        model,
+        mimeType,
+        bytes,
+        prompt: 'Describe only what is visibly present in this image. Read visible text when legible. Do not identify real people or guess private attributes. Be concise and distinguish uncertainty.'
+      });
+      return { kind, text: description };
+    }
+
+    const meta = content.audioMessage;
+    const mimeType = String(meta.mimetype || 'audio/ogg').split(';')[0].toLowerCase();
+    if (!/^audio\//.test(mimeType)) throw new Error('The attached voice note has an unsupported audio type.');
+    if (Number(meta.fileLength || 0) > MAX_AUDIO_BYTES) {
+      throw new Error('That voice note is too large. Please send audio smaller than 8 MB.');
+    }
+    if (process.env.GROQ_TRANSCRIPTION_ENABLED !== 'true' && !process.env.GEMINI_API_KEY) {
+      throw new Error('Voice transcription is unavailable because no free transcription provider is configured.');
+    }
+    const bytes = await download(sock, message, MAX_AUDIO_BYTES);
+    let transcript = null;
+    try {
+      transcript = await transcribeWithGroq(bytes, mimeType);
+    } catch (error) {
+      console.warn('Spi_tech Groq transcription unavailable:', error.message);
+    }
+    if (!transcript && process.env.GEMINI_API_KEY) {
+      const model = process.env.GEMINI_MEDIA_MODEL || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+      transcript = await askGeminiForMedia({
+        apiKey: process.env.GEMINI_API_KEY,
+        model,
+        mimeType,
+        bytes,
+        prompt: 'Transcribe this audio faithfully. Preserve Luganda, English, Swahili and code-switching as spoken. Do not translate, paraphrase, or invent words. Return only the transcript. If speech is unclear, mark the uncertain portion.'
+      });
+    }
+    if (!transcript) throw new Error('I could not transcribe that voice note with the available free services.');
+    return { kind, text: transcript };
+  } catch (error) {
+    console.error(`Spi_tech ${kind} processing error:`, error.message);
+    return { kind, error: error.message };
+  }
+}
