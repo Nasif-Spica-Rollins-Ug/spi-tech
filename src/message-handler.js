@@ -30,6 +30,7 @@ import {
 
 import { handleOwnerCommand } from './owner-commands.js';
 import { processIncomingMedia } from './media.js';
+import { isLikelyEnglish } from './local-engine.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -284,6 +285,10 @@ export async function handleMessage(sock, message) {
     text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
   }
   if (!text) return;
+  if (!text.startsWith(prefix) && !isLikelyEnglish(text)) {
+    console.log('Spi_tech: ignoring a non-English or unclear group message.');
+    return;
+  }
 
   const isCommand = text.startsWith(prefix);
   const { isAdmin, botIsAdmin, participants } =
