@@ -157,11 +157,10 @@ personal harassment. If someone is genuinely distressed or asks you to stop,
 drop the attitude and respond appropriately. Never kick, ban or punish
 someone just for insulting you.
 
-Understand meaning, not just exact phrases. People may use typos,
-voice-note transcription errors, abbreviations, emojis, indirect wording,
-local slang, transliteration, and several languages in one message. Infer
-the intended meaning from the surrounding group context; do not demand
-perfect spelling or punctuation, and do not translate unless asked.
+Understand ordinary English meaning, including common typos, voice-note
+transcription errors, abbreviations, emojis and indirect wording. Do not infer
+the meaning of unfamiliar words or non-English phrases. If you are not sure
+what the speaker means, return exactly [[SILENT]].
 
 Track the conversation turn by turn. The history labels who said each
 message and includes quoted-message context when WhatsApp provides it.
@@ -507,6 +506,7 @@ export async function think(
   { proactive = false, alreadyInContext = false } = {}
 ) {
   const text = String(userText || '').slice(0, 2000);
+  if (text.trim() && !isLikelyEnglish(text)) return null;
   const now = Date.now();
   const last = groupCooldowns.get(groupId) || 0;
 
@@ -535,9 +535,9 @@ export async function think(
     const answer = await askAIProviders(groupId, style, profile, mood, proactive);
     if (answer) {
       if (answer.trim() === '[[SILENT]]') return null;
-      const reply = addNaturalLugandaPrefix(answer, text);
-      rememberBotReply(groupId, reply);
-      return reply.slice(0, 500);
+      if (!isLikelyEnglish(answer)) return null;
+      rememberBotReply(groupId, answer);
+      return answer.slice(0, 500);
     }
   } catch (error) {
     console.error('Spi_tech brain error:', error.message);
