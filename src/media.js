@@ -74,8 +74,9 @@ async function askGeminiForMedia({ apiKey, model, mimeType, bytes, prompt }) {
 }
 
 async function transcribeWithGroq(bytes, mimeType) {
+  // Groq transcription is usage-billed. Keep it disabled unless the owner explicitly opts in.
   const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) return null;
+  if (process.env.GROQ_TRANSCRIPTION_ENABLED !== 'true' || !apiKey) return null;
   const extension = mimeType.includes('ogg') ? 'ogg'
     : mimeType.includes('mpeg') ? 'mp3'
       : mimeType.includes('mp4') ? 'm4a'
