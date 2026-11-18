@@ -279,6 +279,10 @@ export async function handleMessage(sock, message) {
     return;
   }
   if (incomingMedia?.text) {
+    if (incomingMedia.kind === 'audio' && !isLikelyEnglish(incomingMedia.text)) {
+      console.log('Spi_tech: ignoring a non-English or unclear voice transcript.');
+      return;
+    }
     const mediaContext = incomingMedia.kind === 'image'
       ? `[A group member shared an image. Visual contents: ${incomingMedia.text}]`
       : `[A group member shared a voice note. Transcript: ${incomingMedia.text}]`;
