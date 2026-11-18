@@ -13,7 +13,7 @@ const nonEnglishMarkers = new Set((
  * Luganda markers. Ambiguous or code-switched text is ignored.
  */
 export function isLikelyEnglish(input) {
-  const words = String(input || '').toLowerCase().match(/[\\p{L}']+/gu) || [];
+  const words = String(input || '').toLowerCase().match(/[\p{L}']+/gu) || [];
   if (!words.length) return false;
   if (words.some((word) => nonEnglishMarkers.has(word))) return false;
 
