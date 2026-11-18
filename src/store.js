@@ -139,54 +139,6 @@ export async function getWarnings(groupId, userId) {
   return group.warnings?.[userId]?.length || 0;
 }
 
-/**
- * Atomically consumes a member's daily mention allowance within one group.
- * The day rolls over at midnight in BOT_TIME_ZONE (Africa/Kampala by default).
- */
-export async function consumeDailyMentionQuota(groupId, userId, mentionCount, limit = 3) {
-  const requested = Math.max(0, Math.floor(Number(mentionCount) || 0));
-  const dailyLimit = Math.max(0, Math.floor(Number(limit) || 0));
-  if (!requested) return { allowed: true, used: 0, remaining: dailyLimit };
-
-  const timeZone = process.env.BOT_TIME_ZONE || 'Africa/Kampala';
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).formatToParts(new Date());
-  const dateParts = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  const day = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
-  let outcome;
-
-  await updateGroup(groupId, (group) => {
-    if (!group.mentionUsage || group.mentionUsage.day !== day) {
-      group.mentionUsage = { day, users: {} };
-    }
-    group.mentionUsage.users ||= {};
-
-    const used = Number(group.mentionUsage.users[userId] || 0);
-    if (used + requested > dailyLimit) {
-      outcome = {
-        allowed: false,
-        used,
-        remaining: Math.max(0, dailyLimit - used)
-      };
-      return group;
-    }
-
-    const nextUsed = used + requested;
-    group.mentionUsage.users[userId] = nextUsed;
-    outcome = {
-      allowed: true,
-      used: nextUsed,
-      remaining: Math.max(0, dailyLimit - nextUsed)
-    };
-    return group;
-  });
-
-  return outcome;
-}
 
 export async function learnWords(groupId, text) {
   const words = String(text || '').toLowerCase()
