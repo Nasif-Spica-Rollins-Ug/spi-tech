@@ -167,7 +167,7 @@ export async function processIncomingMedia(sock, message) {
       stage = 'WhatsApp image download';
       const bytes = await download(sock, message, MAX_IMAGE_BYTES);
       stage = 'Gemini image analysis';
-      const model = process.env.GEMINI_MEDIA_MODEL || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+      const model = process.env.GEMINI_MEDIA_MODEL || 'gemini-3.5-flash-lite';
       const description = await askGeminiForMedia({
         apiKey: process.env.GEMINI_API_KEY,
         model,
