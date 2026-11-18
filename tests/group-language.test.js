@@ -24,3 +24,23 @@ test('rejects messages with no reliable English signal', () => {
   assert.equal(isLikelyEnglish('xyz qwerty blabla'), false);
   assert.equal(isLikelyEnglish(''), false);
 });
+
+test('accepts worldwide casual texting slang and abbreviations', () => {
+  for (const message of [
+    'lol', 'lmfao', 'imfao', 'rn', 'lyk', 'idk', 'ngl', 'bruh',
+    'wyd', 'wya', 'hmu', 'fr', 'istg', '2moro', '4real',
+    'bro wtf is happening rn', 'idk what u mean lol',
+    'imfao thats crazy', 'gonna call u rn'
+  ]) assert.equal(isLikelyEnglish(message), true, message);
+});
+
+test('allows ordinary English profanity', () => {
+  assert.equal(isLikelyEnglish('what the fuck is going on'), true);
+  assert.equal(isLikelyEnglish('this shit is crazy lol'), true);
+  assert.equal(isLikelyEnglish('that was a damn good joke'), true);
+});
+
+test('does not require formal grammar or spelling', () => {
+  assert.equal(isLikelyEnglish('u coming rn or nah'), true);
+  assert.equal(isLikelyEnglish('im gonna lyk when im there'), true);
+});
