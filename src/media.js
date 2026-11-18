@@ -4,7 +4,20 @@ import pino from 'pino';
 const logger = pino({ level: 'silent' });
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
-const REQUEST_TIMEOUT_MS = 20000;
+const REQUEST_TIMEOUT_MS = 60000;
+const DOWNLOAD_TIMEOUT_MS = 45000;
+const MAX_PROVIDER_ATTEMPTS = 2;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isRetryable(error) {
+  return error?.name === 'AbortError'
+    || error?.name === 'TimeoutError'
+    || /fetch failed|network|temporar|timed? ?out/i.test(error?.message || '')
+    || [429, 500, 502, 503, 504].some((status) =>
+      String(error?.message || '').includes(`HTTP ${status}`)
+    );
+}
 
 function unwrap(message) {
   let content = message?.message || {};
@@ -27,12 +40,19 @@ function mediaKind(content) {
 }
 
 async function download(sock, message, maxBytes) {
-  const buffer = await downloadMediaMessage(
+  const downloadPromise = downloadMediaMessage(
     message,
     'buffer',
     {},
     { logger, reuploadRequest: (msg) => sock.updateMediaMessage(msg) }
   );
+  let timeout;
+  const buffer = await Promise.race([
+    downloadPromise,
+    new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error('WhatsApp media download timed out after 45 seconds.')), DOWNLOAD_TIMEOUT_MS);
+    })
+  ]).finally(() => clearTimeout(timeout));
   const data = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
   if (!data.length || data.length > maxBytes) {
     throw new Error('Media is empty or exceeds the supported size limit.');
@@ -42,35 +62,51 @@ async function download(sock, message, maxBytes) {
 
 async function askGeminiForMedia({ apiKey, model, mimeType, bytes, prompt }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-goog-api-key': apiKey
-    },
-    body: JSON.stringify({
-      contents: [{
-        role: 'user',
-        parts: [
-          { text: prompt },
-          { inlineData: { mimeType, data: bytes.toString('base64') } }
-        ]
-      }],
-      generationConfig: { maxOutputTokens: 500, temperature: 0.2 }
-    }),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-  });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(`Gemini media request failed (HTTP ${response.status}): ${detail.slice(0, 240)}`);
+  let lastError;
+  for (let attempt = 1; attempt <= MAX_PROVIDER_ATTEMPTS; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        body: JSON.stringify({
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType, data: bytes.toString('base64') } }
+            ]
+          }],
+          generationConfig: { maxOutputTokens: 500, temperature: 0.2 }
+        }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw new Error(`Gemini media request failed (HTTP ${response.status}): ${detail.slice(0, 240)}`);
+      }
+      const result = await response.json();
+      const text = result.candidates?.[0]?.content?.parts
+        ?.map((part) => part.text || '')
+        .join('')
+        .trim();
+      if (!text) throw new Error('Gemini returned no media understanding text.');
+      return text.slice(0, 2500);
+    } catch (error) {
+      lastError = error;
+      const retry = attempt < MAX_PROVIDER_ATTEMPTS && isRetryable(error);
+      console.warn(`Spi_tech Gemini media attempt ${attempt} failed:`, error.message);
+      if (!retry) break;
+      await sleep(1200);
+    }
   }
-  const result = await response.json();
-  const text = result.candidates?.[0]?.content?.parts
-    ?.map((part) => part.text || '')
-    .join('')
-    .trim();
-  if (!text) throw new Error('Gemini returned no media understanding text.');
-  return text.slice(0, 2500);
+  if (lastError?.name === 'TimeoutError' || lastError?.name === 'AbortError'
+      || /aborted due to timeout/i.test(lastError?.message || '')) {
+    throw new Error('Gemini took too long to analyse the media after two attempts. Please try again shortly.');
+  }
+  throw lastError;
 }
 
 async function transcribeWithGroq(bytes, mimeType) {
@@ -114,6 +150,7 @@ export async function processIncomingMedia(sock, message) {
   const kind = mediaKind(content);
   if (!kind) return null;
 
+  let stage = 'validation';
   try {
     if (kind === 'image') {
       const meta = content.imageMessage;
@@ -127,7 +164,9 @@ export async function processIncomingMedia(sock, message) {
       if (!process.env.GEMINI_API_KEY) {
         throw new Error('Image understanding is unavailable because the Gemini API key is not configured.');
       }
+      stage = 'WhatsApp image download';
       const bytes = await download(sock, message, MAX_IMAGE_BYTES);
+      stage = 'Gemini image analysis';
       const model = process.env.GEMINI_MEDIA_MODEL || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
       const description = await askGeminiForMedia({
         apiKey: process.env.GEMINI_API_KEY,
@@ -148,14 +187,17 @@ export async function processIncomingMedia(sock, message) {
     if (process.env.GROQ_TRANSCRIPTION_ENABLED !== 'true' && !process.env.GEMINI_API_KEY) {
       throw new Error('Voice transcription is unavailable because no free transcription provider is configured.');
     }
+    stage = 'WhatsApp voice-note download';
     const bytes = await download(sock, message, MAX_AUDIO_BYTES);
     let transcript = null;
     try {
+      stage = 'Groq voice transcription';
       transcript = await transcribeWithGroq(bytes, mimeType);
     } catch (error) {
       console.warn('Spi_tech Groq transcription unavailable:', error.message);
     }
     if (!transcript && process.env.GEMINI_API_KEY) {
+      stage = 'Gemini voice transcription';
       const model = process.env.GEMINI_MEDIA_MODEL || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
       transcript = await askGeminiForMedia({
         apiKey: process.env.GEMINI_API_KEY,
@@ -168,7 +210,7 @@ export async function processIncomingMedia(sock, message) {
     if (!transcript) throw new Error('I could not transcribe that voice note with the available free services.');
     return { kind, text: transcript };
   } catch (error) {
-    console.error(`Spi_tech ${kind} processing error:`, error.message);
+    console.error(`Spi_tech ${kind} processing error during ${stage}:`, error.message);
     return { kind, error: error.message };
   }
 }
