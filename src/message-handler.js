@@ -29,6 +29,7 @@ import {
 } from './brain.js';
 
 import { handleOwnerCommand } from './owner-commands.js';
+import { processIncomingMedia } from './media.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -221,7 +222,18 @@ export async function handleMessage(sock, message) {
 
   // The owner's private chat is Spi_tech's control centre.
   if (remoteJid.endsWith('@s.whatsapp.net') || remoteJid.endsWith('@lid')) {
-    const privateText = getText(message).trim();
+    let privateText = getText(message).trim();
+    const privateMedia = await processIncomingMedia(sock, message);
+    if (privateMedia?.error) {
+      await sock.sendMessage(remoteJid, { text: `I received your ${privateMedia.kind}, but couldn't process it: ${privateMedia.error}` });
+      return;
+    }
+    if (privateMedia?.text) {
+      const mediaContext = privateMedia.kind === 'image'
+        ? `[The user sent an image. Visual contents: ${privateMedia.text}]`
+        : `[Voice note transcript: ${privateMedia.text}]`;
+      privateText = [mediaContext, privateText && `Caption: ${privateText}`].filter(Boolean).join('\n');
+    }
     if (!privateText) return;
 
     const ownerDigits = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
@@ -256,7 +268,18 @@ export async function handleMessage(sock, message) {
   clearIdleTimer(remoteJid);
   lastActivity.set(remoteJid, Date.now());
 
-  const text = getText(message).trim();
+  let text = getText(message).trim();
+  const incomingMedia = await processIncomingMedia(sock, message);
+  if (incomingMedia?.error) {
+    await sock.sendMessage(remoteJid, { text: `I received your ${incomingMedia.kind}, but couldn't process it: ${incomingMedia.error}` });
+    return;
+  }
+  if (incomingMedia?.text) {
+    const mediaContext = incomingMedia.kind === 'image'
+      ? `[A group member shared an image. Visual contents: ${incomingMedia.text}]`
+      : `[A group member shared a voice note. Transcript: ${incomingMedia.text}]`;
+    text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
+  }
   if (!text) return;
 
   const isCommand = text.startsWith(prefix);
