@@ -17,6 +17,7 @@ export function extractLearning(text) {
   const patterns = [
     { kind: 'fact', re: /^(?:remember(?: that)?|note(?: that)?|for this group[, :]*)\s+(.{12,})$/i },
     { kind: 'correction', re: /^(?:correction|actually|that's not right|that is not right)[: ,]+(.{12,})$/i },
+    { kind: 'expression', re: /^(?:in this group|we call it|our slang for)\\s+(.{8,})$/i },
     { kind: 'definition', re: /^(.{2,50}?)\s+(?:means|is called|refers to)\s+(.{3,220})$/i },
     { kind: 'expression', re: /^(?:in this group|we call it|our slang for)\s+(.{8,})$/i }
   ];
