@@ -511,7 +511,12 @@ export async function handleMessage(sock, message) {
   const quotedText = contextInfo.quotedMessage
     ? getText({ message: contextInfo.quotedMessage }).trim()
     : '';
-  if (!isLikelyEnglish(text) || (quotedText && !isLikelyEnglish(quotedText))) {\n    console.log('Spi_tech: ignoring a non-English or unclear group message.');\n    return;\n  }\n\n  const speaker = message.pushName || sender.split('@')[0];
+  if (!isLikelyEnglish(text) || (quotedText && !isLikelyEnglish(quotedText))) {
+    console.log('Spi_tech: ignoring a non-English or unclear group message.');
+    return;
+  }
+
+  const speaker = message.pushName || sender.split('@')[0];
   const senderIdentity = [...identityKeys(sender)][0] || sender;
 
   // A swipe-reply to Spi_tech starts a direct conversational turn. Messages
