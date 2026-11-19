@@ -87,3 +87,26 @@ export async function clearGroupLearning(groupId) {
     return group;
   });
 }
+
+const QUESTION_WORDS = /(?:\\?|\\b(?:what|who|when|where|why|how|which|whose|meaning|means)\\b)/i;
+
+// Deterministic retrieval lets stored group knowledge remain usable when every
+// online model is unavailable or has exhausted its free quota.
+export function findOfflineLearning(entries, query) {
+  const question = String(query || '');
+  if (!QUESTION_WORDS.test(question)) return null;
+  const terms = question.toLowerCase().match(/[a-z0-9']{3,}/g) || [];
+  const queryTerms = new Set(terms.filter((word) => !STOP_WORDS.has(word)));
+  if (queryTerms.size < 2) return null;
+
+  const ranked = (Array.isArray(entries) ? entries : []).map((item) => {
+    const words = String(item.content || '').toLowerCase().match(/[a-z0-9']{3,}/g) || [];
+    const overlap = new Set(words.filter((word) => queryTerms.has(word))).size;
+    const correctionBoost = item.kind === 'correction' ? 0.25 : 0;
+    return { item, score: overlap + correctionBoost, overlap };
+  }).sort((a, b) => b.score - a.score);
+
+  const best = ranked[0];
+  if (!best || best.overlap < 2) return null;
+  return String(best.item.content || '').trim() || null;
+}
