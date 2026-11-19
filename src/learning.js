@@ -88,7 +88,7 @@ export async function clearGroupLearning(groupId) {
   });
 }
 
-const QUESTION_WORDS = /(?:\\?|\\b(?:what|who|when|where|why|how|which|whose|meaning|means)\\b)/i;
+const QUESTION_WORDS = /[?]|\b(?:what|who|when|where|why|how|which|whose|meaning|means)\b/i;
 
 // Deterministic retrieval lets stored group knowledge remain usable when every
 // online model is unavailable or has exhausted its free quota.
