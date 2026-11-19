@@ -1,4 +1,5 @@
 import { learnFromGroupMessage } from './learning.js';
+import { isPersonalLearningOwnerMessage, learnPersonalStyleFromMessage } from './personal-learning.js';
 import {
   containsLink,
   isLikelySpam,
@@ -261,6 +262,9 @@ export async function handleMessage(sock, message) {
       privateText = [mediaContext, privateText && `Caption: ${privateText}`].filter(Boolean).join('\n');
     }
     if (!privateText) return;
+    if (isPersonalLearningOwnerMessage(message) && !privateText.startsWith(prefix)) {
+      await learnPersonalStyleFromMessage(privateText);
+    }
 
     const answer = await thinkPrivate(remoteJid, privateText, { isOwner });
     if (answer) await sock.sendMessage(remoteJid, { text: answer });
@@ -290,6 +294,9 @@ export async function handleMessage(sock, message) {
     text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
   }
   if (!text) return;
+  if (isPersonalLearningOwnerMessage(message) && !text.startsWith(prefix)) {
+    await learnPersonalStyleFromMessage(text);
+  }
   if (!text.startsWith(prefix) && !isLikelyEnglish(text)) {
     console.log('Spi_tech: ignoring a non-English or unclear group message.');
     return;
