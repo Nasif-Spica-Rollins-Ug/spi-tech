@@ -226,6 +226,7 @@ export async function handleMessage(sock, message) {
   // The owner's private chat is Spi_tech's control centre.
   if (remoteJid.endsWith('@s.whatsapp.net') || remoteJid.endsWith('@lid')) {
     let privateText = getText(message).trim();
+    let personalLearningText = privateText;
 
     const ownerDigits = normalizeLearningNumber(process.env.OWNER_PHONE_NUMBER);
     const senderAliases = [
@@ -255,14 +256,17 @@ export async function handleMessage(sock, message) {
       return;
     }
     if (privateMedia?.text) {
+      if (privateMedia.kind !== 'image' && !personalLearningText) {
+        personalLearningText = privateMedia.text;
+      }
       const mediaContext = privateMedia.kind === 'image'
         ? `[The user sent an image. Visual contents: ${privateMedia.text}]`
         : `[Voice note transcript: ${privateMedia.text}]`;
       privateText = [mediaContext, privateText && `Caption: ${privateText}`].filter(Boolean).join('\n');
     }
     if (!privateText) return;
-    if (isPersonalLearningOwnerMessage(message) && !privateText.startsWith(prefix)) {
-      await learnPersonalStyleFromMessage(privateText);
+    if (isPersonalLearningOwnerMessage(message) && personalLearningText && !personalLearningText.startsWith(prefix)) {
+      await learnPersonalStyleFromMessage(personalLearningText);
     }
 
     const answer = await thinkPrivate(remoteJid, privateText, { isOwner });
@@ -277,12 +281,16 @@ export async function handleMessage(sock, message) {
   lastActivity.set(remoteJid, Date.now());
 
   let text = getText(message).trim();
+  let personalLearningText = text;
   const incomingMedia = await processIncomingMedia(sock, message);
   if (incomingMedia?.error) {
     await sock.sendMessage(remoteJid, { text: `I received your ${incomingMedia.kind}, but couldn't process it: ${incomingMedia.error}` });
     return;
   }
   if (incomingMedia?.text) {
+    if (incomingMedia.kind !== 'image' && !personalLearningText) {
+      personalLearningText = incomingMedia.text;
+    }
     if (incomingMedia.kind === 'audio' && !isLikelyEnglish(incomingMedia.text)) {
       console.log('Spi_tech: ignoring a non-English or unclear voice transcript.');
       return;
@@ -293,8 +301,8 @@ export async function handleMessage(sock, message) {
     text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
   }
   if (!text) return;
-  if (isPersonalLearningOwnerMessage(message) && !text.startsWith(prefix)) {
-    await learnPersonalStyleFromMessage(text);
+  if (isPersonalLearningOwnerMessage(message) && personalLearningText && !personalLearningText.startsWith(prefix)) {
+    await learnPersonalStyleFromMessage(personalLearningText);
   }
   if (!text.startsWith(prefix) && !isLikelyEnglish(text)) {
     console.log('Spi_tech: ignoring a non-English or unclear group message.');
