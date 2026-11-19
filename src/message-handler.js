@@ -1,5 +1,5 @@
 import { learnFromGroupMessage } from './learning.js';
-import { isPersonalLearningOwnerMessage, learnPersonalStyleFromMessage } from './personal-learning.js';
+import { isPersonalLearningOwnerMessage, learnPersonalStyleFromMessage, normalizeLearningNumber } from './personal-learning.js';
 import {
   containsLink,
   isLikelySpam,
