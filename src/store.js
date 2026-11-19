@@ -127,7 +127,8 @@ export async function getGroupRuntimeContext(groupId) {
   if (elapsed > 250) console.warn(`Spi_tech timing: group runtime context load took ${elapsed.toFixed(0)}ms.`);
   return {
     group: db.groups[groupId] || defaultGroup(),
-    botSettings: db.botSettings || emptyStore().botSettings
+    botSettings: db.botSettings || emptyStore().botSettings,
+    personalLearning: db.personalLearning || emptyStore().personalLearning
   };
 }
 
