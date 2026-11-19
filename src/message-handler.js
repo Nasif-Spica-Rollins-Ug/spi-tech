@@ -227,16 +227,14 @@ export async function handleMessage(sock, message) {
   if (remoteJid.endsWith('@s.whatsapp.net') || remoteJid.endsWith('@lid')) {
     let privateText = getText(message).trim();
 
-    const ownerDigits = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
+    const ownerDigits = normalizeLearningNumber(process.env.OWNER_PHONE_NUMBER);
     const senderAliases = [
       remoteJid,
       message.key?.remoteJidAlt,
       message.key?.senderPn,
       message.key?.participant,
       message.key?.participantAlt
-    ].filter(Boolean).map((value) =>
-      String(value).split('@')[0].replace(/\D/g, '')
-    );
+    ].filter(Boolean).map((value) => normalizeLearningNumber(value));
     const isOwner = Boolean(ownerDigits && senderAliases.includes(ownerDigits));
 
     if (isOwner && privateText.startsWith(prefix)) {
@@ -246,8 +244,9 @@ export async function handleMessage(sock, message) {
     }
 
     // The verified owner can always talk privately; other private chats remain opt-in.
+    const isLearningOwner = isPersonalLearningOwnerMessage(message);
     const settings = await getBotSettings();
-    if ((!isOwner && !settings.privateEnabled) || privateText.startsWith(prefix)) return;
+    if ((!isOwner && !isLearningOwner && !settings.privateEnabled) || privateText.startsWith(prefix)) return;
 
     // Only process private media when this private conversation is permitted.
     const privateMedia = await processIncomingMedia(sock, message);
