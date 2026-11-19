@@ -571,6 +571,13 @@ export async function think(
   }
 
   if (proactive) return null;
+
+  // Reuse saved group knowledge without another network request.
+  const offlineAnswer = findOfflineLearning(learning, text);
+  if (offlineAnswer) {
+    rememberBotReply(groupId, offlineAnswer);
+    return offlineAnswer.slice(0, 500);
+  }
   return null;
 }
 
