@@ -25,3 +25,29 @@ test('captures explicit corrections', () => {
     { kind: 'correction', content: 'the event is on Saturday, not Friday.' }
   ]);
 });
+
+test('offline adoption answers a relevant question from saved group notes', async () => {
+  const { findOfflineLearning } = await import('../src/learning.js');
+  const notes = [
+    { kind: 'expression', content: 'blue ticket means the final approval' },
+    { kind: 'fact', content: 'weekly meeting starts Friday at 6 PM' }
+  ];
+  assert.equal(
+    findOfflineLearning(notes, 'What does blue ticket mean?'),
+    'blue ticket means the final approval'
+  );
+  assert.equal(findOfflineLearning(notes, 'What is the weather today?'), null);
+  assert.equal(findOfflineLearning(notes, 'blue ticket'), null);
+});
+
+test('offline adoption gives corrections priority when relevance is tied', async () => {
+  const { findOfflineLearning } = await import('../src/learning.js');
+  const notes = [
+    { kind: 'fact', content: 'the event is on Friday' },
+    { kind: 'correction', content: 'the event is on Saturday' }
+  ];
+  assert.equal(
+    findOfflineLearning(notes, 'What day is the event?'),
+    'the event is on Saturday'
+  );
+});
