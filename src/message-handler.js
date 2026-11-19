@@ -1,3 +1,4 @@
+import { learnFromGroupMessage } from './learning.js';
 import {
   containsLink,
   isLikelySpam,
@@ -310,7 +311,10 @@ export async function handleMessage(sock, message) {
   );
   const isReplyToBot = identitiesMatch(identityKeys(contextInfo.participant), botKeys);
 
-  if (!isCommand) await learnWords(remoteJid, text);
+  if (!isCommand) {
+    await learnWords(remoteJid, text);
+    await learnFromGroupMessage(remoteJid, text);
+  }
 
   // Automatic moderation never overrides group-admin messages or commands.
   if (!isAdmin && !isCommand && !incomingMedia) {
