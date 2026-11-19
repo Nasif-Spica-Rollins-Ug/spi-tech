@@ -12,16 +12,16 @@ const SHORTHAND = new Set([
 ]);
 
 const CATEGORY_PATTERNS = {
-  playful: /\\b(haha+|hehe+|lol|lmao|lmfao|joke|teas(e|ing))\\b|😂|🤣/i,
-  affectionate: /\\b(dia|dear|love|miss(ed)? you|babe|sweetheart|bingi)\\b/i,
-  supportive: /\\b(don't give up|no need to give up|at your own pace|don't force|take your time|you got this|i'm here)\\b/i,
-  direct: /\\b(but i said|how do you|how do u|what do you mean|prove it|tell me|why|what)\\b/i,
-  celebratory: /\\b(congz|congrat(s|ulations)?|you deserve it|well done)\\b/i,
-  calm: /\\b(take care|move at your own pace|it's okay|its okay|no pressure)\\b/i
+  playful: /\b(?:(?:ha){2,}|(?:he){2,}|lol|lmao|lmfao|joke|teas(e|ing))\b|😂|🤣/i,
+  affectionate: /\b(dia|dear|love|miss(ed)? you|babe|sweetheart|bingi)\b/i,
+  supportive: /\b(don't give up|no need to give up|at your own pace|don't force|take your time|you got this|i'm here)\b/i,
+  direct: /\b(but i said|how do you|how do u|what do you mean|prove it|tell me|why|what)\b/i,
+  celebratory: /\b(congz|congrat(s|ulations)?|you deserve it|well done)\b/i,
+  calm: /\b(take care|move at your own pace|it's okay|its okay|no pressure)\b/i
 };
 
 export function normalizeLearningNumber(value) {
-  let digits = String(value || '').replace(/:\\d+(?=@)/, '').replace(/\\D/g, '');
+  let digits = String(value || '').replace(/:\d+(?=@)/, '').replace(/\D/g, '');
   if (digits.startsWith('2560')) digits = '256' + digits.slice(4);
   return digits;
 }
@@ -38,9 +38,9 @@ export function isPersonalLearningOwnerMessage(message) {
 }
 
 export function extractPersonalStyleSignals(messageText) {
-  const text = String(messageText || '').replace(/https?:\\/\\/\\S+/gi, ' ').slice(0, 2000).trim();
+  const text = String(messageText || '').replace(/https?:\/\/\S+/gi, ' ').slice(0, 2000).trim();
   if (text.length < 2) return null;
-  const words = text.match(/[\\p{L}\\p{N}']+/gu) || [];
+  const words = text.match(/[\p{L}\p{N}']+/gu) || [];
   if (!words.length) return null;
   const lowerWords = words.map((word) => word.toLowerCase());
   const shorthand = {};
@@ -53,8 +53,8 @@ export function extractPersonalStyleSignals(messageText) {
   }
   return {
     wordCount: words.length,
-    hasEmoji: /\\p{Extended_Pictographic}/u.test(text),
-    hasQuestion: /\\?/.test(text),
+    hasEmoji: /\p{Extended_Pictographic}/u.test(text),
+    hasQuestion: /\?/.test(text),
     hasExclamation: /!/.test(text),
     categories,
     shorthand
