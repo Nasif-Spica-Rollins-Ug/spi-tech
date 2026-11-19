@@ -580,14 +580,14 @@ export async function think(
 
   try {
     const contextStarted = performance.now();
-    const { group, botSettings } = await getGroupRuntimeContext(groupId);
+    const { group, botSettings, personalLearning } = await getGroupRuntimeContext(groupId);
     const style = Object.entries(group.learnedWords || {})
       .sort((a, b) => b[1] - a[1])
       .slice(0, 12)
       .map(([word]) => word);
     const profile = group.profile || { tone: 'adaptive', notes: [] };
     const learning = getRelevantLearningFromGroup(group, text);
-    const learnedPersonalStyle = summarizePersonalLearning(await getPersonalLearning());
+    const learnedPersonalStyle = summarizePersonalLearning(personalLearning);
     const contextMs = performance.now() - contextStarted;
     console.info(`Spi_tech timing: group AI context prepared in ${contextMs.toFixed(0)}ms (single store read).`);
 
