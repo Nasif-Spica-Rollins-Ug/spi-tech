@@ -1,5 +1,6 @@
-import { getGroupStyle, getGroupProfile, getBotSettings } from './store.js';
-import { getRelevantLearning } from './learning.js';
+import { getGroup, getGroupRuntimeContext, getBotSettings } from './store.js';
+import { getRelevantLearningFromGroup } from './learning.js';
+import { performance } from 'node:perf_hooks';
 import { bluntComeback, localConversationReply, isLikelyEnglish } from './local-engine.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
@@ -481,7 +482,7 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
 
 // Provider order: Groq primary, existing Gemini backup, optional OpenRouter backup.
 // Missing keys and exhausted providers are skipped without blocking local replies.
-async function askAIProviders(groupId, style, profile, mood, proactive, customInstructions = null) {
+async function askAIProviders(groupId, style, profile, mood, proactive, customInstructions = null, settingsOverride = null) {
   const history = recentContext.get(groupId) || [];
   if (!history.length) return null;
   const payload = {
@@ -492,7 +493,7 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
     generationConfig: { maxOutputTokens: 100, temperature: 0.85 }
   };
 
-  const settings = await getBotSettings();
+  const settings = settingsOverride || await getBotSettings();
   const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
 
   if (mode !== 'gemini' && process.env.GROQ_API_KEY) {
@@ -550,16 +551,21 @@ export async function think(
   const mood = detectMood(text);
 
   try {
-    const [style, profile, learning] = await Promise.all([
-      getGroupStyle(groupId),
-      getGroupProfile(groupId),
-      getRelevantLearning(groupId, text)
-    ]);
+    const contextStarted = performance.now();
+    const { group, botSettings } = await getGroupRuntimeContext(groupId);
+    const style = Object.entries(group.learnedWords || {})
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map(([word]) => word);
+    const profile = group.profile || { tone: 'adaptive', notes: [] };
+    const learning = getRelevantLearningFromGroup(group, text);
+    const contextMs = performance.now() - contextStarted;
+    console.info(`Spi_tech timing: group AI context prepared in ${contextMs.toFixed(0)}ms (single store read).`);
 
     if (text && !alreadyInContext) addMessage(groupId, 'user', text);
 
     const contextPrompt = instructions(mood, style, profile, proactive, learning);
-    const answer = await askAIProviders(groupId, style, profile, mood, proactive, contextPrompt);
+    const answer = await askAIProviders(groupId, style, profile, mood, proactive, contextPrompt, botSettings);
     if (answer) {
       if (answer.trim() === '[[SILENT]]') return null;
       if (!isLikelyEnglish(answer)) return null;

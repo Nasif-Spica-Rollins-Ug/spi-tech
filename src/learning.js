@@ -63,8 +63,7 @@ export async function learnFromGroupMessage(groupId, text) {
   return candidates.length;
 }
 
-export async function getRelevantLearning(groupId, query, limit = 6) {
-  const group = await getGroup(groupId);
+export function getRelevantLearningFromGroup(group, query, limit = 6) {
   const entries = Array.isArray(group.knowledge) ? group.knowledge : [];
   const terms = String(query || '').toLowerCase().match(/[a-z0-9']{3,}/g) || [];
   const scores = entries.map((item) => {
@@ -79,6 +78,11 @@ export async function getRelevantLearning(groupId, query, limit = 6) {
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map(({ item }) => ({ kind: item.kind, content: item.content }));
+}
+
+export async function getRelevantLearning(groupId, query, limit = 6) {
+  const group = await getGroup(groupId);
+  return getRelevantLearningFromGroup(group, query, limit);
 }
 
 export async function clearGroupLearning(groupId) {
