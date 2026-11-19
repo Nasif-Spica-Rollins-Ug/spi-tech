@@ -26,7 +26,7 @@ test('captures explicit corrections', () => {
   ]);
 });
 
-test('offline adoption answers a relevant question from saved group notes', async () => {
+test('offline adoption answers only relevant questions from saved group notes', async () => {
   const { findOfflineLearning } = await import('../src/learning.js');
   const notes = [
     { kind: 'expression', content: 'blue ticket means the final approval' },
