@@ -1,4 +1,5 @@
 import { learnFromGroupMessage } from './learning.js';
+import { isPersonalLearningOwnerMessage, learnPersonalStyleFromMessage, normalizeLearningNumber } from './personal-learning.js';
 import {
   containsLink,
   isLikelySpam,
@@ -225,17 +226,16 @@ export async function handleMessage(sock, message) {
   // The owner's private chat is Spi_tech's control centre.
   if (remoteJid.endsWith('@s.whatsapp.net') || remoteJid.endsWith('@lid')) {
     let privateText = getText(message).trim();
+    let personalLearningText = privateText;
 
-    const ownerDigits = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
+    const ownerDigits = normalizeLearningNumber(process.env.OWNER_PHONE_NUMBER);
     const senderAliases = [
       remoteJid,
       message.key?.remoteJidAlt,
       message.key?.senderPn,
       message.key?.participant,
       message.key?.participantAlt
-    ].filter(Boolean).map((value) =>
-      String(value).split('@')[0].replace(/\D/g, '')
-    );
+    ].filter(Boolean).map((value) => normalizeLearningNumber(value));
     const isOwner = Boolean(ownerDigits && senderAliases.includes(ownerDigits));
 
     if (isOwner && privateText.startsWith(prefix)) {
@@ -245,8 +245,9 @@ export async function handleMessage(sock, message) {
     }
 
     // The verified owner can always talk privately; other private chats remain opt-in.
+    const isLearningOwner = isPersonalLearningOwnerMessage(message);
     const settings = await getBotSettings();
-    if ((!isOwner && !settings.privateEnabled) || privateText.startsWith(prefix)) return;
+    if ((!isOwner && !isLearningOwner && !settings.privateEnabled) || privateText.startsWith(prefix)) return;
 
     // Only process private media when this private conversation is permitted.
     const privateMedia = await processIncomingMedia(sock, message);
@@ -255,12 +256,18 @@ export async function handleMessage(sock, message) {
       return;
     }
     if (privateMedia?.text) {
+      if (privateMedia.kind !== 'image' && !personalLearningText) {
+        personalLearningText = privateMedia.text;
+      }
       const mediaContext = privateMedia.kind === 'image'
         ? `[The user sent an image. Visual contents: ${privateMedia.text}]`
         : `[Voice note transcript: ${privateMedia.text}]`;
       privateText = [mediaContext, privateText && `Caption: ${privateText}`].filter(Boolean).join('\n');
     }
     if (!privateText) return;
+    if (isPersonalLearningOwnerMessage(message) && personalLearningText && !personalLearningText.startsWith(prefix)) {
+      await learnPersonalStyleFromMessage(personalLearningText);
+    }
 
     const answer = await thinkPrivate(remoteJid, privateText, { isOwner });
     if (answer) await sock.sendMessage(remoteJid, { text: answer });
@@ -274,12 +281,16 @@ export async function handleMessage(sock, message) {
   lastActivity.set(remoteJid, Date.now());
 
   let text = getText(message).trim();
+  let personalLearningText = text;
   const incomingMedia = await processIncomingMedia(sock, message);
   if (incomingMedia?.error) {
     await sock.sendMessage(remoteJid, { text: `I received your ${incomingMedia.kind}, but couldn't process it: ${incomingMedia.error}` });
     return;
   }
   if (incomingMedia?.text) {
+    if (incomingMedia.kind !== 'image' && !personalLearningText) {
+      personalLearningText = incomingMedia.text;
+    }
     if (incomingMedia.kind === 'audio' && !isLikelyEnglish(incomingMedia.text)) {
       console.log('Spi_tech: ignoring a non-English or unclear voice transcript.');
       return;
@@ -290,6 +301,9 @@ export async function handleMessage(sock, message) {
     text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
   }
   if (!text) return;
+  if (isPersonalLearningOwnerMessage(message) && personalLearningText && !personalLearningText.startsWith(prefix)) {
+    await learnPersonalStyleFromMessage(personalLearningText);
+  }
   if (!text.startsWith(prefix) && !isLikelyEnglish(text)) {
     console.log('Spi_tech: ignoring a non-English or unclear group message.');
     return;
