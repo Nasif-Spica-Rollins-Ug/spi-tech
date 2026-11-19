@@ -12,6 +12,7 @@ const emptyStore = () => ({
   users: {},
   wordCounts: {},
   bans: {},
+  personalLearning: { messageCount: 0, avgWords: 0, emojiMessages: 0, questionMessages: 0, exclamationMessages: 0, categoryCounts: {}, shorthandCounts: {}, lastLearnedAt: null },
   botSettings: {
     groupsEnabled: true,
     privateEnabled: false,
@@ -53,7 +54,7 @@ async function readStore() {
     if (queryMs > 250) console.warn(`Spi_tech timing: database store read took ${queryMs.toFixed(0)}ms.`);
     const parsed = result.rows[0]?.value;
     if (!parsed) return emptyStore();
-    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto' } };
+    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, personalLearning: parsed.personalLearning || emptyStore().personalLearning, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto' } };
   }
   await fs.mkdir(DATA_DIR, { recursive: true });
 
@@ -66,6 +67,7 @@ async function readStore() {
       users: parsed.users || {},
       wordCounts: parsed.wordCounts || {},
       bans: parsed.bans || {},
+      personalLearning: parsed.personalLearning || emptyStore().personalLearning,
       botSettings: {
         ...emptyStore().botSettings,
         ...(parsed.botSettings || {}),
@@ -136,6 +138,24 @@ export async function updateGroup(groupId, updater) {
     db.groups[groupId] = updater(current);
     await writeStore(db);
     return db.groups[groupId];
+  });
+}
+
+
+// Personal style learning is a separate, aggregate-only memory. Raw messages
+// are never written here; the learner stores counts and communication signals.
+export async function getPersonalLearning() {
+  const db = await readStore();
+  return db.personalLearning || emptyStore().personalLearning;
+}
+
+export async function updatePersonalLearning(updater) {
+  return serialize(async () => {
+    const db = await readStore();
+    const current = db.personalLearning || emptyStore().personalLearning;
+    db.personalLearning = updater(current) || current;
+    await writeStore(db);
+    return db.personalLearning;
   });
 }
 
