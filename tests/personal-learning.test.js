@@ -18,7 +18,7 @@ test('only the configured Creator phone number is a personal-learning source', (
 
 test('style extraction stores aggregate signals, not the original message', () => {
   const signals = extractPersonalStyleSignals('Hahaha 🤣 jst missed you dia, u shud mov at ur own pace!');
-  assert.equal(signals.wordCount, 11);
+  assert.equal(signals.wordCount, 12);
   assert.equal(signals.hasEmoji, true);
   assert.equal(signals.hasExclamation, true);
   assert.ok(signals.categories.playful);
