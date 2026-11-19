@@ -14,7 +14,7 @@ const SHORTHAND = new Set([
 const CATEGORY_PATTERNS = {
   playful: /\b(?:(?:ha){2,}|(?:he){2,}|lol|lmao|lmfao|joke|teas(e|ing))\b|😂|🤣/i,
   affectionate: /\b(dia|dear|love|miss(ed)? you|babe|sweetheart|bingi)\b/i,
-  supportive: /\b(don't give up|no need to give up|at your own pace|don't force|take your time|you got this|i'm here)\b/i,
+  supportive: /\b(don't give up|no need to give up|at your own pace|at ur own pace|don't force|take your time|you got this|i'm here)\b/i,
   direct: /\b(but i said|how do you|how do u|what do you mean|prove it|tell me|why|what)\b/i,
   celebratory: /\b(congz|congrat(s|ulations)?|you deserve it|well done)\b/i,
   calm: /\b(take care|move at your own pace|it's okay|its okay|no pressure)\b/i
