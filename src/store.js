@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
+import { performance } from 'node:perf_hooks';
 
 const DATA_DIR = './data';
 const STORE_FILE = path.join(DATA_DIR, 'group-memory.json');
@@ -36,14 +37,20 @@ async function getPersistentStore() {
         throw error;
       });
   }
+  const readyStarted = performance.now();
   await storeTableReady;
+  const readyMs = performance.now() - readyStarted;
+  if (readyMs > 250) console.warn(`Spi_tech timing: database initialization wait took ${readyMs.toFixed(0)}ms.`);
   return storePool;
 }
 
 async function readStore() {
   const pool = await getPersistentStore();
   if (pool) {
+    const queryStarted = performance.now();
     const result = await pool.query('SELECT value FROM public.spi_tech_store WHERE id = $1', ['main']);
+    const queryMs = performance.now() - queryStarted;
+    if (queryMs > 250) console.warn(`Spi_tech timing: database store read took ${queryMs.toFixed(0)}ms.`);
     const parsed = result.rows[0]?.value;
     if (!parsed) return emptyStore();
     return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto' } };
@@ -75,7 +82,10 @@ async function readStore() {
 async function writeStore(data) {
   const pool = await getPersistentStore();
   if (pool) {
+    const queryStarted = performance.now();
     await pool.query('INSERT INTO public.spi_tech_store (id, value, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value, updated_at = now()', ['main', JSON.stringify(data)]);
+    const queryMs = performance.now() - queryStarted;
+    if (queryMs > 250) console.warn(`Spi_tech timing: database store write took ${queryMs.toFixed(0)}ms.`);
     return;
   }
   await fs.mkdir(DATA_DIR, { recursive: true });
@@ -105,6 +115,18 @@ function defaultGroup() {
 export async function getGroup(groupId) {
   const db = await readStore();
   return db.groups[groupId] || defaultGroup();
+}
+
+// Load all data needed for one group AI turn from a single persistent-store read.
+export async function getGroupRuntimeContext(groupId) {
+  const started = performance.now();
+  const db = await readStore();
+  const elapsed = performance.now() - started;
+  if (elapsed > 250) console.warn(`Spi_tech timing: group runtime context load took ${elapsed.toFixed(0)}ms.`);
+  return {
+    group: db.groups[groupId] || defaultGroup(),
+    botSettings: db.botSettings || emptyStore().botSettings
+  };
 }
 
 export async function updateGroup(groupId, updater) {
