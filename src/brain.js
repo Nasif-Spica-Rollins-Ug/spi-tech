@@ -1,5 +1,5 @@
 import { getGroupStyle, getGroupProfile, getBotSettings } from './store.js';
-import { getRelevantLearning } from './learning.js';
+import { getRelevantLearning, findOfflineLearning } from './learning.js';
 import { bluntComeback, localConversationReply, isLikelyEnglish } from './local-engine.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
