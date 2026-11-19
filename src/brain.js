@@ -548,6 +548,7 @@ export async function think(
   if (planReply) { rememberBotReply(groupId, planReply); return planReply; }
 
   const mood = detectMood(text);
+  let learnedNotes = [];
 
   try {
     const [style, profile, learning] = await Promise.all([
@@ -555,6 +556,7 @@ export async function think(
       getGroupProfile(groupId),
       getRelevantLearning(groupId, text)
     ]);
+    learnedNotes = learning;
 
     if (text && !alreadyInContext) addMessage(groupId, 'user', text);
 
@@ -573,7 +575,7 @@ export async function think(
   if (proactive) return null;
 
   // Reuse saved group knowledge without another network request.
-  const offlineAnswer = findOfflineLearning(learning, text);
+  const offlineAnswer = findOfflineLearning(learnedNotes, text);
   if (offlineAnswer) {
     rememberBotReply(groupId, offlineAnswer);
     return offlineAnswer.slice(0, 500);
