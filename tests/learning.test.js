@@ -43,11 +43,11 @@ test('offline adoption answers a relevant question from saved group notes', asyn
 test('offline adoption gives corrections priority when relevance is tied', async () => {
   const { findOfflineLearning } = await import('../src/learning.js');
   const notes = [
-    { kind: 'fact', content: 'the event is on Friday' },
-    { kind: 'correction', content: 'the event is on Saturday' }
+    { kind: 'fact', content: 'blue ticket means final approval' },
+    { kind: 'correction', content: 'blue ticket means confirmed approval' }
   ];
   assert.equal(
-    findOfflineLearning(notes, 'What day is the event?'),
-    'the event is on Saturday'
+    findOfflineLearning(notes, 'What does blue ticket mean?'),
+    'blue ticket means confirmed approval'
   );
 });
