@@ -17,7 +17,7 @@ export function isGroupActivityQuestion(text) {
   const asksAboutMembers = /\b(members?|people|participants?|group size)\b/.test(value);
   const asksAboutParticipation = /\b(participat\w*|active|activity|engag\w*|contribut\w*|talk|messages?|chat|posts?)\b/.test(value);
   return (asksAboutMembers && asksAboutParticipation)
-    || /\b(group activity|participation stats|how active is (the )?group)\b/.test(value);
+    || /\b(group activity|participation stats|how active is (the |this )?group)\b/.test(value);
 }
 
 export function summarizeGroupActivity(activity, participantAliases = [], now = new Date()) {
