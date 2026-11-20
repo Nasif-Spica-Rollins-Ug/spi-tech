@@ -35,14 +35,14 @@ async function getOptedInIdentityCache() {
   return optedInIdentityCache;
 }
 
-async function updateCheckins(updater) {
+async function updateCheckins(updater, invalidateCache = true) {
   const result = await updateBotSettings((settings) => {
     settings.proactiveCheckins ||= emptyCheckins();
     settings.proactiveCheckins.users ||= {};
     updater(settings.proactiveCheckins);
     return settings;
   });
-  optedInIdentityCache = null;
+  if (invalidateCache) optedInIdentityCache = null;
   return result;
 }
 
@@ -143,7 +143,7 @@ export async function recordPrivateCheckinActivity(jid, aliases = [], at = new D
       user.privateLastActivityAt = timestamp;
       user.aliases = cleanAliases([...(user.aliases || []), jid, ...aliases]);
     }
-  });
+  }, false);
 }
 
 export async function recordGroupCheckinActivity(groupId, aliases = [], at = new Date()) {
@@ -158,7 +158,7 @@ export async function recordGroupCheckinActivity(groupId, aliases = [], at = new
       const previous = user.groups[groupId] || {};
       user.groups[groupId] = { ...previous, lastActivityAt: timestamp };
     }
-  });
+  }, false);
 }
 
 export function isCheckinDue({ lastActivityAt, lastSentAt, lastCheckinAt, thresholdMs, now = new Date() }) {
@@ -218,7 +218,7 @@ export async function markCheckinSent(candidate, at = new Date()) {
     } else if (candidate.type === 'group' && user.groups?.[candidate.groupId]) {
       user.groups[candidate.groupId].lastSentAt = timestamp;
     }
-  });
+  }, false);
 }
 
 export async function processProactiveCheckins(sock, now = new Date()) {
