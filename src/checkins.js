@@ -38,7 +38,9 @@ function groupParticipantAliases(participant) {
 }
 
 export async function handleCheckinsCommand(sock, jid, aliases, commandText, prefix = '!') {
-  const match = String(commandText || '').trim().match(new RegExp('^' + prefix.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + 'checkins(?:\\s+(on|off|status))?\\s*$', 'i'));
+  const raw = String(commandText || '').trim();
+  if (!raw.startsWith(prefix)) return false;
+  const match = raw.slice(prefix.length).trim().match(/^checkins(?:\\s+(on|off|status))?\\s*$/i);
   if (!match) return false;
 
   const action = (match[1] || 'status').toLowerCase();
@@ -48,8 +50,10 @@ export async function handleCheckinsCommand(sock, jid, aliases, commandText, pre
 
   if (action === 'off') {
     await updateCheckins((data) => {
-      const user = data.users[key];
-      if (user) user.enabled = false;
+      const found = Object.entries(data.users).find(([userKey, user]) =>
+        userKey === key || aliasesMatch(user.aliases, identityAliases)
+      );
+      if (found) found[1].enabled = false;
     });
     await sock.sendMessage(jid, { text: 'Check-ins are off. You can turn them on anytime with !checkins on.' });
     return true;
@@ -73,8 +77,12 @@ export async function handleCheckinsCommand(sock, jid, aliases, commandText, pre
     }
 
     await updateCheckins((data) => {
-      const previous = data.users[key] || {};
-      data.users[key] = {
+      const found = Object.entries(data.users).find(([userKey, user]) =>
+        userKey === key || aliasesMatch(user.aliases, identityAliases)
+      );
+      const storageKey = found?.[0] || key;
+      const previous = found?.[1] || {};
+      data.users[storageKey] = {
         ...previous,
         jid,
         aliases: cleanAliases([...(previous.aliases || []), ...identityAliases]),
@@ -83,7 +91,7 @@ export async function handleCheckinsCommand(sock, jid, aliases, commandText, pre
         privateLastActivityAt: now,
         privateLastSentAt: null,
         lastCheckinAt: previous.lastCheckinAt || null,
-        groups: { ...(previous.groups || {}), ...groups }
+        groups
       };
     });
     await sock.sendMessage(jid, { text: 'You’re in ❤️ I’ll check in privately if you go quiet. Send !checkins off anytime to stop.' });
@@ -91,7 +99,10 @@ export async function handleCheckinsCommand(sock, jid, aliases, commandText, pre
   }
 
   const settings = await getBotSettings();
-  const user = settings.proactiveCheckins?.users?.[key];
+  const user = settings.proactiveCheckins?.users?.[key]
+    || Object.values(settings.proactiveCheckins?.users || {}).find((candidate) =>
+      aliasesMatch(candidate.aliases, identityAliases)
+    );
   await sock.sendMessage(jid, {
     text: user?.enabled
       ? 'Your private check-ins are ON.'
@@ -102,6 +113,12 @@ export async function handleCheckinsCommand(sock, jid, aliases, commandText, pre
 
 export async function recordPrivateCheckinActivity(jid, aliases = [], at = new Date()) {
   const key = normalizeCheckinJid(jid);
+  const current = await getBotSettings();
+  const hasMatch = current.proactiveCheckins?.users?.[key]
+    || Object.values(current.proactiveCheckins?.users || {}).some((candidate) =>
+      aliasesMatch(candidate.aliases, [jid, ...aliases]) && candidate.enabled
+    );
+  if (!hasMatch) return;
   const timestamp = new Date(at).toISOString();
   await updateCheckins((data) => {
     const user = data.users[key] || Object.values(data.users).find((candidate) =>
@@ -116,6 +133,11 @@ export async function recordPrivateCheckinActivity(jid, aliases = [], at = new D
 
 export async function recordGroupCheckinActivity(groupId, aliases = [], at = new Date()) {
   if (!groupId || !aliases.length) return;
+  const current = await getBotSettings();
+  const hasMatch = Object.values(current.proactiveCheckins?.users || {}).some((user) =>
+    user.enabled && aliasesMatch(user.aliases, aliases)
+  );
+  if (!hasMatch) return;
   const timestamp = new Date(at).toISOString();
   await updateCheckins((data) => {
     for (const user of Object.values(data.users)) {
@@ -127,28 +149,44 @@ export async function recordGroupCheckinActivity(groupId, aliases = [], at = new
   });
 }
 
+export function isCheckinDue({ lastActivityAt, lastSentAt, lastCheckinAt, thresholdMs, now = new Date() }) {
+  if (!lastActivityAt) return false;
+  const current = new Date(now).getTime();
+  const activity = new Date(lastActivityAt).getTime();
+  const sent = lastSentAt ? new Date(lastSentAt).getTime() : 0;
+  const lastAny = lastCheckinAt ? new Date(lastCheckinAt).getTime() : 0;
+  return Number.isFinite(activity)
+    && current - activity >= thresholdMs
+    && sent < activity
+    && current - lastAny >= CHECKIN_COOLDOWN_MS;
+}
+
 export async function getDueCheckins(now = new Date()) {
   const settings = await getBotSettings();
   const users = settings.proactiveCheckins?.users || {};
-  const timestamp = new Date(now).getTime();
   const due = [];
 
   for (const [key, user] of Object.entries(users)) {
     if (!user.enabled || !user.jid) continue;
-    const lastCheckin = user.lastCheckinAt ? new Date(user.lastCheckinAt).getTime() : 0;
-    if (timestamp - lastCheckin < CHECKIN_COOLDOWN_MS) continue;
-
-    const privateActivity = user.privateLastActivityAt ? new Date(user.privateLastActivityAt).getTime() : 0;
-    const privateSent = user.privateLastSentAt ? new Date(user.privateLastSentAt).getTime() : 0;
-    if (privateActivity && timestamp - privateActivity >= PRIVATE_INACTIVITY_MS && privateSent < privateActivity) {
+    if (isCheckinDue({
+      lastActivityAt: user.privateLastActivityAt,
+      lastSentAt: user.privateLastSentAt,
+      lastCheckinAt: user.lastCheckinAt,
+      thresholdMs: PRIVATE_INACTIVITY_MS,
+      now
+    })) {
       due.push({ key, jid: user.jid, type: 'private' });
       continue;
     }
 
     for (const [groupId, activity] of Object.entries(user.groups || {})) {
-      const lastActivity = activity.lastActivityAt ? new Date(activity.lastActivityAt).getTime() : 0;
-      const lastSent = activity.lastSentAt ? new Date(activity.lastSentAt).getTime() : 0;
-      if (lastActivity && timestamp - lastActivity >= GROUP_INACTIVITY_MS && lastSent < lastActivity) {
+      if (isCheckinDue({
+        lastActivityAt: activity.lastActivityAt,
+        lastSentAt: activity.lastSentAt,
+        lastCheckinAt: user.lastCheckinAt,
+        thresholdMs: GROUP_INACTIVITY_MS,
+        now
+      })) {
         due.push({ key, jid: user.jid, type: 'group', groupId });
         break;
       }
