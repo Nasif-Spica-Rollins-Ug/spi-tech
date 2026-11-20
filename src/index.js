@@ -24,14 +24,15 @@ const makeWASocket =
 
 const {
   DisconnectReason,
-  useMultiFileAuthState
+  useMultiFileAuthState,
+  fetchLatestBaileysVersion
 } = baileys;
 
 if (typeof makeWASocket !== 'function') {
   throw new Error('Baileys makeWASocket function was not found.');
 }
 
-if (!useMultiFileAuthState) {
+if (!useMultiFileAuthState || !fetchLatestBaileysVersion) {
   throw new Error('Required Baileys functions are missing.');
 }
 
@@ -165,10 +166,12 @@ async function startWhatsApp() {
       console.log('WhatsApp auth storage: local auth_info folder (DATABASE_URL not set).');
     }
 
-    // Use the version bundled with this pinned Baileys release. Upgrade the
-    // library deliberately rather than fetching a potentially incompatible
-    // WhatsApp Web version on every reconnect.
+    // Negotiate the WhatsApp Web version supported by the installed Baileys
+    // release before creating each socket; this avoids an outdated default
+    // protocol version causing immediate 405 connection closures.
+    const { version } = await fetchLatestBaileysVersion();
     const currentSock = makeWASocket({
+      version,
       logger,
       auth: state,
       browser: ['Ubuntu', 'Chrome', '20.0.04'],
