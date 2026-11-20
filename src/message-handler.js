@@ -290,6 +290,17 @@ export async function handleMessage(sock, message) {
   }
 
   if (!remoteJid.endsWith('@g.us')) return;
+
+  // Track opted-in members even when Spi_tech is disabled in this group;
+  // their participation should still reset private check-in timers.
+  try {
+    await recordGroupCheckinActivity(remoteJid, [
+      sender, message.key?.participantAlt, message.key?.senderPn,
+      message.key?.remoteJidAlt
+    ].filter(Boolean));
+  } catch (error) {
+    console.error('Spi_tech group check-in activity tracking error:', error.message);
+  }
   if (!(await isGroupEnabled(remoteJid))) return;
 
   clearIdleTimer(remoteJid);
@@ -320,14 +331,6 @@ export async function handleMessage(sock, message) {
       await recordGroupActivity(remoteJid, sender);
     } catch (error) {
       console.error('Spi_tech group activity tracking error:', error.message);
-    }
-    try {
-      await recordGroupCheckinActivity(remoteJid, [
-        sender, message.key?.participantAlt, message.key?.senderPn,
-        message.key?.remoteJidAlt
-      ].filter(Boolean));
-    } catch (error) {
-      console.error('Spi_tech group check-in activity tracking error:', error.message);
     }
   }
   if (!text) return;
