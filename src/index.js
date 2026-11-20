@@ -10,6 +10,7 @@ import {
   handleParticipantUpdate,
   clearIdleTimers
 } from './message-handler.js';
+import { processProactiveCheckins } from './checkins.js';
 
 const makeWASocket =
   typeof baileys.default === 'function'
@@ -66,6 +67,20 @@ app.get('/health', (req, res) => {
 app.listen(PORT, () => {
   console.log(`Spi_tech server listening on port ${PORT}`);
 });
+
+// Proactive check-ins are isolated from normal message handling and run only
+// while WhatsApp is connected. A missed run is harmless; due recipients are
+// re-evaluated on the next interval.
+const proactiveCheckinTimer = setInterval(async () => {
+  if (!sock || !isConnected) return;
+  try {
+    const sent = await processProactiveCheckins(sock);
+    if (sent) console.log(`Spi_tech sent ${sent} private inactivity check-in(s).`);
+  } catch (error) {
+    console.error('Spi_tech proactive check-in scheduler error:', error.message);
+  }
+}, 30 * 60 * 1000);
+proactiveCheckinTimer.unref?.();
 
 function scheduleReconnect(delay) {
   if (reconnectTimer) return;
