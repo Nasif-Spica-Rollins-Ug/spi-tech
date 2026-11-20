@@ -13,6 +13,24 @@ const phoneJid = (value) => {
   if (number.length < 7 || number.length > 15) return null;
   return number + '@s.whatsapp.net';
 };
+
+// Phone numbers may be entered as one token or split into international groups,
+// e.g. "+256 749 341328". Consume only leading phone-shaped tokens so a
+// warning reason remains intact.
+export function parsePhoneAndReason(params = []) {
+  let index = 0;
+  const phoneParts = [];
+  while (index < params.length && /^\+?[\d().-]+$/.test(String(params[index]))) {
+    phoneParts.push(String(params[index]));
+    index += 1;
+  }
+  const number = phoneParts.join('');
+  return {
+    number: phoneJid(number) ? number : null,
+    reason: params.slice(index).join(' ').trim()
+  };
+}
+
 const normalizeJid = (value) => String(value || '').toLowerCase().replace(/:\d+(?=@)/, '');
 const sameIdentity = (participant, sock) => {
   const botIds = new Set([sock.user?.id, sock.user?.lid, phoneJid(sock.user?.phoneNumber)].filter(Boolean).map(normalizeJid));
@@ -64,11 +82,11 @@ ${prefix}group ${name} on|off
 ${prefix}group ${name} tone adaptive|funny|calm|direct
 ${prefix}group ${name} memory
 ${prefix}group ${name} learned
-${prefix}group ${name} warnings +256...
-${prefix}group ${name} warn +256... [reason]
-${prefix}group ${name} kick +256...
-${prefix}group ${name} ban +256...
-${prefix}group ${name} unban +256...
+${prefix}group ${name} warnings 2567XXXXXXXX
+${prefix}group ${name} warn 2567XXXXXXXX [reason]
+${prefix}group ${name} kick 2567XXXXXXXX
+${prefix}group ${name} ban 2567XXXXXXXX
+${prefix}group ${name} unban 2567XXXXXXXX
 ${prefix}group ${name} reset confirm`;
 }
 async function groupMemory(groupId) {
@@ -147,8 +165,8 @@ Bot-managed bans: ${Object.keys(bans).length}`);
     return send(sock, chat, `Stored group data reset for "${group.subject}".`);
   }
   if (['warnings','warn','kick','ban','unban'].includes(action)) {
-    const number = params[0];
-    if (!number || !phoneJid(number)) return send(sock, chat, `Use an international number, e.g. ${prefix}group ${group.subject} ${action} 2567XXXXXXXX`);
+    const { number, reason } = parsePhoneAndReason(params);
+    if (!number) return send(sock, chat, `Use an international number, e.g. ${prefix}group ${group.subject} ${action} 256749341328 (spaces are also allowed: +256 749 341328)`);
     const member = await memberForNumber(sock, groupId, number);
     if (action === 'warnings') {
       const counts = await Promise.all(member.aliases.map(alias => getWarningCount(groupId, alias)));
@@ -161,8 +179,7 @@ Bot-managed bans: ${Object.keys(bans).length}`);
       return send(sock, chat, removed ? `Ban lifted for ${number}.` : `${number} was not on the bot-managed ban list.`);
     }
     if (action === 'warn') {
-      const reason = params.slice(1).join(' ') || 'Owner warning';
-      await warnMember(sock, groupId, member.jid, reason);
+      await warnMember(sock, groupId, member.jid, reason || 'Owner warning');
       return;
     }
     if (!member.botAdmin) return send(sock, chat, 'I need to be a group admin before I can remove members.');
