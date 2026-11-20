@@ -40,7 +40,7 @@ function groupParticipantAliases(participant) {
 export async function handleCheckinsCommand(sock, jid, aliases, commandText, prefix = '!') {
   const raw = String(commandText || '').trim();
   if (!raw.startsWith(prefix)) return false;
-  const match = raw.slice(prefix.length).trim().match(/^checkins(?:\\s+(on|off|status))?\\s*$/i);
+  const match = raw.slice(prefix.length).trim().match(/^checkins(?:\s+(on|off|status))?\s*$/i);
   if (!match) return false;
 
   const action = (match[1] || 'status').toLowerCase();
