@@ -5,7 +5,9 @@ export const GROUP_INACTIVITY_MS = 7 * 24 * 60 * 60 * 1000;
 export const CHECKIN_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function normalizeCheckinJid(value) {
-  return String(value || '').trim().toLowerCase().replace(/:\\d+(?=@)/, '');
+  const normalized = String(value || '').trim().toLowerCase().replace(/:\\d+(?=@)/, '');
+  if (/^\\+?\\d{7,15}$/.test(normalized)) return `${normalized.replace(/\\D/g, '')}@s.whatsapp.net`;
+  return normalized;
 }
 
 function cleanAliases(values = []) {
