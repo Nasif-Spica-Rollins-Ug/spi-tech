@@ -216,6 +216,29 @@ export async function processProactiveCheckins(sock, now = new Date()) {
   let sent = 0;
 
   for (const candidate of due.slice(0, 10)) {
+    // Re-check opt-in and latest activity immediately before sending so an
+    // opt-out or a fresh message always wins over a queued check-in.
+    const settings = await getBotSettings();
+    const user = settings.proactiveCheckins?.users?.[candidate.key];
+    if (!user?.enabled || !user.jid) continue;
+
+    const activity = candidate.type === 'private'
+      ? user.privateLastActivityAt
+      : user.groups?.[candidate.groupId]?.lastActivityAt;
+    const lastSent = candidate.type === 'private'
+      ? user.privateLastSentAt
+      : user.groups?.[candidate.groupId]?.lastSentAt;
+    const thresholdMs = candidate.type === 'private'
+      ? PRIVATE_INACTIVITY_MS
+      : GROUP_INACTIVITY_MS;
+    if (!isCheckinDue({
+      lastActivityAt: activity,
+      lastSentAt: lastSent,
+      lastCheckinAt: user.lastCheckinAt,
+      thresholdMs,
+      now
+    })) continue;
+
     if (candidate.type === 'group') {
       let metadata;
       try {
@@ -224,10 +247,8 @@ export async function processProactiveCheckins(sock, now = new Date()) {
         console.warn('Spi_tech skipped a group check-in because group membership could not be verified:', error.message);
         continue;
       }
-      const settings = await getBotSettings();
-      const user = settings.proactiveCheckins?.users?.[candidate.key];
       const stillMember = (metadata.participants || []).some((participant) =>
-        aliasesMatch(user?.aliases, groupParticipantAliases(participant))
+        aliasesMatch(user.aliases, groupParticipantAliases(participant))
       );
       if (!stillMember) continue;
     }
@@ -236,7 +257,7 @@ export async function processProactiveCheckins(sock, now = new Date()) {
       ? 'Heyy! Just checking in 😊 How have you been?'
       : 'Heyy! Haven’t seen you around the group lately 😊 Hope everything’s good with you.';
     try {
-      await sock.sendMessage(candidate.jid, { text: message });
+      await sock.sendMessage(user.jid, { text: message });
       await markCheckinSent(candidate, now);
       sent += 1;
     } catch (error) {
