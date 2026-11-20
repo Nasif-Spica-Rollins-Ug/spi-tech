@@ -143,7 +143,7 @@ export async function recordPrivateCheckinActivity(jid, aliases = [], at = new D
       user.privateLastActivityAt = timestamp;
       user.aliases = cleanAliases([...(user.aliases || []), jid, ...aliases]);
     }
-  }, false);
+  });
 }
 
 export async function recordGroupCheckinActivity(groupId, aliases = [], at = new Date()) {
