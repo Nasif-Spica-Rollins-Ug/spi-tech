@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { performance } from 'node:perf_hooks';
+import { randomBytes } from 'node:crypto';
+import { hashActivityIdentity, summarizeGroupActivity } from './group-activity.js';
 
 const DATA_DIR = './data';
 const STORE_FILE = path.join(DATA_DIR, 'group-memory.json');
@@ -140,6 +142,40 @@ export async function updateGroup(groupId, updater) {
     await writeStore(db);
     return db.groups[groupId];
   });
+}
+
+
+// Activity analytics store pseudonymous participant hashes only; message text
+// and raw WhatsApp identities are never written to this activity record.
+export async function recordGroupActivity(groupId, senderId, at = new Date()) {
+  if (!groupId || !senderId) return;
+  const timestamp = at instanceof Date ? at : new Date(at);
+  if (Number.isNaN(timestamp.getTime())) return;
+  const day = timestamp.toISOString().slice(0, 10);
+
+  return updateGroup(groupId, (group) => {
+    group.activity ||= { salt: randomBytes(32).toString('hex'), days: {} };
+    if (!group.activity.salt) group.activity.salt = randomBytes(32).toString('hex');
+    group.activity.days ||= {};
+
+    const participantHash = hashActivityIdentity(senderId, group.activity.salt);
+    const bucket = group.activity.days[day] ||= { participants: {} };
+    bucket.participants ||= {};
+    bucket.participants[participantHash] = (bucket.participants[participantHash] || 0) + 1;
+
+    const cutoff = new Date(Date.UTC(timestamp.getUTCFullYear(), timestamp.getUTCMonth(), timestamp.getUTCDate()));
+    cutoff.setUTCDate(cutoff.getUTCDate() - 29);
+    const cutoffKey = cutoff.toISOString().slice(0, 10);
+    for (const storedDay of Object.keys(group.activity.days)) {
+      if (storedDay < cutoffKey || storedDay > day) delete group.activity.days[storedDay];
+    }
+    return group;
+  });
+}
+
+export async function getGroupActivityStats(groupId, participantAliases, now = new Date()) {
+  const group = await getGroup(groupId);
+  return summarizeGroupActivity(group.activity, participantAliases, now);
 }
 
 

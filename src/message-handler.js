@@ -18,7 +18,9 @@ import {
   getBans,
   getBotSettings,
   updateBotSettings,
-  isGroupEnabled
+  isGroupEnabled,
+  recordGroupActivity,
+  getGroupActivityStats
 } from './store.js';
 
 import {
@@ -33,6 +35,7 @@ import {
 import { handleOwnerCommand } from './owner-commands.js';
 import { processIncomingMedia } from './media.js';
 import { isLikelyEnglish } from './local-engine.js';
+import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -167,11 +170,12 @@ async function getGroupRoles(sock, groupId, sender) {
     return {
       isAdmin: Boolean(senderParticipant?.admin),
       botIsAdmin: Boolean(botParticipant?.admin),
-      participants
+      participants,
+      metadataAvailable: true
     };
   } catch (error) {
     console.error('Spi_tech group metadata error:', error.message);
-    return { isAdmin: false, botIsAdmin: false, participants: [] };
+    return { isAdmin: false, botIsAdmin: false, participants: [], metadataAvailable: false };
   }
 }
 
@@ -300,6 +304,13 @@ export async function handleMessage(sock, message) {
       : `[A group member shared a voice note. Transcript: ${incomingMedia.text}]`;
     text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
   }
+  if (text || incomingMedia?.kind) {
+    try {
+      await recordGroupActivity(remoteJid, sender);
+    } catch (error) {
+      console.error('Spi_tech group activity tracking error:', error.message);
+    }
+  }
   if (!text) return;
   if (isPersonalLearningOwnerMessage(message) && personalLearningText && !personalLearningText.startsWith(prefix)) {
     await learnPersonalStyleFromMessage(personalLearningText);
@@ -310,7 +321,7 @@ export async function handleMessage(sock, message) {
   }
 
   const isCommand = text.startsWith(prefix);
-  const { isAdmin, botIsAdmin, participants } =
+  const { isAdmin, botIsAdmin, participants, metadataAvailable } =
     await getGroupRoles(sock, remoteJid, sender);
   const botKeys = getBotKeys(sock);
 
@@ -525,6 +536,14 @@ export async function handleMessage(sock, message) {
     return;
   }
 
+  if (isGroupActivityQuestion(text)) {
+    if (!metadataAvailable) {
+      return sock.sendMessage(remoteJid, { text: 'I could not fetch this group’s member list right now. Please try again.' });
+    }
+    const aliases = participants.map((participant) => [...participantKeys(participant)]);
+    const stats = await getGroupActivityStats(remoteJid, aliases);
+    return sock.sendMessage(remoteJid, { text: formatGroupActivityAnswer(stats) });
+  }
 
   const quotedText = contextInfo.quotedMessage
     ? getText({ message: contextInfo.quotedMessage }).trim()
