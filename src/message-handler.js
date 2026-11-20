@@ -243,20 +243,22 @@ export async function handleMessage(sock, message) {
     ].filter(Boolean).map((value) => normalizeLearningNumber(value));
     const isOwner = Boolean(ownerDigits && senderAliases.includes(ownerDigits));
 
+    const privateAliases = [
+      remoteJid, message.key?.remoteJidAlt, message.key?.senderPn,
+      message.key?.participant, message.key?.participantAlt
+    ].filter(Boolean);
+
+    // Check-in controls are available in private chats for owners and members.
+    // Route them before the owner-only command router so !checkins is not
+    // mistaken for an unknown owner command.
+    await recordPrivateCheckinActivity(remoteJid, privateAliases);
+    if (privateText.startsWith(prefix) &&
+        await handleCheckinsCommand(sock, remoteJid, privateAliases, privateText, prefix)) return;
+
     if (isOwner && privateText.startsWith(prefix)) {
       const handled = await handleOwnerCommand(sock, remoteJid, privateText.slice(prefix.length), prefix);
       if (handled) return;
       return sock.sendMessage(remoteJid, { text: `Unknown owner command. Send ${prefix}help to see the control panel.` });
-    }
-
-    if (!isOwner) {
-      const privateAliases = [
-        remoteJid, message.key?.remoteJidAlt, message.key?.senderPn,
-        message.key?.participant, message.key?.participantAlt
-      ].filter(Boolean);
-      await recordPrivateCheckinActivity(remoteJid, privateAliases);
-      if (privateText.startsWith(prefix) &&
-          await handleCheckinsCommand(sock, remoteJid, privateAliases, privateText, prefix)) return;
     }
 
     // The verified owner can always talk privately; other private chats remain opt-in.
