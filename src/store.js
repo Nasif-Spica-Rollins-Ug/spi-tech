@@ -112,6 +112,7 @@ function defaultGroup() {
     messageCount: 0,
     learnedWords: {},
     profile: { tone: 'adaptive', notes: [] },
+    memoryFacts: [],
     settings: { linksAllowed: false }
   };
 }
@@ -128,7 +129,7 @@ export async function getGroupRuntimeContext(groupId) {
   const elapsed = performance.now() - started;
   if (elapsed > 250) console.warn(`Spi_tech timing: group runtime context load took ${elapsed.toFixed(0)}ms.`);
   return {
-    group: db.groups[groupId] || defaultGroup(),
+    group: { ...defaultGroup(), ...(db.groups[groupId] || {}), memoryFacts: Array.isArray(db.groups[groupId]?.memoryFacts) ? db.groups[groupId].memoryFacts : [] },
     botSettings: db.botSettings || emptyStore().botSettings,
     personalLearning: db.personalLearning || emptyStore().personalLearning
   };
@@ -254,6 +255,40 @@ export async function getGroupStyle(groupId) {
     .map(([word]) => word);
 }
 
+export async function getGroupMemoryFacts(groupId) {
+  const group = await getGroup(groupId);
+  return Array.isArray(group.memoryFacts) ? group.memoryFacts : [];
+}
+
+export async function addGroupMemoryFact(groupId, text) {
+  const content = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!groupId || !content) return null;
+  const fact = { id: randomBytes(3).toString('hex'), text: content, createdAt: new Date().toISOString() };
+  await updateGroup(groupId, (group) => {
+    group.memoryFacts = Array.isArray(group.memoryFacts) ? group.memoryFacts : [];
+    if (group.memoryFacts.length >= 30) throw new Error('Group memory is full. Remove an old note first.');
+    group.memoryFacts.push(fact);
+    return group;
+  });
+  return fact;
+}
+
+export async function removeGroupMemoryFact(groupId, factId) {
+  let removed = false;
+  await updateGroup(groupId, (group) => {
+    const facts = Array.isArray(group.memoryFacts) ? group.memoryFacts : [];
+    group.memoryFacts = facts.filter((fact) => fact.id !== String(factId || ''));
+    removed = group.memoryFacts.length !== facts.length;
+    return group;
+  });
+  return removed;
+}
+
+export async function clearGroupMemoryFacts(groupId) {
+  await updateGroup(groupId, (group) => { group.memoryFacts = []; return group; });
+  return true;
+}
+
 export async function getGroupProfile(groupId) {
   const group = await getGroup(groupId);
   return group.profile || { tone: 'adaptive', notes: [] };
@@ -352,4 +387,13 @@ export async function resetGroupData(groupId) {
     await writeStore(db);
     return true;
   });
+}
+
+
+export async function closeStore() {
+  if (!storePool) return;
+  const pool = storePool;
+  storePool = null;
+  storeTableReady = null;
+  await pool.end();
 }
