@@ -3,6 +3,9 @@ import express from 'express';
 import pino from 'pino';
 import * as baileys from '@whiskeysockets/baileys';
 import { Pool } from 'pg';
+import { registerDashboardRoutes } from './dashboard.js';
+import { reconnectDelay } from './reliability.js';
+import { closeStore } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
 
 import {
@@ -21,15 +24,14 @@ const makeWASocket =
 
 const {
   DisconnectReason,
-  useMultiFileAuthState,
-  fetchLatestBaileysVersion
+  useMultiFileAuthState
 } = baileys;
 
 if (typeof makeWASocket !== 'function') {
   throw new Error('Baileys makeWASocket function was not found.');
 }
 
-if (!useMultiFileAuthState || !fetchLatestBaileysVersion) {
+if (!useMultiFileAuthState) {
   throw new Error('Required Baileys functions are missing.');
 }
 
@@ -40,11 +42,21 @@ const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '')
   .replace(/\D/g, '');
 
 const logger = pino({ level: 'info' });
+app.use(express.json({ limit: '16kb' }));
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'DENY');
+  res.set('Referrer-Policy', 'no-referrer');
+  next();
+});
 
 let sock = null;
 let isConnected = false;
 let isStarting = false;
 let reconnectTimer = null;
+let reconnectAttempts = 0;
+let shuttingDown = false;
+let proactiveCheckinRunning = false;
 let pairingCodeRequested = false;
 let lastConnectionUpdate = null;
 let lastIncomingMessageAt = null;
@@ -59,12 +71,24 @@ app.get('/health', (req, res) => {
     server: 'running',
     whatsapp: isConnected ? 'connected' : 'not connected',
     starting: isStarting,
+    uptimeSeconds: Math.floor(process.uptime()),
     lastConnectionUpdate,
     lastIncomingMessageAt
   });
 });
 
-app.listen(PORT, () => {
+app.get('/ready', (req, res) => {
+  const ready = isConnected && Boolean(sock) && !shuttingDown;
+  res.status(ready ? 200 : 503).json({ service: 'Spi_tech', ready, whatsapp: isConnected ? 'connected' : 'disconnected' });
+});
+
+registerDashboardRoutes(
+  app,
+  () => ({ isConnected, isStarting, lastConnectionUpdate, lastIncomingMessageAt }),
+  async () => (sock && isConnected ? sock.groupFetchAllParticipating() : null)
+);
+
+const server = app.listen(PORT, () => {
   console.log(`Spi_tech server listening on port ${PORT}`);
 });
 
@@ -72,27 +96,33 @@ app.listen(PORT, () => {
 // while WhatsApp is connected. A missed run is harmless; due recipients are
 // re-evaluated on the next interval.
 const proactiveCheckinTimer = setInterval(async () => {
-  if (!sock || !isConnected) return;
+  if (!sock || !isConnected || proactiveCheckinRunning || shuttingDown) return;
+  proactiveCheckinRunning = true;
   try {
     const sent = await processProactiveCheckins(sock);
     if (sent) console.log(`Spi_tech sent ${sent} private inactivity check-in(s).`);
   } catch (error) {
     console.error('Spi_tech proactive check-in scheduler error:', error.message);
+  } finally {
+    proactiveCheckinRunning = false;
   }
 }, 30 * 60 * 1000);
 proactiveCheckinTimer.unref?.();
 
-function scheduleReconnect(delay) {
-  if (reconnectTimer) return;
-
+function scheduleReconnect(delay = null) {
+  if (reconnectTimer || shuttingDown) return;
+  const waitMs = Number.isFinite(delay) ? Math.max(1000, delay) : reconnectDelay(reconnectAttempts++);
+  console.log(`Spi_tech reconnect scheduled in ${Math.round(waitMs / 1000)}s.`);
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     pairingCodeRequested = false;
     startWhatsApp();
-  }, delay);
+  }, waitMs);
+  reconnectTimer.unref?.();
 }
 
 async function startWhatsApp() {
+  if (shuttingDown) return;
   if (isStarting) {
     console.log('WhatsApp startup already in progress.');
     return;
@@ -126,10 +156,10 @@ async function startWhatsApp() {
       console.log('WhatsApp auth storage: local auth_info folder (DATABASE_URL not set).');
     }
 
-    const { version } = await fetchLatestBaileysVersion();
-
+    // Use the version bundled with this pinned Baileys release. Upgrade the
+    // library deliberately rather than fetching a potentially incompatible
+    // WhatsApp Web version on every reconnect.
     const currentSock = makeWASocket({
-      version,
       logger,
       auth: state,
       browser: ['Ubuntu', 'Chrome', '20.0.04'],
@@ -177,6 +207,7 @@ async function startWhatsApp() {
       }
 
       if (connection === 'open') {
+        reconnectAttempts = 0;
         isConnected = true;
         console.log('Spi_tech WhatsApp connection: OPEN');
       }
@@ -216,7 +247,7 @@ async function startWhatsApp() {
         }
 
         console.log('Scheduling WhatsApp reconnection...');
-        scheduleReconnect(5000);
+        scheduleReconnect();
       }
     });
 
@@ -261,10 +292,35 @@ async function startWhatsApp() {
     sock = null;
     clearIdleTimers();
 
-    scheduleReconnect(10000);
+    scheduleReconnect();
   } finally {
     isStarting = false;
   }
 }
 
 startWhatsApp();
+
+
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Spi_tech received ${signal}; shutting down cleanly.`);
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  clearInterval(proactiveCheckinTimer);
+  clearIdleTimers();
+  try { sock?.end?.(new Error(`Process shutdown: ${signal}`)); } catch (error) {
+    console.warn('Spi_tech socket shutdown warning:', error.message);
+  }
+  const closeServer = new Promise((resolve) => server.close(() => resolve()));
+  const closeTasks = [closeServer, closeStore()];
+  if (globalThis.spiTechSupabasePool) {
+    const pool = globalThis.spiTechSupabasePool;
+    globalThis.spiTechSupabasePool = null;
+    closeTasks.push(pool.end());
+  }
+  await Promise.allSettled(closeTasks);
+  process.exitCode = 0;
+}
+
+process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
+process.once('SIGINT', () => { void shutdown('SIGINT'); });

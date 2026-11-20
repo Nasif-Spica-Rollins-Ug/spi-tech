@@ -10,6 +10,12 @@ import {
 
 import {
   learnWords,
+  addGroupMemoryFact,
+  getGroupMemoryFacts,
+  removeGroupMemoryFact,
+  clearGroupMemoryFacts,
+  getGroup,
+  updateGroup,
   setGroupTone,
   clearLearnedStyle,
   addBan,
@@ -34,16 +40,15 @@ import {
 
 import { handleOwnerCommand } from './owner-commands.js';
 import { processIncomingMedia } from './media.js';
-import { isLikelyEnglish } from './local-engine.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
+import { isIdleConversationEligible } from './idle-policy.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
 
 const idleTimers = new Map();
 const lastActivity = new Map();
-const idleCooldowns = new Map();
 
 const IDLE_MINUTES = Math.max(
   1,
@@ -195,11 +200,19 @@ function scheduleIdleConversation(sock, groupId) {
     if (lastActivity.get(groupId) !== activityAt) return;
     if (!(await isGroupEnabled(groupId))) return;
 
-    const lastProactive = idleCooldowns.get(groupId) || 0;
-    const cooldownMs = IDLE_COOLDOWN_MINUTES * 60 * 1000;
-    if (Date.now() - lastProactive < cooldownMs) return;
-
     try {
+      const groupState = await getGroup(groupId);
+      const lastProactiveAt = groupState.lastProactiveAt
+        ? new Date(groupState.lastProactiveAt).getTime()
+        : 0;
+      if (!isIdleConversationEligible({
+        lastActivityAt: activityAt,
+        lastProactiveAt,
+        now: Date.now(),
+        idleMs: IDLE_MINUTES * 60 * 1000,
+        cooldownMs: IDLE_COOLDOWN_MINUTES * 60 * 1000
+      })) return;
+
       const answer = await think(groupId, '', {
         proactive: true,
         alreadyInContext: true
@@ -208,7 +221,10 @@ function scheduleIdleConversation(sock, groupId) {
       if (!answer || lastActivity.get(groupId) !== activityAt) return;
 
       await sock.sendMessage(groupId, { text: answer });
-      idleCooldowns.set(groupId, Date.now());
+      await updateGroup(groupId, (current) => ({
+        ...current,
+        lastProactiveAt: new Date().toISOString()
+      }));
     } catch (error) {
       console.error('Spi_tech idle conversation error:', error.message);
     }
@@ -319,10 +335,6 @@ export async function handleMessage(sock, message) {
     if (incomingMedia.kind !== 'image' && !personalLearningText) {
       personalLearningText = incomingMedia.text;
     }
-    if (incomingMedia.kind === 'audio' && !isLikelyEnglish(incomingMedia.text)) {
-      console.log('Spi_tech: ignoring a non-English or unclear voice transcript.');
-      return;
-    }
     const mediaContext = incomingMedia.kind === 'image'
       ? `[A group member shared an image. Visual contents: ${incomingMedia.text}]`
       : `[A group member shared a voice note. Transcript: ${incomingMedia.text}]`;
@@ -338,10 +350,6 @@ export async function handleMessage(sock, message) {
   if (!text) return;
   if (isPersonalLearningOwnerMessage(message) && personalLearningText && !personalLearningText.startsWith(prefix)) {
     await learnPersonalStyleFromMessage(personalLearningText);
-  }
-  if (!text.startsWith(prefix) && !isLikelyEnglish(text)) {
-    console.log('Spi_tech: ignoring a non-English or unclear group message.');
-    return;
   }
 
   const isCommand = text.startsWith(prefix);
@@ -408,7 +416,10 @@ export async function handleMessage(sock, message) {
           `${prefix}ban @member (admin)\n` +
           `${prefix}unban @member or international-number (admin)\n` +
           `${prefix}tone adaptive|funny|calm|direct (admin)\n` +
-          `${prefix}clearstyle (admin)`
+          `${prefix}clearstyle (admin)\n` +
+          `${prefix}remember <group fact> (admin)\n` +
+          `${prefix}memories\n` +
+          `${prefix}forget <note-id> (admin)`
       });
     }
 
@@ -453,6 +464,38 @@ export async function handleMessage(sock, message) {
       return sock.sendMessage(remoteJid, {
         text: 'Learned group-style word counts have been cleared.'
       });
+    }
+
+    if (command === 'remember') {
+      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can save long-term group notes.' });
+      const fact = args.join(' ').trim();
+      if (!fact) return sock.sendMessage(remoteJid, { text: `Usage: ${prefix}remember <short group fact>` });
+      if (fact.length > 300) return sock.sendMessage(remoteJid, { text: 'Keep each saved note under 300 characters.' });
+      try {
+        const saved = await addGroupMemoryFact(remoteJid, fact, message.pushName || sender);
+        return sock.sendMessage(remoteJid, { text: `Saved group note ${saved.id}. Use !memories to view notes or !forget ${saved.id} to remove it.` });
+      } catch (error) {
+        return sock.sendMessage(remoteJid, { text: error.message.includes('full') ? error.message : 'I could not save that group note.' });
+      }
+    }
+
+    if (command === 'memories') {
+      const facts = await getGroupMemoryFacts(remoteJid);
+      if (!facts.length) return sock.sendMessage(remoteJid, { text: 'No admin-saved group notes yet.' });
+      const lines = facts.map((fact) => `• [${fact.id}] ${fact.text}`);
+      return sock.sendMessage(remoteJid, { text: `Saved group notes ( ${facts.length}/30 ):\n${lines.join('\n')}` });
+    }
+
+    if (command === 'forget') {
+      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can remove long-term group notes.' });
+      if ((args[0] || '').toLowerCase() === 'all' && (args[1] || '').toLowerCase() === 'confirm') {
+        await clearGroupMemoryFacts(remoteJid);
+        return sock.sendMessage(remoteJid, { text: 'All admin-saved group notes have been cleared.' });
+      }
+      const factId = args[0] || '';
+      if (!factId) return sock.sendMessage(remoteJid, { text: `Use ${prefix}forget <note-id>, or ${prefix}forget all confirm.` });
+      const removed = await removeGroupMemoryFact(remoteJid, factId);
+      return sock.sendMessage(remoteJid, { text: removed ? `Removed saved note ${factId}.` : 'I could not find that saved note ID.' });
     }
 
     if (command === 'warnings' && target) {
@@ -572,10 +615,6 @@ export async function handleMessage(sock, message) {
   const quotedText = contextInfo.quotedMessage
     ? getText({ message: contextInfo.quotedMessage }).trim()
     : '';
-  if (!isLikelyEnglish(text) || (quotedText && !isLikelyEnglish(quotedText))) {
-    console.log('Spi_tech: ignoring a non-English or unclear group message.');
-    return;
-  }
 
   const speaker = message.pushName || sender.split('@')[0];
   const senderIdentity = [...identityKeys(sender)][0] || sender;

@@ -1,0 +1,213 @@
+import { timingSafeEqual } from 'node:crypto';
+import {
+  getBotSettings,
+  updateBotSettings,
+  getGroupActivityStats,
+  getGroupProfile,
+  isGroupEnabled
+} from './store.js';
+
+export function dashboardTokenMatches(candidate, expected) {
+  if (typeof candidate !== 'string' || typeof expected !== 'string' || !expected) return false;
+  const left = Buffer.from(candidate);
+  const right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+export function validateDashboardSettings(input = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const allowed = new Set(['groupsEnabled', 'privateEnabled', 'aiMode']);
+  if (Object.keys(input).some((key) => !allowed.has(key))) return null;
+  const result = {};
+  for (const key of ['groupsEnabled', 'privateEnabled']) {
+    if (Object.hasOwn(input, key)) {
+      if (typeof input[key] !== 'boolean') return null;
+      result[key] = input[key];
+    }
+  }
+  if (Object.hasOwn(input, 'aiMode')) {
+    if (!['auto', 'groq', 'gemini'].includes(input.aiMode)) return null;
+    result.aiMode = input.aiMode;
+  }
+  return Object.keys(result).length ? result : null;
+}
+
+const DASHBOARD_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spi_tech Control Room</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#0b1220;color:#e5edf8}
+body{margin:0;padding:24px;max-width:1100px;margin-inline:auto}
+h1{margin:0 0 6px;font-size:28px}.muted{color:#9aabc2}
+header,.panel{background:#131f32;border:1px solid #263750;border-radius:14px;padding:18px;margin:14px 0}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+input,select,button{font:inherit;border-radius:8px;border:1px solid #3a506d;padding:10px;background:#0c1728;color:#e5edf8}
+button{cursor:pointer;background:#1e4772}button:hover{background:#285b8f}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.metric{background:#0c1728;border-radius:10px;padding:14px}.metric strong{display:block;font-size:22px;margin-top:5px}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:10px;border-bottom:1px solid #293b54}
+.status{font-weight:600}.error{color:#ff9b9b}.ok{color:#85e0b0}
+@media(max-width:600px){body{padding:12px}table{font-size:13px}th,td{padding:7px}}
+</style>
+</head>
+<body>
+<header><div class="row" style="justify-content:space-between"><div><h1>Spi_tech Control Room</h1><div class="muted">Private owner dashboard</div></div><button id="refresh">Refresh</button></div>
+<p class="muted">Enter your dashboard access token. It is held only in this page's memory and is not saved in the browser.</p>
+<div class="row"><input id="token" type="password" autocomplete="off" placeholder="OWNER_DASHBOARD_TOKEN" style="flex:1;min-width:220px"><button id="connect">Connect</button></div><p id="status" class="status muted">Not connected</p></header>
+<section class="grid" id="metrics"></section>
+<section class="panel"><h2>Global settings</h2><div class="row"><label><input id="groupsEnabled" type="checkbox"> Groups enabled</label><label><input id="privateEnabled" type="checkbox"> Private chats enabled</label><label>AI mode <select id="aiMode"><option value="auto">Auto</option><option value="groq">Groq</option><option value="gemini">Gemini</option></select></label><button id="saveSettings">Save settings</button></div></section>
+<section class="panel"><h2>Connected groups</h2><div class="muted">Participation figures use the rolling 30-day activity window.</div><div style="overflow-x:auto"><table><thead><tr><th>Group</th><th>Members</th><th>Active</th><th>Messages</th><th>Spi_tech</th></tr></thead><tbody id="groups"></tbody></table></div></section>
+<script>
+(function(){
+const byId=(id)=>document.getElementById(id);
+let connected=false;
+function setStatus(message,ok){byId("status").textContent=message;byId("status").className="status "+(ok?"ok":"error");}
+async function api(path,options){
+ const token=byId("token").value.trim();
+ const response=await fetch(path,{...options,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",...(options&&options.headers||{})}});
+ if(!response.ok){let message="Request failed ("+response.status+")";try{const body=await response.json();if(body.error)message=body.error;}catch{}throw new Error(message);}
+ return response.json();
+}
+function metric(label,value){const card=document.createElement("div");card.className="metric";const name=document.createElement("span");name.className="muted";name.textContent=label;const strong=document.createElement("strong");strong.textContent=String(value);card.append(name,strong);return card;}
+async function refresh(){
+ const data=await api("/api/dashboard/summary");
+ connected=true;
+ byId("metrics").replaceChildren(
+  metric("WhatsApp",data.whatsapp),
+  metric("Uptime",Math.round(data.uptimeSeconds/60)+" min"),
+  metric("Groups",data.groupCount),
+  metric("Last incoming message",data.lastIncomingMessageAt||"Not yet")
+ );
+ byId("groupsEnabled").checked=data.settings.groupsEnabled;
+ byId("privateEnabled").checked=data.settings.privateEnabled;
+ byId("aiMode").value=data.settings.aiMode;
+ const body=byId("groups");body.replaceChildren();
+ for(const group of data.groups){
+  const tr=document.createElement("tr");
+  const name=document.createElement("td");name.textContent=group.name;
+  const members=document.createElement("td");members.textContent=String(group.members);
+  const active=document.createElement("td");active.textContent=String(group.activeMembers);
+  const messages=document.createElement("td");messages.textContent=String(group.messages);
+  const control=document.createElement("td");const button=document.createElement("button");
+  button.textContent=group.enabled?"Pause":"Enable";
+  button.addEventListener("click",async()=>{try{await api("/api/dashboard/groups/"+encodeURIComponent(group.id),{method:"POST",body:JSON.stringify({enabled:!group.enabled})});await refresh();}catch(error){setStatus(error.message,false);}});
+  control.append(button);tr.append(name,members,active,messages,control);body.append(tr);
+ }
+ if(!data.groupsAvailable)setStatus("Connected, but WhatsApp group list is temporarily unavailable.",false);
+ else setStatus("Dashboard connected. WhatsApp: "+data.whatsapp,true);
+}
+byId("connect").addEventListener("click",async()=>{try{await refresh();}catch(error){setStatus(error.message,false);}});
+byId("refresh").addEventListener("click",async()=>{try{await refresh();}catch(error){setStatus(error.message,false);}});
+byId("saveSettings").addEventListener("click",async()=>{try{await api("/api/dashboard/settings",{method:"POST",body:JSON.stringify({groupsEnabled:byId("groupsEnabled").checked,privateEnabled:byId("privateEnabled").checked,aiMode:byId("aiMode").value})});await refresh();setStatus("Settings saved.",true);}catch(error){setStatus(error.message,false);}});
+})();
+</script>
+</body></html>`;
+
+export function registerDashboardRoutes(app, getRuntimeState, getGroups) {
+  app.get('/dashboard', (req, res) => {
+    const token = process.env.OWNER_DASHBOARD_TOKEN || '';
+    if (token.length < 32) return res.status(404).send('Dashboard is not configured.');
+    res.set({
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer'
+    });
+    return res.type('html').send(DASHBOARD_HTML);
+  });
+
+  const authorize = (req, res, next) => {
+    const expected = process.env.OWNER_DASHBOARD_TOKEN || '';
+    const supplied = String(req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    if (expected.length < 32 || !dashboardTokenMatches(supplied, expected)) {
+      return res.status(401).json({ error: 'Dashboard access denied.' });
+    }
+    return next();
+  };
+
+  app.get('/api/dashboard/summary', authorize, async (req, res) => {
+    try {
+      const runtime = getRuntimeState();
+      const settings = await getBotSettings();
+      let groupsObject = null;
+      try { groupsObject = await getGroups(); } catch { groupsObject = null; }
+      const entries = Object.entries(groupsObject || {});
+      const groups = await Promise.all(entries.map(async ([id, group]) => {
+        const participants = group.participants || [];
+        const aliases = participants.map((participant) => [
+          participant.id, participant.jid, participant.lid, participant.phoneNumber
+        ].filter(Boolean));
+        const [stats, profile, enabled] = await Promise.all([
+          getGroupActivityStats(id, aliases),
+          getGroupProfile(id),
+          isGroupEnabled(id)
+        ]);
+        return {
+          id,
+          name: String(group.subject || 'Unnamed group').slice(0, 100),
+          members: participants.length,
+          activeMembers: stats.activeMembers,
+          messages: stats.messages,
+          tone: profile.tone || 'adaptive',
+          enabled
+        };
+      }));
+      groups.sort((a, b) => a.name.localeCompare(b.name));
+      return res.json({
+        service: 'Spi_tech',
+        whatsapp: runtime.isConnected ? 'connected' : 'disconnected',
+        starting: Boolean(runtime.isStarting),
+        uptimeSeconds: Math.max(0, Math.floor(process.uptime())),
+        lastConnectionUpdate: runtime.lastConnectionUpdate,
+        lastIncomingMessageAt: runtime.lastIncomingMessageAt,
+        groupCount: groups.length,
+        groupsAvailable: Boolean(groupsObject),
+        groups,
+        settings: {
+          groupsEnabled: settings.groupsEnabled !== false,
+          privateEnabled: settings.privateEnabled === true,
+          aiMode: ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto'
+        }
+      });
+    } catch (error) {
+      console.error('Spi_tech dashboard summary failed:', error.message);
+      return res.status(503).json({ error: 'Dashboard data is temporarily unavailable.' });
+    }
+  });
+
+  app.post('/api/dashboard/settings', authorize, async (req, res) => {
+    const patch = validateDashboardSettings(req.body);
+    if (!patch) return res.status(400).json({ error: 'Invalid settings payload.' });
+    try {
+      await updateBotSettings((settings) => ({ ...settings, ...patch }));
+      return res.json({ saved: true });
+    } catch (error) {
+      console.error('Spi_tech dashboard settings update failed:', error.message);
+      return res.status(503).json({ error: 'Settings could not be saved.' });
+    }
+  });
+
+  app.post('/api/dashboard/groups/:groupId', authorize, async (req, res) => {
+    const groupId = String(req.params.groupId || '');
+    if (!/^\d+-\d+@g\.us$/.test(groupId) || typeof req.body?.enabled !== 'boolean') {
+      return res.status(400).json({ error: 'Invalid group settings request.' });
+    }
+    try {
+      const groups = await getGroups();
+      if (!groups || !Object.hasOwn(groups, groupId)) {
+        return res.status(404).json({ error: 'Group not found in the connected WhatsApp account.' });
+      }
+      await updateBotSettings((settings) => ({
+        ...settings,
+        groupOverrides: { ...(settings.groupOverrides || {}), [groupId]: req.body.enabled }
+      }));
+      return res.json({ saved: true });
+    } catch (error) {
+      console.error('Spi_tech dashboard group update failed:', error.message);
+      return res.status(503).json({ error: 'Group setting could not be saved.' });
+    }
+  });
+}

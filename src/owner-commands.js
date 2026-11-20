@@ -95,11 +95,13 @@ async function groupMemory(groupId) {
   ]);
   const warningCount = Object.values(data.warnings || {}).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
   const learnedCount = Object.keys(data.learnedWords || {}).length;
+  const memoryCount = Array.isArray(data.memoryFacts) ? data.memoryFacts.length : 0;
   return `Stored group information:
 Tone: ${data.profile?.tone || 'adaptive'}
 Learned vocabulary: ${learnedCount} words
 Warnings recorded: ${warningCount}
 Bot-managed bans: ${Object.keys(bans).length}
+Admin-saved long-term notes: ${memoryCount}
 Top words: ${words.join(', ') || 'none'}
 Raw chat transcripts are not stored.`;
 }
@@ -310,7 +312,8 @@ Bot-managed bans: ${Object.keys(bans).length}`);
 • Warnings, one-time kicks and bot-managed rejoin bans
 • Groq/Gemini AI selection with automatic fallback mode
 • Group context, direct reply threads and idle conversation
-• Group memory inspection and reset
+• Group memory inspection, admin-saved notes and reset
+• Private owner dashboard (when configured)
 Note: group chat transcripts are held temporarily in RAM, not saved as permanent transcripts.`);
     return true;
   }
