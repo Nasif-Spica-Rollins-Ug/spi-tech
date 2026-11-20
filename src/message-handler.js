@@ -36,6 +36,7 @@ import { handleOwnerCommand } from './owner-commands.js';
 import { processIncomingMedia } from './media.js';
 import { isLikelyEnglish } from './local-engine.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
+import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -248,6 +249,16 @@ export async function handleMessage(sock, message) {
       return sock.sendMessage(remoteJid, { text: `Unknown owner command. Send ${prefix}help to see the control panel.` });
     }
 
+    if (!isOwner) {
+      const privateAliases = [
+        remoteJid, message.key?.remoteJidAlt, message.key?.senderPn,
+        message.key?.participant, message.key?.participantAlt
+      ].filter(Boolean);
+      await recordPrivateCheckinActivity(remoteJid, privateAliases);
+      if (privateText.startsWith(prefix) &&
+          await handleCheckinsCommand(sock, remoteJid, privateAliases, privateText, prefix)) return;
+    }
+
     // The verified owner can always talk privately; other private chats remain opt-in.
     const isLearningOwner = isPersonalLearningOwnerMessage(message);
     const settings = await getBotSettings();
@@ -309,6 +320,14 @@ export async function handleMessage(sock, message) {
       await recordGroupActivity(remoteJid, sender);
     } catch (error) {
       console.error('Spi_tech group activity tracking error:', error.message);
+    }
+    try {
+      await recordGroupCheckinActivity(remoteJid, [
+        sender, message.key?.participantAlt, message.key?.senderPn,
+        message.key?.remoteJidAlt
+      ].filter(Boolean));
+    } catch (error) {
+      console.error('Spi_tech group check-in activity tracking error:', error.message);
     }
   }
   if (!text) return;
