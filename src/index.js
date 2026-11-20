@@ -60,6 +60,14 @@ let proactiveCheckinRunning = false;
 let pairingCodeRequested = false;
 let lastConnectionUpdate = null;
 let lastIncomingMessageAt = null;
+let runtimeErrorCount = 0;
+let lastRuntimeError = null;
+
+function recordRuntimeError(area, error) {
+  runtimeErrorCount += 1;
+  lastRuntimeError = { area, at: new Date().toISOString() };
+  console.error(area + ':', error?.message || error);
+}
 
 app.get('/', (req, res) => {
   res.send('Spi_tech server is running.');
@@ -72,6 +80,7 @@ app.get('/health', (req, res) => {
     whatsapp: isConnected ? 'connected' : 'not connected',
     starting: isStarting,
     uptimeSeconds: Math.floor(process.uptime()),
+    runtimeErrorCount,
     lastConnectionUpdate,
     lastIncomingMessageAt
   });
@@ -84,7 +93,7 @@ app.get('/ready', (req, res) => {
 
 registerDashboardRoutes(
   app,
-  () => ({ isConnected, isStarting, lastConnectionUpdate, lastIncomingMessageAt }),
+  () => ({ isConnected, isStarting, lastConnectionUpdate, lastIncomingMessageAt, runtimeErrorCount, lastRuntimeError, memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024) }),
   async () => (sock && isConnected ? sock.groupFetchAllParticipating() : null)
 );
 
@@ -102,7 +111,7 @@ const proactiveCheckinTimer = setInterval(async () => {
     const sent = await processProactiveCheckins(sock);
     if (sent) console.log(`Spi_tech sent ${sent} private inactivity check-in(s).`);
   } catch (error) {
-    console.error('Spi_tech proactive check-in scheduler error:', error.message);
+    recordRuntimeError('Proactive check-in scheduler', error);
   } finally {
     proactiveCheckinRunning = false;
   }
@@ -270,7 +279,7 @@ async function startWhatsApp() {
         try {
           await handleMessage(currentSock, message);
         } catch (error) {
-          console.error('Message handling error:', error);
+          recordRuntimeError('Message handling', error);
         }
       }
     });
@@ -281,12 +290,12 @@ async function startWhatsApp() {
       try {
         await handleParticipantUpdate(currentSock, update);
       } catch (error) {
-        console.error('Participant update handling error:', error);
+        recordRuntimeError('Group participant update', error);
       }
     });
 
   } catch (error) {
-    console.error('WhatsApp startup error:', error);
+    recordRuntimeError('WhatsApp startup', error);
 
     isConnected = false;
     sock = null;

@@ -56,7 +56,7 @@ table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;
 <header><div class="row" style="justify-content:space-between"><div><h1>Spi_tech Control Room</h1><div class="muted">Private owner dashboard</div></div><button id="refresh">Refresh</button></div>
 <p class="muted">Enter your dashboard access token. It is held only in this page's memory and is not saved in the browser.</p>
 <div class="row"><input id="token" type="password" autocomplete="off" placeholder="OWNER_DASHBOARD_TOKEN" style="flex:1;min-width:220px"><button id="connect">Connect</button></div><p id="status" class="status muted">Not connected</p></header>
-<section class="grid" id="metrics"></section>
+<section class="grid" id="metrics"></section><p id="lastError" class="muted">No runtime errors recorded.</p>
 <section class="panel"><h2>Global settings</h2><div class="row"><label><input id="groupsEnabled" type="checkbox"> Groups enabled</label><label><input id="privateEnabled" type="checkbox"> Private chats enabled</label><label>AI mode <select id="aiMode"><option value="auto">Auto</option><option value="groq">Groq</option><option value="gemini">Gemini</option></select></label><button id="saveSettings">Save settings</button></div></section>
 <section class="panel"><h2>Connected groups</h2><div class="muted">Participation figures use the rolling 30-day activity window.</div><div style="overflow-x:auto"><table><thead><tr><th>Group</th><th>Members</th><th>Active</th><th>Messages</th><th>Spi_tech</th></tr></thead><tbody id="groups"></tbody></table></div></section>
 <script>
@@ -78,8 +78,11 @@ async function refresh(){
   metric("WhatsApp",data.whatsapp),
   metric("Uptime",Math.round(data.uptimeSeconds/60)+" min"),
   metric("Groups",data.groupCount),
+  metric("Memory",data.memoryMb+" MB"),
+  metric("Runtime errors",data.runtimeErrorCount),
   metric("Last incoming message",data.lastIncomingMessageAt||"Not yet")
  );
+ byId("lastError").textContent=data.lastError?"Last error area: "+data.lastError.area+" ("+data.lastError.at+")":"No runtime errors recorded.";
  byId("groupsEnabled").checked=data.settings.groupsEnabled;
  byId("privateEnabled").checked=data.settings.privateEnabled;
  byId("aiMode").value=data.settings.aiMode;
@@ -161,6 +164,9 @@ export function registerDashboardRoutes(app, getRuntimeState, getGroups) {
         whatsapp: runtime.isConnected ? 'connected' : 'disconnected',
         starting: Boolean(runtime.isStarting),
         uptimeSeconds: Math.max(0, Math.floor(process.uptime())),
+        memoryMb: Math.max(0, Number(runtime.memoryMb) || 0),
+        runtimeErrorCount: Math.max(0, Number(runtime.runtimeErrorCount) || 0),
+        lastError: runtime.lastRuntimeError || null,
         lastConnectionUpdate: runtime.lastConnectionUpdate,
         lastIncomingMessageAt: runtime.lastIncomingMessageAt,
         groupCount: groups.length,
