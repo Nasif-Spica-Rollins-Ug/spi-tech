@@ -23,13 +23,27 @@ function emptyCheckins() {
   return { users: {} };
 }
 
+let optedInIdentityCache = null;
+
+async function getOptedInIdentityCache() {
+  if (!optedInIdentityCache) {
+    const settings = await getBotSettings();
+    optedInIdentityCache = Object.entries(settings.proactiveCheckins?.users || {})
+      .filter(([, user]) => user.enabled)
+      .map(([key, user]) => ({ key, aliases: user.aliases || [] }));
+  }
+  return optedInIdentityCache;
+}
+
 async function updateCheckins(updater) {
-  return updateBotSettings((settings) => {
+  const result = await updateBotSettings((settings) => {
     settings.proactiveCheckins ||= emptyCheckins();
     settings.proactiveCheckins.users ||= {};
     updater(settings.proactiveCheckins);
     return settings;
   });
+  optedInIdentityCache = null;
+  return result;
 }
 
 function groupParticipantAliases(participant) {
@@ -115,11 +129,10 @@ export async function handleCheckinsCommand(sock, jid, aliases, commandText, pre
 
 export async function recordPrivateCheckinActivity(jid, aliases = [], at = new Date()) {
   const key = normalizeCheckinJid(jid);
-  const current = await getBotSettings();
-  const hasMatch = current.proactiveCheckins?.users?.[key]
-    || Object.values(current.proactiveCheckins?.users || {}).some((candidate) =>
-      aliasesMatch(candidate.aliases, [jid, ...aliases]) && candidate.enabled
-    );
+  const cachedUsers = await getOptedInIdentityCache();
+  const hasMatch = cachedUsers.some((candidate) =>
+    candidate.key === key || aliasesMatch(candidate.aliases, [jid, ...aliases])
+  );
   if (!hasMatch) return;
   const timestamp = new Date(at).toISOString();
   await updateCheckins((data) => {
@@ -135,11 +148,8 @@ export async function recordPrivateCheckinActivity(jid, aliases = [], at = new D
 
 export async function recordGroupCheckinActivity(groupId, aliases = [], at = new Date()) {
   if (!groupId || !aliases.length) return;
-  const current = await getBotSettings();
-  const hasMatch = Object.values(current.proactiveCheckins?.users || {}).some((user) =>
-    user.enabled && aliasesMatch(user.aliases, aliases)
-  );
-  if (!hasMatch) return;
+  const cachedUsers = await getOptedInIdentityCache();
+  if (!cachedUsers.some((user) => aliasesMatch(user.aliases, aliases))) return;
   const timestamp = new Date(at).toISOString();
   await updateCheckins((data) => {
     for (const user of Object.values(data.users)) {
