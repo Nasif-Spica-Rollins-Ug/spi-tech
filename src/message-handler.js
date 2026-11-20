@@ -321,7 +321,7 @@ export async function handleMessage(sock, message) {
   }
 
   const isCommand = text.startsWith(prefix);
-  const { isAdmin, botIsAdmin, participants } =
+  const { isAdmin, botIsAdmin, participants, metadataAvailable } =
     await getGroupRoles(sock, remoteJid, sender);
   const botKeys = getBotKeys(sock);
 
