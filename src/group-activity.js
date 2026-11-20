@@ -15,7 +15,7 @@ export function hashActivityIdentity(identity, salt) {
 export function isGroupActivityQuestion(text) {
   const value = String(text || '').replace(/\bspi_tech\b/ig, ' ').toLowerCase();
   const asksAboutMembers = /\b(members?|people|participants?|group size)\b/.test(value);
-  const asksAboutParticipation = /\b(participat\\w*|active|activity|engag\\w*|contribut\\w*|talk|messages?|chat|posts?)\b/.test(value);
+  const asksAboutParticipation = /\b(participat\w*|active|activity|engag\w*|contribut\w*|talk|messages?|chat|posts?)\b/.test(value);
   return (asksAboutMembers && asksAboutParticipation)
     || /\b(group activity|participation stats|how active is (the )?group)\b/.test(value);
 }
