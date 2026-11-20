@@ -19,6 +19,7 @@ test('check-ins have a seven-day global cooldown', () => {
 
 test('JID normalization removes device suffixes and ignores case', () => {
   assert.equal(normalizeCheckinJid('12345:7@S.WHATSAPP.NET'), '12345@s.whatsapp.net');
+  assert.equal(normalizeCheckinJid('+256700123456'), '256700123456@s.whatsapp.net');
 });
 
 test('private check-in becomes due at exactly three days', () => {
