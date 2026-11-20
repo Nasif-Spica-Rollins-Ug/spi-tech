@@ -90,3 +90,12 @@ Google lists Uganda as a supported Gemini API / AI Studio region. The Gemini API
 - Spi_tech only sends messages when a user addresses it with `!ask` or mentions it / starts a message with its name. It does not send every group message to Gemini.
 - A three-second per-group cooldown is included to reduce accidental usage and rate-limit errors.
 - If the API is unavailable or quota is exhausted, Spi_tech falls back to simple local replies.
+
+
+## Owner dashboard and long-term group notes
+
+Spi_tech includes an optional private web control room at `/dashboard`. To enable it, set `OWNER_DASHBOARD_TOKEN` in the Render service environment to a randomly generated secret of at least 32 characters. Keep it private and do not commit it to GitHub. The dashboard uses a bearer token held only in the open page; it is not saved in browser storage. It can inspect connection status and group activity, change global group/private settings, select the AI mode, and enable or pause individual groups.
+
+Group admins can explicitly save up to 30 short group facts with `!remember <fact>`, list them with `!memories`, remove one with `!forget <note-id>`, or clear all with `!forget all confirm`. These are deliberate saved notes, not automatic transcript storage. Notes are visible to group members through `!memories` and are used as reference context for relevant AI questions. Do not save sensitive personal information.
+
+The readiness endpoint `/ready` reports whether WhatsApp is connected; Render's process health endpoint remains `/health`. Reconnection uses capped exponential backoff with jitter, and proactive idle cooldown timestamps persist across restarts.
