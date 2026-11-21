@@ -3,7 +3,7 @@ import pino from 'pino';
 
 const logger = pino({ level: 'silent' });
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
-const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 8 * 1024 * 1024;\nconst MAX_STICKER_BYTES = 3 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 60000;
 const DOWNLOAD_TIMEOUT_MS = 45000;
 const MAX_PROVIDER_ATTEMPTS = 3;
