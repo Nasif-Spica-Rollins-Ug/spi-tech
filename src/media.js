@@ -27,7 +27,10 @@ function unwrap(message) {
       content.ephemeralMessage?.message ||
       content.viewOnceMessage?.message ||
       content.viewOnceMessageV2?.message ||
-      content.viewOnceMessageV2Extension?.message;
+      content.viewOnceMessageV2Extension?.message ||
+      content.documentWithCaptionMessage?.message ||
+      content.deviceSentMessage?.message ||
+      content.editedMessage?.message;
     if (!wrapped) break;
     content = wrapped;
   }
@@ -209,15 +212,34 @@ export async function processIncomingMedia(sock, message) {
           model,
           mimeType,
           bytes,
-          prompt: 'Moderate this sticker for group safety. Return ONLY JSON with keys explicitSexualContent (boolean), confidence (high|medium|low), and description (short neutral description). Set explicitSexualContent true only for clearly visible explicit nudity or sexual activity. Do not infer from suggestive jokes, ordinary skin, medical/educational context, or ambiguous content. If uncertain, use false and low confidence.'
+          prompt: 'You are a strict visual safety classifier. Inspect the sticker itself, not its filename. Return one JSON object only: {"explicitSexualContent": true or false, "confidence":"high"|"medium"|"low", "description":"short neutral description"}. Set explicitSexualContent=true with confidence=high ONLY when clearly visible exposed genitals, explicit sexual activity, or pornographic nudity is present. Suggestive jokes, clothed people, ordinary skin, cartoons without explicit anatomy, medical/educational content, and ambiguous images must be false. Do not omit any JSON field.'
         });
         try {
           const jsonText = result.match(/\{[\s\S]*\}/)?.[0];
           const parsed = JSON.parse(jsonText || '{}');
-          const confidence = ['high', 'medium', 'low'].includes(parsed.confidence) ? parsed.confidence : 'low';
-          return { kind, text: String(parsed.description || 'Sticker received.').slice(0, 500), moderation: { explicitSexualContent: parsed.explicitSexualContent === true, confidence } };
+          const confidenceText = String(parsed.confidence || '').toLowerCase();
+          const explicitPhrase = /\b(explicit nudity|exposed genitals|visible genitals|pornographic nudity|explicit sexual activity|sexual intercourse)\b/i.test(result);
+          const explicitSexualContent = parsed.explicitSexualContent === true || explicitPhrase;
+          const confidence = ['high', 'medium', 'low'].includes(confidenceText)
+            ? confidenceText
+            : (explicitPhrase ? 'high' : 'low');
+          console.info('Spi_tech sticker moderation result:', {
+            explicitSexualContent,
+            confidence,
+            structuredResult: typeof parsed.explicitSexualContent === 'boolean'
+          });
+          return {
+            kind,
+            text: String(parsed.description || (explicitSexualContent ? 'Potentially explicit sexual content.' : 'Sticker received.')).slice(0, 500),
+            moderation: { explicitSexualContent, confidence }
+          };
         } catch {
-          return { kind, text: 'Sticker received; automatic safety classification was inconclusive.', moderation: { explicitSexualContent: false, confidence: 'low' } };
+          const explicitPhrase = /\b(explicit nudity|exposed genitals|visible genitals|pornographic nudity|explicit sexual activity|sexual intercourse)\b/i.test(result);
+          return {
+            kind,
+            text: explicitPhrase ? 'Potentially explicit sexual content.' : 'Sticker received; automatic safety classification was inconclusive.',
+            moderation: { explicitSexualContent: explicitPhrase, confidence: explicitPhrase ? 'high' : 'low' }
+          };
         }
       }
       const description = await askGeminiForMedia({

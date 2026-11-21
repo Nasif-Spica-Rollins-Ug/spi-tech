@@ -340,7 +340,11 @@ export async function handleMessage(sock, message) {
 
   let text = getText(message).trim();
   let personalLearningText = text;
-  const incomingMedia = await processIncomingMedia(sock, message);
+  // Route text commands before attempting media downloads or AI media analysis.
+  // This prevents captions/attachments from swallowing otherwise valid commands.
+  const incomingMedia = text.startsWith(prefix)
+    ? null
+    : await processIncomingMedia(sock, message);
   if (incomingMedia?.error) {
     await sock.sendMessage(remoteJid, { text: `I received your ${incomingMedia.kind}, but couldn't process it: ${incomingMedia.error}` });
     return;
