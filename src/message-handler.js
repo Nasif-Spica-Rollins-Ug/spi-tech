@@ -151,6 +151,15 @@ function identitiesMatch(first, second) {
   return false;
 }
 
+function isIgnoredAutomationSender(sender) {
+  const configured = String(process.env.IGNORED_BOT_NUMBERS || '256792852385')
+    .split(',')
+    .map((value) => value.replace(/\\D/g, ''))
+    .filter(Boolean);
+  const senderDigits = String(sender || '').split('@')[0].replace(/\\D/g, '');
+  return Boolean(senderDigits && configured.includes(senderDigits));
+}
+
 function getBotKeys(sock) {
   return identityKeys(
     sock.user?.id,
