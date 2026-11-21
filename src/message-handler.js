@@ -341,21 +341,6 @@ export async function handleMessage(sock, message) {
   let text = getText(message).trim();
   let personalLearningText = text;
   const incomingMedia = await processIncomingMedia(sock, message);
-  if (incomingMedia?.moderation?.explicitSexualContent === true &&
-      incomingMedia.moderation.confidence === 'high') {
-    if (!isAdmin && botIsAdmin) {
-      try {
-        await sock.sendMessage(remoteJid, { delete: message.key });
-        await warnMember(sock, remoteJid, sender, 'Explicit sexual sticker/image');
-      } catch (error) {
-        console.error('Spi_tech explicit-media moderation failed:', error.message);
-        await sock.sendMessage(remoteJid, { text: 'I detected potentially explicit media but could not remove it. Please ask a group admin to review it.' });
-      }
-    } else {
-      await sock.sendMessage(remoteJid, { text: '⚠️ Potentially explicit media detected. Admin review is needed.' });
-    }
-    return;
-  }
   if (incomingMedia?.error) {
     await sock.sendMessage(remoteJid, { text: `I received your ${incomingMedia.kind}, but couldn't process it: ${incomingMedia.error}` });
     return;
@@ -387,6 +372,22 @@ export async function handleMessage(sock, message) {
   const { isAdmin, botIsAdmin, participants, metadataAvailable } =
     await getGroupRoles(sock, remoteJid, sender);
   const botKeys = getBotKeys(sock);
+
+  if (incomingMedia?.moderation?.explicitSexualContent === true &&
+      incomingMedia.moderation.confidence === 'high') {
+    if (!isAdmin && botIsAdmin) {
+      try {
+        await sock.sendMessage(remoteJid, { delete: message.key });
+        await warnMember(sock, remoteJid, sender, 'Explicit sexual sticker/image');
+      } catch (error) {
+        console.error('Spi_tech explicit-media moderation failed:', error.message);
+        await sock.sendMessage(remoteJid, { text: 'I detected potentially explicit media but could not remove it. Please ask a group admin to review it.' });
+      }
+    } else {
+      await sock.sendMessage(remoteJid, { text: '⚠️ Potentially explicit media detected. Admin review is needed.' });
+    }
+    return;
+  }
 
   const unwrappedMessage = unwrapMessage(message);
   const contextInfo = unwrappedMessage.extendedTextMessage?.contextInfo
