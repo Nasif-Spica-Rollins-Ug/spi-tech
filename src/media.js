@@ -3,7 +3,8 @@ import pino from 'pino';
 
 const logger = pino({ level: 'silent' });
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
-const MAX_AUDIO_BYTES = 8 * 1024 * 1024;\nconst MAX_STICKER_BYTES = 3 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+const MAX_STICKER_BYTES = 3 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 60000;
 const DOWNLOAD_TIMEOUT_MS = 45000;
 const MAX_PROVIDER_ATTEMPTS = 3;
@@ -35,6 +36,7 @@ function unwrap(message) {
 
 function mediaKind(content) {
   if (content.imageMessage) return 'image';
+  if (content.stickerMessage) return 'sticker';
   if (content.audioMessage) return 'audio';
   return null;
 }
@@ -184,22 +186,40 @@ export async function processIncomingMedia(sock, message) {
 
   let stage = 'validation';
   try {
-    if (kind === 'image') {
-      const meta = content.imageMessage;
+    if (kind === 'image' || kind === 'sticker') {
+      const meta = kind === 'sticker' ? content.stickerMessage : content.imageMessage;
       const mimeType = String(meta.mimetype || 'image/jpeg').toLowerCase();
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
         throw new Error('This image format is not supported. Please send JPEG, PNG or WebP.');
       }
-      if (Number(meta.fileLength || 0) > MAX_IMAGE_BYTES) {
-        throw new Error('That image is too large. Please send an image smaller than 6 MB.');
+      const maxBytes = kind === 'sticker' ? MAX_STICKER_BYTES : MAX_IMAGE_BYTES;
+      if (Number(meta.fileLength || 0) > maxBytes) {
+        throw new Error(kind === 'sticker' ? 'That sticker is too large to inspect safely.' : 'That image is too large. Please send an image smaller than 6 MB.');
       }
       if (!process.env.GEMINI_API_KEY) {
         throw new Error('Image understanding is unavailable because the Gemini API key is not configured.');
       }
       stage = 'WhatsApp image download';
-      const bytes = await download(sock, message, MAX_IMAGE_BYTES);
-      stage = 'Gemini image analysis';
+      const bytes = await download(sock, message, maxBytes);
+      stage = kind === 'sticker' ? 'Gemini sticker safety analysis' : 'Gemini image analysis';
       const model = process.env.GEMINI_MEDIA_MODEL || 'gemini-3.5-flash-lite';
+      if (kind === 'sticker') {
+        const result = await askGeminiForMedia({
+          apiKey: process.env.GEMINI_API_KEY,
+          model,
+          mimeType,
+          bytes,
+          prompt: 'Moderate this sticker for group safety. Return ONLY JSON with keys explicitSexualContent (boolean), confidence (high|medium|low), and description (short neutral description). Set explicitSexualContent true only for clearly visible explicit nudity or sexual activity. Do not infer from suggestive jokes, ordinary skin, medical/educational context, or ambiguous content. If uncertain, use false and low confidence.'
+        });
+        try {
+          const jsonText = result.match(/\{[\s\S]*\}/)?.[0];
+          const parsed = JSON.parse(jsonText || '{}');
+          const confidence = ['high', 'medium', 'low'].includes(parsed.confidence) ? parsed.confidence : 'low';
+          return { kind, text: String(parsed.description || 'Sticker received.').slice(0, 500), moderation: { explicitSexualContent: parsed.explicitSexualContent === true, confidence } };
+        } catch {
+          return { kind, text: 'Sticker received; automatic safety classification was inconclusive.', moderation: { explicitSexualContent: false, confidence: 'low' } };
+        }
+      }
       const description = await askGeminiForMedia({
         apiKey: process.env.GEMINI_API_KEY,
         model,
