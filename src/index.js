@@ -263,6 +263,18 @@ async function startWhatsApp() {
       }
     });
 
+    currentSock.ev.on('messages.update', (updates) => {
+      for (const update of updates || []) {
+        const status = update.update?.status;
+        if (status !== undefined) {
+          console.log('Spi_tech outgoing message status:', {
+            id: update.key?.id,
+            status
+          });
+        }
+      }
+    });
+
     currentSock.ev.on('messages.upsert', async ({ messages, type }) => {
       if (sock !== currentSock || type !== 'notify') return;
 
