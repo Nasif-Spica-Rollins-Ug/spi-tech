@@ -75,3 +75,38 @@ test('unsupported sticker formats fail safely', async () => {
   assert.equal(result.kind, 'sticker');
   assert.match(result.error, /not supported/i);
 });
+
+
+test('sticker wrapped in a document-with-caption envelope is recognized', async () => {
+  const result = await processIncomingMedia(sock, {
+    message: {
+      documentWithCaptionMessage: {
+        message: {
+          stickerMessage: {
+            mimetype: 'image/webp',
+            fileLength: 4 * 1024 * 1024
+          }
+        }
+      }
+    }
+  });
+  assert.equal(result.kind, 'sticker');
+  assert.match(result.error, /too large/i);
+});
+
+test('sticker wrapped in an edited-message envelope is recognized', async () => {
+  const result = await processIncomingMedia(sock, {
+    message: {
+      editedMessage: {
+        message: {
+          stickerMessage: {
+            mimetype: 'image/webp',
+            fileLength: 4 * 1024 * 1024
+          }
+        }
+      }
+    }
+  });
+  assert.equal(result.kind, 'sticker');
+  assert.match(result.error, /too large/i);
+});
