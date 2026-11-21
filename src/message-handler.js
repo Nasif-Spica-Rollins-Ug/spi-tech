@@ -151,13 +151,16 @@ function identitiesMatch(first, second) {
   return false;
 }
 
-function isIgnoredAutomationSender(sender) {
+function isIgnoredAutomationSender(...senders) {
   const configured = String(process.env.IGNORED_BOT_NUMBERS || '256792852385')
     .split(',')
     .map((value) => value.replace(/\D/g, ''))
     .filter(Boolean);
-  const senderDigits = String(sender || '').split('@')[0].replace(/\D/g, '');
-  return Boolean(senderDigits && configured.includes(senderDigits));
+  const senderDigits = senders.flat(Infinity)
+    .filter(Boolean)
+    .map((value) => String(value).split('@')[0].replace(/\D/g, ''))
+    .filter(Boolean);
+  return senderDigits.some((digits) => configured.includes(digits));
 }
 
 function getBotKeys(sock) {
@@ -318,7 +321,7 @@ export async function handleMessage(sock, message) {
 
   if (!remoteJid.endsWith('@g.us')) return;
 
-  if (isIgnoredAutomationSender(sender)) return;
+  if (isIgnoredAutomationSender(sender, message.key?.participantAlt, message.key?.senderPn, message.key?.remoteJidAlt)) return;
 
   // Track opted-in members even when Spi_tech is disabled in this group;
   // their participation should still reset private check-in timers.
@@ -358,12 +361,14 @@ export async function handleMessage(sock, message) {
     return;
   }
   if (incomingMedia?.text) {
-    if (incomingMedia.kind !== 'image' && !personalLearningText) {
+    if (incomingMedia.kind === 'audio' && !personalLearningText) {
       personalLearningText = incomingMedia.text;
     }
     const mediaContext = incomingMedia.kind === 'image'
       ? `[A group member shared an image. Visual contents: ${incomingMedia.text}]`
-      : `[A group member shared a voice note. Transcript: ${incomingMedia.text}]`;
+      : incomingMedia.kind === 'sticker'
+        ? `[A group member shared a sticker. Description: ${incomingMedia.text}]`
+        : `[A group member shared a voice note. Transcript: ${incomingMedia.text}]`;
     text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
   }
   if (text || incomingMedia?.kind) {
