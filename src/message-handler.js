@@ -154,9 +154,9 @@ function identitiesMatch(first, second) {
 function isIgnoredAutomationSender(sender) {
   const configured = String(process.env.IGNORED_BOT_NUMBERS || '256792852385')
     .split(',')
-    .map((value) => value.replace(/\\D/g, ''))
+    .map((value) => value.replace(/\D/g, ''))
     .filter(Boolean);
-  const senderDigits = String(sender || '').split('@')[0].replace(/\\D/g, '');
+  const senderDigits = String(sender || '').split('@')[0].replace(/\D/g, '');
   return Boolean(senderDigits && configured.includes(senderDigits));
 }
 
@@ -318,6 +318,8 @@ export async function handleMessage(sock, message) {
 
   if (!remoteJid.endsWith('@g.us')) return;
 
+  if (isIgnoredAutomationSender(sender)) return;
+
   // Track opted-in members even when Spi_tech is disabled in this group;
   // their participation should still reset private check-in timers.
   try {
@@ -336,6 +338,21 @@ export async function handleMessage(sock, message) {
   let text = getText(message).trim();
   let personalLearningText = text;
   const incomingMedia = await processIncomingMedia(sock, message);
+  if (incomingMedia?.moderation?.explicitSexualContent === true &&
+      incomingMedia.moderation.confidence === 'high') {
+    if (!isAdmin && botIsAdmin) {
+      try {
+        await sock.sendMessage(remoteJid, { delete: message.key });
+        await warnMember(sock, remoteJid, sender, 'Explicit sexual sticker/image');
+      } catch (error) {
+        console.error('Spi_tech explicit-media moderation failed:', error.message);
+        await sock.sendMessage(remoteJid, { text: 'I detected potentially explicit media but could not remove it. Please ask a group admin to review it.' });
+      }
+    } else {
+      await sock.sendMessage(remoteJid, { text: '⚠️ Potentially explicit media detected. Admin review is needed.' });
+    }
+    return;
+  }
   if (incomingMedia?.error) {
     await sock.sendMessage(remoteJid, { text: `I received your ${incomingMedia.kind}, but couldn't process it: ${incomingMedia.error}` });
     return;
