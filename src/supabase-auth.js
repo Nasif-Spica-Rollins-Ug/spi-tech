@@ -2,6 +2,13 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { BufferJSON, initAuthCreds, proto } from '@whiskeysockets/baileys';
 
+let authWriteQueue = Promise.resolve();
+function serializeAuthWrite(operation) {
+  const result = authWriteQueue.then(operation);
+  authWriteQueue = result.catch(() => {});
+  return result;
+}
+
 /**
  * Supabase-backed Baileys auth storage.
  * Table: public.whatsapp_auth(id TEXT PRIMARY KEY, value JSONB NOT NULL).
@@ -16,7 +23,7 @@ export async function useSupabaseAuthState(pool, folder = './auth_info') {
     return JSON.parse(JSON.stringify(result.rows[0].value), BufferJSON.reviver);
   };
 
-  const writeData = async (file, value) => {
+  const writeData = (file, value) => serializeAuthWrite(async () => {
     const id = safeId(file);
     if (value == null) {
       await pool.query('DELETE FROM public.whatsapp_auth WHERE id = $1', [id]);
@@ -27,7 +34,7 @@ export async function useSupabaseAuthState(pool, folder = './auth_info') {
       'INSERT INTO public.whatsapp_auth (id, value, updated_at) VALUES ($1, $2::jsonb, NOW()) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()',
       [id, serialized]
     );
-  };
+  });
 
   // Fail startup if the expected table or database permissions are unavailable.
   await pool.query('SELECT id FROM public.whatsapp_auth LIMIT 1');

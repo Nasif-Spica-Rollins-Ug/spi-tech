@@ -99,3 +99,12 @@ Spi_tech includes an optional private web control room at `/dashboard`. To enabl
 Group admins can explicitly save up to 30 short group facts with `!remember <fact>`, list them with `!memories`, remove one with `!forget <note-id>`, or clear all with `!forget all confirm`. These are deliberate saved notes, not automatic transcript storage. Notes are visible to group members through `!memories` and are used as reference context for relevant AI questions. Do not save sensitive personal information.
 
 The readiness endpoint `/ready` reports whether WhatsApp is connected; Render's process health endpoint remains `/health`. Reconnection uses capped exponential backoff with jitter, and proactive idle cooldown timestamps persist across restarts.
+
+
+## Group automation and sticker safety
+
+- `IGNORED_BOT_NUMBERS` is an optional comma-separated list of international phone numbers (digits only) for automation accounts that Spi_tech must ignore. The competitor account visible in the reported test chat is excluded by default; set this variable to override or extend that list.
+- Sticker moderation requires `GEMINI_API_KEY`. Stickers are checked for clearly explicit sexual content; only high-confidence detections trigger automatic action. Automatic deletion and warnings require Spi_tech to have group-admin permissions. Ambiguous classifications are not automatically punished.
+- WhatsApp outgoing-message delivery acknowledgements are logged to help diagnose linked-device synchronization issues. These logs do not reveal message contents.
+
+For a linked-device message that displays WhatsApp's “Waiting for this message” placeholder, verify that the same message remains readable after the phone reconnects. Do not delete or regenerate the WhatsApp auth session as a troubleshooting shortcut; preserve the existing session while collecting connection and delivery diagnostics.

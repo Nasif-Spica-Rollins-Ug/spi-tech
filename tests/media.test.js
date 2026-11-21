@@ -49,3 +49,29 @@ test('unsupported image formats fail safely with a user-readable error', async (
   assert.equal(result.kind, 'image');
   assert.match(result.error, /not supported/i);
 });
+
+test('oversized stickers are rejected before attempting download', async () => {
+  const result = await processIncomingMedia(sock, {
+    message: {
+      stickerMessage: {
+        mimetype: 'image/webp',
+        fileLength: 4 * 1024 * 1024
+      }
+    }
+  });
+  assert.equal(result.kind, 'sticker');
+  assert.match(result.error, /too large/i);
+});
+
+test('unsupported sticker formats fail safely', async () => {
+  const result = await processIncomingMedia(sock, {
+    message: {
+      stickerMessage: {
+        mimetype: 'video/webm',
+        fileLength: 100
+      }
+    }
+  });
+  assert.equal(result.kind, 'sticker');
+  assert.match(result.error, /not supported/i);
+});
