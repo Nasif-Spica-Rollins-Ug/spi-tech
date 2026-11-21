@@ -217,7 +217,6 @@ export async function processIncomingMedia(sock, message) {
         try {
           const jsonText = result.match(/\{[\s\S]*\}/)?.[0];
           const parsed = JSON.parse(jsonText || '{}');
-          const normalized = result.toLowerCase();
           const confidenceText = String(parsed.confidence || '').toLowerCase();
           const explicitPhrase = /\b(explicit nudity|exposed genitals|visible genitals|pornographic nudity|explicit sexual activity|sexual intercourse)\b/i.test(result);
           const explicitSexualContent = parsed.explicitSexualContent === true || explicitPhrase;
@@ -235,7 +234,12 @@ export async function processIncomingMedia(sock, message) {
             moderation: { explicitSexualContent, confidence }
           };
         } catch {
-          return { kind, text: 'Sticker received; automatic safety classification was inconclusive.', moderation: { explicitSexualContent: false, confidence: 'low' } };
+          const explicitPhrase = /\b(explicit nudity|exposed genitals|visible genitals|pornographic nudity|explicit sexual activity|sexual intercourse)\b/i.test(result);
+          return {
+            kind,
+            text: explicitPhrase ? 'Potentially explicit sexual content.' : 'Sticker received; automatic safety classification was inconclusive.',
+            moderation: { explicitSexualContent: explicitPhrase, confidence: explicitPhrase ? 'high' : 'low' }
+          };
         }
       }
       const description = await askGeminiForMedia({
