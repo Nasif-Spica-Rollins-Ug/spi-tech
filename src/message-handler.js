@@ -151,7 +151,7 @@ function identitiesMatch(first, second) {
   return false;
 }
 
-function isIgnoredAutomationSender(...senders) {
+export function isIgnoredAutomationSender(...senders) {
   const configured = String(process.env.IGNORED_BOT_NUMBERS || '256792852385')
     .split(',')
     .map((value) => value.trim().toLowerCase())
