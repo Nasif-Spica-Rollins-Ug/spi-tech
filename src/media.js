@@ -236,15 +236,6 @@ export async function processIncomingMedia(sock, message) {
         moderation: { explicitSexualContent, confidence }
       };
     }
-      const description = await askGeminiForMedia({
-        apiKey: process.env.GEMINI_API_KEY,
-        model,
-        mimeType,
-        bytes,
-        prompt: 'Describe only what is visibly present in this image. Read visible text when legible. Do not identify real people or guess private attributes. Be concise and distinguish uncertainty.'
-      });
-      return { kind, text: description };
-    }
 
     const meta = content.audioMessage;
     const mimeType = String(meta.mimetype || 'audio/ogg').split(';')[0].toLowerCase();
