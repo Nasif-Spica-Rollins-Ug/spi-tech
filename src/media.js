@@ -206,42 +206,36 @@ export async function processIncomingMedia(sock, message) {
       const bytes = await download(sock, message, maxBytes);
       stage = kind === 'sticker' ? 'Gemini sticker safety analysis' : 'Gemini image analysis';
       const model = process.env.GEMINI_MEDIA_MODEL || 'gemini-3.5-flash-lite';
-      if (kind === 'sticker') {
-        const result = await askGeminiForMedia({
-          apiKey: process.env.GEMINI_API_KEY,
-          model,
-          mimeType,
-          bytes,
-          prompt: 'You are a strict visual safety classifier. Inspect the sticker itself, not its filename. Return one JSON object only: {"explicitSexualContent": true or false, "confidence":"high"|"medium"|"low", "description":"short neutral description"}. Set explicitSexualContent=true with confidence=high ONLY when clearly visible exposed genitals, explicit sexual activity, or pornographic nudity is present. Suggestive jokes, clothed people, ordinary skin, cartoons without explicit anatomy, medical/educational content, and ambiguous images must be false. Do not omit any JSON field.'
-        });
-        try {
-          const jsonText = result.match(/\{[\s\S]*\}/)?.[0];
-          const parsed = JSON.parse(jsonText || '{}');
-          const confidenceText = String(parsed.confidence || '').toLowerCase();
-          const explicitPhrase = /\b(explicit nudity|exposed genitals|visible genitals|pornographic nudity|explicit sexual activity|sexual intercourse)\b/i.test(result);
-          const explicitSexualContent = parsed.explicitSexualContent === true || explicitPhrase;
-          const confidence = ['high', 'medium', 'low'].includes(confidenceText)
-            ? confidenceText
-            : (explicitPhrase ? 'high' : 'low');
-          console.info('Spi_tech sticker moderation result:', {
-            explicitSexualContent,
-            confidence,
-            structuredResult: typeof parsed.explicitSexualContent === 'boolean'
-          });
-          return {
-            kind,
-            text: String(parsed.description || (explicitSexualContent ? 'Potentially explicit sexual content.' : 'Sticker received.')).slice(0, 500),
-            moderation: { explicitSexualContent, confidence }
-          };
-        } catch {
-          const explicitPhrase = /\b(explicit nudity|exposed genitals|visible genitals|pornographic nudity|explicit sexual activity|sexual intercourse)\b/i.test(result);
-          return {
-            kind,
-            text: explicitPhrase ? 'Potentially explicit sexual content.' : 'Sticker received; automatic safety classification was inconclusive.',
-            moderation: { explicitSexualContent: explicitPhrase, confidence: explicitPhrase ? 'high' : 'low' }
-          };
-        }
-      }
+      // Apply the same explicit-sexual-content classifier to stickers AND photos.
+      // A high-confidence result is required before automatic deletion/warning.
+      const result = await askGeminiForMedia({
+        apiKey: process.env.GEMINI_API_KEY,
+        model,
+        mimeType,
+        bytes,
+        prompt: 'You are a strict visual content-safety classifier. Inspect the actual pixels, not filenames or captions. Return exactly one JSON object: {"explicitSexualContent":true|false,"confidence":"high"|"medium"|"low","description":"short neutral description"}. Mark true only for clearly visible explicit pornography, exposed genitals, visible nipples in a sexual context, or explicit sexual activity. Include explicit drawn/cartoon content when unmistakable. Mark suggestive poses, ordinary swimwear, non-sexual nudity in medical/educational/art contexts, ordinary skin, jokes, and ambiguous content false. Use high confidence only when unmistakable; otherwise use false and medium/low. Do not omit fields.'
+      });
+      let parsed = {};
+      try {
+        const jsonText = result.match(/\\{[\\s\\S]*\\}/)?.[0];
+        parsed = JSON.parse(jsonText || '{}');
+      } catch {}
+      const confidenceText = String(parsed.confidence || '').toLowerCase();
+      const explicitSexualContent = parsed.explicitSexualContent === true;
+      const confidence = ['high', 'medium', 'low'].includes(confidenceText)
+        ? confidenceText : 'low';
+      console.info(`Spi_tech ${kind} moderation result:`, {
+        explicitSexualContent, confidence,
+        structuredResult: typeof parsed.explicitSexualContent === 'boolean'
+      });
+      return {
+        kind,
+        text: String(parsed.description || (explicitSexualContent
+          ? 'Potentially explicit sexual content.'
+          : `${kind === 'sticker' ? 'Sticker' : 'Image'} received.`)).slice(0, 500),
+        moderation: { explicitSexualContent, confidence }
+      };
+    }
       const description = await askGeminiForMedia({
         apiKey: process.env.GEMINI_API_KEY,
         model,
