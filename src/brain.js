@@ -538,7 +538,7 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
     const groqAnswer = await requestOpenAICompatible({
       provider: 'Groq',
       apiKey: process.env.GROQ_API_KEY,
-      model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+      model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
       endpoint: 'https://api.groq.com/openai/v1/chat/completions',
       payload
     });
@@ -669,12 +669,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
   const text = String(userText || '').slice(0, 2000);
   if (!text.trim()) return null;
 
-  const cooldownKey = `private:${chatId}`;
-  const now = Date.now();
-  const last = groupCooldowns.get(cooldownKey) || 0;
-  if (now - last < 1500) return null;
-  groupCooldowns.set(cooldownKey, now);
-
+  // Private messages are never dropped by a timing cooldown.
   const blunt = bluntComeback(text);
   if (blunt) { addMessage(chatId, 'user', text); rememberBotReply(chatId, blunt); return blunt; }
   const localReply = localConversationReply(text, detectMood(text));
