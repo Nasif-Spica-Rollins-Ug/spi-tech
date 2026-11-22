@@ -36,3 +36,22 @@ test('rejects incomplete phone numbers', () => {
     reason: ''
   });
 });
+
+import { findGroup } from '../src/owner-commands.js';
+
+test('resolves group names case-insensitively and with flexible spacing', () => {
+  const groups = {
+    'a@g.us': { subject: 'VAC   HUSTLERS' },
+    'b@g.us': { subject: 'Tech Talk' }
+  };
+  assert.equal(findGroup(groups, 'vac hustlers')?.[0], 'a@g.us');
+});
+
+test('resolves a unique partial group name but refuses ambiguous matches', () => {
+  const groups = {
+    'a@g.us': { subject: 'VAC HUSTLERS MAIN' },
+    'b@g.us': { subject: 'VAC HUSTLERS OLD' }
+  };
+  assert.equal(findGroup(groups, 'VAC HUSTLERS'), null);
+  assert.equal(findGroup({ 'a@g.us': groups['a@g.us'] }, 'hustlers')?.[0], 'a@g.us');
+});

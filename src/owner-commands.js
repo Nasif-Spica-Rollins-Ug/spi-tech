@@ -47,14 +47,27 @@ const send = (sock, chat, text) => sock.sendMessage(chat, { text });
 async function listGroups(sock) {
   return await sock.groupFetchAllParticipating();
 }
-function findGroup(groups, name) {
-  const needle = String(name || '').trim().toLocaleLowerCase();
-  if (!needle) return null;
-  const matches = Object.entries(groups).filter(([, group]) =>
-    String(group.subject || '').trim().toLocaleLowerCase() === needle
-  );
-  return matches.length === 1 ? matches[0] : null;
+function normalizeGroupName(value) {
+  return String(value || '').normalize('NFKC').toLocaleLowerCase()
+    .replace(/[’']/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim().replace(/\s+/g, ' ');
 }
+
+export function findGroup(groups, name) {
+  const needle = normalizeGroupName(name);
+  if (!needle) return null;
+  const entries = Object.entries(groups);
+  const exact = entries.filter(([, group]) => normalizeGroupName(group.subject) === needle);
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) return null;
+  const partial = entries.filter(([, group]) => {
+    const subject = normalizeGroupName(group.subject);
+    return subject.includes(needle) || needle.includes(subject);
+  });
+  return partial.length === 1 ? partial[0] : null;
+}
+
 async function resolveGroup(sock, name, chat) {
   let groups;
   try { groups = await listGroups(sock); }
@@ -65,9 +78,11 @@ async function resolveGroup(sock, name, chat) {
   }
   const match = findGroup(groups, name);
   if (!match) {
-    const close = Object.values(groups).filter(g =>
-      String(g.subject || '').toLocaleLowerCase().includes(String(name).toLocaleLowerCase())
-    );
+    const needle = normalizeGroupName(name);
+    const close = Object.values(groups).filter(g => {
+      const subject = normalizeGroupName(g.subject);
+      return subject.includes(needle) || needle.includes(subject);
+    });
     await send(sock, chat, close.length
       ? 'That group name is not exact. Use !groups to copy its exact name.'
       : 'I could not find that group. Use !groups to see the names.');
