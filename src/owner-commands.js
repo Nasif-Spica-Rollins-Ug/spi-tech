@@ -50,8 +50,8 @@ async function listGroups(sock) {
 function normalizeGroupName(value) {
   return String(value || '').normalize('NFKC').toLocaleLowerCase()
     .replace(/[’']/g, '')
-    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
-    .trim().replace(/\\s+/g, ' ');
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim().replace(/\s+/g, ' ');
 }
 
 export function findGroup(groups, name) {
