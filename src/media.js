@@ -217,7 +217,7 @@ export async function processIncomingMedia(sock, message) {
       });
       let parsed = {};
       try {
-        const jsonText = result.match(/\\{[\\s\\S]*\\}/)?.[0];
+        const jsonText = result.match(/\{[\s\S]*\}/)?.[0];
         parsed = JSON.parse(jsonText || '{}');
       } catch {}
       const confidenceText = String(parsed.confidence || '').toLowerCase();
