@@ -54,7 +54,7 @@ function normalizeGroupName(value) {
     .trim().replace(/\\s+/g, ' ');
 }
 
-function findGroup(groups, name) {
+export function findGroup(groups, name) {
   const needle = normalizeGroupName(name);
   if (!needle) return null;
   const entries = Object.entries(groups);
