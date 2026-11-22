@@ -535,10 +535,16 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
   const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
 
   if (mode !== 'gemini' && process.env.GROQ_API_KEY) {
+    const configuredGroqModel = process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
+    // GPT-OSS can emit unsolicited tool calls on this tool-free chat endpoint;
+    // use a text-only model to prevent HTTP 400s and silent private turns.
+    const groqModel = configuredGroqModel.startsWith('openai/gpt-oss-')
+      ? 'llama-3.1-8b-instant'
+      : configuredGroqModel;
     const groqAnswer = await requestOpenAICompatible({
       provider: 'Groq',
       apiKey: process.env.GROQ_API_KEY,
-      model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+      model: groqModel,
       endpoint: 'https://api.groq.com/openai/v1/chat/completions',
       payload
     });
