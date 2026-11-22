@@ -154,13 +154,15 @@ function identitiesMatch(first, second) {
 function isIgnoredAutomationSender(...senders) {
   const configured = String(process.env.IGNORED_BOT_NUMBERS || '256792852385')
     .split(',')
-    .map((value) => value.replace(/\D/g, ''))
+    .map((value) => value.trim().toLowerCase())
     .filter(Boolean);
-  const senderDigits = senders.flat(Infinity)
-    .filter(Boolean)
-    .map((value) => String(value).split('@')[0].replace(/\D/g, ''))
-    .filter(Boolean);
-  return senderDigits.some((digits) => configured.includes(digits));
+  const configuredDigits = configured.map((value) => value.split('@')[0].replace(/\D/g, '')).filter((value) => value.length >= 7);
+  const aliases = senders.flat(Infinity).filter(Boolean).map((value) => String(value).trim().toLowerCase());
+  const senderDigits = aliases.map((value) => value.split('@')[0].replace(/\D/g, '')).filter((value) => value.length >= 7);
+  if (aliases.some((alias) => configured.includes(alias))) return true;
+  return senderDigits.some((digits) => configuredDigits.some((known) =>
+    digits === known || digits.endsWith(known) || known.endsWith(digits)
+  ));
 }
 
 function getBotKeys(sock) {
@@ -269,7 +271,10 @@ export async function handleMessage(sock, message) {
       message.key?.participant,
       message.key?.participantAlt
     ].filter(Boolean).map((value) => normalizeLearningNumber(value));
-    const isOwner = Boolean(ownerDigits && senderAliases.includes(ownerDigits));
+    const isLearningOwner = isPersonalLearningOwnerMessage(message);
+    const isOwner = Boolean(
+      (ownerDigits && senderAliases.includes(ownerDigits)) || isLearningOwner
+    );
 
     const privateAliases = [
       remoteJid, message.key?.remoteJidAlt, message.key?.senderPn,
@@ -290,7 +295,6 @@ export async function handleMessage(sock, message) {
     }
 
     // The verified owner can always talk privately; other private chats remain opt-in.
-    const isLearningOwner = isPersonalLearningOwnerMessage(message);
     const settings = await getBotSettings();
     if ((!isOwner && !isLearningOwner && !settings.privateEnabled) || privateText.startsWith(prefix)) return;
 
@@ -314,8 +318,18 @@ export async function handleMessage(sock, message) {
       await learnPersonalStyleFromMessage(personalLearningText);
     }
 
-    const answer = await thinkPrivate(remoteJid, privateText, { isOwner });
-    if (answer) await sock.sendMessage(remoteJid, { text: answer });
+    try {
+      const answer = await thinkPrivate(remoteJid, privateText, { isOwner });
+      if (answer) await sock.sendMessage(remoteJid, { text: answer });
+      else console.warn('Spi_tech private message produced no reply:', {
+        chat: remoteJid, owner: isOwner, media: Boolean(privateMedia?.kind)
+      });
+    } catch (error) {
+      console.error('Spi_tech private message handler failed:', error.message);
+      await sock.sendMessage(remoteJid, {
+        text: 'I received your message, but hit a temporary processing error. Please try again.'
+      }).catch((sendError) => console.error('Spi_tech private error notice failed:', sendError.message));
+    }
     return;
   }
 
