@@ -98,6 +98,12 @@ ${prefix}group ${name} on|off
 ${prefix}group ${name} tone adaptive|funny|calm|direct
 ${prefix}group ${name} memory
 ${prefix}group ${name} learned
+${prefix}group ${name} rules
+${prefix}group ${name} pending
+${prefix}group ${name} rule add <text>
+${prefix}group ${name} approve <id>
+${prefix}group ${name} reject <id>
+${prefix}group ${name} rule remove <id>
 ${prefix}group ${name} warnings 2567XXXXXXXX
 ${prefix}group ${name} warn 2567XXXXXXXX [reason]
 ${prefix}group ${name} kick 2567XXXXXXXX
@@ -112,12 +118,16 @@ async function groupMemory(groupId) {
   const warningCount = Object.values(data.warnings || {}).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
   const learnedCount = Object.keys(data.learnedWords || {}).length;
   const memoryCount = Array.isArray(data.memoryFacts) ? data.memoryFacts.length : 0;
+  const ruleCount = Array.isArray(data.rules) ? data.rules.length : 0;
+  const pendingRuleCount = Array.isArray(data.pendingRuleSuggestions) ? data.pendingRuleSuggestions.length : 0;
   return `Stored group information:
 Tone: ${data.profile?.tone || 'adaptive'}
 Learned vocabulary: ${learnedCount} words
 Warnings recorded: ${warningCount}
 Bot-managed bans: ${Object.keys(bans).length}
 Admin-saved long-term notes: ${memoryCount}
+Approved group rules: ${ruleCount}
+Pending rule suggestions: ${pendingRuleCount}
 Top words: ${words.join(', ') || 'none'}
 Raw chat transcripts are not stored.`;
 }
