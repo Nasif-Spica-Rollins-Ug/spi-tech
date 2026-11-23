@@ -5,7 +5,8 @@ import {
   startDirectGroupConversation,
   isInDirectGroupConversation,
   endDirectGroupConversation,
-  clearVolatileContext
+  clearVolatileContext,
+  privateInstructions
 } from '../src/brain.js';
 
 test('a swipe-reply to the bot starts a direct conversation for that sender', () => {
@@ -41,4 +42,12 @@ test('the bot reply remains part of the conversation context', () => {
   // No direct thread is opened merely because the bot sent a message.
   assert.equal(isInDirectGroupConversation(group, 'member-1'), false);
   clearVolatileContext(group);
+});
+
+
+test('private instructions identify Spytech and accurately describe voice-note capability', () => {
+  const prompt = privateInstructions(false);
+  assert.match(prompt, /You are Spytech: /);
+  assert.match(prompt, /send WhatsApp voice notes/i);
+  assert.match(prompt, /Never claim that you are text-only/i);
 });
