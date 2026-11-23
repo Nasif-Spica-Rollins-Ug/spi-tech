@@ -33,10 +33,10 @@ function readPhoneAndReason(value) {
   }
 
   const remainder = tokens.slice(index).join(' ').trim();
-  if (remainder && !/^(?:for|because|reason)\\b/i.test(remainder)) {
+  if (remainder && !/^(?:for|because|reason)\b/i.test(remainder)) {
     return { number: null, reason: '' };
   }
-  const reason = remainder.replace(/^(?:for|because|reason)\\s+/i, '');
+  const reason = remainder.replace(/^(?:for|because|reason)\s+/i, '');
   return { number, reason };
 }
 
