@@ -307,7 +307,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
 5. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
 6. Reset: ${prefix}resetgroup <name> confirm
 
-Group actions: ${prefix}group <name> on|off|status|tone|memory|learned|warnings|warn|kick|ban|unban|reset.
+Group actions: ${prefix}group <name> on|off|status|tone|memory|learned|rules|pending|rule add|rule remove|approve|reject|warnings|warn|kick|ban|unban|reset. Only you can approve or change official group rules.
 Only your verified private chat can use owner controls. Check-in settings are personal and private.`);
     return true;
   }
