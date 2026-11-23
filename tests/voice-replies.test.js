@@ -15,7 +15,7 @@ test('detects clear requests for a spoken voice-note reply', () => {
     'Say that out loud',
     'Say hello in your voice',
     'Read it in your voice',
-    'Use your voice'
+    'Use your voice',\n    'Tell me your name using your voice please',\n    'Use the your voice'
   ]) {
     assert.equal(isVoiceReplyRequest(message), true, message);
   }
