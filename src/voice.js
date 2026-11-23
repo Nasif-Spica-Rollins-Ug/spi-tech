@@ -275,7 +275,7 @@ function convertWavToOggOpus(wav) {
  */
 export function prepareSpeechText(text) {
   return String(text || '').trim().slice(0, 1500)
-    .replace(/\\bSpi_tech\\b/gi, 'Spy-tech');
+    .replace(/\bSpi_tech\b/gi, 'Spy-tech');
 }
 
 export async function createVoiceNote(text) {
