@@ -60,4 +60,9 @@ test('escapes text before inserting it into Azure SSML', () => {
     'Tom &amp; &lt;Ada&gt; said &quot;hello&quot; and it&apos;s fine'
   );
 });
-\n\ntest('uses Spy-tech pronunciation for TTS while keeping the written bot name unchanged', () => {\n  assert.equal(prepareSpeechText('I am Spi_tech.'), 'I am Spy-tech.');\n  assert.equal(prepareSpeechText('Spi_tech is here'), 'Spy-tech is here');\n});\n
+
+
+test('uses Spy-tech pronunciation for TTS while keeping the written bot name unchanged', () => {
+  assert.equal(prepareSpeechText('I am Spi_tech.'), 'I am Spy-tech.');
+  assert.equal(prepareSpeechText('Spi_tech is here'), 'Spy-tech is here');
+});
