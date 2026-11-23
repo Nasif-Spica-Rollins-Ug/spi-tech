@@ -1,5 +1,5 @@
 
-import { addWarning, getWarnings } from './store.js';
+import { addWarning, getWarnings, addBan } from './store.js';
 
 const linkPattern =
   /(?:https?:\/\/|www\.|chat\.whatsapp\.com\/|t\.me\/|bit\.ly\/)/i;
@@ -27,29 +27,44 @@ export function isLikelySpam(text) {
     new Set(repeated).size <= 2;
 }
 
-export async function warnMember(sock, groupId, userId, reason) {
+export async function warnMember(sock, groupId, userId, reason, { messageKey = null } = {}) {
   const count = await addWarning(groupId, userId, reason);
   const limit = Math.max(
-    1,
+    2,
     Number(process.env.WARNINGS_BEFORE_REMOVAL || 3)
   );
 
+  // A warning is always the first response, including to explicit sexual
+  // media. The offending message is then removed when WhatsApp permits it.
   await sock.sendMessage(groupId, {
-    text: `⚠️ @${userId.split('@')[0]} has received a warning (${count}/${limit}). Reason: ${reason}`,
+    text: `⚠️ @${userId.split('@')[0]} — warning ${count}/${limit}. ${reason}. Please follow the group rules.`,
     mentions: [userId]
   });
 
-  if (
-    count >= limit &&
-    process.env.AUTO_REMOVE_REPEAT_OFFENDERS === 'true'
-  ) {
+  if (messageKey) {
+    try {
+      await sock.sendMessage(groupId, { delete: messageKey });
+    } catch (error) {
+      console.error('Spi_tech could not delete a violating message:', error.message);
+    }
+  }
+
+  // Repeated violations trigger a persistent bot-managed ban and removal.
+  // Only an explicit false environment setting disables automatic escalation.
+  if (count >= limit && process.env.AUTO_REMOVE_REPEAT_OFFENDERS !== 'false') {
+    await addBan(groupId, userId, `Automatic ban after ${count} warnings: ${reason}`);
     try {
       await removeMember(sock, groupId, userId);
+      await sock.sendMessage(groupId, {
+        text: `⛔ @${userId.split('@')[0]} has reached the warning limit and was removed. The bot-managed ban will prevent rejoining.`,
+        mentions: [userId]
+      });
     } catch (error) {
-      // A warning must still succeed when the bot lacks removal permissions.
+      // Keep the ban saved; the participant-update handler retries removal
+      // if this member rejoins while Spi_tech has admin permissions.
       console.error('Spi_tech could not remove a repeat offender:', error.message);
       await sock.sendMessage(groupId, {
-        text: 'I reached the warning limit, but I could not remove the member. Please check my group admin permissions.'
+        text: 'The warning limit was reached and the ban was saved, but removal failed. Please check my group admin permissions.'
       });
     }
   }
