@@ -69,7 +69,7 @@ export function isGenericVoiceReplyRequest(text) {
   if (!value) return false;
   return /^(please\s+)?(voice|audio|voice note|voice message)(\s+please)?$/.test(value)
     || /^(please\s+)?(send|give)\s+(me\s+)?(a\s+)?(voice note|voice message|voice|audio)(\s+please)?$/.test(value)
-    || /^(please\s+)?(reply|respond|answer)\s+(in|with|using)\s+(your\s+)?(voice|audio)(\s+please)?$/.test(value)
+    || /^(please\s+)?(reply|respond|answer)\s+(in|with|using|by)\s+(your\s+)?(voice|audio)(\s+please)?$/.test(value)
     || /^(can|could|would)\s+you\s+(please\s+)?(send|give)\s+(me\s+)?(a\s+)?(voice note|voice message|voice|audio)(\s+please)?$/.test(value)
     || /^(say|read)\s+(it|that|this)\s+(again\s+)?(out loud|in\s+(your\s+)?voice)(\s+please)?$/.test(value)
     || /^speak(\s+please)?$/.test(value);
