@@ -29,10 +29,10 @@ export function isLikelySpam(text) {
 
 export async function warnMember(sock, groupId, userId, reason, { messageKey = null } = {}) {
   const count = await addWarning(groupId, userId, reason);
-  const limit = Math.max(
-    2,
-    Number(process.env.WARNINGS_BEFORE_REMOVAL || 3)
-  );
+  const configuredLimit = Number(process.env.WARNINGS_BEFORE_REMOVAL || 3);
+  const limit = Number.isFinite(configuredLimit)
+    ? Math.max(2, Math.floor(configuredLimit))
+    : 3;
 
   // A warning is always the first response, including to explicit sexual
   // media. The offending message is then removed when WhatsApp permits it.
