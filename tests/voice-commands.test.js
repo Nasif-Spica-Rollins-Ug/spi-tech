@@ -10,7 +10,7 @@ test('parses a group-first voice warning with an international number and reason
 });
 
 test('accepts a leading plus attached to the international phone number', () => {
-    assert.equal(parseVoiceModerationCommand('Group Campus Updates ' + action + ' 256703294413 in voice').action, action);
+  assert.equal(parseVoiceModerationCommand('Group Campus Updates warn +256703294413 in voice').number, '256703294413');
 });
 
 test('converts individually spoken phone digits without guessing', () => {
@@ -40,6 +40,6 @@ test('rejects unclear or incomplete phone numbers', () => {
 
 test('recognizes supported moderation actions', () => {
   for (const action of ['warn', 'warnings', 'kick', 'ban', 'unban']) {
-    assert.equal(parseVoiceModerationCommand(\`Group Campus Updates \${action} 256703294413 in voice\`).action, action);
+    assert.equal(parseVoiceModerationCommand('Group Campus Updates ' + action + ' 256703294413 in voice').action, action);
   }
 });
