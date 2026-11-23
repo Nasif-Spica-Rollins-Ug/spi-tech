@@ -13,6 +13,7 @@ test('detects clear requests for a spoken voice-note reply', () => {
     'Reply using your voice',
     'Answer by voice',
     'Say that out loud',
+    'Say hello in your voice',
     'Read it in your voice',
     'Use your voice'
   ]) {
