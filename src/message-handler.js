@@ -56,15 +56,14 @@ const lastGroupReplies = new Map();
 export function isVoiceReplyRequest(text) {
   const value = String(text || '').trim().toLowerCase();
   if (!value) return false;
-  return /\b(voice note|voice message|voice reply|audio reply)\b/.test(value)
-    || /\b(reply|respond|answer)\b.{0,35}\b(in|with|using|by)\s+(your\s+)?voice\b/.test(value)
-    || /\b(send|give)\s+(me\s+)?(a\s+)?(voice|audio)\b/.test(value)
-    || /\b(say|read)\s+(it|that|this)\s+(again\s+)?(out loud|in\s+(your\s+)?voice)\b/.test(value)
-    || /\b(use|speak|talk)\s+(your\s+)?voice\b/.test(value)
+  return /\\b(send|give|record|make|drop)\\s+(me\\s+)?(a\\s+)?(voice note|voice message|audio reply)\\b/.test(value)
+    || /\\b(reply|respond|answer)\\b.{0,35}\\b(in|with|using|by)\\s+(your\\s+)?(voice|audio)\\b/.test(value)
+    || /\\b(say|read|speak)\\s+(it|that|this)\\s+(again\\s+)?(out loud|in\\s+(your\\s+)?voice)\\b/.test(value)
+    || /\\buse\\s+(your\\s+)?voice\\b/.test(value)
     || /^(voice|audio|voice please|audio please|voice note please|speak please)[.! ]*$/.test(value);
 }
 
-export function isGenericVoiceReplyRequest(text) {
+export function isGenericVoiceReplyRequest(personalLearningText) {
   const value = String(text || '').trim().toLowerCase().replace(/[.!?]+$/g, '').trim();
   if (!value) return false;
   return /^(please\s+)?(voice|audio|voice note|voice message)(\s+please)?$/.test(value)
@@ -381,9 +380,9 @@ export async function handleMessage(sock, message) {
     }
 
     try {
-      const voiceRequested = isVoiceReplyRequest(privateText);
+      const voiceRequested = isVoiceReplyRequest(personalLearningText);
       let answer;
-      if (voiceRequested && isGenericVoiceReplyRequest(privateText)) {
+      if (voiceRequested && isGenericVoiceReplyRequest(personalLearningText)) {
         answer = lastPrivateReplies.get(remoteJid) || 'Sure — what would you like me to say?';
       } else {
         answer = await thinkPrivate(remoteJid, privateText, { isOwner });
@@ -777,7 +776,7 @@ export async function handleMessage(sock, message) {
   const addressedByName = botNamePattern.test(text);
 
   const questionDetected = isQuestionLike(text);
-  const voiceRequested = isVoiceReplyRequest(text);
+  const voiceRequested = isVoiceReplyRequest(personalLearningText);
   const groupReplyKey = String(remoteJid) + ':' + String(senderIdentity);
 
   if (isMentioned || addressedByName || isReplyToBot || inDirectConversation || questionDetected || voiceRequested || Boolean(incomingMedia)) {
