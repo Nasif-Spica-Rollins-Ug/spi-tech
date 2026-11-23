@@ -5,6 +5,7 @@ import {
   clearLearnedStyle
 } from './store.js';
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
+import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); return number; };
 const phoneJid = (value) => {
@@ -183,6 +184,51 @@ Bot-managed bans: ${Object.keys(bans).length}`);
   if (action === 'learned') {
     const words = await getGroupStyle(groupId);
     return send(sock, chat, `Learned words for "${group.subject}": ${words.join(', ') || 'none'}`);
+  }
+  if (action === 'rules') {
+    const rules = await getGroupRules(groupId);
+    const lines = rules.map((rule) => `• [${rule.id}] ${rule.text}`);
+    return send(sock, chat, lines.length
+      ? `Approved rules for "${group.subject}" (${rules.length}/50):\\n${lines.join('\\n')}`
+      : `No approved rules yet for "${group.subject}". Add one with: !group ${group.subject} rule add <text>`);
+  }
+  if (action === 'pending') {
+    const pending = await getPendingRuleSuggestions(groupId);
+    const lines = pending.map((item) => `• [${item.id}] ${item.text}`);
+    return send(sock, chat, lines.length
+      ? `Pending rule suggestions for "${group.subject}":\\n${lines.join('\\n')}\\nApprove: !group ${group.subject} approve <id>\\nReject: !group ${group.subject} reject <id>`
+      : `No pending rule suggestions for "${group.subject}".`);
+  }
+  if (action === 'rule') {
+    const subAction = (params[0] || '').toLowerCase();
+    const value = params.slice(1).join(' ').trim();
+    if (subAction === 'add') {
+      if (!value) return send(sock, chat, `Usage: !group ${group.subject} rule add <rule text>`);
+      try {
+        const rule = await addApprovedGroupRule(groupId, value);
+        return send(sock, chat, `Approved rule [${rule.id}] saved for "${group.subject}".`);
+      } catch (error) { return send(sock, chat, error.message); }
+    }
+    if (subAction === 'remove') {
+      if (!value) return send(sock, chat, `Usage: !group ${group.subject} rule remove <rule-id>`);
+      const removed = await removeGroupRule(groupId, value);
+      return send(sock, chat, removed ? `Removed rule ${value} from "${group.subject}".` : `I could not find rule ${value}.`);
+    }
+    return send(sock, chat, `Use: !group ${group.subject} rule add <text> or rule remove <id>`);
+  }
+  if (action === 'approve' || action === 'reject') {
+    const suggestionId = params[0] || '';
+    if (!suggestionId) return send(sock, chat, `Usage: !group ${group.subject} ${action} <suggestion-id>`);
+    if (action === 'approve') {
+      try {
+        const rule = await approveRuleSuggestion(groupId, suggestionId);
+        return send(sock, chat, rule
+          ? `Suggestion approved as rule [${rule.id}] for "${group.subject}".`
+          : `I could not find pending suggestion ${suggestionId}.`);
+      } catch (error) { return send(sock, chat, error.message); }
+    }
+    const rejected = await rejectRuleSuggestion(groupId, suggestionId);
+    return send(sock, chat, rejected ? `Suggestion ${suggestionId} rejected.` : `I could not find pending suggestion ${suggestionId}.`);
   }
   if (action === 'reset') {
     if ((params[0] || '').toLowerCase() !== 'confirm') return send(sock, chat, `This clears stored warnings, learned words, bans and group settings for "${group.subject}". To confirm: ${prefix}group ${group.subject} reset confirm`);
