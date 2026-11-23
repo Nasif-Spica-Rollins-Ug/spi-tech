@@ -6,7 +6,7 @@ import {
 } from './store.js';
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 
-const digits = (value) => String(value || '').replace(/\D/g, '');
+const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); return number; };
 const phoneJid = (value) => {
   let number = digits(value);
   if (number.startsWith('2560')) number = '256' + number.slice(4);
@@ -40,7 +40,7 @@ const sameIdentity = (participant, sock) => {
 const sameNumber = (a, b) => {
   const left = digits(a);
   const right = digits(b);
-  return left && right && (left === right || left.endsWith(right) || right.endsWith(left));
+  return Boolean(left && right && left === right);
 };
 const send = (sock, chat, text) => sock.sendMessage(chat, { text });
 
@@ -134,15 +134,23 @@ async function memberForNumber(sock, groupId, number) {
   return { jid: participant.id || participant.jid || phoneJid(number), aliases, present: true, botAdmin: Boolean(bot?.admin), participant };
 }
 
-async function groupCommand(sock, chat, prefix, args) {
+async function groupCommand(sock, chat, prefix, args, resolvedGroupId = null) {
   const groups = await listGroups(sock);
   const input = args.join(' ').trim();
   const entries = Object.entries(groups);
   const matches = entries
-    .filter(([, group]) => input.toLocaleLowerCase().startsWith(String(group.subject || '').toLocaleLowerCase()))
+    .filter(([, candidate]) => input.toLocaleLowerCase().startsWith(String(candidate.subject || '').toLocaleLowerCase()))
     .sort((a, b) => String(b[1].subject || '').length - String(a[1].subject || '').length);
-  if (!matches.length) return send(sock, chat, 'I could not match that group name. Use !groups first.');
-  const [groupId, group] = matches[0];
+  const exact = matches.filter(([, candidate]) =>
+    normalizeGroupName(input.slice(0, String(candidate.subject || '').length)) === normalizeGroupName(candidate.subject)
+  );
+  const selected = resolvedGroupId && groups[resolvedGroupId]
+    ? [resolvedGroupId, groups[resolvedGroupId]]
+    : exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : null;
+  if (!selected) return send(sock, chat, matches.length
+    ? 'That group name is ambiguous. Use the exact group name.'
+    : 'I could not match that group name. Use !groups first.');
+  const [groupId, group] = selected;
   const rest = input.slice(String(group.subject || '').length).trim();
   const [actionRaw, ...params] = rest.split(/\s+/);
   const action = (actionRaw || '').toLowerCase();
@@ -196,8 +204,9 @@ Bot-managed bans: ${Object.keys(bans).length}`);
       return send(sock, chat, removed ? `Ban lifted for ${number}.` : `${number} was not on the bot-managed ban list.`);
     }
     if (action === 'warn') {
+      if (!member.present) return send(sock, chat, 'That exact phone number is not a current participant in this group. No warning was issued.');
       await warnMember(sock, groupId, member.jid, reason || 'Owner warning');
-      return;
+      return send(sock, chat, `Warning issued to ${number} in "${group.subject}".`);
     }
     if (!member.botAdmin) return send(sock, chat, 'I need to be a group admin before I can remove members.');
     if (action === 'ban') {
@@ -213,6 +222,19 @@ Bot-managed bans: ${Object.keys(bans).length}`);
     }
   }
   return send(sock, chat, formatGroupMenu(group.subject, prefix));
+}
+
+export async function handleOwnerVoiceModerationCommand(sock, chat, command, prefix = '!') {
+  const resolved = await resolveGroup(sock, command.groupName, chat);
+  if (!resolved) return true;
+  const args = [
+    resolved.group.subject,
+    command.action,
+    command.number,
+    command.reason || ''
+  ].filter(Boolean);
+  await groupCommand(sock, chat, prefix, args, resolved.id);
+  return true;
 }
 
 export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') {

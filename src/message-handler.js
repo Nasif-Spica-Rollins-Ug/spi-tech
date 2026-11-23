@@ -38,12 +38,13 @@ import {
   endDirectGroupConversation
 } from './brain.js';
 
-import { handleOwnerCommand } from './owner-commands.js';
+import { handleOwnerCommand, handleOwnerVoiceModerationCommand } from './owner-commands.js';
 import { processIncomingMedia } from './media.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { isIdleConversationEligible } from './idle-policy.js';
 import { createVoiceNote } from './voice.js';
+import { parseVoiceModerationCommand } from './voice-commands.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -377,6 +378,27 @@ export async function handleMessage(sock, message) {
         : `[Voice note transcript: ${privateMedia.text}]`;
       privateText = [mediaContext, privateText && `Caption: ${privateText}`].filter(Boolean).join('\n');
     }
+    // Only the verified owner can issue moderation commands from a private
+    // voice note. The transcript must contain the explicit "in voice" marker.
+    if (isOwner && privateMedia?.kind === 'audio' && privateMedia.text) {
+      const voiceCommand = parseVoiceModerationCommand(privateMedia.text);
+      if (voiceCommand?.matched) {
+        if (voiceCommand.error) {
+          await sock.sendMessage(remoteJid, { text: voiceCommand.error });
+          return;
+        }
+        try {
+          await handleOwnerVoiceModerationCommand(sock, remoteJid, voiceCommand, prefix);
+        } catch (error) {
+          console.error('Spi_tech private voice moderation failed:', error.message);
+          await sock.sendMessage(remoteJid, {
+            text: 'I could not complete that voice command. Please check the group name, member number, and my group permissions.'
+          });
+        }
+        return;
+      }
+    }
+
     if (!privateText) return;
     if (isPersonalLearningOwnerMessage(message) && personalLearningText && !personalLearningText.startsWith(prefix)) {
       await learnPersonalStyleFromMessage(personalLearningText);
