@@ -492,11 +492,10 @@ export async function handleMessage(sock, message) {
       incomingMedia.moderation.confidence === 'high') {
     if (!isAdmin && botIsAdmin) {
       try {
-        await sock.sendMessage(remoteJid, { delete: message.key });
-        await warnMember(sock, remoteJid, sender, 'Explicit sexual sticker/image');
+        await warnMember(sock, remoteJid, sender, 'Explicit sexual sticker/image', { messageKey: message.key });
       } catch (error) {
         console.error('Spi_tech explicit-media moderation failed:', error.message);
-        await sock.sendMessage(remoteJid, { text: 'I detected potentially explicit media but could not remove it. Please ask a group admin to review it.' });
+        await sock.sendMessage(remoteJid, { text: 'I detected potentially explicit media, but automatic moderation could not complete. Please ask a group admin to review it.' });
       }
     } else {
       await sock.sendMessage(remoteJid, { text: '⚠️ Potentially explicit media detected. Admin review is needed.' });
@@ -534,8 +533,7 @@ export async function handleMessage(sock, message) {
   if (!isAdmin && !isCommand && !incomingMedia) {
     if (bool(process.env.AUTO_REMOVE_LINKS ?? 'true') && containsLink(text)) {
       if (botIsAdmin) {
-        await sock.sendMessage(remoteJid, { delete: message.key });
-        await warnMember(sock, remoteJid, sender, 'Unapproved link');
+        await warnMember(sock, remoteJid, sender, 'Unapproved link', { messageKey: message.key });
       } else {
         await sock.sendMessage(remoteJid, {
           text: 'I detected a link, but I need admin permissions to remove it.'
@@ -546,8 +544,7 @@ export async function handleMessage(sock, message) {
 
     if (bool(process.env.AUTO_REMOVE_SPAM ?? 'true') && isLikelySpam(text)) {
       if (botIsAdmin) {
-        await sock.sendMessage(remoteJid, { delete: message.key });
-        await warnMember(sock, remoteJid, sender, 'Possible spam');
+        await warnMember(sock, remoteJid, sender, 'Possible spam', { messageKey: message.key });
       }
       return;
     }
