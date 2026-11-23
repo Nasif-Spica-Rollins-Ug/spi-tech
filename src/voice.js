@@ -273,8 +273,13 @@ function convertWavToOggOpus(wav) {
  * provider; Azure Speech F0 is an optional backup. Voice is generated only
  * after someone explicitly requests a spoken reply.
  */
+export function prepareSpeechText(text) {
+  return String(text || '').trim().slice(0, 1500)
+    .replace(/\\bSpi_tech\\b/gi, 'Spy-tech');
+}
+
 export async function createVoiceNote(text) {
-  const transcript = String(text || '').trim().slice(0, 1500);
+  const transcript = prepareSpeechText(text);
   if (!transcript) throw new Error('There is no reply text to speak.');
 
   const apiKey = process.env.GEMINI_API_KEY;
