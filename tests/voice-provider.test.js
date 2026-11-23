@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeSsmlText, synthesizeWithFallback } from '../src/voice.js';
+import { escapeSsmlText, prepareSpeechText, synthesizeWithFallback } from '../src/voice.js';
 
 test('uses Gemini first and does not call Azure when Gemini succeeds', async () => {
   const calls = [];
@@ -59,4 +59,10 @@ test('escapes text before inserting it into Azure SSML', () => {
     escapeSsmlText(`Tom & <Ada> said "hello" and it's fine`),
     'Tom &amp; &lt;Ada&gt; said &quot;hello&quot; and it&apos;s fine'
   );
+});
+
+
+test('uses Spy-tech pronunciation for TTS while keeping the written bot name unchanged', () => {
+  assert.equal(prepareSpeechText('I am Spi_tech.'), 'I am Spy-tech.');
+  assert.equal(prepareSpeechText('Spi_tech is here'), 'Spy-tech is here');
 });
