@@ -793,7 +793,7 @@ export async function handleMessage(sock, message) {
 
     console.log('Spi_tech: responding to a name mention, detected question, or voice request.');
     let answer;
-    if (voiceRequested && isGenericVoiceReplyRequest(text)) {
+    if (voiceRequested && isGenericVoiceReplyRequest(personalLearningText)) {
       answer = lastGroupReplies.get(groupReplyKey) || 'Sure — what would you like me to say?';
     } else {
       answer = await think(remoteJid, cleaned || text, {
