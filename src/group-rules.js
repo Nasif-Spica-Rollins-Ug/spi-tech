@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { getGroup, updateGroup } from './store.js';
 
-const clean = (value) => String(value || '').replace(/\\s+/g, ' ').trim().slice(0, 300);
+const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 300);
 const makeId = () => randomBytes(3).toString('hex');
 
 export function extractRuleSuggestion(text) {
   const value = clean(text);
   if (!value) return null;
-  const match = value.match(/^(?:suggest(?:ion)?\\s+(?:a\\s+)?rule|group\\s+rule)\\s*[:,-]\\s*(.{8,})$/i);
+  const match = value.match(/^(?:suggest(?:ion)?\s+(?:a\s+)?rule|group\s+rule)\s*[:,-]\s*(.{8,})$/i);
   return match ? clean(match[1]) : null;
 }
 
