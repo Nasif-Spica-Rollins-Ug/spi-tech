@@ -206,7 +206,7 @@ Bot-managed bans: ${Object.keys(bans).length}`);
     if (action === 'warn') {
       if (!member.present) return send(sock, chat, 'That exact phone number is not a current participant in this group. No warning was issued.');
       await warnMember(sock, groupId, member.jid, reason || 'Owner warning');
-      return;
+      return send(sock, chat, `Warning issued to ${number} in "${group.subject}".`);
     }
     if (!member.botAdmin) return send(sock, chat, 'I need to be a group admin before I can remove members.');
     if (action === 'ban') {
