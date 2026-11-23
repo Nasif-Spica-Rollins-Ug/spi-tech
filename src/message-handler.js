@@ -525,6 +525,7 @@ export async function handleMessage(sock, message) {
         console.error('Spi_tech rule suggestion could not be stored:', error.message);
       }
     }
+    if (ruleProposal) return;
     await learnWords(remoteJid, text);
     await learnFromGroupMessage(remoteJid, text);
   }
@@ -575,7 +576,7 @@ export async function handleMessage(sock, message) {
           `${prefix}clearstyle (admin)\n` +
           `${prefix}remember <group fact> (admin)\n` +
           `${prefix}memories\n` +
-          `${prefix}forget <note-id> (admin)` +
+          `${prefix}forget <note-id> (admin)\n` +
           `${prefix}suggest-rule <rule text> (send for owner approval)`
       });
     }
