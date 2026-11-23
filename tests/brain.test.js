@@ -49,5 +49,6 @@ test('private instructions preserve the Spi_tech spelling and accurately describ
   const prompt = privateInstructions(false);
   assert.match(prompt, /You are Spi_tech: /);
   assert.match(prompt, /send WhatsApp voice notes/i);
-  assert.match(prompt, /Never claim that you are text-only/i);\n  assert.match(prompt, /pronounce the written name Spi_tech as “Spy-tech”/i);
+  assert.match(prompt, /Never claim that you are text-only/i);
+  assert.match(prompt, /pronounce the written name Spi_tech as “Spy-tech”/i);
 });
