@@ -47,7 +47,7 @@ test('the bot reply remains part of the conversation context', () => {
 
 test('private instructions identify Spytech and accurately describe voice-note capability', () => {
   const prompt = privateInstructions(false);
-  assert.match(prompt, /You are Spytech, Spytech:/);
+  assert.match(prompt, /You are Spytech: /);
   assert.match(prompt, /send WhatsApp voice notes/i);
   assert.match(prompt, /Never claim that you are text-only/i);
 });
