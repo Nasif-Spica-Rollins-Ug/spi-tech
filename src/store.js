@@ -113,6 +113,8 @@ function defaultGroup() {
     learnedWords: {},
     profile: { tone: 'adaptive', notes: [] },
     memoryFacts: [],
+    rules: [],
+    pendingRuleSuggestions: [],
     settings: { linksAllowed: false }
   };
 }

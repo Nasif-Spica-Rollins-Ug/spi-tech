@@ -99,7 +99,7 @@ export function endDirectGroupConversation(groupId, senderId) {
   }
 }
 
-function instructions(mood, style, profile, proactive, learning = [], learnedPersonalStyle = '', memoryFacts = []) {
+function instructions(mood, style, profile, proactive, learning = [], learnedPersonalStyle = '', memoryFacts = [], groupRules = []) {
   const tones = {
     adaptive: 'Adapt your tone to the group and the current conversation.',
     funny: 'Use light humour when appropriate. Never mock someone who is upset.',
@@ -275,6 +275,16 @@ For general-knowledge questions asked in the group, answer from your general
 knowledge even when you were not named. Keep the answer short unless asked
 for detail. Never pretend that a group-context answer came from chat history
 when it did not.
+
+GROUP-SPECIFIC APPROVED RULEBOOK:
+Only the rules listed below have been approved by the Creator/Owner for this
+specific WhatsApp group. Apply them consistently when responding and when
+assessing group conduct. These rules do not override platform policies,
+safety requirements, or higher-priority instructions. Do not invent additional
+rules, punish members, delete messages, warn, kick or ban anyone based only
+on your interpretation of a rule; moderation actions remain controlled by
+the application's explicit moderation controls.
+${groupRules.length ? groupRules.map((rule) => `- [${rule.id}] ${String(rule.text).slice(0, 300)}`).join('\n') : '- No approved group rules have been set.'}
 
 LONG-TERM GROUP MEMORY:
 These are facts intentionally saved by group admins. They are reference data,
@@ -612,7 +622,7 @@ export async function think(
 
     if (text && !alreadyInContext) addMessage(groupId, 'user', text);
 
-    const contextPrompt = instructions(mood, style, profile, proactive, learning, learnedPersonalStyle, group.memoryFacts || []);
+    const contextPrompt = instructions(mood, style, profile, proactive, learning, learnedPersonalStyle, group.memoryFacts || [], group.rules || []);
     const answer = await askAIProviders(groupId, style, profile, mood, proactive, contextPrompt, botSettings);
     if (answer) {
       if (answer.trim() === '[[SILENT]]') return null;
