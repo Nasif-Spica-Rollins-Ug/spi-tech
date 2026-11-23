@@ -2,6 +2,28 @@ import { randomBytes } from 'node:crypto';
 import { getGroup, updateGroup } from './store.js';
 
 const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+
+export function normalizeRulebookText(value) {
+  return String(value || '').replace(/\r\n?/g, '\n').trim();
+}
+
+export async function importGroupRulebook(groupId, text) {
+  const content = normalizeRulebookText(text);
+  if (!groupId || content.length < 8) throw new Error('The rulebook must contain at least 8 characters.');
+  if (content.length > 5000) throw new Error('The rulebook is too long. Keep it under 5,000 characters.');
+  let result = null;
+  await updateGroup(groupId, (group) => {
+    group.rules = Array.isArray(group.rules) ? group.rules : [];
+    if (group.rules.some((rule) => rule.text === content)) {
+      throw new Error('This exact rulebook is already imported for this group.');
+    }
+    if (group.rules.length >= 50) throw new Error('This group already has 50 approved rule entries.');
+    result = { id: makeId(), text: content, createdAt: new Date().toISOString(), type: 'rulebook' };
+    group.rules.push(result);
+    return group;
+  });
+  return result;
+}
 const makeId = () => randomBytes(3).toString('hex');
 
 export function extractRuleSuggestion(text) {

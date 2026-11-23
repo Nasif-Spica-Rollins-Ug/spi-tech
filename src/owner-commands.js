@@ -5,7 +5,7 @@ import {
   clearLearnedStyle
 } from './store.js';
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
-import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
+import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); return number; };
 const phoneJid = (value) => {
@@ -99,6 +99,7 @@ ${prefix}group ${name} tone adaptive|funny|calm|direct
 ${prefix}group ${name} memory
 ${prefix}group ${name} learned
 ${prefix}group ${name} rules
+${prefix}group ${name} import-rules (paste the full rulebook on the next line)
 ${prefix}group ${name} pending
 ${prefix}group ${name} rule add <text>
 ${prefix}group ${name} approve <id>
@@ -143,6 +144,17 @@ async function memberForNumber(sock, groupId, number) {
   const aliases = [...new Set([participant.id, participant.jid, participant.lid, participant.phoneNumber, phoneJid(participant.phoneNumber || number)].filter(Boolean))];
   const bot = participants.find(p => sameIdentity(p, sock));
   return { jid: participant.id || participant.jid || phoneJid(number), aliases, present: true, botAdmin: Boolean(bot?.admin), participant };
+}
+
+async function importGroupRulebookCommand(sock, chat, groupName, rulebook) {
+  const resolved = await resolveGroup(sock, groupName, chat);
+  if (!resolved) return;
+  try {
+    const saved = await importGroupRulebook(resolved.id, rulebook);
+    await send(sock, chat, `Imported the complete rulebook [${saved.id}] for "${resolved.group.subject}". Formatting and line breaks were preserved.`);
+  } catch (error) {
+    await send(sock, chat, error.message);
+  }
 }
 
 async function groupCommand(sock, chat, prefix, args, resolvedGroupId = null) {
@@ -294,7 +306,13 @@ export async function handleOwnerVoiceModerationCommand(sock, chat, command, pre
 }
 
 export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') {
-  const [rawAction, ...args] = String(commandText || '').trim().split(/\s+/);
+  const rawCommand = String(commandText || '').trim();
+  const importMatch = rawCommand.match(/^group\s+(.+?)\s+import-rules\s*\r?\n([\s\S]+)$/i);
+  if (importMatch) {
+    await importGroupRulebookCommand(sock, chat, importMatch[1].trim(), importMatch[2]);
+    return true;
+  }
+  const [rawAction, ...args] = rawCommand.split(/\s+/);
   const action = (rawAction || '').toLowerCase();
   if (!action) return true;
 
@@ -307,7 +325,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
 5. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
 6. Reset: ${prefix}resetgroup <name> confirm
 
-Group actions: ${prefix}group <name> on|off|status|tone|memory|learned|rules|pending|rule add|rule remove|approve|reject|warnings|warn|kick|ban|unban|reset. Only you can approve or change official group rules.
+Group actions: ${prefix}group <name> on|off|status|tone|memory|learned|rules|pending|import-rules|rule add|rule remove|approve|reject|warnings|warn|kick|ban|unban|reset. Only you can approve or change official group rules.
 Only your verified private chat can use owner controls. Check-in settings are personal and private.`);
     return true;
   }
