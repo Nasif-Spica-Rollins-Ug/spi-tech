@@ -101,6 +101,19 @@ Group admins can explicitly save up to 30 short group facts with `!remember <fac
 The readiness endpoint `/ready` reports whether WhatsApp is connected; Render's process health endpoint remains `/health`. Reconnection uses capped exponential backoff with jitter, and proactive idle cooldown timestamps persist across restarts.
 
 
+## Voice-note replies
+
+Spi_tech can send a WhatsApp voice note when someone explicitly asks it to speak. Normal replies remain text. Examples include:
+
+- "Voice please"
+- "Send me a voice note"
+- "Reply using your voice"
+- "Say hello in your voice"
+
+The first explicit voice request creates and stores Spi_tech's custom female East African English voice using the existing `GEMINI_API_KEY`. The voice ID is saved in the bot settings so it is reused after restarts. Speech is generated with Gemini TTS and encoded as OGG/Opus for WhatsApp voice-note delivery. If speech generation fails, Spi_tech falls back to a text reply.
+
+Voice generation uses Gemini API quota and may incur charges depending on the API project's tier and usage. No separate TTS API key is required.
+
 ## Group automation and sticker safety
 
 - `IGNORED_BOT_NUMBERS` is an optional comma-separated list of international phone numbers (digits only) for automation accounts that Spi_tech must ignore. The competitor account visible in the reported test chat is excluded by default; set this variable to override or extend that list.
