@@ -9,7 +9,7 @@ test('parses a group-first voice warning with an international number and reason
   );
 });
 
-test('converts individually spoken phone digits without guessing', () => {
+test('accepts a leading plus attached to the international phone number', () => {\n  assert.equal(parseVoiceModerationCommand('Group Campus Updates warn +256703294413 in voice').number, '256703294413');\n});\n\ntest('converts individually spoken phone digits without guessing', () => {
   const parsed = parseVoiceModerationCommand('Group Campus Updates warn plus two five six seven zero three two nine four four one three in voice');
   assert.equal(parsed.number, '256703294413');
 });
