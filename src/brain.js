@@ -664,7 +664,21 @@ Keep replies natural and usually brief: often 2–8 words or one short sentence.
 Match the other person's energy. Use no emoji by default and add one only
 when it genuinely fits. If greeted with "hello", a simple "Hello there" is
 enough; do not automatically add a question. Expand only when asked or when
-care and clarity genuinely require it. Understand shorthand and context.`;
+care and clarity genuinely require it. Understand shorthand and context.
+
+PRIVATE REPLY REQUIREMENT:
+Always provide an appropriate reply to every non-empty private message.
+Never return [[SILENT]], an empty response, or choose silence because the
+meaning is unclear. If you genuinely cannot understand, briefly ask the
+person to clarify. Silence is reserved for group conversations only.`;
+}
+
+// Private chats must always receive a reply. The model's group-only silence
+// marker is converted into a normal local fallback before it can reach WhatsApp.
+export function resolvePrivateReply(answer, userText, chatId = null) {
+  const candidate = typeof answer === 'string' ? answer.trim() : '';
+  if (candidate && candidate !== '[[SILENT]]') return candidate;
+  return fallback(userText, detectMood(userText), chatId);
 }
 
 export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
@@ -691,11 +705,9 @@ export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
       false,
       privateInstructions(isOwner, summarizePersonalLearning(await getPersonalLearning()))
     );
-    if (answer) {
-      if (answer.trim() === '[[SILENT]]') return null;
-      rememberBotReply(chatId, answer);
-      return answer.slice(0, 500);
-    }
+    const reply = resolvePrivateReply(answer, text, chatId);
+    rememberBotReply(chatId, reply);
+    return reply.slice(0, 500);
   } catch (error) {
     console.error('Spi_tech private brain error:', error.message);
   }

@@ -294,9 +294,16 @@ export async function handleMessage(sock, message) {
       return sock.sendMessage(remoteJid, { text: `Unknown owner command. Send ${prefix}help to see the control panel.` });
     }
 
-    // The verified owner can always talk privately; other private chats remain opt-in.
+    // The verified owner can always use private AI. When private AI is disabled
+    // for other contacts, still acknowledge their message without processing it.
     const settings = await getBotSettings();
-    if ((!isOwner && !isLearningOwner && !settings.privateEnabled) || privateText.startsWith(prefix)) return;
+    if (privateText.startsWith(prefix)) return;
+    if (!isOwner && !isLearningOwner && !settings.privateEnabled) {
+      await sock.sendMessage(remoteJid, {
+        text: 'Private chat replies are currently disabled.'
+      });
+      return;
+    }
 
     // Only process private media when this private conversation is permitted.
     const privateMedia = await processIncomingMedia(sock, message);
@@ -320,9 +327,9 @@ export async function handleMessage(sock, message) {
 
     try {
       const answer = await thinkPrivate(remoteJid, privateText, { isOwner });
-      if (answer) await sock.sendMessage(remoteJid, { text: answer });
-      else console.warn('Spi_tech private message produced no reply:', {
-        chat: remoteJid, owner: isOwner, media: Boolean(privateMedia?.kind)
+      // Last-resort guard: never silently drop a permitted private message.
+      await sock.sendMessage(remoteJid, {
+        text: answer || 'I’m here. Could you say that another way?'
       });
     } catch (error) {
       console.error('Spi_tech private message handler failed:', error.message);
