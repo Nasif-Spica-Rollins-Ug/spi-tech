@@ -490,7 +490,7 @@ export async function handleMessage(sock, message) {
 
   if (incomingMedia?.moderation?.explicitSexualContent === true &&
       incomingMedia.moderation.confidence === 'high') {
-    if (!isAdmin && botIsAdmin) {
+    if (!isAdmin) {
       try {
         await warnMember(sock, remoteJid, sender, 'Explicit sexual sticker/image', { messageKey: message.key });
       } catch (error) {
@@ -532,20 +532,12 @@ export async function handleMessage(sock, message) {
   // Automatic moderation never overrides group-admin messages or commands.
   if (!isAdmin && !isCommand && !incomingMedia) {
     if (bool(process.env.AUTO_REMOVE_LINKS ?? 'true') && containsLink(text)) {
-      if (botIsAdmin) {
-        await warnMember(sock, remoteJid, sender, 'Unapproved link', { messageKey: message.key });
-      } else {
-        await sock.sendMessage(remoteJid, {
-          text: 'I detected a link, but I need admin permissions to remove it.'
-        });
-      }
+      await warnMember(sock, remoteJid, sender, 'Unapproved link', { messageKey: message.key });
       return;
     }
 
     if (bool(process.env.AUTO_REMOVE_SPAM ?? 'true') && isLikelySpam(text)) {
-      if (botIsAdmin) {
-        await warnMember(sock, remoteJid, sender, 'Possible spam', { messageKey: message.key });
-      }
+      await warnMember(sock, remoteJid, sender, 'Possible spam', { messageKey: message.key });
       return;
     }
   }
