@@ -59,6 +59,7 @@ export function isVoiceReplyRequest(text) {
   return /\\b(send|give|record|make|drop)\\s+(me\\s+)?(a\\s+)?(voice note|voice message|audio reply)\\b/.test(value)
     || /\\b(reply|respond|answer)\\b.{0,35}\\b(in|with|using|by)\\s+(your\\s+)?(voice|audio)\\b/.test(value)
     || /\\b(say|read|speak)\\s+(it|that|this)\\s+(again\\s+)?(out loud|in\\s+(your\\s+)?voice)\\b/.test(value)
+    || /\\b(say|read|speak)\\b.{0,50}\\b(in|with|using)\\s+(your\\s+)?voice\\b/.test(value)
     || /\\buse\\s+(your\\s+)?voice\\b/.test(value)
     || /^(voice|audio|voice please|audio please|voice note please|speak please)[.! ]*$/.test(value);
 }
