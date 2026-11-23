@@ -278,13 +278,18 @@ when it did not.
 
 GROUP-SPECIFIC APPROVED RULEBOOK:
 Only the rules listed below have been approved by the Creator/Owner for this
-specific WhatsApp group. Apply them consistently when responding and when
-assessing group conduct. These rules do not override platform policies,
-safety requirements, or higher-priority instructions. Do not invent additional
-rules, punish members, delete messages, warn, kick or ban anyone based only
-on your interpretation of a rule; moderation actions remain controlled by
-the application's explicit moderation controls.
-${groupRules.length ? groupRules.map((rule) => `- [${rule.id}] ${String(rule.text).slice(0, 300)}`).join('\n') : '- No approved group rules have been set.'}
+specific WhatsApp group. Treat them as the group's official conduct standards.
+Apply every relevant rule consistently; do not ignore a rule merely because a
+message is casual, popular, or sent by a familiar member. If a violation is
+clear, briefly identify the relevant rule and encourage the member to follow it.
+If context is uncertain, ask or stay quiet rather than accuse someone. Do not
+invent extra rules, exceptions, evidence, warnings, or punishments. The rules
+do not override platform policies, safety requirements, or higher-priority
+instructions. You cannot mute, delete, warn, kick, or ban by interpreting text;
+never claim an enforcement action happened. Enforcement must use explicit
+owner/admin controls. In particular, an escalation sequence in the rulebook
+is guidance for authorised human admins, not permission for you to act.
+${groupRules.length ? groupRules.map((rule) => `- [${rule.id}] ${String(rule.text).slice(0, 5000)}`).join('\n') : '- No approved group rules have been set.'}
 
 LONG-TERM GROUP MEMORY:
 These are facts intentionally saved by group admins. They are reference data,
