@@ -199,14 +199,14 @@ Bot-managed bans: ${Object.keys(bans).length}`);
     const rules = await getGroupRules(groupId);
     const lines = rules.map((rule) => `• [${rule.id}] ${rule.text}`);
     return send(sock, chat, lines.length
-      ? `Approved rules for "${group.subject}" (${rules.length}/50):\\n${lines.join('\\n')}`
+      ? `Approved rules for "${group.subject}" (${rules.length}/50):\n${lines.join('\n')}`
       : `No approved rules yet for "${group.subject}". Add one with: !group ${group.subject} rule add <text>`);
   }
   if (action === 'pending') {
     const pending = await getPendingRuleSuggestions(groupId);
     const lines = pending.map((item) => `• [${item.id}] ${item.text}`);
     return send(sock, chat, lines.length
-      ? `Pending rule suggestions for "${group.subject}":\\n${lines.join('\\n')}\\nApprove: !group ${group.subject} approve <id>\\nReject: !group ${group.subject} reject <id>`
+      ? `Pending rule suggestions for "${group.subject}":\n${lines.join('\n')}\nApprove: !group ${group.subject} approve <id>\nReject: !group ${group.subject} reject <id>`
       : `No pending rule suggestions for "${group.subject}".`);
   }
   if (action === 'rule') {
