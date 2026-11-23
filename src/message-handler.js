@@ -56,24 +56,24 @@ const lastGroupReplies = new Map();
 export function isVoiceReplyRequest(text) {
   const value = String(text || '').trim().toLowerCase();
   if (!value) return false;
-  return /\\b(send|give|record|make|drop)\\s+(me\\s+)?(a\\s+)?(voice note|voice message|audio reply)\\b/.test(value)
-    || /\\b(reply|respond|answer)\\b.{0,35}\\b(in|with|using|by)\\s+(?:(?:the|your)\\s+){0,2}(voice|audio)\\b/.test(value)
-    || /\\b(say|read|speak)\\s+(it|that|this)\\s+(again\\s+)?(out loud|in\\s+(?:the|your\\s+)?voice)\\b/.test(value)
-    || /\\b(?:tell|say|read|speak)\\b.{0,80}\\b(?:in|with|using|by)\\s+(?:(?:the|your)\\s+){0,2}(?:voice|audio)\\b/.test(value)
-    || /\\buse\\s+(?:(?:the|your)\\s+){0,2}(?:voice|audio)\\b/.test(value)
+  return /\b(send|give|record|make|drop)\s+(me\s+)?(a\s+)?(voice note|voice message|audio reply)\b/.test(value)
+    || /\b(reply|respond|answer)\b.{0,35}\b(in|with|using|by)\s+(?:(?:the|your)\s+){0,2}(voice|audio)\b/.test(value)
+    || /\b(say|read|speak)\s+(it|that|this)\s+(again\s+)?(out loud|in\s+(?:the|your\s+)?voice)\b/.test(value)
+    || /\b(?:tell|say|read|speak)\b.{0,80}\b(?:in|with|using|by)\s+(?:(?:the|your)\s+){0,2}(?:voice|audio)\b/.test(value)
+    || /\buse\s+(?:(?:the|your)\s+){0,2}(?:voice|audio)\b/.test(value)
     || /^(voice|audio|voice please|audio please|voice note please|speak please)[.! ]*$/.test(value);
 }
 
 export function isGenericVoiceReplyRequest(text) {
   const value = String(text || '').trim().toLowerCase().replace(/[.!?]+$/g, '').trim();
   if (!value) return false;
-  return /^(please\\s+)?(voice|audio|voice note|voice message)(\\s+please)?$/.test(value)
-    || /^(please\\s+)?(send|give)\\s+(me\\s+)?(a\\s+)?(voice note|voice message|voice|audio)(\\s+please)?$/.test(value)
-    || /^(please\\s+)?(reply|respond|answer)\\s+(in|with|using|by)\\s+(?:(?:the|your)\\s+){0,2}(voice|audio)(\\s+please)?$/.test(value)
-    || /^(can|could|would)\\s+you\\s+(please\\s+)?(send|give)\\s+(me\\s+)?(a\\s+)?(voice note|voice message|voice|audio)(\\s+please)?$/.test(value)
-    || /^(say|read)\\s+(it|that|this)\\s+(again\\s+)?(out loud|in\\s+(?:the|your\\s+)?voice)(\\s+please)?$/.test(value)
-    || /^speak(\\s+please)?$/.test(value)
-    || /^(please\\s+)?use\\s+(?:(?:the|your)\\s+){0,2}(voice|audio)(\\s+please)?$/.test(value);
+  return /^(please\s+)?(voice|audio|voice note|voice message)(\s+please)?$/.test(value)
+    || /^(please\s+)?(send|give)\s+(me\s+)?(a\s+)?(voice note|voice message|voice|audio)(\s+please)?$/.test(value)
+    || /^(please\s+)?(reply|respond|answer)\s+(in|with|using|by)\s+(?:(?:the|your)\s+){0,2}(voice|audio)(\s+please)?$/.test(value)
+    || /^(can|could|would)\s+you\s+(please\s+)?(send|give)\s+(me\s+)?(a\s+)?(voice note|voice message|voice|audio)(\s+please)?$/.test(value)
+    || /^(say|read)\s+(it|that|this)\s+(again\s+)?(out loud|in\s+(?:the|your\s+)?voice)(\s+please)?$/.test(value)
+    || /^speak(\s+please)?$/.test(value)
+    || /^(please\s+)?use\s+(?:(?:the|your)\s+){0,2}(voice|audio)(\s+please)?$/.test(value);
 }
 
 async function sendVoiceReply(sock, remoteJid, text) {
