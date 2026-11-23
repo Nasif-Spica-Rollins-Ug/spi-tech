@@ -42,7 +42,7 @@ export function getGroupModerationPolicy(rules = []) {
   const source = (Array.isArray(rules) ? rules : [])
     .map((rule) => typeof rule === 'string' ? rule : rule?.text)
     .filter(Boolean)
-    .join('\\n')
+    .join('\n')
     .toLowerCase();
 
   const policy = {};
