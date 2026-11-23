@@ -32,9 +32,12 @@ function readPhoneAndReason(value) {
     return { number: null, reason: '' };
   }
 
-  const remainder = tokens.slice(index).join(' ').trim()
-    .replace(/^(?:for|because|reason)\s+/i, '');
-  return { number, reason: remainder };
+  const remainder = tokens.slice(index).join(' ').trim();
+  if (remainder && !/^(?:for|because|reason)\\b/i.test(remainder)) {
+    return { number: null, reason: '' };
+  }
+  const reason = remainder.replace(/^(?:for|because|reason)\\s+/i, '');
+  return { number, reason };
 }
 
 /** Parse only an explicit owner moderation instruction ending in "in voice". */
