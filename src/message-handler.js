@@ -320,9 +320,9 @@ export async function handleMessage(sock, message) {
 
     try {
       const answer = await thinkPrivate(remoteJid, privateText, { isOwner });
-      if (answer) await sock.sendMessage(remoteJid, { text: answer });
-      else console.warn('Spi_tech private message produced no reply:', {
-        chat: remoteJid, owner: isOwner, media: Boolean(privateMedia?.kind)
+      // Last-resort guard: never silently drop a permitted private message.
+      await sock.sendMessage(remoteJid, {
+        text: answer || 'I’m here. Could you say that another way?'
       });
     } catch (error) {
       console.error('Spi_tech private message handler failed:', error.message);
