@@ -294,9 +294,16 @@ export async function handleMessage(sock, message) {
       return sock.sendMessage(remoteJid, { text: `Unknown owner command. Send ${prefix}help to see the control panel.` });
     }
 
-    // The verified owner can always talk privately; other private chats remain opt-in.
+    // The verified owner can always use private AI. When private AI is disabled
+    // for other contacts, still acknowledge their message without processing it.
     const settings = await getBotSettings();
-    if ((!isOwner && !isLearningOwner && !settings.privateEnabled) || privateText.startsWith(prefix)) return;
+    if (privateText.startsWith(prefix)) return;
+    if (!isOwner && !isLearningOwner && !settings.privateEnabled) {
+      await sock.sendMessage(remoteJid, {
+        text: 'Private chat replies are currently disabled.'
+      });
+      return;
+    }
 
     // Only process private media when this private conversation is permitted.
     const privateMedia = await processIncomingMedia(sock, message);
