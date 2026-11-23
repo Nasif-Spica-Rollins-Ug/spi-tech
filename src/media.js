@@ -261,7 +261,7 @@ export async function processIncomingMedia(sock, message) {
         apiKey: process.env.GEMINI_API_KEY,
         mimeType,
         bytes,
-        prompt: 'Transcribe this audio faithfully. Preserve Luganda, English, Swahili and code-switching as spoken. Do not translate, paraphrase, or invent words. Return only the transcript. If speech is unclear, mark the uncertain portion.'
+        prompt: 'Transcribe this audio faithfully. Preserve Luganda, English, Swahili and code-switching as spoken. Do not translate, paraphrase, or invent words. For spoken phone numbers, write every clearly heard digit as a numeral in its exact order (including digits spoken one by one); preserve a leading plus sign. If any digit is unclear, mark that digit as [unclear] instead of guessing. Return only the transcript. If other speech is unclear, mark the uncertain portion.'
       });
     }
     if (!transcript) throw new Error('I could not transcribe that voice note with the available free services.');
