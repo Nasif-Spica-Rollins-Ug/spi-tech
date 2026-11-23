@@ -44,6 +44,7 @@ test('recognises the categories in the DIE HARDS rulebook', () => {
   assert.equal(policy.explicitSexualContent, 'prohibited');
   assert.equal(policy.spam, 'prohibited');
   assert.equal(policy.scamsBetting, 'prohibited');
+  assert.equal(policy.links, 'unspecified');
   assert.equal(policy.politicsReligion, 'prohibited');
   assert.equal(policy.insults, 'prohibited');
 });
