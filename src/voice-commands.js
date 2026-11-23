@@ -13,7 +13,7 @@ function readPhoneAndReason(value) {
 
   while (index < tokens.length) {
     const token = tokens[index].replace(/^[,;]+|[,;]+$/g, '');
-    if (/^\d[\d().-]*$/.test(token)) {
+    if (/^\+?\d[\d().-]*$/.test(token)) {
       number += token.replace(/\D/g, '');
       index += 1;
       continue;
