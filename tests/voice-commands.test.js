@@ -29,6 +29,9 @@ test('rejects unclear or incomplete phone numbers', () => {
   const parsed = parseVoiceModerationCommand('Group Campus Updates warn plus two five six maybe nine in voice');
   assert.equal(parsed.matched, true);
   assert.match(parsed.error, /phone number/i);
+  const partial = parseVoiceModerationCommand('Group Campus Updates warn 256703294 [unclear] for misconduct in voice');
+  assert.equal(partial.matched, true);
+  assert.match(partial.error, /phone number/i);
 });
 
 test('recognizes supported moderation actions', () => {
