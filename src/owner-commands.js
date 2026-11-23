@@ -99,6 +99,7 @@ ${prefix}group ${name} tone adaptive|funny|calm|direct
 ${prefix}group ${name} memory
 ${prefix}group ${name} learned
 ${prefix}group ${name} rules
+${prefix}group ${name} import-rules (paste the full rulebook on the next line)
 ${prefix}group ${name} pending
 ${prefix}group ${name} rule add <text>
 ${prefix}group ${name} approve <id>
