@@ -37,3 +37,32 @@ test('ignores explicitly configured LID aliases', () => {
     else process.env.IGNORED_BOT_NUMBERS = previous;
   }
 });
+
+
+import { isQuestionLike } from '../src/message-handler.js';
+
+test('detects natural questions without question marks', () => {
+  for (const message of [
+    'What do you mean code switching',
+    'You mean code switching',
+    'So what does that mean',
+    'How come it works like that',
+    'Any idea what happened',
+    'Can you explain this',
+    'Tell me how it works',
+    'What did I miss'
+  ]) {
+    assert.equal(isQuestionLike(message), true, message);
+  }
+});
+
+test('does not treat ordinary statements as questions', () => {
+  for (const message of [
+    'I understand now',
+    'That is what I meant',
+    'I am going home',
+    'This is interesting'
+  ]) {
+    assert.equal(isQuestionLike(message), false, message);
+  }
+});
