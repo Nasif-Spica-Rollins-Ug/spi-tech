@@ -89,15 +89,18 @@ function getText(message) {
     || '';
 }
 
-function isQuestionLike(text) {
+export function isQuestionLike(text) {
   const value = String(text || '').trim().toLowerCase();
   if (!value) return false;
   if (value.includes('?')) return true;
 
   // Catch ordinary questions and short conversational follow-ups without punctuation.
+  // Natural WhatsApp questions often omit punctuation or begin with a
+  // conversational lead-in rather than a formal question word.
   return /^(who|what|when|where|why|how|which|whose|whom)\b/.test(value)
-    || /\b(what did i miss|what is happening|what's happening|whats happening|what's going on|whats going on|anyone know|does anyone know|can someone explain|who knows|how about you|how abt you|abt u|about u|and you|and u|wbu)\b/.test(value)
-    || /^(is|are|was|were|do|does|did|can|could|would|will|should|has|have)\b/.test(value);
+    || /\b(what did i miss|what is happening|what's happening|whats happening|what's going on|whats going on|anyone know|does anyone know|can someone explain|who knows|how about you|how abt you|abt u|about u|and you|and u|wbu|any idea|do you know|dya know|is it true|how come|what about|you mean|you meant|you saying|you said|tell me|explain|could you|can you|would you|can u|could u|would u)\b/.test(value)
+    || /^(is|are|was|were|do|does|did|can|could|would|will|should|has|have)\b/.test(value)
+    || /^(so|then)\s+(what|why|how|who|where|when|you mean|does|is|are|can|could)\b/.test(value);
 }
 
 function normalizePhoneDigits(value) {
