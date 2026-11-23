@@ -24,6 +24,51 @@ export async function importGroupRulebook(groupId, text) {
   });
   return result;
 }
+
+const MODERATION_CATEGORIES = Object.freeze({
+  explicitSexualContent: '(?:porn(?:ography)?|nudes?|nsfw|adult content|sexual content)',
+  links: '(?:links?|urls?|invite links?)',
+  spam: '(?:spam(?:ming)?|message flooding|repeated messages)',
+  scamsBetting: '(?:scams?|betting|gambling)(?:\\s+links?)?',
+  insults: '(?:insults?|abuse|beef|harassment)',
+  politicsReligion: '(?:politics?|religion|religious arguments|political arguments)'
+});
+
+/**
+ * Resolve one category using only this group's approved rulebook.
+ * Conflicts and missing rules fail closed: they never trigger punishment.
+ */
+export function getGroupModerationPolicy(rules = []) {
+  const source = (Array.isArray(rules) ? rules : [])
+    .map((rule) => typeof rule === 'string' ? rule : rule?.text)
+    .filter(Boolean)
+    .join('\n')
+    .toLowerCase();
+
+  const policy = {};
+  for (const [category, terms] of Object.entries(MODERATION_CATEGORIES)) {
+    const prohibited = new RegExp(
+      '(?:\\bno\\b|\\bnot\\s+allowed\\b|\\bprohibited\\b|\\bbanned\\b|\\bforbidden\\b|\\bdisallowed\\b)[\\s\\S]{0,45}\\b' + terms + '\\b'
+      + '|\\b' + terms + '\\b[\\s\\S]{0,45}\\b(?:not\\s+allowed|prohibited|banned|forbidden|disallowed)\\b',
+      'i'
+    ).test(source);
+    const allowed = new RegExp(
+      '(?<!not )\\b(?:allowed|permitted|accepted)\\b[\\s\\S]{0,45}\\b' + terms + '\\b'
+      + '|\\b' + terms + '\\b[\\s\\S]{0,45}\\b(?<!not )(?:allowed|permitted|accepted)\\b',
+      'i'
+    ).test(source);
+
+    policy[category] = prohibited && allowed
+      ? 'conflict'
+      : prohibited
+        ? 'prohibited'
+        : allowed
+          ? 'allowed'
+          : 'unspecified';
+  }
+  return policy;
+}
+
 const makeId = () => randomBytes(3).toString('hex');
 
 export function extractRuleSuggestion(text) {

@@ -45,7 +45,7 @@ import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckin
 import { isIdleConversationEligible } from './idle-policy.js';
 import { createVoiceNote } from './voice.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
-import { addRuleSuggestion, extractRuleSuggestion } from './group-rules.js';
+import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -488,8 +488,11 @@ export async function handleMessage(sock, message) {
     await getGroupRoles(sock, remoteJid, sender);
   const botKeys = getBotKeys(sock);
 
+  const groupModerationPolicy = getGroupModerationPolicy((await getGroup(remoteJid)).rules || []);
+
   if (incomingMedia?.moderation?.explicitSexualContent === true &&
-      incomingMedia.moderation.confidence === 'high') {
+      incomingMedia.moderation.confidence === 'high' &&
+      groupModerationPolicy.explicitSexualContent === 'prohibited') {
     if (!isAdmin) {
       try {
         await warnMember(sock, remoteJid, sender, 'Explicit sexual sticker/image', { messageKey: message.key });
@@ -529,15 +532,24 @@ export async function handleMessage(sock, message) {
     await learnFromGroupMessage(remoteJid, text);
   }
 
-  // Automatic moderation never overrides group-admin messages or commands.
+  // Moderation is scoped to this group's approved rulebook. Missing or
+  // conflicting rules never trigger an automatic punishment.
   if (!isAdmin && !isCommand && !incomingMedia) {
-    if (bool(process.env.AUTO_REMOVE_LINKS ?? 'true') && containsLink(text)) {
-      await warnMember(sock, remoteJid, sender, 'Unapproved link', { messageKey: message.key });
+    if (
+      bool(process.env.AUTO_REMOVE_LINKS ?? 'true') &&
+      groupModerationPolicy.links === 'prohibited' &&
+      containsLink(text)
+    ) {
+      await warnMember(sock, remoteJid, sender, 'Link sharing is prohibited in this group', { messageKey: message.key });
       return;
     }
 
-    if (bool(process.env.AUTO_REMOVE_SPAM ?? 'true') && isLikelySpam(text)) {
-      await warnMember(sock, remoteJid, sender, 'Possible spam', { messageKey: message.key });
+    if (
+      bool(process.env.AUTO_REMOVE_SPAM ?? 'true') &&
+      groupModerationPolicy.spam === 'prohibited' &&
+      isLikelySpam(text)
+    ) {
+      await warnMember(sock, remoteJid, sender, 'Spam is prohibited in this group', { messageKey: message.key });
       return;
     }
   }
