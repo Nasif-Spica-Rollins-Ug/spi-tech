@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { bluntComeback, localConversationReply } from './local-engine.js';
 import { PERSONAL_STYLE_PROFILE } from './personal-profile.js';
 import { summarizePersonalLearning } from './personal-learning.js';
+import { resolveGroqModel } from './ai-models.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
@@ -535,12 +536,7 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
   const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
 
   if (mode !== 'gemini' && process.env.GROQ_API_KEY) {
-    const configuredGroqModel = process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
-    // GPT-OSS can emit unsolicited tool calls on this tool-free chat endpoint;
-    // use a text-only model to prevent HTTP 400s and silent private turns.
-    const groqModel = configuredGroqModel.startsWith('openai/gpt-oss-')
-      ? 'llama-3.1-8b-instant'
-      : configuredGroqModel;
+    const groqModel = resolveGroqModel(process.env.GROQ_MODEL);
     const groqAnswer = await requestOpenAICompatible({
       provider: 'Groq',
       apiKey: process.env.GROQ_API_KEY,
