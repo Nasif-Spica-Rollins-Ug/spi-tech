@@ -110,9 +110,17 @@ Spi_tech can send a WhatsApp voice note when someone explicitly asks it to speak
 - "Reply using your voice"
 - "Say hello in your voice"
 
-The first explicit voice request creates and stores Spi_tech's custom female East African English voice using the existing `GEMINI_API_KEY`. The voice ID is saved in the bot settings so it is reused after restarts. Speech is generated with Gemini TTS and encoded as OGG/Opus for WhatsApp voice-note delivery. If speech generation fails, Spi_tech falls back to a text reply.
+Gemini TTS remains the primary voice provider. If it is unavailable or its quota is exhausted, Spi_tech can use Azure Speech as a backup, then convert the audio to WhatsApp-compatible OGG/Opus. The Azure backup uses the standard female Kenyan English voice `en-KE-AsiliaNeural`; it is a regional alternative, not the custom Kampala voice.
 
-Voice generation uses Gemini API quota and may incur charges depending on the API project's tier and usage. No separate TTS API key is required.
+To enable the Azure backup, create an Azure Speech resource on the **Free F0** pricing tier and add these environment variables directly in Render (never commit or share the key):
+
+- `AZURE_SPEECH_KEY` — the Speech resource key
+- `AZURE_SPEECH_REGION` — the resource region, such as the region shown in its Azure endpoint
+- `AZURE_SPEECH_F0_ONLY=true` — an explicit enable switch; Azure backup stays disabled unless this is exactly `true`
+
+Keep the Azure resource on **F0**. F0 currently includes 500,000 standard neural TTS characters per month and 20 real-time synthesis transactions per 60 seconds. The code does not upgrade the Azure resource or switch pricing tiers. The enable switch is only a configuration gate; it cannot detect if someone changes the Azure resource itself to paid S0, so verify F0 in the Azure portal and do not change it to S0.
+
+If Gemini and Azure both fail, Spi_tech sends the text reply instead. Normal messages remain text; voice is generated only after an explicit voice request.
 
 ## Group automation and sticker safety
 

@@ -12,8 +12,48 @@ const VOICE_DESIGN_PROMPT =
   'when appropriate, and confident and composed when explaining something. Avoid an exaggerated accent, ' +
   'stereotypes, an announcer style, or an artificial customer-service delivery.';
 
+const AZURE_SPEECH_VOICE = 'en-KE-AsiliaNeural';
+const AZURE_SPEECH_LOCALE = 'en-KE';
+
 let cachedVoiceId = process.env.GEMINI_TTS_VOICE_ID || null;
 let voiceCreationPromise = null;
+
+export async function synthesizeWithFallback({ gemini, azure }) {
+  const errors = [];
+
+  if (typeof gemini === 'function') {
+    try {
+      return await gemini();
+    } catch {
+      errors.push('Gemini');
+      if (typeof azure === 'function') {
+        console.warn('Spi_tech Gemini voice generation failed; trying the Azure Speech backup.');
+      }
+    }
+  }
+
+  if (typeof azure === 'function') {
+    try {
+      return await azure();
+    } catch {
+      errors.push('Azure Speech');
+    }
+  }
+
+  if (errors.length) {
+    throw new Error(`${errors.join(' and ')} voice generation failed.`);
+  }
+  throw new Error('No voice provider is configured.');
+}
+
+export function escapeSsmlText(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
 
 async function createDesignedVoice(apiKey) {
   const response = await fetch('https://generativelanguage.googleapis.com/v1beta/voices', {
@@ -37,8 +77,7 @@ async function createDesignedVoice(apiKey) {
   });
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(`Voice design failed (HTTP ${response.status}): ${detail.slice(0, 240)}`);
+    throw new Error(`Voice design failed (HTTP ${response.status}).`);
   }
 
   const result = await response.json();
@@ -88,7 +127,8 @@ function extractAudioData(result) {
   return null;
 }
 
-async function synthesizeWav(apiKey, voiceId, text) {
+async function synthesizeGeminiWav(apiKey, text) {
+  const voiceId = await getVoiceId(apiKey);
   const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
     method: 'POST',
     headers: {
@@ -117,19 +157,57 @@ async function synthesizeWav(apiKey, voiceId, text) {
   });
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(`Speech generation failed (HTTP ${response.status}): ${detail.slice(0, 240)}`);
+    throw new Error(`Gemini speech generation failed (HTTP ${response.status}).`);
   }
 
   const result = await response.json();
   const audioData = extractAudioData(result);
   if (!audioData) {
-    throw new Error('The speech service returned no audio data.');
+    throw new Error('Gemini returned no audio data.');
   }
 
   const wav = Buffer.from(audioData, 'base64');
   if (wav.length < 44 || wav.toString('ascii', 0, 4) !== 'RIFF') {
-    throw new Error('The speech service returned an invalid WAV file.');
+    throw new Error('Gemini returned an invalid WAV file.');
+  }
+  return wav;
+}
+
+async function synthesizeAzureWav(text) {
+  const key = process.env.AZURE_SPEECH_KEY;
+  const region = String(process.env.AZURE_SPEECH_REGION || '').trim().toLowerCase();
+  const f0OnlyEnabled = process.env.AZURE_SPEECH_F0_ONLY === 'true';
+
+  if (!key || !region) {
+    throw new Error('Azure Speech backup requires AZURE_SPEECH_KEY and AZURE_SPEECH_REGION.');
+  }
+  if (!f0OnlyEnabled) {
+    throw new Error('Azure Speech backup is disabled until AZURE_SPEECH_F0_ONLY=true.');
+  }
+  if (!/^[a-z0-9-]+$/.test(region)) {
+    throw new Error('Azure Speech region is invalid.');
+  }
+
+  const ssml = `<speak version="1.0" xml:lang="${AZURE_SPEECH_LOCALE}"><voice name="${AZURE_SPEECH_VOICE}">${escapeSsmlText(text)}</voice></speak>`;
+  const response = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: 'POST',
+    headers: {
+      'Ocp-Apim-Subscription-Key': key,
+      'Content-Type': 'application/ssml+xml',
+      'X-Microsoft-OutputFormat': 'riff-24khz-16bit-mono-pcm',
+      'User-Agent': 'Spi-tech'
+    },
+    body: ssml,
+    signal: AbortSignal.timeout(30000)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Azure Speech synthesis failed (HTTP ${response.status}).`);
+  }
+
+  const wav = Buffer.from(await response.arrayBuffer());
+  if (wav.length < 44 || wav.toString('ascii', 0, 4) !== 'RIFF') {
+    throw new Error('Azure Speech returned an invalid WAV file.');
   }
   return wav;
 }
@@ -191,18 +269,23 @@ function convertWavToOggOpus(wav) {
 }
 
 /**
- * Creates a WhatsApp-ready OGG/Opus voice note using Spi_tech's saved,
- * custom-designed female East African voice. The voice is created only
+ * Creates a WhatsApp-ready OGG/Opus voice note. Gemini is the primary
+ * provider; Azure Speech F0 is an optional backup. Voice is generated only
  * after someone explicitly requests a spoken reply.
  */
 export async function createVoiceNote(text) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured.');
-
   const transcript = String(text || '').trim().slice(0, 1500);
   if (!transcript) throw new Error('There is no reply text to speak.');
 
-  const voiceId = await getVoiceId(apiKey);
-  const wav = await synthesizeWav(apiKey, voiceId, transcript);
+  const apiKey = process.env.GEMINI_API_KEY;
+  const hasAzureSettings = Boolean(
+    process.env.AZURE_SPEECH_KEY || process.env.AZURE_SPEECH_REGION
+  );
+
+  const wav = await synthesizeWithFallback({
+    gemini: apiKey ? () => synthesizeGeminiWav(apiKey, transcript) : null,
+    azure: hasAzureSettings ? () => synthesizeAzureWav(transcript) : null
+  });
+
   return convertWavToOggOpus(wav);
 }
