@@ -248,6 +248,22 @@ export async function startTemporarySuspension(groupId, userId, reason, duration
   });
   return suspension;
 }
+
+export async function cancelTemporarySuspension(groupId, userId) {
+  let cancelled = false;
+  await updateGroup(groupId, (group) => {
+    group.temporarySuspensions ||= {};
+    if (group.temporarySuspensions[userId]) {
+      delete group.temporarySuspensions[userId];
+      group.suspensionCounts ||= {};
+      group.suspensionCounts[userId] = Math.max(0, (group.suspensionCounts[userId] || 1) - 1);
+      cancelled = true;
+    }
+    return group;
+  });
+  return cancelled;
+}
+
 export async function getTemporarySuspension(groupId, userId) {
   const group = await getGroup(groupId);
   return group.temporarySuspensions?.[userId] || null;

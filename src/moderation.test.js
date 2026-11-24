@@ -50,3 +50,29 @@ test('insult detector catches clear insults without flagging ordinary Luganda ch
   assert.equal(detectInsult('Naye'), false);
   assert.equal(detectInsult('Omuto leave alone'), false);
 });
+
+test('does not start a 24-hour suspension when WhatsApp rejects removal', async () => {
+  const groupId = 'moderation-failure-' + randomBytes(5).toString('hex') + '@g.us';
+  const userId = '256700000002@s.whatsapp.net';
+  const sock = {
+    async sendMessage() {},
+    async groupParticipantsUpdate() { return [{ status: '403' }]; }
+  };
+  const violate = () => enforceRuleViolation(sock, groupId, userId, {
+    ruleLabel: 'Respect everyone',
+    reason: 'Insults are prohibited'
+  });
+  try {
+    await violate();
+    await violate();
+    await violate();
+    await violate();
+    assert.equal((await violate()).action, 'suspension-removal-failed');
+    const state = await getModerationState(groupId, userId);
+    assert.equal(state.warningCount, 3);
+    assert.equal(state.suspensionCount, 0);
+    assert.equal(state.suspension, null);
+  } finally {
+    await resetGroupData(groupId);
+  }
+});
