@@ -74,14 +74,14 @@ export async function enforceRuleViolation(sock, groupId, userId, {
     await removeViolationMessage(sock, groupId, messageKey);
     try {
       const result = ensureParticipantActionSucceeded(await sock.groupParticipantsUpdate(groupId, [userId], 'remove'), 'remove');
-      await sendNotice(sock, groupId, userId, '⏳ ' + mention + ' has been removed for 24 hours after repeated breaches of ' + rule + '.');
       return { action: 'suspended', until: suspension.until, result };
     } catch (error) {
       await cancelTemporarySuspension(groupId, userId);
       console.error('Spi_tech could not apply the 24-hour suspension:', error.message);
-      await sendNotice(sock, groupId, userId, '⚠️ ' + mention + ' reached the removal stage, but I could not remove them. Check my admin permissions. The suspension is recorded.');
-      return { action: 'suspension-recorded-removal-failed', until: suspension.until };
+      await sendNotice(sock, groupId, userId, '⚠️ ' + mention + ' reached the removal stage, but WhatsApp did not confirm removal. Check my admin permissions. No 24-hour suspension was applied.');
+      return { action: 'suspension-removal-failed' };
     }
+    await sendNotice(sock, groupId, userId, '⏳ ' + mention + ' has been removed for 24 hours after repeated breaches of ' + rule + '.');
   }
 
   const count = await addWarning(groupId, userId, detail);
