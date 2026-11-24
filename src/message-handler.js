@@ -4,6 +4,8 @@ import {
   containsLink,
   isLikelySpam,
   warnMember,
+  enforceRuleViolation,
+  detectInsult,
   removeMember,
   getWarningCount
 } from './moderation.js';
@@ -22,6 +24,8 @@ import {
   removeBan,
   isBanned,
   getBans,
+  getTemporarySuspension,
+  completeTemporarySuspension,
   getBotSettings,
   updateBotSettings,
   isGroupEnabled,
@@ -495,7 +499,7 @@ export async function handleMessage(sock, message) {
       groupModerationPolicy.explicitSexualContent === 'prohibited') {
     if (!isAdmin) {
       try {
-        await warnMember(sock, remoteJid, sender, 'Explicit sexual sticker/image', { messageKey: message.key });
+        await enforceRuleViolation(sock, remoteJid, sender, { ruleLabel: 'No porn / nudes', reason: 'Explicit sexual media is prohibited in this group', messageKey: message.key });
       } catch (error) {
         console.error('Spi_tech explicit-media moderation failed:', error.message);
         await sock.sendMessage(remoteJid, { text: 'I detected potentially explicit media, but automatic moderation could not complete. Please ask a group admin to review it.' });
