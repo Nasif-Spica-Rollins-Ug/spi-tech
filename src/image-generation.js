@@ -10,7 +10,7 @@ const REQUEST_COOLDOWN_MS = 30 * 1000;
 const lastRequests = new Map();
 
 export function parseGenerateCommand(value) {
-  const match = String(value || '').trim().match(/^generate(?:\\s+([\\s\\S]*))?$/i);
+  const match = String(value || '').trim().match(/^generate(?:\s+([\s\S]*))?$/i);
   if (!match) return { matched: false, prompt: '' };
   return { matched: true, prompt: String(match[1] || '').trim() };
 }
@@ -18,7 +18,7 @@ export function parseGenerateCommand(value) {
 export function isImageEditPrompt(value) {
   const text = String(value || '').trim();
   if (!text) return false;
-  return /^(?:(?:please|kindly)\\s+)?(?:(?:can|could|would)\\s+you\\s+)?(?:(?:please|kindly)\\s+)?(?:edit|change|modify|transform|turn|make|replace|remove|add|put|swap|blur|crop|enhance|restore|colori[sz]e|redraw|reimagine|restyle|remove|erase)\\b/i.test(text);
+  return /^(?:(?:please|kindly)\s+)?(?:(?:can|could|would)\s+you\s+)?(?:(?:please|kindly)\s+)?(?:edit|change|modify|transform|turn|make|replace|remove|add|put|swap|blur|crop|enhance|restore|colori[sz]e|redraw|reimagine|restyle|remove|erase)\b/i.test(text);
 }
 
 function configuredCredentials() {
@@ -128,7 +128,7 @@ export async function requestCloudflareImage({ prompt, image = null, fetchImpl =
       const detail = payload?.errors?.map((item) => item.message).filter(Boolean).join('; ');
       throw new Error(detail || 'The image provider returned no image.');
     }
-    const base64 = encoded.replace(/^data:image\\/[^;]+;base64,/i, '');
+    const base64 = encoded.replace(/^data:image\/[^;]+;base64,/i, '');
     output = Buffer.from(base64, 'base64');
   }
 
