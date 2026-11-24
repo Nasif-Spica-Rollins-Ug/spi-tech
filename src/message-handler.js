@@ -110,7 +110,12 @@ export async function sendTextAndVoiceReply(sock, remoteJid, text, {
   const answer = String(text || '').trim();
   if (!answer) return false;
   await sock.sendMessage(remoteJid, { text: answer });
-  await voiceSender(sock, remoteJid, answer);
+  try {
+    await voiceSender(sock, remoteJid, answer);
+  } catch (error) {
+    // A failed speech attempt must never undo or obscure the written answer.
+    console.error('Spi_tech voice reply failed:', error.message);
+  }
   return true;
 }
 
