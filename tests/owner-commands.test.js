@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePhoneAndReason } from '../src/owner-commands.js';
+import { parsePhoneAndReason, parseGroupResetCommand } from '../src/owner-commands.js';
 
 test('parses an unformatted international phone number', () => {
   assert.deepEqual(parsePhoneAndReason(['256749341328']), {
@@ -54,4 +54,22 @@ test('resolves a unique partial group name but refuses ambiguous matches', () =>
   };
   assert.equal(findGroup(groups, 'VAC HUSTLERS'), null);
   assert.equal(findGroup({ 'a@g.us': groups['a@g.us'] }, 'hustlers')?.[0], 'a@g.us');
+});
+
+test('parses full reset for a multi-word group name', () => {
+  assert.deepEqual(parseGroupResetCommand('group DIE HARDS reset confirm'), {
+    groupName: 'DIE HARDS',
+    confirmed: true
+  });
+});
+
+test('parses reset confirmation prompt without executing it', () => {
+  assert.deepEqual(parseGroupResetCommand('group DIE HARDS reset'), {
+    groupName: 'DIE HARDS',
+    confirmed: false
+  });
+});
+
+test('does not treat unrelated group actions as reset commands', () => {
+  assert.equal(parseGroupResetCommand('group DIE HARDS status'), null);
 });
