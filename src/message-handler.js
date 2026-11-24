@@ -47,7 +47,7 @@ import { processIncomingMedia } from './media.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { isIdleConversationEligible } from './idle-policy.js';
-import { sendTextAndVoiceReply } from './reply.js';
+import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 
@@ -372,7 +372,7 @@ export async function handleMessage(sock, message) {
     if (isOwner && privateMedia?.kind === 'audio' && privateMedia.text) {
       const infoCommand = parseVoiceInfoCommand(privateMedia.text);
       if (infoCommand) {
-        await handleOwnerCommand(sock, remoteJid, infoCommand, prefix);
+        await handleOwnerCommand(withReplyMode(sock, remoteJid, 'voice'), remoteJid, infoCommand, prefix);
         return;
       }
     }
@@ -381,16 +381,14 @@ export async function handleMessage(sock, message) {
       const voiceCommand = parseVoiceModerationCommand(privateMedia.text);
       if (voiceCommand?.matched) {
         if (voiceCommand.error) {
-          await sock.sendMessage(remoteJid, { text: voiceCommand.error });
+          await sendReplyByMode(sock, remoteJid, voiceCommand.error, 'voice');
           return;
         }
         try {
-          await handleOwnerVoiceModerationCommand(sock, remoteJid, voiceCommand, prefix);
+          await handleOwnerVoiceModerationCommand(withReplyMode(sock, remoteJid, 'voice'), remoteJid, voiceCommand, prefix);
         } catch (error) {
           console.error('Spi_tech private voice moderation failed:', error.message);
-          await sock.sendMessage(remoteJid, {
-            text: 'I could not complete that voice command. Please check the group name, member number, and my group permissions.'
-          });
+          await sendReplyByMode(sock, remoteJid, 'I could not complete that voice command. Please check the group name, member number, and my group permissions.', 'voice');
         }
         return;
       }
@@ -414,7 +412,7 @@ export async function handleMessage(sock, message) {
       // Every permitted private conversational reply is delivered as text
       // and voice, regardless of whether the incoming message was text or audio.
       // Last-resort guard: never silently drop a permitted private message.
-      await sendTextAndVoiceReply(sock, remoteJid, answer);
+      await sendReplyByMode(sock, remoteJid, answer, privateMedia?.kind === 'audio' ? 'voice' : 'text');
     } catch (error) {
       console.error('Spi_tech private message handler failed:', error.message);
       await sock.sendMessage(remoteJid, {
@@ -601,7 +599,7 @@ export async function handleMessage(sock, message) {
       }
 
       const answer = await think(remoteJid, question);
-      if (answer) return sendTextAndVoiceReply(sock, remoteJid, answer);
+      if (answer) return sendReplyByMode(sock, remoteJid, answer, incomingMedia?.kind === 'audio' ? 'voice' : 'text');
       return;
     }
 
@@ -778,7 +776,7 @@ export async function handleMessage(sock, message) {
     }
     const aliases = participants.map((participant) => [...participantKeys(participant)]);
     const stats = await getGroupActivityStats(remoteJid, aliases);
-    return sendTextAndVoiceReply(sock, remoteJid, formatGroupActivityAnswer(stats));
+    return sendReplyByMode(sock, remoteJid, formatGroupActivityAnswer(stats), incomingMedia?.kind === 'audio' ? 'voice' : 'text');
   }
 
   const quotedText = contextInfo.quotedMessage
@@ -849,7 +847,7 @@ export async function handleMessage(sock, message) {
     if (answer || voiceRequested) {
       answer = answer || 'Sure — what would you like me to say?';
       rememberLastReply(lastGroupReplies, groupReplyKey, answer);
-      await sendTextAndVoiceReply(sock, remoteJid, answer);
+      await sendReplyByMode(sock, remoteJid, answer, incomingMedia?.kind === 'audio' ? 'voice' : 'text');
     }
   }
 }
