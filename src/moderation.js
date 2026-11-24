@@ -127,9 +127,9 @@ export async function processDueSuspensions(sock) {
       });
     } catch (error) {
       console.error('Spi_tech could not automatically return a suspended member:', error.message);
-      await recordSuspensionAttempt(groupId, userId, { needsAdmin: true });
+      await recordSuspensionAttempt(groupId, userId);
       await sock.sendMessage(groupId, {
-        text: '⚠️ I could not automatically add @' + userId.split('@')[0] + ' back after the 24-hour suspension. WhatsApp may require an invite or admin approval. An admin needs to add them manually; warning history resets when they return.',
+        text: '⚠️ I could not automatically add @' + userId.split('@')[0] + ' back after the 24-hour suspension. WhatsApp may require an invite or admin approval. I will retry a few times; if WhatsApp requires an invite, an admin may need to add them manually. Warning history resets when they return.',
         mentions: [userId]
       });
     }
