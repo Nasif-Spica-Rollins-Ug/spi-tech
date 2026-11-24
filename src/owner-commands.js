@@ -79,7 +79,7 @@ export function parseVoiceInfoCommand(transcript) {
   const learnedMatch = value.match(/^(?:group )?learned(?: words)?\s+(?:for |of )?(.+)$/i);
   if (learnedMatch) return `learned ${learnedMatch[1].trim()}`;
 
-  const rulesMatch = value.match(/^(?:what are )?rules\\s+(?:for |in |of )(.+)$/i);
+  const rulesMatch = value.match(/^(?:what are )?(?:the )?rules\s+(?:for |in |of )(.+)$/i);
   if (rulesMatch) return `group ${rulesMatch[1].trim()} rules`;
 
   return null;
