@@ -603,7 +603,7 @@ export async function handleMessage(sock, message) {
   }
 
   if (isCommand) {
-    const [rawCommand, ...args]
+    const [rawCommand, ...args] = text
       .slice(prefix.length)
       .trim()
       .split(/\s+/);
