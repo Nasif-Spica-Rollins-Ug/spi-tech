@@ -72,9 +72,9 @@ export async function enforceRuleViolation(sock, groupId, userId, {
   if (state.suspensionCount === 0 && state.warningCount >= 3) {
     const suspension = await startTemporarySuspension(groupId, userId, detail, suspensionMs);
     await removeViolationMessage(sock, groupId, messageKey);
+    let result;
     try {
-      const result = ensureParticipantActionSucceeded(await sock.groupParticipantsUpdate(groupId, [userId], 'remove'), 'remove');
-      return { action: 'suspended', until: suspension.until, result };
+      result = ensureParticipantActionSucceeded(await sock.groupParticipantsUpdate(groupId, [userId], 'remove'), 'remove');
     } catch (error) {
       await cancelTemporarySuspension(groupId, userId);
       console.error('Spi_tech could not apply the 24-hour suspension:', error.message);
@@ -82,6 +82,7 @@ export async function enforceRuleViolation(sock, groupId, userId, {
       return { action: 'suspension-removal-failed' };
     }
     await sendNotice(sock, groupId, userId, '⏳ ' + mention + ' has been removed for 24 hours after repeated breaches of ' + rule + '.');
+    return { action: 'suspended', until: suspension.until, result };
   }
 
   const count = await addWarning(groupId, userId, detail);
