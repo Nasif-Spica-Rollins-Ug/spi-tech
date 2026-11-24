@@ -111,7 +111,7 @@ The feature uses Cloudflare Workers AI FLUX.2 Klein 4B. Configure these variable
 - `CLOUDFLARE_ACCOUNT_ID` — the Cloudflare account ID.
 - `CLOUDFLARE_API_TOKEN` — an API token permitted to run Workers AI models.
 
-The integration uses Cloudflare's free Workers AI daily allowance where available. Cloudflare documents 10,000 free neurons per day; when the free allowance is exhausted, image requests fail with a retry-later message. The code does not upgrade the Cloudflare plan or enable paid billing. Requests are limited to one per sender per chat every 30 seconds. Image prompts are limited to 1,000 characters and uploaded images to 6 MB.
+The integration can use Cloudflare's 10,000 free Workers AI neurons per day. Keep the Cloudflare account on the Workers Free plan: on that plan, requests stop when the daily allowance is exhausted. A Workers Paid account can bill usage above the free allowance; this code does not change plans, but it cannot prevent charges if the account is already on a paid plan. Requests are limited to one per sender per chat every 30 seconds. Image prompts are limited to 1,000 characters and uploaded images to 6 MB.
 
 
 ## Voice-note replies
