@@ -306,7 +306,7 @@ export async function handleOwnerVoiceModerationCommand(sock, chat, command, pre
 }
 
 export function parseGroupResetCommand(commandText) {
-  const match = String(commandText || '').trim().match(/^group\\s+(.+?)\\s+reset(?:\\s+(confirm))?$/i);
+  const match = String(commandText || '').trim().match(/^group\s+(.+?)\s+reset(?:\s+(confirm))?$/i);
   return match
     ? { groupName: match[1].trim(), confirmed: Boolean(match[2]) }
     : null;
