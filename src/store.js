@@ -108,6 +108,8 @@ function serialize(operation) {
 function defaultGroup() {
   return {
     warnings: {},
+    temporarySuspensions: {},
+    suspensionCounts: {},
     recentHashes: [],
     messageCount: 0,
     learnedWords: {},
@@ -221,6 +223,52 @@ export async function getWarnings(groupId, userId) {
   return group.warnings?.[userId]?.length || 0;
 }
 
+
+
+export async function getModerationState(groupId, userId) {
+  const group = await getGroup(groupId);
+  return { warningCount: group.warnings?.[userId]?.length || 0, suspensionCount: group.suspensionCounts?.[userId] || 0, suspension: group.temporarySuspensions?.[userId] || null };
+}
+export async function startTemporarySuspension(groupId, userId, reason, durationMs) {
+  let suspension;
+  await updateGroup(groupId, (group) => {
+    group.temporarySuspensions ||= {}; group.suspensionCounts ||= {};
+    suspension = { reason, startedAt: new Date().toISOString(), until: new Date(Date.now() + durationMs).toISOString(), attempts: 0, nextAttemptAt: new Date(Date.now() + durationMs).toISOString(), needsAdmin: false };
+    group.temporarySuspensions[userId] = suspension;
+    group.suspensionCounts[userId] = (group.suspensionCounts[userId] || 0) + 1;
+    return group;
+  });
+  return suspension;
+}
+export async function getTemporarySuspension(groupId, userId) {
+  const group = await getGroup(groupId);
+  return group.temporarySuspensions?.[userId] || null;
+}
+export async function getDueTemporarySuspensions(now = Date.now()) {
+  const db = await readStore(); const due = [];
+  for (const [groupId, group] of Object.entries(db.groups || {})) {
+    for (const [userId, suspension] of Object.entries(group.temporarySuspensions || {})) {
+      if (!suspension.needsAdmin && new Date(suspension.until).getTime() <= now && (!suspension.nextAttemptAt || new Date(suspension.nextAttemptAt).getTime() <= now)) due.push({ groupId, userId, suspension });
+    }
+  }
+  return due;
+}
+export async function recordSuspensionAttempt(groupId, userId, { needsAdmin = false, retryAfterMs = 15 * 60 * 1000 } = {}) {
+  return updateGroup(groupId, (group) => {
+    const suspension = group.temporarySuspensions?.[userId]; if (!suspension) return group;
+    suspension.attempts = (suspension.attempts || 0) + 1;
+    suspension.needsAdmin = needsAdmin || suspension.attempts >= 3;
+    suspension.nextAttemptAt = new Date(Date.now() + retryAfterMs).toISOString(); return group;
+  });
+}
+export async function completeTemporarySuspension(groupId, userId) {
+  let existed = false;
+  await updateGroup(groupId, (group) => {
+    group.temporarySuspensions ||= {}; existed = Boolean(group.temporarySuspensions[userId]);
+    delete group.temporarySuspensions[userId]; group.warnings ||= {}; group.warnings[userId] = []; return group;
+  });
+  return existed;
+}
 
 export async function learnWords(groupId, text) {
   const words = String(text || '').toLowerCase()
