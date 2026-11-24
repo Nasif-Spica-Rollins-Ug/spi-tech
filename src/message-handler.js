@@ -42,7 +42,7 @@ import {
   endDirectGroupConversation
 } from './brain.js';
 
-import { handleOwnerCommand, handleOwnerVoiceModerationCommand } from './owner-commands.js';
+import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport } from './owner-commands.js';
 import { processIncomingMedia } from './media.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
@@ -350,6 +350,8 @@ export async function handleMessage(sock, message) {
     await recordPrivateCheckinActivity(remoteJid, privateAliases);
     if (privateText.startsWith(prefix) &&
         await handleCheckinsCommand(sock, remoteJid, privateAliases, privateText, prefix)) return;
+
+    if (isOwner && await handlePendingRulebookImport(sock, remoteJid, privateText, prefix)) return;
 
     if (isOwner && privateText.startsWith(prefix)) {
       const handled = await handleOwnerCommand(sock, remoteJid, privateText.slice(prefix.length), prefix);
