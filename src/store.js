@@ -227,8 +227,16 @@ export async function getWarnings(groupId, userId) {
 
 export async function getModerationState(groupId, userId) {
   const group = await getGroup(groupId);
-  return { warningCount: group.warnings?.[userId]?.length || 0, suspensionCount: group.suspensionCounts?.[userId] || 0, suspension: group.temporarySuspensions?.[userId] || null };
+  return { warningCount: group.warnings?.[userId]?.length || 0, noticeCount: group.moderationNotices?.[userId] || 0, suspensionCount: group.suspensionCounts?.[userId] || 0, suspension: group.temporarySuspensions?.[userId] || null };
 }
+export async function recordModerationNotice(groupId, userId) {
+  return updateGroup(groupId, (group) => {
+    group.moderationNotices ||= {};
+    group.moderationNotices[userId] = (group.moderationNotices[userId] || 0) + 1;
+    return group;
+  });
+}
+
 export async function startTemporarySuspension(groupId, userId, reason, durationMs) {
   let suspension;
   await updateGroup(groupId, (group) => {
@@ -265,7 +273,7 @@ export async function completeTemporarySuspension(groupId, userId) {
   let existed = false;
   await updateGroup(groupId, (group) => {
     group.temporarySuspensions ||= {}; existed = Boolean(group.temporarySuspensions[userId]);
-    delete group.temporarySuspensions[userId]; group.warnings ||= {}; group.warnings[userId] = []; return group;
+    delete group.temporarySuspensions[userId]; group.warnings ||= {}; group.warnings[userId] = []; group.moderationNotices ||= {}; group.moderationNotices[userId] = 0; return group;
   });
   return existed;
 }
