@@ -318,11 +318,11 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
       const resolved = await resolveGroup(sock, groupName, chat);
       if (!resolved) return true;
       if (!confirmed) {
-        await send(sock, chat, \`This permanently clears ALL stored data for "\${resolved.group.subject}", including approved rules, imported rulebooks, pending suggestions, warnings, moderation history, bans, learned words, memory, activity data and group-specific settings. Confirm with: \${prefix}group \${resolved.group.subject} reset confirm\`);
+        await send(sock, chat, `This permanently clears ALL stored data for "${resolved.group.subject}", including approved rules, imported rulebooks, pending suggestions, warnings, moderation history, bans, learned words, memory, activity data and group-specific settings. Confirm with: ${prefix}group ${resolved.group.subject} reset confirm`);
         return true;
       }
 
-      console.info(\`Owner requested full reset for group "\${resolved.group.subject}".\`);
+      console.info(`Owner requested full reset for group "${resolved.group.subject}".`);
       await resetGroupData(resolved.id);
 
       const [bans, settings] = await Promise.all([
@@ -333,12 +333,12 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
         throw new Error('The reset could not be verified; some group data remains stored.');
       }
 
-      console.info(\`Full group reset completed for "\${resolved.group.subject}".\`);
-      await send(sock, chat, \`Full reset completed for "\${resolved.group.subject}". All stored group data was cleared, including its rules and imported rulebook.\`);
+      console.info(`Full group reset completed for "${resolved.group.subject}".`);
+      await send(sock, chat, `Full reset completed for "${resolved.group.subject}". All stored group data was cleared, including its rules and imported rulebook.`);
     } catch (error) {
       console.error('Owner full group reset failed:', error);
       try {
-        await send(sock, chat, \`I could not complete the full reset for "\${groupName}". Nothing should be treated as reset until verified. Error: \${error.message || 'unknown error'}\`);
+        await send(sock, chat, `I could not complete the full reset for "${groupName}". Nothing should be treated as reset until verified. Error: ${error.message || 'unknown error'}`);
       } catch (sendError) {
         console.error('Could not send group reset error reply:', sendError.message);
       }
