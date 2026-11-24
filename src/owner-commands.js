@@ -45,6 +45,14 @@ const sameNumber = (a, b) => {
 };
 const send = (sock, chat, text) => sock.sendMessage(chat, { text });
 
+const pendingRulebookImports = new Map();
+const RULEBOOK_IMPORT_TTL_MS = 10 * 60 * 1000;
+
+export function parseRulebookImportCommand(commandText) {
+  const match = String(commandText || '').trim().match(/^group\\s+(.+?)\\s+import-rules(?:\\s*\\r?\\n([\\s\\S]+))?$/i);
+  return match ? { groupName: match[1].trim(), rulebook: match[2] || null } : null;
+}
+
 async function listGroups(sock) {
   return await sock.groupFetchAllParticipating();
 }
@@ -292,6 +300,26 @@ Bot-managed bans: ${Object.keys(bans).length}`);
   return send(sock, chat, formatGroupMenu(group.subject, prefix));
 }
 
+export async function handlePendingRulebookImport(sock, chat, text, prefix = '!') {
+  const pending = pendingRulebookImports.get(chat);
+  if (!pending) return false;
+  if (Date.now() > pending.expiresAt) { pendingRulebookImports.delete(chat); return false; }
+  const value = String(text || '').trim();
+  if (!value) return false;
+  if (value.toLowerCase() === (prefix + 'cancel').toLowerCase() || value.toLowerCase() === 'cancel') {
+    pendingRulebookImports.delete(chat);
+    await send(sock, chat, 'Rulebook import cancelled.');
+    return true;
+  }
+  if (value.startsWith(prefix)) return false;
+  pendingRulebookImports.delete(chat);
+  try {
+    const saved = await importGroupRulebook(pending.groupId, value);
+    await send(sock, chat, 'Imported the complete rulebook [' + saved.id + '] for "' + pending.groupName + '". Formatting and line breaks were preserved.');
+  } catch (error) { await send(sock, chat, error.message || 'I could not import that rulebook.'); }
+  return true;
+}
+
 export async function handleOwnerVoiceModerationCommand(sock, chat, command, prefix = '!') {
   const resolved = await resolveGroup(sock, command.groupName, chat);
   if (!resolved) return true;
@@ -353,9 +381,17 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
     return true;
   }
 
-  const importMatch = rawCommand.match(/^group\s+(.+?)\s+import-rules\s*\r?\n([\s\S]+)$/i);
-  if (importMatch) {
-    await importGroupRulebookCommand(sock, chat, importMatch[1].trim(), importMatch[2]);
+  const importCommand = parseRulebookImportCommand(rawCommand);
+  if (importCommand) {
+    if (importCommand.rulebook) {
+      pendingRulebookImports.delete(chat);
+      await importGroupRulebookCommand(sock, chat, importCommand.groupName, importCommand.rulebook);
+    } else {
+      const resolved = await resolveGroup(sock, importCommand.groupName, chat);
+      if (!resolved) return true;
+      pendingRulebookImports.set(chat, { groupId: resolved.id, groupName: resolved.group.subject, expiresAt: Date.now() + RULEBOOK_IMPORT_TTL_MS });
+      await send(sock, chat, 'Ready to import rules for "' + resolved.group.subject + '". Send the complete rulebook in your next message (up to 5,000 characters). Keep all its lines in that message. Send ' + prefix + 'cancel to cancel.');
+    }
     return true;
   }
   const [rawAction, ...args] = rawCommand.split(/\s+/);
