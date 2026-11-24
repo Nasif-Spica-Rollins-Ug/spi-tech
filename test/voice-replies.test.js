@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sendTextAndVoiceReply } from '../src/message-handler.js';
+import { sendTextAndVoiceReply } from '../src/reply.js';
+import { parseVoiceInfoCommand } from '../src/owner-commands.js';
 
 test('conversational reply sends text before the matching voice reply', async () => {
   const events = [];
@@ -50,4 +51,13 @@ test('empty replies are not sent in either format', async () => {
 
   assert.equal(sent, false);
   assert.equal(sends, 0);
+});
+
+test('owner voice transcripts resolve read-only project information commands', () => {
+  assert.equal(parseVoiceInfoCommand('show me the status'), 'status');
+  assert.equal(parseVoiceInfoCommand('list groups'), 'groups');
+  assert.equal(parseVoiceInfoCommand('group DIE HARDS status'), 'group DIE HARDS status');
+  assert.equal(parseVoiceInfoCommand('DIE HARDS rules'), 'group DIE HARDS rules');
+  assert.equal(parseVoiceInfoCommand('start all groups'), null);
+  assert.equal(parseVoiceInfoCommand('reset group DIE HARDS confirm'), null);
 });
