@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePhoneAndReason, parseGroupResetCommand } from '../src/owner-commands.js';
+import { parsePhoneAndReason, parseGroupResetCommand, parseRulebookImportCommand } from '../src/owner-commands.js';
 
 test('parses an unformatted international phone number', () => {
   assert.deepEqual(parsePhoneAndReason(['256749341328']), {
@@ -72,4 +72,13 @@ test('parses reset confirmation prompt without executing it', () => {
 
 test('does not treat unrelated group actions as reset commands', () => {
   assert.equal(parseGroupResetCommand('group DIE HARDS status'), null);
+});
+
+
+test('parses a rulebook import command for a multi-word group when content follows on the next message', () => {
+  assert.deepEqual(parseRulebookImportCommand('group DIE HARDS import-rules'), { groupName: 'DIE HARDS', rulebook: null });
+});
+
+test('parses a rulebook included after the import command on a new line', () => {
+  assert.deepEqual(parseRulebookImportCommand('group DIE HARDS import-rules\\nRule one\\nRule two'), { groupName: 'DIE HARDS', rulebook: 'Rule one\\nRule two' });
 });
