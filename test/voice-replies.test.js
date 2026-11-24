@@ -59,6 +59,7 @@ test('owner voice transcripts resolve read-only project information commands', (
   assert.equal(parseVoiceInfoCommand('group DIE HARDS status'), 'group DIE HARDS status');
   assert.equal(parseVoiceInfoCommand('DIE HARDS rules'), 'group DIE HARDS rules');
   assert.equal(parseVoiceInfoCommand('what are the rules for DIE HARDS'), 'group DIE HARDS rules');
+  assert.equal(parseVoiceInfoCommand('what are the rules for group DIE HARDS'), 'group DIE HARDS rules');
   assert.equal(parseVoiceInfoCommand('start all groups'), null);
   assert.equal(parseVoiceInfoCommand('reset group DIE HARDS confirm'), null);
 });
