@@ -409,9 +409,9 @@ export async function handleMessage(sock, message) {
       }
       answer = answer || 'I’m here. Could you say that another way?';
       rememberLastReply(lastPrivateReplies, remoteJid, answer);
-      // Every permitted private conversational reply is delivered as text
-      // and voice, regardless of whether the incoming message was text or audio.
-      // Last-resort guard: never silently drop a permitted private message.
+      // Match the reply format to the incoming message. Voice notes receive
+      // audio only; typed messages receive text only. Never silently drop a
+      // permitted private message.
       await sendReplyByMode(sock, remoteJid, answer, privateMedia?.kind === 'audio' ? 'voice' : 'text');
     } catch (error) {
       console.error('Spi_tech private message handler failed:', error.message);
