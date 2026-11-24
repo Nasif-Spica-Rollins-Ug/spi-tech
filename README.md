@@ -101,6 +101,19 @@ Group admins can explicitly save up to 30 short group facts with `!remember <fac
 The readiness endpoint `/ready` reports whether WhatsApp is connected; Render's process health endpoint remains `/health`. Reconnection uses capped exponential backoff with jitter, and proactive idle cooldown timestamps persist across restarts.
 
 
+
+## Image generation and editing
+
+Spi_tech can generate a new image when a member sends `generate <description>`, for example `generate a futuristic city at night`. A photo upload with a clear edit instruction in its caption (for example, "change the background to a beach") is sent to the image-editing model. Ordinary photo uploads without an edit instruction continue through the existing image-understanding path.
+
+The feature uses Cloudflare Workers AI FLUX.2 Klein 4B. Configure these variables in Render:
+
+- `CLOUDFLARE_ACCOUNT_ID` — the Cloudflare account ID.
+- `CLOUDFLARE_API_TOKEN` — an API token permitted to run Workers AI models.
+
+The integration uses Cloudflare's free Workers AI daily allowance where available. Cloudflare documents 10,000 free neurons per day; when the free allowance is exhausted, image requests fail with a retry-later message. The code does not upgrade the Cloudflare plan or enable paid billing. Requests are limited to one per sender per chat every 30 seconds. Image prompts are limited to 1,000 characters and uploaded images to 6 MB.
+
+
 ## Voice-note replies
 
 Spi_tech can send a WhatsApp voice note when someone explicitly asks it to speak. Normal replies remain text. Examples include:
