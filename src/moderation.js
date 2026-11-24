@@ -1,7 +1,7 @@
 import {
   addWarning, getWarnings, addBan, getModerationState, recordModerationNotice,
   startTemporarySuspension, getDueTemporarySuspensions,
-  recordSuspensionAttempt, completeTemporarySuspension
+  recordSuspensionAttempt, completeTemporarySuspension, cancelTemporarySuspension
 } from './store.js';
 
 const linkPattern = /(?:https?:\/\/|www\.|chat\.whatsapp\.com\/|t\.me\/|bit\.ly\/)/i;
@@ -31,6 +31,12 @@ export function detectInsult(text) {
     /\blying\s+(?:ai|bot|person)\b/i,
     /\b(?:shut up|go to hell|get lost)\b/i
   ].some((pattern) => pattern.test(value));
+}
+
+function ensureParticipantActionSucceeded(result, action) {
+  const statuses = Array.isArray(result) ? result.map((entry) => String(entry.status)) : [];
+  if (statuses.some((status) => status !== '200')) throw new Error('WhatsApp ' + action + ' returned status ' + statuses.join(','));
+  return result;
 }
 
 async function sendNotice(sock, groupId, userId, text) {
@@ -67,10 +73,11 @@ export async function enforceRuleViolation(sock, groupId, userId, {
     const suspension = await startTemporarySuspension(groupId, userId, detail, suspensionMs);
     await removeViolationMessage(sock, groupId, messageKey);
     try {
-      const result = await sock.groupParticipantsUpdate(groupId, [userId], 'remove');
+      const result = ensureParticipantActionSucceeded(await sock.groupParticipantsUpdate(groupId, [userId], 'remove'), 'remove');
       await sendNotice(sock, groupId, userId, '⏳ ' + mention + ' has been removed for 24 hours after repeated breaches of ' + rule + '.');
       return { action: 'suspended', until: suspension.until, result };
     } catch (error) {
+      await cancelTemporarySuspension(groupId, userId);
       console.error('Spi_tech could not apply the 24-hour suspension:', error.message);
       await sendNotice(sock, groupId, userId, '⚠️ ' + mention + ' reached the removal stage, but I could not remove them. Check my admin permissions. The suspension is recorded.');
       return { action: 'suspension-recorded-removal-failed', until: suspension.until };
@@ -85,7 +92,7 @@ export async function enforceRuleViolation(sock, groupId, userId, {
   if (state.suspensionCount > 0 && count >= 3) {
     await addBan(groupId, userId, 'Permanent ban after repeat violations of ' + rule + ': ' + detail);
     try {
-      await sock.groupParticipantsUpdate(groupId, [userId], 'remove');
+      ensureParticipantActionSucceeded(await sock.groupParticipantsUpdate(groupId, [userId], 'remove'), 'remove');
       await sendNotice(sock, groupId, userId, '⛔ ' + mention + ' has been permanently banned after returning from a 24-hour suspension and receiving three further warnings.');
       return { action: 'permanent-ban', warningCount: count };
     } catch (error) {
@@ -115,11 +122,7 @@ export async function processDueSuspensions(sock) {
     const groupId = item.groupId;
     const userId = item.userId;
     try {
-      const result = await sock.groupParticipantsUpdate(groupId, [userId], 'add');
-      const statuses = Array.isArray(result) ? result.map((entry) => String(entry.status)) : [];
-      if (statuses.length && statuses.some((status) => status !== '200')) {
-        throw new Error('WhatsApp add returned status ' + statuses.join(','));
-      }
+      const result = ensureParticipantActionSucceeded(await sock.groupParticipantsUpdate(groupId, [userId], 'add'), 'add');
       await completeTemporarySuspension(groupId, userId);
       await sock.sendMessage(groupId, {
         text: '↩️ @' + userId.split('@')[0] + ' has completed the 24-hour suspension and was added back. Please follow the group rules.',
