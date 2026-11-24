@@ -556,7 +556,7 @@ export async function handleMessage(sock, message) {
       violation = { ruleLabel: 'No politics / religion fights', reason: 'Political and religious arguments are prohibited in this group' };
     }
     if (violation) {
-      await enforceRuleViolation(sock, remoteJid, sender, { ...violation, messageKey: message.key });
+      await enforceRuleViolation(sock, remoteJid, sender, { ...violation, violationType: violation.ruleLabel.startsWith('Respect everyone') ? 'insult' : 'general', messageKey: message.key });
       return;
     }
   }
