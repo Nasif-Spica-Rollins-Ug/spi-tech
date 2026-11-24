@@ -80,5 +80,5 @@ test('parses a rulebook import command for a multi-word group when content follo
 });
 
 test('parses a rulebook included after the import command on a new line', () => {
-  assert.deepEqual(parseRulebookImportCommand('group DIE HARDS import-rules\\nRule one\\nRule two'), { groupName: 'DIE HARDS', rulebook: 'Rule one\\nRule two' });
+  assert.deepEqual(parseRulebookImportCommand('group DIE HARDS import-rules\nRule one\nRule two'), { groupName: 'DIE HARDS', rulebook: 'Rule one\nRule two' });
 });
