@@ -6,6 +6,7 @@ import {
 } from './store.js';
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
+import { sendTextAndVoiceReply } from './reply.js';
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); return number; };
 const phoneJid = (value) => {
@@ -43,7 +44,7 @@ const sameNumber = (a, b) => {
   const right = digits(b);
   return Boolean(left && right && left === right);
 };
-const send = (sock, chat, text) => sock.sendMessage(chat, { text });
+const send = (sock, chat, text) => sendTextAndVoiceReply(sock, chat, text);
 
 const pendingRulebookImports = new Map();
 const RULEBOOK_IMPORT_TTL_MS = 10 * 60 * 1000;
