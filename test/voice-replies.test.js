@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sendReplyByMode, withReplyMode } from '../src/reply.js';
+import { parseVoiceInfoCommand } from '../src/owner-commands.js';
 
- test('typed messages receive text only', async () => {
+test('typed messages receive text only', async () => {
   const events = [];
   const sock = { async sendMessage(jid, payload) { events.push({ jid, payload }); } };
   await sendReplyByMode(sock, 'chat@s.whatsapp.net', 'Hello there', 'text');
@@ -36,4 +37,21 @@ test('voice-mode proxy converts owner-command text responses to audio only', asy
   assert.equal(events.length, 1);
   assert.equal(events[0].payload.audio.toString(), 'status');
   assert.equal(events[0].payload.text, undefined);
+});
+
+test('voice generation failure does not cause a text fallback', async () => {
+  const events = [];
+  const sock = { async sendMessage(jid, payload) { events.push({ jid, payload }); } };
+  const sent = await sendReplyByMode(sock, 'chat@s.whatsapp.net', 'Spoken answer', 'voice', {
+    voiceSender: async () => { throw new Error('TTS unavailable'); }
+  });
+  assert.equal(sent, false);
+  assert.equal(events.length, 0);
+});
+
+test('voice information commands remain recognised', () => {
+  assert.equal(parseVoiceInfoCommand('show me the status'), 'status');
+  assert.equal(parseVoiceInfoCommand('list groups'), 'groups');
+  assert.equal(parseVoiceInfoCommand('what are the rules for DIE HARDS'), 'group DIE HARDS rules');
+  assert.equal(parseVoiceInfoCommand('reset group DIE HARDS confirm'), null);
 });
