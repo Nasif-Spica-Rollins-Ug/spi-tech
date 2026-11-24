@@ -897,13 +897,22 @@ export async function handleParticipantUpdate(sock, update) {
       ]);
 
       let banned = false;
+      let activeSuspension = null;
       for (const key of allKeys) {
         if (await isBanned(groupId, key)) {
           banned = true;
           break;
         }
+        const suspension = await getTemporarySuspension(groupId, key);
+        if (suspension && new Date(suspension.until).getTime() > Date.now()) {
+          activeSuspension = suspension;
+          break;
+        }
+        if (suspension && new Date(suspension.until).getTime() <= Date.now()) {
+          await completeTemporarySuspension(groupId, key);
+        }
       }
-      if (!banned) continue;
+      if (!banned && !activeSuspension) continue;
 
       const memberJid =
         member?.id ||
@@ -915,7 +924,7 @@ export async function handleParticipantUpdate(sock, update) {
 
       if (!memberJid) continue;
 
-      console.log('Spi_tech: Removing a member on the bot-managed ban list.');
+      console.log(banned ? 'Spi_tech: Enforcing a permanent bot-managed ban.' : 'Spi_tech: Enforcing an active 24-hour suspension.');
       try {
         await removeMember(sock, groupId, memberJid);
       } catch (error) {
