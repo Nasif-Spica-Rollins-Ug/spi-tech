@@ -49,7 +49,7 @@ const pendingRulebookImports = new Map();
 const RULEBOOK_IMPORT_TTL_MS = 10 * 60 * 1000;
 
 export function parseRulebookImportCommand(commandText) {
-  const match = String(commandText || '').trim().match(/^group\\s+(.+?)\\s+import-rules(?:\\s*\\r?\\n([\\s\\S]+))?$/i);
+  const match = String(commandText || '').trim().match(/^group\s+(.+?)\s+import-rules(?:\s*\r?\n([\s\S]+))?$/i);
   return match ? { groupName: match[1].trim(), rulebook: match[2] || null } : null;
 }
 
