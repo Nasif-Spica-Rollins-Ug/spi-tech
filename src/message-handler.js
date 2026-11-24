@@ -540,7 +540,7 @@ export async function handleMessage(sock, message) {
   // protected, and uncertain messages are never punished.
   if (!isAdmin && !isCommand && !incomingMedia) {
     let violation = null;
-    if (groupModerationPolicy.links === 'prohibited' && containsLink(text)) {
+    if (bool(process.env.AUTO_REMOVE_LINKS ?? 'true') && groupModerationPolicy.links === 'prohibited' && containsLink(text)) {
       violation = { ruleLabel: 'No links', reason: 'Link sharing is prohibited in this group' };
     } else if (groupModerationPolicy.spam === 'prohibited' &&
       bool(process.env.AUTO_REMOVE_SPAM ?? 'true') && isLikelySpam(text)) {
