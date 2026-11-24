@@ -6,6 +6,7 @@ import {
 } from './store.js';
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
+import { sendTextAndVoiceReply } from './reply.js';
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); return number; };
 const phoneJid = (value) => {
@@ -43,10 +44,49 @@ const sameNumber = (a, b) => {
   const right = digits(b);
   return Boolean(left && right && left === right);
 };
-const send = (sock, chat, text) => sock.sendMessage(chat, { text });
+const send = (sock, chat, text) => sendTextAndVoiceReply(sock, chat, text);
 
 const pendingRulebookImports = new Map();
 const RULEBOOK_IMPORT_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Resolve only read-only owner information requests from a private voice
+ * transcript. State-changing controls still require their explicit text
+ * command or the existing dedicated voice-moderation confirmation flow.
+ */
+export function parseVoiceInfoCommand(transcript) {
+  let value = String(transcript || '').trim().replace(/[.!?]+$/g, '').trim();
+  if (!value) return null;
+  value = value.replace(/^(?:(?:please|can you|could you|would you)\s+)?(?:show me|tell me|give me|read out|what is|what's|whats|check)\s+/i, '').trim();
+  value = value.replace(/^(?:the|my|your)\s+/i, '').trim();
+  const normalized = value.toLowerCase();
+
+  if (/^(help|commands|owner help|control panel)$/.test(normalized)) return 'help';
+  if (/^(status|bot status|system status|current status)$/.test(normalized)) return 'status';
+  if (/^(groups|list groups|my groups|which groups)$/.test(normalized)) return 'groups';
+  if (/^(features|capabilities|what can you do|available features)$/.test(normalized)) return 'features';
+  if (/^(ai status|ai mode|which ai|which ai model)$/.test(normalized)) return 'ai status';
+
+  const groupMatch = value.match(/^(?:group\s+)?(.+?)\s+(status|memory|learned|rules|pending)$/i);
+  if (groupMatch) return `group ${groupMatch[1].trim()} ${groupMatch[2].toLowerCase()}`;
+
+  const groupInfoMatch = value.match(/^(?:group info|groupinfo)\s+(.+)$/i);
+  if (groupInfoMatch) return `groupinfo ${groupInfoMatch[1].trim()}`;
+
+  const memoryMatch = value.match(/^(?:group )?memory\s+(?:for |of )?(.+)$/i);
+  if (memoryMatch) return `memory ${memoryMatch[1].trim()}`;
+
+  const learnedMatch = value.match(/^(?:group )?learned(?: words)?\s+(?:for |of )?(.+)$/i);
+  if (learnedMatch) return `learned ${learnedMatch[1].trim()}`;
+
+  const rulesMatch = value.match(/^(?:what are )?(?:the )?rules\s+(?:for |in |of )(.+)$/i);
+  if (rulesMatch) {
+    const groupName = rulesMatch[1].trim().replace(/^group\s+/i, '');
+    return `group ${groupName} rules`;
+  }
+
+  return null;
+}
 
 export function parseRulebookImportCommand(commandText) {
   const match = String(commandText || '').trim().match(/^group\s+(.+?)\s+import-rules(?:\s*\r?\n([\s\S]+))?$/i);

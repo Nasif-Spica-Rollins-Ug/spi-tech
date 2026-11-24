@@ -42,12 +42,12 @@ import {
   endDirectGroupConversation
 } from './brain.js';
 
-import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport } from './owner-commands.js';
+import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport, parseVoiceInfoCommand } from './owner-commands.js';
 import { processIncomingMedia } from './media.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { isIdleConversationEligible } from './idle-policy.js';
-import { createVoiceNote } from './voice.js';
+import { sendTextAndVoiceReply } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 
@@ -80,24 +80,6 @@ export function isGenericVoiceReplyRequest(text) {
     || /^(say|read)\s+(it|that|this)\s+(again\s+)?(out loud|in\s+(?:the|your\s+)?voice)(\s+please)?$/.test(value)
     || /^speak(\s+please)?$/.test(value)
     || /^(please\s+)?use\s+(?:(?:the|your)\s+){0,2}(voice|audio)(\s+please)?$/.test(value);
-}
-
-async function sendVoiceReply(sock, remoteJid, text) {
-  try {
-    const audio = await createVoiceNote(text);
-    await sock.sendMessage(remoteJid, {
-      audio,
-      mimetype: 'audio/ogg; codecs=opus',
-      ptt: true
-    });
-    return true;
-  } catch (error) {
-    console.error('Spi_tech voice reply failed:', error.message);
-    await sock.sendMessage(remoteJid, {
-      text: `I couldn't send a voice note just now. ${text}`
-    });
-    return false;
-  }
 }
 
 function rememberLastReply(cache, key, text) {
@@ -388,6 +370,14 @@ export async function handleMessage(sock, message) {
     // Only the verified owner can issue moderation commands from a private
     // voice note. The transcript must contain the explicit "in voice" marker.
     if (isOwner && privateMedia?.kind === 'audio' && privateMedia.text) {
+      const infoCommand = parseVoiceInfoCommand(privateMedia.text);
+      if (infoCommand) {
+        await handleOwnerCommand(sock, remoteJid, infoCommand, prefix);
+        return;
+      }
+    }
+
+    if (isOwner && privateMedia?.kind === 'audio' && privateMedia.text) {
       const voiceCommand = parseVoiceModerationCommand(privateMedia.text);
       if (voiceCommand?.matched) {
         if (voiceCommand.error) {
@@ -421,12 +411,10 @@ export async function handleMessage(sock, message) {
       }
       answer = answer || 'I’m here. Could you say that another way?';
       rememberLastReply(lastPrivateReplies, remoteJid, answer);
-      if (voiceRequested) {
-        await sendVoiceReply(sock, remoteJid, answer);
-      } else {
-        // Last-resort guard: never silently drop a permitted private message.
-        await sock.sendMessage(remoteJid, { text: answer });
-      }
+      // Every permitted private conversational reply is delivered as text
+      // and voice, regardless of whether the incoming message was text or audio.
+      // Last-resort guard: never silently drop a permitted private message.
+      await sendTextAndVoiceReply(sock, remoteJid, answer);
     } catch (error) {
       console.error('Spi_tech private message handler failed:', error.message);
       await sock.sendMessage(remoteJid, {
@@ -613,7 +601,7 @@ export async function handleMessage(sock, message) {
       }
 
       const answer = await think(remoteJid, question);
-      if (answer) return sock.sendMessage(remoteJid, { text: answer });
+      if (answer) return sendTextAndVoiceReply(sock, remoteJid, answer);
       return;
     }
 
@@ -790,7 +778,7 @@ export async function handleMessage(sock, message) {
     }
     const aliases = participants.map((participant) => [...participantKeys(participant)]);
     const stats = await getGroupActivityStats(remoteJid, aliases);
-    return sock.sendMessage(remoteJid, { text: formatGroupActivityAnswer(stats) });
+    return sendTextAndVoiceReply(sock, remoteJid, formatGroupActivityAnswer(stats));
   }
 
   const quotedText = contextInfo.quotedMessage
@@ -861,8 +849,7 @@ export async function handleMessage(sock, message) {
     if (answer || voiceRequested) {
       answer = answer || 'Sure — what would you like me to say?';
       rememberLastReply(lastGroupReplies, groupReplyKey, answer);
-      if (voiceRequested) await sendVoiceReply(sock, remoteJid, answer);
-      else await sock.sendMessage(remoteJid, { text: answer });
+      await sendTextAndVoiceReply(sock, remoteJid, answer);
     }
   }
 }
