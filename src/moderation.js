@@ -1,85 +1,145 @@
+import {
+  addWarning, getWarnings, addBan, getModerationState,
+  startTemporarySuspension, getDueTemporarySuspensions,
+  recordSuspensionAttempt, completeTemporarySuspension
+} from './store.js';
 
-import { addWarning, getWarnings, addBan } from './store.js';
-
-const linkPattern =
-  /(?:https?:\/\/|www\.|chat\.whatsapp\.com\/|t\.me\/|bit\.ly\/)/i;
-
-export function containsLink(text) {
-  return linkPattern.test(text || '');
-}
+const linkPattern = /(?:https?:\/\/|www\.|chat\.whatsapp\.com\/|t\.me\/|bit\.ly\/)/i;
+export function containsLink(text) { return linkPattern.test(text || ''); }
 
 export function isLikelySpam(text) {
   const value = (text || '').trim();
   if (!value) return false;
-
   if (/(.)\1{9,}/u.test(value)) return true;
-
   const letters = value.replace(/[^A-Za-z]/g, '');
-
   if (letters.length > 18) {
     const upper = (letters.match(/[A-Z]/g) || []).length;
     if (upper / letters.length > 0.82) return true;
   }
-
   const repeated = value.toLowerCase().split(/\s+/).filter(Boolean);
-
-  return repeated.length >= 8 &&
-    new Set(repeated).size <= 2;
+  return repeated.length >= 8 && new Set(repeated).size <= 2;
 }
 
+// Conservative English and common WhatsApp insult detection. Only enabled
+// when this particular group's approved rules prohibit insults or abuse.
+export function detectInsult(text) {
+  const value = String(text || '').toLowerCase().replace(/[’']/g, '');
+  return [
+    /\b(?:fuck(?:ing)?|fuk(?:in|ing)?|furkin|motherfucker|bitch|asshole|bastard)\b/i,
+    /\b(?:idiot|moron|stupid|dumb|fool|useless|imbecile|retard)\b/i,
+    /\b(?:you are|youre|ur|u are)\s+(?:a\s+)?(?:liar|loser|fool|idiot|stupid|useless)\b/i,
+    /\blying\s+(?:ai|bot|person)\b/i,
+    /\b(?:shut up|go to hell|get lost)\b/i
+  ].some((pattern) => pattern.test(value));
+}
+
+async function sendNotice(sock, groupId, userId, text) {
+  await sock.sendMessage(groupId, { text, mentions: [userId] });
+}
+async function removeViolationMessage(sock, groupId, messageKey) {
+  if (!messageKey) return;
+  try { await sock.sendMessage(groupId, { delete: messageKey }); }
+  catch (error) { console.error('Spi_tech could not delete a violating message:', error.message); }
+}
+
+export async function enforceRuleViolation(sock, groupId, userId, {
+  ruleLabel, reason, messageKey = null, suspensionMs = 24 * 60 * 60 * 1000
+} = {}) {
+  const state = await getModerationState(groupId, userId);
+  const activeUntil = state.suspension?.until ? new Date(state.suspension.until).getTime() : 0;
+  if (activeUntil > Date.now()) return { action: 'already-suspended', warningCount: state.warningCount };
+
+  const mention = '@' + userId.split('@')[0];
+  const rule = ruleLabel || 'the group rules';
+  const detail = reason || 'Please follow the group rules.';
+
+  // First occurrence is a formal identification, not one of the three warnings.
+  if (state.warningCount === 0) {
+    await sendNotice(sock, groupId, userId, '⚠️ ' + mention + ' — you have broken **' + rule + '**. ' + detail + '. Please stop.');
+    await removeViolationMessage(sock, groupId, messageKey);
+    return { action: 'notice', warningCount: 0 };
+  }
+
+  // Before the first suspension, three recorded warnings are followed by a
+  // 24-hour removal on the next violation.
+  if (state.suspensionCount === 0 && state.warningCount >= 3) {
+    const suspension = await startTemporarySuspension(groupId, userId, detail, suspensionMs);
+    await removeViolationMessage(sock, groupId, messageKey);
+    try {
+      const result = await sock.groupParticipantsUpdate(groupId, [userId], 'remove');
+      await sendNotice(sock, groupId, userId, '⏳ ' + mention + ' has been removed for 24 hours after repeated breaches of ' + rule + '.');
+      return { action: 'suspended', until: suspension.until, result };
+    } catch (error) {
+      console.error('Spi_tech could not apply the 24-hour suspension:', error.message);
+      await sendNotice(sock, groupId, userId, '⚠️ ' + mention + ' reached the removal stage, but I could not remove them. Check my admin permissions. The suspension is recorded.');
+      return { action: 'suspension-recorded-removal-failed', until: suspension.until };
+    }
+  }
+
+  const count = await addWarning(groupId, userId, detail);
+  await removeViolationMessage(sock, groupId, messageKey);
+  await sendNotice(sock, groupId, userId, '⚠️ ' + mention + ' — warning ' + count + '/3 for breaking **' + rule + '**. ' + detail + '. Stop now.');
+
+  // On a repeat cycle after a completed suspension, warning three is final.
+  if (state.suspensionCount > 0 && count >= 3) {
+    await addBan(groupId, userId, 'Permanent ban after repeat violations of ' + rule + ': ' + detail);
+    try {
+      await sock.groupParticipantsUpdate(groupId, [userId], 'remove');
+      await sendNotice(sock, groupId, userId, '⛔ ' + mention + ' has been permanently banned after returning from a 24-hour suspension and receiving three further warnings.');
+      return { action: 'permanent-ban', warningCount: count };
+    } catch (error) {
+      console.error('Spi_tech could not remove a permanently banned member:', error.message);
+      await sendNotice(sock, groupId, userId, '⛔ The permanent ban is saved for ' + mention + ', but removal failed. Check my admin permissions.');
+      return { action: 'permanent-ban-removal-failed', warningCount: count };
+    }
+  }
+  return { action: 'warning', warningCount: count };
+}
+
+// Manual admin warnings do not trigger the automatic violation ladder.
 export async function warnMember(sock, groupId, userId, reason, { messageKey = null } = {}) {
   const count = await addWarning(groupId, userId, reason);
-  const configuredLimit = Number(process.env.WARNINGS_BEFORE_REMOVAL || 3);
-  const limit = Number.isFinite(configuredLimit)
-    ? Math.max(2, Math.floor(configuredLimit))
-    : 3;
-
-  // A warning is always the first response, including to explicit sexual
-  // media. The offending message is then removed when WhatsApp permits it.
   await sock.sendMessage(groupId, {
-    text: `⚠️ @${userId.split('@')[0]} — warning ${count}/${limit}. ${reason}. Please follow the group rules.`,
+    text: '⚠️ @' + userId.split('@')[0] + ' — admin warning ' + count + '. ' + reason + '. Please follow the group rules.',
     mentions: [userId]
   });
-
-  if (messageKey) {
-    try {
-      await sock.sendMessage(groupId, { delete: messageKey });
-    } catch (error) {
-      console.error('Spi_tech could not delete a violating message:', error.message);
-    }
-  }
-
-  // Repeated violations trigger a persistent bot-managed ban and removal.
-  // Only an explicit false environment setting disables automatic escalation.
-  if (count >= limit && process.env.AUTO_REMOVE_REPEAT_OFFENDERS !== 'false') {
-    await addBan(groupId, userId, `Automatic ban after ${count} warnings: ${reason}`);
-    try {
-      await removeMember(sock, groupId, userId);
-      await sock.sendMessage(groupId, {
-        text: `⛔ @${userId.split('@')[0]} has reached the warning limit and was removed. The bot-managed ban will prevent rejoining.`,
-        mentions: [userId]
-      });
-    } catch (error) {
-      // Keep the ban saved; the participant-update handler retries removal
-      // if this member rejoins while Spi_tech has admin permissions.
-      console.error('Spi_tech could not remove a repeat offender:', error.message);
-      await sock.sendMessage(groupId, {
-        text: 'The warning limit was reached and the ban was saved, but removal failed. Please check my group admin permissions.'
-      });
-    }
-  }
-
+  await removeViolationMessage(sock, groupId, messageKey);
   return count;
 }
 
-export async function removeMember(sock, groupId, userId) {
-  return sock.groupParticipantsUpdate(
-    groupId,
-    [userId],
-    'remove'
-  );
+export async function processDueSuspensions(sock) {
+  const due = await getDueTemporarySuspensions();
+  let processed = 0;
+  for (const item of due) {
+    const groupId = item.groupId;
+    const userId = item.userId;
+    try {
+      const result = await sock.groupParticipantsUpdate(groupId, [userId], 'add');
+      const statuses = Array.isArray(result) ? result.map((entry) => String(entry.status)) : [];
+      if (statuses.length && statuses.some((status) => status !== '200')) {
+        throw new Error('WhatsApp add returned status ' + statuses.join(','));
+      }
+      await completeTemporarySuspension(groupId, userId);
+      await sock.sendMessage(groupId, {
+        text: '↩️ @' + userId.split('@')[0] + ' has completed the 24-hour suspension and was added back. Please follow the group rules.',
+        mentions: [userId]
+      });
+    } catch (error) {
+      console.error('Spi_tech could not automatically return a suspended member:', error.message);
+      await recordSuspensionAttempt(groupId, userId, { needsAdmin: true });
+      await sock.sendMessage(groupId, {
+        text: '⚠️ I could not automatically add @' + userId.split('@')[0] + ' back after the 24-hour suspension. WhatsApp may require an invite or admin approval. An admin needs to add them manually; warning history resets when they return.',
+        mentions: [userId]
+      });
+    }
+    processed += 1;
+  }
+  return processed;
 }
 
+export async function removeMember(sock, groupId, userId) {
+  return sock.groupParticipantsUpdate(groupId, [userId], 'remove');
+}
 export async function getWarningCount(groupId, userId) {
   return getWarnings(groupId, userId);
 }
