@@ -1,5 +1,5 @@
 import {
-  addWarning, getWarnings, addBan, getModerationState, recordModerationNotice,
+  addWarning, getWarnings, addBan, getModerationState, recordModerationNotice, recordInsultOccurrence,
   startTemporarySuspension, getDueTemporarySuspensions,
   recordSuspensionAttempt, completeTemporarySuspension, cancelTemporarySuspension
 } from './store.js';
@@ -49,7 +49,7 @@ async function removeViolationMessage(sock, groupId, messageKey) {
 }
 
 export async function enforceRuleViolation(sock, groupId, userId, {
-  ruleLabel, reason, messageKey = null, suspensionMs = 24 * 60 * 60 * 1000
+  ruleLabel, reason, messageKey = null, violationType = 'general', suspensionMs = 24 * 60 * 60 * 1000
 } = {}) {
   const state = await getModerationState(groupId, userId);
   const activeUntil = state.suspension?.until ? new Date(state.suspension.until).getTime() : 0;
@@ -59,11 +59,18 @@ export async function enforceRuleViolation(sock, groupId, userId, {
   const rule = ruleLabel || 'the group rules';
   const detail = reason || 'Please follow the group rules.';
 
+  // Insults get two identification-only occurrences; the third is warning 1/3.
+  if (violationType === 'insult' && state.insultCount < 2) {
+    await sendNotice(sock, groupId, userId, '⚠️ ' + mention + ' — please follow **' + rule + '**. ' + detail + '. This is a reminder, not a formal warning.');
+    await recordInsultOccurrence(groupId, userId);
+    return { action: 'notice', warningCount: state.warningCount, insultCount: state.insultCount + 1 };
+  }
+  if (violationType === 'insult') await recordInsultOccurrence(groupId, userId);
+
   // First occurrence is a formal identification, not one of the three warnings.
-  if (state.warningCount === 0 && state.noticeCount === 0) {
+  if (state.warningCount === 0 && state.noticeCount === 0 && !(violationType === 'insult' && state.insultCount >= 2)) {
     await sendNotice(sock, groupId, userId, '⚠️ ' + mention + ' — you have broken **' + rule + '**. ' + detail + '. Please stop.');
     await recordModerationNotice(groupId, userId);
-    await removeViolationMessage(sock, groupId, messageKey);
     return { action: 'notice', warningCount: 0 };
   }
 
