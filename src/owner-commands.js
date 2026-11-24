@@ -253,7 +253,7 @@ Bot-managed bans: ${Object.keys(bans).length}`);
     return send(sock, chat, rejected ? `Suggestion ${suggestionId} rejected.` : `I could not find pending suggestion ${suggestionId}.`);
   }
   if (action === 'reset') {
-    if ((params[0] || '').toLowerCase() !== 'confirm') return send(sock, chat, `This clears stored warnings, learned words, bans and group settings for "${group.subject}". To confirm: ${prefix}group ${group.subject} reset confirm`);
+    if ((params[0] || '').toLowerCase() !== 'confirm') return send(sock, chat, `This clears ALL stored data for "${group.subject}", including rules and imported rulebooks, warnings, bans, memory, learned words and group settings. To confirm: ${prefix}group ${group.subject} reset confirm`);
     await resetGroupData(groupId);
     return send(sock, chat, `Stored group data reset for "${group.subject}".`);
   }
@@ -307,6 +307,45 @@ export async function handleOwnerVoiceModerationCommand(sock, chat, command, pre
 
 export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') {
   const rawCommand = String(commandText || '').trim();
+  // Handle resets before the generic group-action tokenizer. This keeps
+  // multi-word group names intact and guarantees a reply for both success
+  // and failure instead of silently falling through the normal command path.
+  const resetMatch = rawCommand.match(/^group\s+(.+?)\s+reset(?:\s+(confirm))?$/i);
+  if (resetMatch) {
+    const groupName = resetMatch[1].trim();
+    const confirmed = Boolean(resetMatch[2]);
+    try {
+      const resolved = await resolveGroup(sock, groupName, chat);
+      if (!resolved) return true;
+      if (!confirmed) {
+        await send(sock, chat, \`This permanently clears ALL stored data for "\${resolved.group.subject}", including approved rules, imported rulebooks, pending suggestions, warnings, moderation history, bans, learned words, memory, activity data and group-specific settings. Confirm with: \${prefix}group \${resolved.group.subject} reset confirm\`);
+        return true;
+      }
+
+      console.info(\`Owner requested full reset for group "\${resolved.group.subject}".\`);
+      await resetGroupData(resolved.id);
+
+      const [bans, settings] = await Promise.all([
+        getBans(resolved.id),
+        getBotSettings()
+      ]);
+      if (Object.keys(bans).length || Object.hasOwn(settings.groupOverrides || {}, resolved.id)) {
+        throw new Error('The reset could not be verified; some group data remains stored.');
+      }
+
+      console.info(\`Full group reset completed for "\${resolved.group.subject}".\`);
+      await send(sock, chat, \`Full reset completed for "\${resolved.group.subject}". All stored group data was cleared, including its rules and imported rulebook.\`);
+    } catch (error) {
+      console.error('Owner full group reset failed:', error);
+      try {
+        await send(sock, chat, \`I could not complete the full reset for "\${groupName}". Nothing should be treated as reset until verified. Error: \${error.message || 'unknown error'}\`);
+      } catch (sendError) {
+        console.error('Could not send group reset error reply:', sendError.message);
+      }
+    }
+    return true;
+  }
+
   const importMatch = rawCommand.match(/^group\s+(.+?)\s+import-rules\s*\r?\n([\s\S]+)$/i);
   if (importMatch) {
     await importGroupRulebookCommand(sock, chat, importMatch[1].trim(), importMatch[2]);
