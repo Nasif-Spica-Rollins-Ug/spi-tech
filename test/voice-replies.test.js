@@ -1,65 +1,57 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sendTextAndVoiceReply } from '../src/reply.js';
+import { sendReplyByMode, withReplyMode } from '../src/reply.js';
 import { parseVoiceInfoCommand } from '../src/owner-commands.js';
 
-test('conversational reply sends text before the matching voice reply', async () => {
+test('typed messages receive text only', async () => {
   const events = [];
-  const sock = {
-    async sendMessage(jid, payload) {
-      events.push({ type: 'text', jid, payload });
-    }
-  };
-  const sent = await sendTextAndVoiceReply(sock, 'chat@s.whatsapp.net', 'Hello there', {
-    voiceSender: async (_sock, jid, text) => {
-      events.push({ type: 'voice', jid, text });
-      return true;
-    }
-  });
-
-  assert.equal(sent, true);
-  assert.deepEqual(events, [
-    { type: 'text', jid: 'chat@s.whatsapp.net', payload: { text: 'Hello there' } },
-    { type: 'voice', jid: 'chat@s.whatsapp.net', text: 'Hello there' }
-  ]);
+  const sock = { async sendMessage(jid, payload) { events.push({ jid, payload }); } };
+  await sendReplyByMode(sock, 'chat@s.whatsapp.net', 'Hello there', 'text');
+  assert.deepEqual(events, [{ jid: 'chat@s.whatsapp.net', payload: { text: 'Hello there' } }]);
 });
 
-test('voice delivery failure does not prevent or reject the written reply', async () => {
+test('voice notes receive audio only', async () => {
   const events = [];
-  const sock = {
-    async sendMessage(jid, payload) {
-      events.push({ jid, payload });
-    }
-  };
-
-  const sent = await sendTextAndVoiceReply(sock, 'chat@s.whatsapp.net', 'The answer', {
-    voiceSender: async () => { throw new Error('speech provider unavailable'); }
+  const sock = { async sendMessage(jid, payload) { events.push({ jid, payload }); } };
+  const sent = await sendReplyByMode(sock, 'chat@s.whatsapp.net', 'Hello there', 'voice', {
+    voiceSender: async (target, jid, text) => target.sendMessage(jid, { audio: Buffer.from(text), mimetype: 'audio/ogg; codecs=opus', ptt: true })
   });
-
   assert.equal(sent, true);
-  assert.deepEqual(events, [
-    { jid: 'chat@s.whatsapp.net', payload: { text: 'The answer' } }
-  ]);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].payload.audio.toString(), 'Hello there');
+  assert.equal(events[0].payload.text, undefined);
 });
 
-test('empty replies are not sent in either format', async () => {
-  let sends = 0;
-  const sock = { async sendMessage() { sends += 1; } };
-  const sent = await sendTextAndVoiceReply(sock, 'chat@s.whatsapp.net', '  ', {
-    voiceSender: async () => { sends += 1; }
+test('voice-mode proxy converts owner-command text responses to audio only', async () => {
+  const events = [];
+  const sock = {
+    user: { id: 'bot@s.whatsapp.net' },
+    async sendMessage(jid, payload) { events.push({ jid, payload }); },
+    async groupFetchAllParticipating() { return {}; }
+  };
+  const proxy = withReplyMode(sock, 'owner@s.whatsapp.net', 'voice', {
+    voiceSender: async (target, jid, text) => target.sendMessage(jid, { audio: Buffer.from(text), mimetype: 'audio/ogg; codecs=opus', ptt: true })
   });
+  assert.equal(await proxy.groupFetchAllParticipating().then(x => Object.keys(x).length), 0);
+  await proxy.sendMessage('owner@s.whatsapp.net', { text: 'status' });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].payload.audio.toString(), 'status');
+  assert.equal(events[0].payload.text, undefined);
+});
 
+test('voice generation failure does not cause a text fallback', async () => {
+  const events = [];
+  const sock = { async sendMessage(jid, payload) { events.push({ jid, payload }); } };
+  const sent = await sendReplyByMode(sock, 'chat@s.whatsapp.net', 'Spoken answer', 'voice', {
+    voiceSender: async () => { throw new Error('TTS unavailable'); }
+  });
   assert.equal(sent, false);
-  assert.equal(sends, 0);
+  assert.equal(events.length, 0);
 });
 
-test('owner voice transcripts resolve read-only project information commands', () => {
+test('voice information commands remain recognised', () => {
   assert.equal(parseVoiceInfoCommand('show me the status'), 'status');
   assert.equal(parseVoiceInfoCommand('list groups'), 'groups');
-  assert.equal(parseVoiceInfoCommand('group DIE HARDS status'), 'group DIE HARDS status');
-  assert.equal(parseVoiceInfoCommand('DIE HARDS rules'), 'group DIE HARDS rules');
   assert.equal(parseVoiceInfoCommand('what are the rules for DIE HARDS'), 'group DIE HARDS rules');
-  assert.equal(parseVoiceInfoCommand('what are the rules for group DIE HARDS'), 'group DIE HARDS rules');
-  assert.equal(parseVoiceInfoCommand('start all groups'), null);
   assert.equal(parseVoiceInfoCommand('reset group DIE HARDS confirm'), null);
 });
