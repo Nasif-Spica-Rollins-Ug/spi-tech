@@ -47,16 +47,20 @@ export function getGroupModerationPolicy(rules = []) {
 
   const policy = {};
   for (const [category, terms] of Object.entries(MODERATION_CATEGORIES)) {
-    const prohibited = new RegExp(
-      '(?:\\bno\\b|\\bnot\\s+allowed\\b|\\bprohibited\\b|\\bbanned\\b|\\bforbidden\\b|\\bdisallowed\\b)[\\s\\S]{0,45}\\b' + terms + '\\b'
-      + '|\\b' + terms + '\\b[\\s\\S]{0,45}\\b(?:not\\s+allowed|prohibited|banned|forbidden|disallowed)\\b',
-      'i'
-    ).test(source);
-    const allowed = new RegExp(
-      '(?<!not )\\b(?:allowed|permitted|accepted)\\b[\\s\\S]{0,45}\\b' + terms + '\\b'
-      + '|\\b' + terms + '\\b[\\s\\S]{0,45}\\b(?<!not )(?:allowed|permitted|accepted)\\b',
-      'i'
-    ).test(source);
+    const prohibited = category === 'links'
+      ? /\bno\s+(?:(?:sharing|posting)\s+)?(?:any\s+)?(?:links?|urls?)\b|\b(?:links?|urls?)\b[\s\S]{0,35}\b(?:not\s+allowed|prohibited|banned|forbidden|disallowed)\b/i.test(source)
+      : new RegExp(
+        '(?:\\bno\\b|\\bnot\\s+allowed\\b|\\bprohibited\\b|\\bbanned\\b|\\bforbidden\\b|\\bdisallowed\\b)[\\s\\S]{0,45}\\b' + terms + '\\b'
+        + '|\\b' + terms + '\\b[\\s\\S]{0,45}\\b(?:not\\s+allowed|prohibited|banned|forbidden|disallowed)\\b',
+        'i'
+      ).test(source);
+    const allowed = category === 'links'
+      ? /\b(?:links?|urls?)\b[\s\S]{0,35}\b(?:allowed|permitted|accepted)\b|\b(?:allowed|permitted|accepted)\b[\s\S]{0,35}\b(?:links?|urls?)\b/i.test(source)
+      : new RegExp(
+        '(?<!not )\\b(?:allowed|permitted|accepted)\\b[\\s\\S]{0,45}\\b' + terms + '\\b'
+        + '|\\b' + terms + '\\b[\\s\\S]{0,45}\\b(?<!not )(?:allowed|permitted|accepted)\\b',
+        'i'
+      ).test(source);
 
     policy[category] = prohibited && allowed
       ? 'conflict'

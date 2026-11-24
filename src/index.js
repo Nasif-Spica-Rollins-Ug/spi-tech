@@ -14,6 +14,7 @@ import {
   clearIdleTimers
 } from './message-handler.js';
 import { processProactiveCheckins } from './checkins.js';
+import { processDueSuspensions } from './moderation.js';
 
 const makeWASocket =
   typeof baileys.default === 'function'
@@ -101,6 +102,21 @@ registerDashboardRoutes(
 const server = app.listen(PORT, () => {
   console.log(`Spi_tech server listening on port ${PORT}`);
 });
+
+// Resume 24-hour suspensions from persistent storage after deploys/restarts.
+let suspensionSchedulerRunning = false;
+const suspensionTimer = setInterval(async () => {
+  if (!sock || !isConnected || suspensionSchedulerRunning || shuttingDown) return;
+  suspensionSchedulerRunning = true;
+  try {
+    await processDueSuspensions(sock);
+  } catch (error) {
+    recordRuntimeError('Suspension scheduler', error);
+  } finally {
+    suspensionSchedulerRunning = false;
+  }
+}, 60 * 1000);
+suspensionTimer.unref?.();
 
 // Proactive check-ins are isolated from normal message handling and run only
 // while WhatsApp is connected. A missed run is harmless; due recipients are
@@ -331,6 +347,7 @@ async function shutdown(signal) {
   console.log(`Spi_tech received ${signal}; shutting down cleanly.`);
   if (reconnectTimer) clearTimeout(reconnectTimer);
   clearInterval(proactiveCheckinTimer);
+  clearInterval(suspensionTimer);
   clearIdleTimers();
   try { sock?.end?.(new Error(`Process shutdown: ${signal}`)); } catch (error) {
     console.warn('Spi_tech socket shutdown warning:', error.message);

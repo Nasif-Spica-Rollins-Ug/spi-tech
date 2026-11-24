@@ -4,6 +4,8 @@ import {
   containsLink,
   isLikelySpam,
   warnMember,
+  enforceRuleViolation,
+  detectInsult,
   removeMember,
   getWarningCount
 } from './moderation.js';
@@ -22,6 +24,8 @@ import {
   removeBan,
   isBanned,
   getBans,
+  getTemporarySuspension,
+  completeTemporarySuspension,
   getBotSettings,
   updateBotSettings,
   isGroupEnabled,
@@ -495,7 +499,7 @@ export async function handleMessage(sock, message) {
       groupModerationPolicy.explicitSexualContent === 'prohibited') {
     if (!isAdmin) {
       try {
-        await warnMember(sock, remoteJid, sender, 'Explicit sexual sticker/image', { messageKey: message.key });
+        await enforceRuleViolation(sock, remoteJid, sender, { ruleLabel: 'No porn / nudes', reason: 'Explicit sexual media is prohibited in this group', messageKey: message.key });
       } catch (error) {
         console.error('Spi_tech explicit-media moderation failed:', error.message);
         await sock.sendMessage(remoteJid, { text: 'I detected potentially explicit media, but automatic moderation could not complete. Please ask a group admin to review it.' });
@@ -532,24 +536,27 @@ export async function handleMessage(sock, message) {
     await learnFromGroupMessage(remoteJid, text);
   }
 
-  // Moderation is scoped to this group's approved rulebook. Missing or
-  // conflicting rules never trigger an automatic punishment.
+  // Automatic actions follow this group's approved rules. Admins are
+  // protected, and uncertain messages are never punished.
   if (!isAdmin && !isCommand && !incomingMedia) {
-    if (
-      bool(process.env.AUTO_REMOVE_LINKS ?? 'true') &&
-      groupModerationPolicy.links === 'prohibited' &&
-      containsLink(text)
-    ) {
-      await warnMember(sock, remoteJid, sender, 'Link sharing is prohibited in this group', { messageKey: message.key });
-      return;
+    let violation = null;
+    if (bool(process.env.AUTO_REMOVE_LINKS ?? 'true') && groupModerationPolicy.links === 'prohibited' && containsLink(text)) {
+      violation = { ruleLabel: 'No links', reason: 'Link sharing is prohibited in this group' };
+    } else if (groupModerationPolicy.spam === 'prohibited' &&
+      bool(process.env.AUTO_REMOVE_SPAM ?? 'true') && isLikelySpam(text)) {
+      violation = { ruleLabel: 'No spamming', reason: 'Spam is prohibited in this group' };
+    } else if (groupModerationPolicy.insults === 'prohibited' && detectInsult(text)) {
+      violation = { ruleLabel: 'Respect everyone — no insults or beef', reason: 'Insulting or abusive language is not allowed in this group' };
+    } else if (groupModerationPolicy.scamsBetting === 'prohibited' &&
+      containsLink(text) && /\b(?:scam|betting|gambling|casino|odds|tipster|stake)\b/i.test(text)) {
+      violation = { ruleLabel: 'No scams / betting links', reason: 'Scam and betting links are prohibited in this group' };
+    } else if (groupModerationPolicy.politicsReligion === 'prohibited' &&
+      /\b(?:politic|election|president|party|religion|religious|church|mosque|quran|bible)\b/i.test(text) &&
+      /\b(?:fight|argue|stupid|idiot|shut up|fuck|furkin)\b/i.test(text)) {
+      violation = { ruleLabel: 'No politics / religion fights', reason: 'Political and religious arguments are prohibited in this group' };
     }
-
-    if (
-      bool(process.env.AUTO_REMOVE_SPAM ?? 'true') &&
-      groupModerationPolicy.spam === 'prohibited' &&
-      isLikelySpam(text)
-    ) {
-      await warnMember(sock, remoteJid, sender, 'Spam is prohibited in this group', { messageKey: message.key });
+    if (violation) {
+      await enforceRuleViolation(sock, remoteJid, sender, { ...violation, messageKey: message.key });
       return;
     }
   }
@@ -890,13 +897,22 @@ export async function handleParticipantUpdate(sock, update) {
       ]);
 
       let banned = false;
+      let activeSuspension = null;
       for (const key of allKeys) {
         if (await isBanned(groupId, key)) {
           banned = true;
           break;
         }
+        const suspension = await getTemporarySuspension(groupId, key);
+        if (suspension && new Date(suspension.until).getTime() > Date.now()) {
+          activeSuspension = suspension;
+          break;
+        }
+        if (suspension && new Date(suspension.until).getTime() <= Date.now()) {
+          await completeTemporarySuspension(groupId, key);
+        }
       }
-      if (!banned) continue;
+      if (!banned && !activeSuspension) continue;
 
       const memberJid =
         member?.id ||
@@ -908,7 +924,7 @@ export async function handleParticipantUpdate(sock, update) {
 
       if (!memberJid) continue;
 
-      console.log('Spi_tech: Removing a member on the bot-managed ban list.');
+      console.log(banned ? 'Spi_tech: Enforcing a permanent bot-managed ban.' : 'Spi_tech: Enforcing an active 24-hour suspension.');
       try {
         await removeMember(sock, groupId, memberJid);
       } catch (error) {
