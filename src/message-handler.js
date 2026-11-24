@@ -92,12 +92,26 @@ async function sendVoiceReply(sock, remoteJid, text) {
     });
     return true;
   } catch (error) {
+    // The written answer has already been delivered. Do not send a duplicate
+    // text message if speech generation is temporarily unavailable.
     console.error('Spi_tech voice reply failed:', error.message);
-    await sock.sendMessage(remoteJid, {
-      text: `I couldn't send a voice note just now. ${text}`
-    });
     return false;
   }
+}
+
+/**
+ * Deliver every conversational answer in both modalities. Text is sent first
+ * so a speech-provider outage never prevents the recipient from getting the
+ * answer. Voice generation uses the exact same final answer.
+ */
+export async function sendTextAndVoiceReply(sock, remoteJid, text, {
+  voiceSender = sendVoiceReply
+} = {}) {
+  const answer = String(text || '').trim();
+  if (!answer) return false;
+  await sock.sendMessage(remoteJid, { text: answer });
+  await voiceSender(sock, remoteJid, answer);
+  return true;
 }
 
 function rememberLastReply(cache, key, text) {
@@ -421,12 +435,10 @@ export async function handleMessage(sock, message) {
       }
       answer = answer || 'I’m here. Could you say that another way?';
       rememberLastReply(lastPrivateReplies, remoteJid, answer);
-      if (voiceRequested) {
-        await sendVoiceReply(sock, remoteJid, answer);
-      } else {
-        // Last-resort guard: never silently drop a permitted private message.
-        await sock.sendMessage(remoteJid, { text: answer });
-      }
+      // Every permitted private conversational reply is delivered as text
+      // and voice, regardless of whether the incoming message was text or audio.
+      // Last-resort guard: never silently drop a permitted private message.
+      await sendTextAndVoiceReply(sock, remoteJid, answer);
     } catch (error) {
       console.error('Spi_tech private message handler failed:', error.message);
       await sock.sendMessage(remoteJid, {
@@ -613,7 +625,7 @@ export async function handleMessage(sock, message) {
       }
 
       const answer = await think(remoteJid, question);
-      if (answer) return sock.sendMessage(remoteJid, { text: answer });
+      if (answer) return sendTextAndVoiceReply(sock, remoteJid, answer);
       return;
     }
 
@@ -790,7 +802,7 @@ export async function handleMessage(sock, message) {
     }
     const aliases = participants.map((participant) => [...participantKeys(participant)]);
     const stats = await getGroupActivityStats(remoteJid, aliases);
-    return sock.sendMessage(remoteJid, { text: formatGroupActivityAnswer(stats) });
+    return sendTextAndVoiceReply(sock, remoteJid, formatGroupActivityAnswer(stats));
   }
 
   const quotedText = contextInfo.quotedMessage
@@ -861,8 +873,7 @@ export async function handleMessage(sock, message) {
     if (answer || voiceRequested) {
       answer = answer || 'Sure — what would you like me to say?';
       rememberLastReply(lastGroupReplies, groupReplyKey, answer);
-      if (voiceRequested) await sendVoiceReply(sock, remoteJid, answer);
-      else await sock.sendMessage(remoteJid, { text: answer });
+      await sendTextAndVoiceReply(sock, remoteJid, answer);
     }
   }
 }
