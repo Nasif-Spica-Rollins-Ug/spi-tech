@@ -1,5 +1,5 @@
 import {
-  addWarning, getWarnings, addBan, getModerationState,
+  addWarning, getWarnings, addBan, getModerationState, recordModerationNotice,
   startTemporarySuspension, getDueTemporarySuspensions,
   recordSuspensionAttempt, completeTemporarySuspension
 } from './store.js';
@@ -54,8 +54,9 @@ export async function enforceRuleViolation(sock, groupId, userId, {
   const detail = reason || 'Please follow the group rules.';
 
   // First occurrence is a formal identification, not one of the three warnings.
-  if (state.warningCount === 0) {
+  if (state.warningCount === 0 && state.noticeCount === 0) {
     await sendNotice(sock, groupId, userId, '⚠️ ' + mention + ' — you have broken **' + rule + '**. ' + detail + '. Please stop.');
+    await recordModerationNotice(groupId, userId);
     await removeViolationMessage(sock, groupId, messageKey);
     return { action: 'notice', warningCount: 0 };
   }
