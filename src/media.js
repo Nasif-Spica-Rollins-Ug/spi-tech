@@ -182,7 +182,7 @@ export async function transcribeWithGeminiFallback({ apiKey, mimeType, bytes, pr
  * Converts supported WhatsApp media into bounded text for the existing brain.
  * Errors are returned to the caller and never thrown into the message loop.
  */
-export async function processIncomingMedia(sock, message) {
+export async function processIncomingMedia(sock, message, { includeImageBytes = false } = {}) {
   const content = unwrap(message);
   const kind = mediaKind(content);
   if (!kind) return null;
@@ -233,7 +233,8 @@ export async function processIncomingMedia(sock, message) {
         text: String(parsed.description || (explicitSexualContent
           ? 'Potentially explicit sexual content.'
           : `${kind === 'sticker' ? 'Sticker' : 'Image'} received.`)).slice(0, 500),
-        moderation: { explicitSexualContent, confidence }
+        moderation: { explicitSexualContent, confidence },
+        ...(includeImageBytes && kind === 'image' ? { bytes, mimeType } : {})
       };
     }
 

@@ -44,6 +44,7 @@ import {
 
 import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport, parseVoiceInfoCommand } from './owner-commands.js';
 import { processIncomingMedia } from './media.js';
+import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { isIdleConversationEligible } from './idle-policy.js';
@@ -353,7 +354,9 @@ export async function handleMessage(sock, message) {
     }
 
     // Only process private media when this private conversation is permitted.
-    const privateMedia = await processIncomingMedia(sock, message);
+    const privateMedia = await processIncomingMedia(sock, message, {
+      includeImageBytes: isImageEditPrompt(personalLearningText)
+    });
     if (privateMedia?.error) {
       await sock.sendMessage(remoteJid, { text: `I received your ${privateMedia.kind}, but couldn't process it: ${privateMedia.error}` });
       return;
@@ -367,6 +370,30 @@ export async function handleMessage(sock, message) {
         : `[Voice note transcript: ${privateMedia.text}]`;
       privateText = [mediaContext, privateText && `Caption: ${privateText}`].filter(Boolean).join('\n');
     }
+    const privateGenerate = parseGenerateCommand(personalLearningText);
+    if (privateGenerate.matched) {
+      if (!privateGenerate.prompt) {
+        await sock.sendMessage(remoteJid, { text: 'Add a description after generate. Example: generate a futuristic city at night' });
+        return;
+      }
+      await generateAndSendImage(sock, { remoteJid, sender, prompt: privateGenerate.prompt });
+      return;
+    }
+    if (privateMedia?.kind === 'image' && isImageEditPrompt(personalLearningText)) {
+      await generateAndSendImage(sock, {
+        remoteJid,
+        sender,
+        prompt: personalLearningText,
+        image: {
+          bytes: privateMedia.bytes,
+          mimeType: privateMedia.mimeType,
+          width: unwrapMessage(message).imageMessage?.width,
+          height: unwrapMessage(message).imageMessage?.height
+        }
+      });
+      return;
+    }
+
     // Only the verified owner can issue moderation commands from a private
     // voice note. The transcript must contain the explicit "in voice" marker.
     if (isOwner && privateMedia?.kind === 'audio' && privateMedia.text) {
@@ -447,7 +474,9 @@ export async function handleMessage(sock, message) {
   // This prevents captions/attachments from swallowing otherwise valid commands.
   const incomingMedia = text.startsWith(prefix)
     ? null
-    : await processIncomingMedia(sock, message);
+    : await processIncomingMedia(sock, message, {
+        includeImageBytes: isImageEditPrompt(personalLearningText)
+      });
   if (incomingMedia?.error) {
     await sock.sendMessage(remoteJid, { text: `I received your ${incomingMedia.kind}, but couldn't process it: ${incomingMedia.error}` });
     return;
@@ -547,6 +576,30 @@ export async function handleMessage(sock, message) {
       await enforceRuleViolation(sock, remoteJid, sender, { ...violation, violationType: violation.ruleLabel.startsWith('Respect everyone') ? 'insult' : 'general', messageKey: message.key });
       return;
     }
+  }
+
+  const groupGenerate = parseGenerateCommand(personalLearningText);
+  if (groupGenerate.matched) {
+    if (!groupGenerate.prompt) {
+      await sock.sendMessage(remoteJid, { text: 'Add a description after generate. Example: generate a futuristic city at night' });
+      return;
+    }
+    await generateAndSendImage(sock, { remoteJid, sender, prompt: groupGenerate.prompt });
+    return;
+  }
+  if (incomingMedia?.kind === 'image' && isImageEditPrompt(personalLearningText)) {
+    await generateAndSendImage(sock, {
+      remoteJid,
+      sender,
+      prompt: personalLearningText,
+      image: {
+        bytes: incomingMedia.bytes,
+        mimeType: incomingMedia.mimeType,
+        width: unwrapMessage(message).imageMessage?.width,
+        height: unwrapMessage(message).imageMessage?.height
+      }
+    });
+    return;
   }
 
   if (isCommand) {
