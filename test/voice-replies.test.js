@@ -12,24 +12,28 @@ import { sendReplyByMode, withReplyMode } from '../src/reply.js';
 test('voice notes receive audio only', async () => {
   const events = [];
   const sock = { async sendMessage(jid, payload) { events.push({ jid, payload }); } };
-  // Inject the voice generator through the module seam in the dedicated helper test below.
-  const sent = await sendReplyByMode(sock, 'chat@s.whatsapp.net', '', 'voice');
-  assert.equal(sent, false);
-  assert.equal(events.length, 0);
+  const sent = await sendReplyByMode(sock, 'chat@s.whatsapp.net', 'Hello there', 'voice', {
+    voiceSender: async (target, jid, text) => target.sendMessage(jid, { audio: Buffer.from(text), mimetype: 'audio/ogg; codecs=opus', ptt: true })
+  });
+  assert.equal(sent, true);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].payload.audio.toString(), 'Hello there');
+  assert.equal(events[0].payload.text, undefined);
 });
 
-test('voice-mode proxy converts owner-command text responses to audio', async () => {
+test('voice-mode proxy converts owner-command text responses to audio only', async () => {
   const events = [];
   const sock = {
     user: { id: 'bot@s.whatsapp.net' },
     async sendMessage(jid, payload) { events.push({ jid, payload }); },
     async groupFetchAllParticipating() { return {}; }
   };
-  const proxy = withReplyMode(sock, 'owner@s.whatsapp.net', 'voice');
+  const proxy = withReplyMode(sock, 'owner@s.whatsapp.net', 'voice', {
+    voiceSender: async (target, jid, text) => target.sendMessage(jid, { audio: Buffer.from(text), mimetype: 'audio/ogg; codecs=opus', ptt: true })
+  });
   assert.equal(await proxy.groupFetchAllParticipating().then(x => Object.keys(x).length), 0);
-  // Voice generation is external; the proxy must never pass the text payload through.
-  // Use a failing TTS path and assert it does not emit a text fallback.
-  const result = await proxy.sendMessage('owner@s.whatsapp.net', { text: 'status' });
-  assert.equal(result, false);
-  assert.equal(events.length, 0);
+  await proxy.sendMessage('owner@s.whatsapp.net', { text: 'status' });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].payload.audio.toString(), 'status');
+  assert.equal(events[0].payload.text, undefined);
 });
