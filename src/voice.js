@@ -270,8 +270,8 @@ function convertWavToOggOpus(wav) {
 
 /**
  * Creates a WhatsApp-ready OGG/Opus voice note. Gemini is the primary
- * provider; Azure Speech F0 is an optional backup. Voice is generated only
- * after someone explicitly requests a spoken reply.
+ * provider; Azure Speech F0 is an optional backup. The reply pipeline sends
+ * every conversational answer as text and then as a matching voice note.
  */
 export function prepareSpeechText(text) {
   return String(text || '').trim().slice(0, 1500)
