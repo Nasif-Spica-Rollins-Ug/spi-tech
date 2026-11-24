@@ -80,7 +80,10 @@ export function parseVoiceInfoCommand(transcript) {
   if (learnedMatch) return `learned ${learnedMatch[1].trim()}`;
 
   const rulesMatch = value.match(/^(?:what are )?(?:the )?rules\s+(?:for |in |of )(.+)$/i);
-  if (rulesMatch) return `group ${rulesMatch[1].trim()} rules`;
+  if (rulesMatch) {
+    const groupName = rulesMatch[1].trim().replace(/^group\s+/i, '');
+    return `group ${groupName} rules`;
+  }
 
   return null;
 }
