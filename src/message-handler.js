@@ -536,24 +536,27 @@ export async function handleMessage(sock, message) {
     await learnFromGroupMessage(remoteJid, text);
   }
 
-  // Moderation is scoped to this group's approved rulebook. Missing or
-  // conflicting rules never trigger an automatic punishment.
+  // Automatic actions follow this group's approved rules. Admins are
+  // protected, and uncertain messages are never punished.
   if (!isAdmin && !isCommand && !incomingMedia) {
-    if (
-      bool(process.env.AUTO_REMOVE_LINKS ?? 'true') &&
-      groupModerationPolicy.links === 'prohibited' &&
-      containsLink(text)
-    ) {
-      await warnMember(sock, remoteJid, sender, 'Link sharing is prohibited in this group', { messageKey: message.key });
-      return;
+    let violation = null;
+    if (groupModerationPolicy.links === 'prohibited' && containsLink(text)) {
+      violation = { ruleLabel: 'No links', reason: 'Link sharing is prohibited in this group' };
+    } else if (groupModerationPolicy.spam === 'prohibited' &&
+      bool(process.env.AUTO_REMOVE_SPAM ?? 'true') && isLikelySpam(text)) {
+      violation = { ruleLabel: 'No spamming', reason: 'Spam is prohibited in this group' };
+    } else if (groupModerationPolicy.insults === 'prohibited' && detectInsult(text)) {
+      violation = { ruleLabel: 'Respect everyone — no insults or beef', reason: 'Insulting or abusive language is not allowed in this group' };
+    } else if (groupModerationPolicy.scamsBetting === 'prohibited' &&
+      containsLink(text) && /\b(?:scam|betting|gambling|casino|odds|tipster|stake)\b/i.test(text)) {
+      violation = { ruleLabel: 'No scams / betting links', reason: 'Scam and betting links are prohibited in this group' };
+    } else if (groupModerationPolicy.politicsReligion === 'prohibited' &&
+      /\b(?:politic|election|president|party|religion|religious|church|mosque|quran|bible)\b/i.test(text) &&
+      /\b(?:fight|argue|stupid|idiot|shut up|fuck|furkin)\b/i.test(text)) {
+      violation = { ruleLabel: 'No politics / religion fights', reason: 'Political and religious arguments are prohibited in this group' };
     }
-
-    if (
-      bool(process.env.AUTO_REMOVE_SPAM ?? 'true') &&
-      groupModerationPolicy.spam === 'prohibited' &&
-      isLikelySpam(text)
-    ) {
-      await warnMember(sock, remoteJid, sender, 'Spam is prohibited in this group', { messageKey: message.key });
+    if (violation) {
+      await enforceRuleViolation(sock, remoteJid, sender, { ...violation, messageKey: message.key });
       return;
     }
   }
