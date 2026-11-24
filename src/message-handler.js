@@ -42,7 +42,7 @@ import {
   endDirectGroupConversation
 } from './brain.js';
 
-import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport } from './owner-commands.js';
+import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport, parseVoiceInfoCommand } from './owner-commands.js';
 import { processIncomingMedia } from './media.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
@@ -369,6 +369,14 @@ export async function handleMessage(sock, message) {
     }
     // Only the verified owner can issue moderation commands from a private
     // voice note. The transcript must contain the explicit "in voice" marker.
+    if (isOwner && privateMedia?.kind === 'audio' && privateMedia.text) {
+      const infoCommand = parseVoiceInfoCommand(privateMedia.text);
+      if (infoCommand) {
+        await handleOwnerCommand(sock, remoteJid, infoCommand, prefix);
+        return;
+      }
+    }
+
     if (isOwner && privateMedia?.kind === 'audio' && privateMedia.text) {
       const voiceCommand = parseVoiceModerationCommand(privateMedia.text);
       if (voiceCommand?.matched) {
