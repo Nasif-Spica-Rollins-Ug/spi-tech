@@ -47,7 +47,7 @@ import { processIncomingMedia } from './media.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { isIdleConversationEligible } from './idle-policy.js';
-import { createVoiceNote } from './voice.js';
+import { sendTextAndVoiceReply } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 
@@ -80,43 +80,6 @@ export function isGenericVoiceReplyRequest(text) {
     || /^(say|read)\s+(it|that|this)\s+(again\s+)?(out loud|in\s+(?:the|your\s+)?voice)(\s+please)?$/.test(value)
     || /^speak(\s+please)?$/.test(value)
     || /^(please\s+)?use\s+(?:(?:the|your)\s+){0,2}(voice|audio)(\s+please)?$/.test(value);
-}
-
-async function sendVoiceReply(sock, remoteJid, text) {
-  try {
-    const audio = await createVoiceNote(text);
-    await sock.sendMessage(remoteJid, {
-      audio,
-      mimetype: 'audio/ogg; codecs=opus',
-      ptt: true
-    });
-    return true;
-  } catch (error) {
-    // The written answer has already been delivered. Do not send a duplicate
-    // text message if speech generation is temporarily unavailable.
-    console.error('Spi_tech voice reply failed:', error.message);
-    return false;
-  }
-}
-
-/**
- * Deliver every conversational answer in both modalities. Text is sent first
- * so a speech-provider outage never prevents the recipient from getting the
- * answer. Voice generation uses the exact same final answer.
- */
-export async function sendTextAndVoiceReply(sock, remoteJid, text, {
-  voiceSender = sendVoiceReply
-} = {}) {
-  const answer = String(text || '').trim();
-  if (!answer) return false;
-  await sock.sendMessage(remoteJid, { text: answer });
-  try {
-    await voiceSender(sock, remoteJid, answer);
-  } catch (error) {
-    // A failed speech attempt must never undo or obscure the written answer.
-    console.error('Spi_tech voice reply failed:', error.message);
-  }
-  return true;
 }
 
 function rememberLastReply(cache, key, text) {
