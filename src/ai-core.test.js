@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { diagnoseCoreCodePatch, formatAICoreProposalDiff, formatAICoreProposalNotification, formatAICoreStatus, parseAICoreTargetFiles, parseCoreCodePatch, parseCoreProposal } from './ai-core.js';
+import { clearAICoreProposalState, diagnoseCoreCodePatch, formatAICoreProposalDiff, formatAICoreProposalNotification, formatAICoreStatus, parseAICoreTargetFiles, parseCoreCodePatch, parseCoreProposal } from './ai-core.js';
 
 test('parses a valid JSON proposal', () => {
   const result = parseCoreProposal(JSON.stringify({
@@ -184,4 +184,28 @@ test('selects only exact existing source paths for patch context', () => {
   assert.equal(parseAICoreTargetFiles(JSON.stringify({ files: ['src/../../.env'] }), allowed), null);
   assert.equal(parseAICoreTargetFiles(JSON.stringify({ files: ['package.json'] }), allowed), null);
   assert.equal(parseAICoreTargetFiles(JSON.stringify({ files: ['src/index.js', 'src/index.js'] }), allowed), null);
+});
+
+test('clears proposal history and patches while preserving Core settings and audit history', () => {
+  const original = {
+    automaticPlanningEnabled: true,
+    nextId: 19,
+    proposalGeneration: 2,
+    proposals: [
+      { id: '18', status: 'rejected', codePreparation: { patch: 'sensitive saved diff' } },
+      { id: '17', status: 'approved_for_manual_work' }
+    ],
+    events: [{ type: 'previous_event', detail: 'Keep this audit record.' }],
+    lastProposalAt: '2026-11-20T10:00:00.000Z',
+    lastPlanningAttemptAt: '2026-11-20T10:00:00.000Z'
+  };
+  const cleared = clearAICoreProposalState(original, '2026-11-26T20:00:00.000Z');
+  assert.deepEqual(cleared.proposals, []);
+  assert.equal(cleared.nextId, 19);
+  assert.equal(cleared.proposalGeneration, 3);
+  assert.equal(cleared.automaticPlanningEnabled, true);
+  assert.equal(cleared.lastProposalAt, null);
+  assert.equal(cleared.lastPlanningAttemptAt, '2026-11-26T20:00:00.000Z');
+  assert.ok(cleared.events.some((event) => event.type === 'previous_event'));
+  assert.match(cleared.events[0].detail, /cleared 2 saved proposal/);
 });

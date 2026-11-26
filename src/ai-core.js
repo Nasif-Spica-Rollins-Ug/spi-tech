@@ -12,6 +12,7 @@ const DEFAULT_STATE = Object.freeze({
   version: 1,
   automaticPlanningEnabled: true,
   nextId: 1,
+  proposalGeneration: 0,
   proposals: [],
   events: [],
   lastProposalAt: null,
@@ -24,6 +25,7 @@ function normalizeState(value = {}) {
     ...value,
     automaticPlanningEnabled: true,
     nextId: Math.max(1, Number(value.nextId) || 1),
+    proposalGeneration: Math.max(0, Number(value.proposalGeneration) || 0),
     proposals: Array.isArray(value.proposals) ? value.proposals.slice(-MAX_PROPOSALS) : [],
     events: Array.isArray(value.events) ? value.events.slice(-MAX_EVENTS) : []
   };
@@ -83,6 +85,33 @@ export async function restartAICorePlanning() {
     };
   });
   return { restarted: true, restartedAt, state: await getAICoreState() };
+}
+
+// Clear saved proposal records without resetting IDs or AI Core configuration.
+// The generation counter prevents an in-flight planner from recreating a proposal
+// after the owner has cleared the slate.
+export function clearAICoreProposalState(value = {}, clearedAt = new Date().toISOString()) {
+  const state = normalizeState(value);
+  const clearedCount = state.proposals.length;
+  return {
+    ...state,
+    proposals: [],
+    proposalGeneration: state.proposalGeneration + 1,
+    lastProposalAt: null,
+    lastPlanningAttemptAt: clearedAt,
+    events: eventFor(state, 'proposals_cleared', `Owner cleared ${clearedCount} saved proposal(s), including decisions and prepared patches.`)
+  };
+}
+
+export async function clearAICoreProposals() {
+  const clearedAt = new Date().toISOString();
+  let clearedCount = 0;
+  await updateBotSettings((settings) => {
+    const state = normalizeState(settings.aiCore);
+    clearedCount = state.proposals.length;
+    return { ...settings, aiCore: clearAICoreProposalState(state, clearedAt) };
+  });
+  return { cleared: true, clearedCount, clearedAt, state: await getAICoreState() };
 }
 
 export function getAICoreIntervalMs() {
@@ -481,6 +510,7 @@ export function formatAICoreProposalDiff(proposal) {
 
 export async function createAICoreProposal() {
   const current = await getAICoreState();
+  const proposalGeneration = current.proposalGeneration;
   const recentTitles = current.proposals.slice(0, 8).map((item) => item.title);
   const systemPrompt = [
     'You are the planning component of Spi_tech, a WhatsApp assistant.',
@@ -523,6 +553,7 @@ export async function createAICoreProposal() {
   let savedProposal = null;
   await updateBotSettings((settings) => {
     const state = normalizeState(settings.aiCore);
+    if (state.proposalGeneration !== proposalGeneration) return settings;
     savedProposal = {
       id: String(state.nextId),
       ...parsed,
