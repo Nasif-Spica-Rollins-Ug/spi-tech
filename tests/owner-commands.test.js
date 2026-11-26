@@ -110,3 +110,9 @@ test('removes invisible formatting characters from copied WhatsApp commands', ()
 test('normalizes full-width command characters', () => {
   assert.equal(normalizeOwnerCommandText('ｃｏｒｅ　ｃｌｅａｒ　ｃｏｎｆｉｒｍ'), 'core clear confirm');
 });
+
+test('accepts clean as an AI Core clear mode alias', () => {
+  const parsed = parseOwnerCommand('core clean confirm');
+  assert.equal(parsed.action, 'core');
+  assert.deepEqual(parsed.args, ['clean', 'confirm']);
+});
