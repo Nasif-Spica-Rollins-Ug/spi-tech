@@ -116,7 +116,7 @@ export async function testAICorePatchInSandbox(patch) {
       '--exclude=.env', '--exclude=.env.*',
       '--exclude=auth_info', '--exclude=data',
       '--exclude=node_modules', '--exclude=.git',
-      'package.json', 'src'
+      'package.json', 'src', 'tests'
     ], { cwd: process.cwd(), timeout: 30000, maxBuffer: 1024 * 1024 });
 
     const render = new Render();
