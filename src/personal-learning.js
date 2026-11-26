@@ -23,6 +23,7 @@ const CATEGORY_PATTERNS = {
 export function normalizeLearningNumber(value) {
   let digits = String(value || '').replace(/:\d+(?=@)/, '').replace(/\D/g, '');
   if (digits.startsWith('2560')) digits = '256' + digits.slice(4);
+  else if (digits.startsWith('0') && digits.length === 10) digits = '256' + digits.slice(1);
   return digits;
 }
 
