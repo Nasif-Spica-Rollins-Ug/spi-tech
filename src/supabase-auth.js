@@ -71,7 +71,7 @@ export async function useSupabaseAuthState(pool, folder = './auth_info') {
       await Promise.all(ids.map(async (id) => {
         let value = await readData(type + '-' + id + '.json');
         if (type === 'app-state-sync-key' && value) {
-          value = proto.Message.AppStateSyncKeyData.fromObject(value);
+          value = proto.Message.AppStateSyncKeyData.create(value);
         }
         data[id] = value;
       }));
