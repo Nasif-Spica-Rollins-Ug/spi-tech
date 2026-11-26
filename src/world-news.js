@@ -10,6 +10,8 @@ let lastRequestAt = 0;
 
 const FOOTBALL_COMPETITION_TERMS = /\b(?:football|soccer|uefa|fifa|premier league|champions league|europa league|conference league|la liga|bundesliga|serie a|ligue 1|fa cup|carabao cup|efl cup|afcon|caf champions league|club world cup)\b/i;
 const FOOTBALL_CLUB_TERMS = /\b(?:ajax|dinamo zagreb|bayer leverkusen|leverkusen|thun|arsenal|chelsea|liverpool|manchester city|manchester united|man city|man utd|barcelona|real madrid|bayern munich|bayern|borussia dortmund|dortmund|paris saint germain|\bpsg\b|juventus|inter milan|ac milan|napoli|roma|tottenham|newcastle united|atletico madrid|benfica|porto|sporting lisbon|celtic|rangers|galatasaray|fenerbahce|besiktas|rb leipzig|eintracht frankfurt|atalanta|fiorentina|sevilla|valencia|villarreal|monaco|marseille|lyon|psv|feyenoord|club brugge|anderlecht|young boys|basel|red bull salzburg|shakhtar donetsk|dynamo kyiv|dinamo kiev)\b/i;
+const FOOTBALL_NEWS_TERMS = /\\b(?:football|soccer|transfer window|transfer news|footballer|striker|midfielder|goalkeeper|premier league|champions league|afcon|caf champions league|world cup qualifiers|football club|football federation|coach sacked|manager sacked)\\b/i;
+
 
 /**
  * Personal alert preference: exclude association-football news/trends while
