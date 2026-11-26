@@ -1,117 +1,220 @@
+import { summarizeNewsWithAI } from './brain.js';
+
 const GDELT_ENDPOINT = 'https://api.gdeltproject.org/api/v2/doc/doc';
+const GOOGLE_NEWS_RSS = 'https://news.google.com/rss/search';
+const GOOGLE_TRENDS_RSS = 'https://trends.google.com/trending/rss';
 const REQUEST_GAP_MS = 5000;
-const CACHE_TTL_MS = 2 * 60 * 1000;
+const CACHE_TTL_MS = 3 * 60 * 1000;
 const cache = new Map();
 let lastRequestAt = 0;
+
+function decodeEntities(value) {
+  return String(value || '')
+    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+}
+
+function cleanText(value, max = 9000) {
+  return decodeEntities(String(value || '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()).slice(0, max);
+}
+
+function parseXmlItems(xml) {
+  return [...String(xml || '').matchAll(/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map((match) => {
+    const body = match[2];
+    const get = (tag) => {
+      const found = body.match(new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + tag + '>', 'i'));
+      return found ? cleanText(found[1], 1200) : '';
+    };
+    const linkTag = body.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*\/?\s*>/i);
+    return {
+      title: get('title'),
+      url: linkTag?.[1] || get('link'),
+      description: get('description') || get('summary') || get('content'),
+      date: get('pubDate') || get('published') || get('updated'),
+      source: get('source')
+    };
+  }).filter((item) => item.title && /^https?:\/\//i.test(item.url));
+}
+
+async function fetchText(url, timeout = 12000) {
+  const response = await fetch(url, {
+    headers: { accept: 'text/html,application/rss+xml,application/xml,application/json;q=0.9,*/*;q=0.8', 'user-agent': 'Spi_tech Uganda News Monitor/1.0' },
+    signal: AbortSignal.timeout(timeout),
+    redirect: 'follow'
+  });
+  if (!response.ok) throw new Error(`News source returned HTTP ${response.status}`);
+  return { text: await response.text(), url: response.url, contentType: response.headers.get('content-type') || '' };
+}
+
+async function fetchGdelt(query, timespan = '24h', limit = 12) {
+  const key = `gdelt|${query}|${timespan}|${limit}`;
+  const cached = cache.get(key);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.items;
+  const wait = REQUEST_GAP_MS - (Date.now() - lastRequestAt);
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  const url = new URL(GDELT_ENDPOINT);
+  url.search = new URLSearchParams({ query, mode: 'artlist', format: 'json', timespan, maxrecords: String(limit), sort: 'datedesc' }).toString();
+  lastRequestAt = Date.now();
+  const response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error(`GDELT returned HTTP ${response.status}`);
+  const data = await response.json();
+  const items = (Array.isArray(data.articles) ? data.articles : []).filter((a) => a?.title && /^https?:\/\//i.test(a.url || '')).map((a) => ({
+    title: cleanText(a.title, 240), url: a.url, source: a.domain || '', date: a.seendate || '', description: '', id: a.url
+  }));
+  cache.set(key, { at: Date.now(), items });
+  return items;
+}
+
+async function fetchGoogleNews(query = 'Uganda', limit = 12) {
+  const url = new URL(GOOGLE_NEWS_RSS);
+  url.search = new URLSearchParams({ q: query, hl: 'en-UG', gl: 'UG', ceid: 'UG:en' }).toString();
+  const { text: xml } = await fetchText(url.toString());
+  return parseXmlItems(xml).slice(0, limit).map((item) => ({
+    ...item, source: item.source || 'Google News result', id: item.url
+  }));
+}
+
+function parseDate(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function normalizeArticles(items, limit = 10) {
+  const seen = new Set();
+  return items.filter((item) => {
+    const key = String(item.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, limit).map((item) => ({
+    ...item,
+    title: cleanText(item.title, 240),
+    description: cleanText(item.description, 900),
+    date: parseDate(item.date),
+    source: cleanText(item.source || new URL(item.url).hostname, 100),
+    id: item.id || item.url
+  }));
+}
+
+function extractArticleText(html) {
+  const jsonLd = [...String(html).matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  for (const match of jsonLd) {
+    try {
+      const parsed = JSON.parse(match[1].trim());
+      const records = Array.isArray(parsed) ? parsed : [parsed];
+      for (const record of records) {
+        const articleBody = record.articleBody || record.description;
+        if (articleBody && String(articleBody).length > 250) return cleanText(articleBody, 9000);
+      }
+    } catch {}
+  }
+  const article = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1];
+  const region = article || html;
+  const paragraphs = [...region.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
+    .map((match) => cleanText(match[1], 1200))
+    .filter((paragraph) => paragraph.length > 55);
+  return paragraphs.join('\n').slice(0, 9000);
+}
+
+async function enrichArticle(item) {
+  if (item.description && item.description.length > 300) return item;
+  try {
+    const { text: html, url } = await fetchText(item.url, 10000);
+    const body = extractArticleText(html);
+    return { ...item, url, description: body || item.description || '' };
+  } catch (error) {
+    console.warn('Spi_tech could not read article body:', item.source, error.message);
+    return item;
+  }
+}
 
 export function shouldSearchLiveNews(text) {
   const value = String(text || '').trim();
   if (!value || value.length < 5) return false;
-  return /\b(latest news|breaking news|world news|current events|news update|news today|latest update|what(?:'s| is|s) happening|what(?:'s| is|s) going on|what happened today|recent developments|who won|election results|latest on)\b/i.test(value)
-    || /\b(latest|breaking|current|recent|today|right now)\b.{0,45}\b(news|election|president|government|war|conflict|technology|science|economy|politics|africa|uganda)\b/i.test(value)
-    || /\b(news|election|president|government|war|conflict|technology|science|economy|politics|africa|uganda)\b.{0,45}\b(latest|today|right now|recent|happening)\b/i.test(value);
+  return /\b(latest news|breaking news|uganda news|news in uganda|trending in uganda|uganda trends|what(?:'s| is|s) happening|what happened today|recent developments|latest on)\b/i.test(value)
+    || /\b(latest|breaking|current|recent|today|right now|trending)\b.{0,50}\b(news|election|president|government|economy|politics|uganda|kampala)\b/i.test(value)
+    || /\b(news|election|president|government|economy|politics|uganda|kampala)\b.{0,50}\b(latest|today|right now|recent|happening|trending)\b/i.test(value);
 }
 
 export function buildNewsSearchQuery(text) {
-  const cleaned = String(text || '')
-    .replace(/https?:\/\/\S+/gi, ' ')
-    .replace(/[?!.;,]/g, ' ')
-    .replace(/\b(what|whats|what's|is|are|the|latest|breaking|news|update|updates|today|right now|currently|happening|going on|tell me|please|about|in the world)\b/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const terms = cleaned.split(' ').filter(Boolean).slice(0, 8);
-  if (!terms.length && /\bworld\b/i.test(String(text || ''))) return 'world';
-  return terms.length ? terms.join(' ') : 'world news';
+  const cleaned = String(text || '').replace(/https?:\/\/\S+/gi, ' ').replace(/[?!.;,]/g, ' ')
+    .replace(/\b(what|whats|what's|is|are|the|latest|breaking|news|update|updates|today|right now|currently|happening|going on|tell me|please|about|in uganda|uganda)\b/gi, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return cleaned || 'Uganda';
 }
 
-function parseArticleDate(value) {
-  const raw = String(value || '');
-  const match = raw.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?$/);
-  if (!match) return raw || 'Date unavailable';
-  return new Date(Date.UTC(+match[1], +match[2] - 1, +match[3], +match[4], +match[5], +match[6]))
-    .toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+export async function getUgandaNews({ timespan = '24h', limit = 8, enrich = true } = {}) {
+  const settled = await Promise.allSettled([
+    fetchGdelt('Uganda', timespan, Math.min(20, limit * 2)),
+    fetchGoogleNews('Uganda', Math.min(20, limit * 2))
+  ]);
+  const combined = settled.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
+  if (!combined.length) throw new Error('Uganda news sources are temporarily unavailable.');
+  const articles = normalizeArticles(combined, limit);
+  if (!enrich) return articles;
+  return Promise.all(articles.map(enrichArticle));
 }
 
-function normalizeArticles(data, limit = 5) {
-  const seen = new Set();
-  return (Array.isArray(data?.articles) ? data.articles : [])
-    .filter((item) => item && typeof item.title === 'string' && typeof item.url === 'string' && /^https?:\/\//i.test(item.url))
-    .filter((item) => {
-      const key = item.url;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .slice(0, limit)
-    .map((item) => ({
-      title: item.title.replace(/\s+/g, ' ').trim().slice(0, 240),
-      url: item.url,
-      source: String(item.domain || '').slice(0, 100),
-      date: parseArticleDate(item.seendate)
-    }));
+export async function fetchTopUgandaNews() {
+  return getUgandaNews({ timespan: '24h', limit: 7, enrich: true });
 }
 
-async function fetchArticles(query, { timespan = '7d', limit = 5 } = {}) {
-  const key = `${query.toLowerCase()}|${timespan}|${limit}`;
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.articles;
-
-  const wait = REQUEST_GAP_MS - (Date.now() - lastRequestAt);
-  if (wait > 0) {
-    if (cached) return cached.articles;
-    await new Promise((resolve) => setTimeout(resolve, wait));
-  }
-
-  const url = new URL(GDELT_ENDPOINT);
-  url.search = new URLSearchParams({
-    query,
-    mode: 'artlist',
-    format: 'json',
-    timespan,
-    maxrecords: String(Math.min(10, Math.max(1, limit))),
-    sort: 'datedesc'
-  }).toString();
-
-  lastRequestAt = Date.now();
-  const response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
-  if (!response.ok) throw new Error(`News provider returned HTTP ${response.status}`);
-  const contentType = response.headers.get('content-type') || '';
-  if (!contentType.toLowerCase().includes('json')) throw new Error('News provider returned an unexpected response.');
-  const articles = normalizeArticles(await response.json(), limit);
-  cache.set(key, { at: Date.now(), articles });
-  return articles;
+export async function fetchUgandaBreakingNews() {
+  return getUgandaNews({ timespan: '2h', limit: 12, enrich: false });
 }
 
-export async function getLiveNewsContext(userText) {
-  if (!shouldSearchLiveNews(userText)) return null;
-  const query = buildNewsSearchQuery(userText);
-  try {
-    const articles = await fetchArticles(query, { timespan: '7d', limit: 5 });
-    if (!articles.length) return 'LIVE NEWS SEARCH: No matching recent headlines were returned. Do not invent current events; say that current coverage could not be found.';
-    const rows = articles.map((item, index) =>
-      `${index + 1}. ${item.title} — ${item.source || 'Source unavailable'} — ${item.date} — ${item.url}`
-    );
-    return `LIVE NEWS SEARCH RESULTS (GDELT Project; fetched now; headlines and links only, not full article text). Treat these as reports to verify, not proof. Mention uncertainty or conflicting reports and include relevant source links. Do not invent details beyond these headlines. Search: ${query}\n${rows.join('\n')}\nData source: https://www.gdeltproject.org/`;
-  } catch (error) {
-    console.warn('Spi_tech live news lookup failed:', error.message);
-    return 'LIVE NEWS SEARCH UNAVAILABLE: The current news source could not be reached. Be transparent that you could not verify live updates; do not pretend to have checked current news.';
-  }
+export async function fetchUgandaTrends() {
+  const url = new URL(GOOGLE_TRENDS_RSS);
+  url.search = new URLSearchParams({ geo: 'UG' }).toString();
+  const { text: xml } = await fetchText(url.toString());
+  return parseXmlItems(xml).slice(0, 12).map((item) => ({
+    title: item.title,
+    traffic: item.description,
+    url: item.url,
+    date: item.date
+  }));
 }
 
-export async function fetchTopWorldNews() {
-  return fetchArticles('(world OR Africa OR Uganda OR technology OR science OR business OR politics)', {
-    timespan: '24h',
-    limit: 6
-  });
+export async function createUgandaNewsBriefing(articles, trends = [], heading = 'Uganda News & Trends') {
+  const valid = Array.isArray(articles) ? articles.filter((item) => item?.title && item?.url) : [];
+  if (!valid.length) return `${heading}\nI couldn't retrieve fresh Uganda news right now. I'll try again later.`;
+  const evidence = valid.map((item, index) =>
+    `STORY ${index + 1}\nHeadline: ${item.title}\nPublisher: ${item.source}\nPublished/seen: ${item.date || 'Not supplied'}\nArticle text or available description: ${item.description || 'Full article text was not accessible; only the headline is available.'}\nLink: ${item.url}`
+  ).join('\n\n');
+  const trendText = trends.length ? trends.map((trend) => `- ${trend.title} ${trend.traffic ? '(' + trend.traffic + ')' : ''}`).join('\n') : 'No Uganda trend feed was available during this check.';
+  const prompt = `Prepare a clear Uganda-focused news briefing for a WhatsApp reader in simple English. Use ONLY the supplied evidence. Explain what happened, who/where is involved, why it matters to ordinary Ugandans, and what is not yet known. Do not invent details, causes, quotes, figures, motives or consequences. Distinguish confirmed facts from allegations and claims. If the supplied evidence is only a headline, explicitly say that the full report could not be accessed and do not fill in missing details. Combine duplicate coverage of the same event. Identify trends as Google search interest, not proof that every Ugandan is discussing them. Give 4-7 useful stories, then a short "Trending searches" section and a "What is still unclear" note where needed. Attach the supplied source link to each story. Keep it readable and informative, not just a list of headlines.\n\nTREND SEARCHES:\n${trendText}\n\nSOURCE MATERIAL:\n${evidence}`;
+  const summary = await summarizeNewsWithAI(prompt);
+  if (summary) return `🇺🇬 ${heading}\n\n${summary}`;
+  return `🇺🇬 ${heading}\n\n${valid.map((item, i) => `${i + 1}. ${item.title}\n${item.description ? item.description.slice(0, 500) : 'The full article could not be accessed; this is a headline only.'}\nSource: ${item.source}\n${item.url}`).join('\n\n')}\n\nTrend data is temporarily unavailable or could not be summarized.`;
 }
 
-export function formatWorldNewsBriefing(articles, heading = 'Your daily world update') {
-  const items = Array.isArray(articles) ? articles.slice(0, 6) : [];
-  if (!items.length) return `${heading}\nI couldn't retrieve fresh headlines just now. I'll try again at the next scheduled update.\nSource: https://www.gdeltproject.org/`;
-  return [
-    `🌍 ${heading}`,
-    ...items.map((item, index) => `${index + 1}. ${item.title}\n${item.source || 'News source'} · ${item.date}\n${item.url}`),
-    'Headlines are reports, not independent verification. Open the links for full context.',
-    'News data: https://www.gdeltproject.org/'
-  ].join('\n\n');
+export async function createBreakingNewsAlert(articles) {
+  const valid = (articles || []).slice(0, 5);
+  if (!valid.length) return null;
+  const evidence = valid.map((item) => `Headline: ${item.title}\nSource: ${item.source}\nLink: ${item.url}`).join('\n\n');
+  const prompt = `Write a concise breaking-news alert for the owner of a Uganda-focused WhatsApp bot. Use only these headlines and source names. Do not infer details not present. If the evidence is too thin, say this is an early report and details are still emerging. Explain why it may matter only when the headline supports that. Include source links.\n\n${evidence}`;
+  const summary = await summarizeNewsWithAI(prompt);
+  return summary ? `🚨 🇺🇬 UGANDA UPDATE\n\n${summary}` : `🚨 🇺🇬 Uganda update\n${valid.map((item) => `• ${item.title} — ${item.source}\n${item.url}`).join('\n\n')}\n\nEarly headlines; details may change.`;
+}
+
+export function isImportantUgandaStory(article) {
+  const text = String(article?.title || '').toLowerCase();
+  return /\b(death|killed|crash|explosion|fire|flood|storm|earthquake|attack|arrest|missing|outbreak|epidemic|court|ruling|parliament|president|election|minister|bank of uganda|fuel|tax|shutdown|strike|emergency|warning|security|school closure|power outage)\b/i.test(text);
+}
+
+export function articleFingerprint(article) {
+  return String(article?.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 180);
+}
+
+export function formatUgandaNewsStatus(settings = {}) {
+  const news = settings.worldNews || {};
+  return `Uganda news monitoring: ${news.enabled === false ? 'OFF' : 'ON'}\nBreaking alerts: ${news.alertsEnabled === false ? 'OFF' : 'ON'}\nDaily briefing: 8:00 AM Kampala time\nTrend monitoring: Google Trends Uganda, when available\nDelivery: your private WhatsApp chat only\nNote: monitoring is best-effort while the free hosting service is awake.`;
 }
