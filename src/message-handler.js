@@ -51,6 +51,7 @@ import { isIdleConversationEligible } from './idle-policy.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
+import { getLiveNewsContext } from './world-news.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const bool = (value) => String(value).toLowerCase() === 'true';
@@ -422,6 +423,8 @@ export async function handleMessage(sock, message) {
     }
 
     if (!privateText) return;
+    const privateNewsContext = await getLiveNewsContext(privateText);
+    if (privateNewsContext) privateText = `${privateText}\n\n${privateNewsContext}`;
     if (isPersonalLearningOwnerMessage(message) && personalLearningText && !personalLearningText.startsWith(prefix)) {
       await learnPersonalStyleFromMessage(personalLearningText);
     }
@@ -651,7 +654,8 @@ export async function handleMessage(sock, message) {
         });
       }
 
-      const answer = await think(remoteJid, question);
+      const newsContext = await getLiveNewsContext(question);
+      const answer = await think(remoteJid, newsContext ? `${question}\n\n${newsContext}` : question);
       if (answer) return sendReplyByMode(sock, remoteJid, answer, incomingMedia?.kind === 'audio' ? 'voice' : 'text');
       return;
     }
@@ -889,6 +893,8 @@ export async function handleMessage(sock, message) {
       : text;
 
     console.log('Spi_tech: responding to a name mention, detected question, or voice request.');
+    const newsContext = await getLiveNewsContext(cleaned || text);
+    if (newsContext) rememberGroupMessage(remoteJid, newsContext, 'Live news search');
     let answer;
     if (voiceRequested && isGenericVoiceReplyRequest(personalLearningText)) {
       answer = lastGroupReplies.get(groupReplyKey) || 'Sure — what would you like me to say?';
