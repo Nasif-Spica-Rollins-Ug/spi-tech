@@ -6,7 +6,7 @@ import {
 } from './store.js';
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
-import { fetchTopUgandaNews, fetchUgandaTrends, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
+import { fetchTopUgandaNews, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
 import { getAICoreState, createAICoreProposal, clearAICoreProposals, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, queueAICoreProposalPreparation, restartAICorePlanning } from './ai-core.js';
 
 
@@ -503,36 +503,20 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
         ...current,
         worldNews: { ...(current.worldNews || {}), alertsEnabled: enabled }
       }));
-      await send(sock, chat, `Uganda breaking-news and trend alerts are now ${enabled ? 'ON' : 'OFF'}.`);
+      await send(sock, chat, `Uganda reported-news alerts are now ${enabled ? 'ON' : 'OFF'}.`);
       return true;
     }
     if (mode === 'now') {
       try {
-        const [articles, trends] = await Promise.all([
-          fetchTopUgandaNews(),
-          fetchUgandaTrends().catch((error) => { console.warn('Uganda trends unavailable:', error.message); return []; })
-        ]);
-        await send(sock, chat, await createUgandaNewsBriefing(articles, trends, 'Uganda news — on demand'));
+        const articles = await fetchTopUgandaNews();
+        await send(sock, chat, await createUgandaNewsBriefing(articles, 'Uganda news — on demand'));
       } catch (error) {
         console.error('Owner requested Uganda news briefing failed:', error.message);
         await send(sock, chat, 'I could not retrieve fresh Uganda news right now. Please try again shortly.');
       }
       return true;
     }
-    if (mode === 'trends') {
-      try {
-        const trends = await fetchUgandaTrends();
-        const lines = trends.map((item, index) => `${index + 1}. ${item.title}${item.traffic ? ' — ' + item.traffic : ''}`).join('\n');
-        await send(sock, chat, lines
-          ? `📈 Google search trends in Uganda\nThese are search-interest signals, not proof of public opinion.\n\n${lines}\n\nhttps://trends.google.com/trending?geo=UG`
-          : 'No Uganda trend results were returned right now.');
-      } catch (error) {
-        console.error('Owner requested Uganda trends failed:', error.message);
-        await send(sock, chat, 'Uganda trend data is temporarily unavailable.');
-      }
-      return true;
-    }
-    await send(sock, chat, `Use: ${prefix}news status|on|off|now|trends|alerts on|alerts off`);
+    await send(sock, chat, `Use: ${prefix}news status|on|off|now|alerts on|alerts off`);
     return true;
   }
   if (action === 'help') {
