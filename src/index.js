@@ -159,7 +159,7 @@ const ownerGreetingTimer = setInterval(async () => {
   if (!sock || !isConnected || ownerGreetingRunning || shuttingDown) return;
   ownerGreetingRunning = true;
   try {
-    const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\\D/g, '');
+    const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
     if (ownerNumber.length < 7 || ownerNumber.length > 15) return;
     const sent = await processOwnerGreeting(sock, getOwnerChatJid(sock, ownerNumber));
     if (sent) console.info('Spi_tech sent a personal owner greeting.');
@@ -512,7 +512,7 @@ async function startWhatsApp() {
 
       for (const message of incoming) {
         try {
-          const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\\D/g, '');
+          const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
           const ownerChatJid = findOwnerPrivateChatJid(message, ownerNumber);
           if (ownerChatJid) {
             currentSock.spiTechOwnerChatJid = ownerChatJid;
