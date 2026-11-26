@@ -10,7 +10,7 @@ import { fetchTopUgandaNews, fetchUgandaTrends, createUgandaNewsBriefing, format
 import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus } from './ai-core.js';
 
 
-const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); return number; };
+const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); else if (number.startsWith('0') && number.length === 10) number = '256' + number.slice(1); return number; };
 const phoneJid = (value) => {
   let number = digits(value);
   if (number.startsWith('2560')) number = '256' + number.slice(4);
