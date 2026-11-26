@@ -44,7 +44,8 @@ const PORT = process.env.PORT || 3000;
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '')
   .replace(/\D/g, '');
 
-const logger = pino({ level: 'info' });
+// Baileys info/debug logs can dump Signal session internals. Keep protocol logs at warn.
+const logger = pino({ level: process.env.BAILEYS_LOG_LEVEL || 'warn' });
 app.use(express.json({ limit: '16kb' }));
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
