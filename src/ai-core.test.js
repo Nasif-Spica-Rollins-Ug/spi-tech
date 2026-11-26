@@ -144,14 +144,14 @@ test('diagnoses unsafe and out-of-context patch targets explicitly', () => {
     '@@ -1 +1 @@',
     '-old',
     '+new'
-  ].join('\\n');
+  ].join('\n');
   const response = JSON.stringify({ patch, summary: 'Update example.', risk: 'Low.' });
   assert.deepEqual(diagnoseCoreCodePatch(response, ['src/other.js']), {
     ok: false,
     reason: 'patch_targets_file_outside_selected_context'
   });
   assert.equal(diagnoseCoreCodePatch(JSON.stringify({
-    patch: 'diff --git a/.env b/.env\\n--- a/.env\\n+++ b/.env\\n@@ -1 +1 @@\\n-a\\n+b',
+    patch: 'diff --git a/.env b/.env\n--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b',
     summary: 'Unsafe.',
     risk: 'Unsafe.'
   })).reason, 'invalid_diff_headers_or_unsafe_paths');
