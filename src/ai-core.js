@@ -95,7 +95,10 @@ export async function claimAICorePlanningWindow(now = Date.now()) {
 
 export async function getAICoreProposalsNeedingPreparation() {
   const state = await getAICoreState();
-  return state.proposals.filter((proposal) => proposal.status === 'proposed');
+  return state.proposals.filter((proposal) =>
+    proposal.status === 'proposed'
+    || (proposal.status === 'preparing_code' && Date.now() - new Date(proposal.codePreparation?.startedAt || 0).getTime() > 15 * 60 * 1000)
+  );
 }
 
 export async function queueAICoreProposalPreparation(id) {
@@ -244,7 +247,7 @@ export async function prepareAICoreProposal(id) {
   await updateBotSettings((settings) => {
     const current = normalizeState(settings.aiCore);
     const proposals = current.proposals.map((item) => item.id === wanted
-      ? { ...item, status: 'preparing_code', codePreparation: { status: 'running', startedAt: new Date().toISOString() } }
+      ? { ...item, status: 'preparing_code', codePreparation: { ...(item.codePreparation || {}), status: 'running', startedAt: new Date().toISOString() } }
       : item);
     return { ...settings, aiCore: { ...current, proposals, events: eventFor(current, 'code_preparation_started', `Preparing patch for proposal ${wanted}.`) } };
   });
