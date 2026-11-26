@@ -5,7 +5,7 @@ import * as baileys from '@whiskeysockets/baileys';
 import { Pool } from 'pg';
 import { registerDashboardRoutes } from './dashboard.js';
 import { reconnectDelay } from './reliability.js';
-import { closeStore } from './store.js';
+import { closeStore, getBotSettings, updateBotSettings } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
 
 import {
@@ -15,6 +15,7 @@ import {
 } from './message-handler.js';
 import { processProactiveCheckins } from './checkins.js';
 import { processDueSuspensions } from './moderation.js';
+import { fetchTopWorldNews, formatWorldNewsBriefing } from './world-news.js';
 
 const makeWASocket =
   typeof baileys.default === 'function'
@@ -134,6 +135,47 @@ const proactiveCheckinTimer = setInterval(async () => {
   }
 }, 30 * 60 * 1000);
 proactiveCheckinTimer.unref?.();
+ 
+// Best-effort daily world-news briefing to the verified owner only.
+// The free Render web service may sleep, so this timer cannot guarantee delivery
+// if the service is asleep at the scheduled time.
+let worldNewsRunning = false;
+const worldNewsTimer = setInterval(async () => {
+  if (!sock || !isConnected || worldNewsRunning || shuttingDown) return;
+  worldNewsRunning = true;
+  try {
+    const settings = await getBotSettings();
+    if (settings.worldNews?.enabled === false) return;
+    const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\\D/g, '');
+    if (ownerNumber.length < 7 || ownerNumber.length > 15) return;
+
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Kampala',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    }).formatToParts(new Date());
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    const localDate = `${values.year}-${values.month}-${values.day}`;
+    if (Number(values.hour) < 8 || settings.worldNews?.lastBriefingDate === localDate) return;
+
+    const articles = await fetchTopWorldNews();
+    if (!articles.length) return;
+    await sock.sendMessage(`${ownerNumber}@s.whatsapp.net`, {
+      text: formatWorldNewsBriefing(articles)
+    });
+    await updateBotSettings((current) => ({
+      ...current,
+      worldNews: { ...(current.worldNews || {}), enabled: true, lastBriefingDate: localDate }
+    }));
+    console.info('Spi_tech sent the daily world-news briefing to its owner.');
+  } catch (error) {
+    recordRuntimeError('World-news briefing', error);
+  } finally {
+    worldNewsRunning = false;
+  }
+}, 60 * 1000);
+worldNewsTimer.unref?.();
+
 
 function scheduleReconnect(delay = null) {
   if (reconnectTimer || shuttingDown) return;
@@ -347,6 +389,7 @@ async function shutdown(signal) {
   console.log(`Spi_tech received ${signal}; shutting down cleanly.`);
   if (reconnectTimer) clearTimeout(reconnectTimer);
   clearInterval(proactiveCheckinTimer);
+  clearInterval(worldNewsTimer);
   clearInterval(suspensionTimer);
   clearIdleTimers();
   try { sock?.end?.(new Error(`Process shutdown: ${signal}`)); } catch (error) {
