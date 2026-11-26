@@ -94,14 +94,14 @@ test('routes the exact AI Core clear confirmation command', () => {
 });
 
 test('routes AI Core clear when WhatsApp inserts non-breaking spaces', () => {
-  assert.deepEqual(parseOwnerCommand('core\\u00a0clear\\u00a0confirm'), {
+  assert.deepEqual(parseOwnerCommand('core\u00a0clear\u00a0confirm'), {
     action: 'core',
     args: ['clear', 'confirm']
   });
 });
 
 test('removes invisible formatting characters from copied WhatsApp commands', () => {
-  assert.deepEqual(parseOwnerCommand('core\\u200b clear\\u2060 confirm'), {
+  assert.deepEqual(parseOwnerCommand('core\u200b clear\u2060 confirm'), {
     action: 'core',
     args: ['clear', 'confirm']
   });
