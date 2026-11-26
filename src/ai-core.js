@@ -93,6 +93,28 @@ export async function claimAICorePlanningWindow(now = Date.now()) {
   return true;
 }
 
+export async function getAICoreProposalsNeedingPreparation() {
+  const state = await getAICoreState();
+  return state.proposals.filter((proposal) => proposal.status === 'proposed');
+}
+
+export async function queueAICoreProposalPreparation(id) {
+  const wanted = String(id || '').trim();
+  if (!wanted) return null;
+  let queued = null;
+  await updateBotSettings((settings) => {
+    const current = normalizeState(settings.aiCore);
+    const proposals = current.proposals.map((proposal) => {
+      if (proposal.id !== wanted || !['proposed', 'code_preparation_failed'].includes(proposal.status)) return proposal;
+      queued = { ...proposal, status: 'proposed' };
+      return queued;
+    });
+    if (!queued) return settings;
+    return { ...settings, aiCore: { ...current, proposals, events: eventFor(current, 'code_preparation_queued', `Proposal ${wanted} queued for isolated testing.`) } };
+  });
+  return queued;
+}
+
 export async function getPendingAICoreNotifications() {
   const state = await getAICoreState();
   return state.proposals.filter((proposal) =>
