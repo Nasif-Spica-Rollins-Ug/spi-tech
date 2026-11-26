@@ -45,3 +45,8 @@ test('learning accumulates durable behaviour statistics and creates a usable sum
   assert.match(summary, /jst/);
   assert.doesNotMatch(summary, /missed you/);
 });
+
+test('normalizes local Ugandan owner numbers to international format', () => {
+  assert.equal(normalizeLearningNumber('0703294413'), '256703294413');
+  assert.equal(normalizeLearningNumber('256703294413'), '256703294413');
+});
