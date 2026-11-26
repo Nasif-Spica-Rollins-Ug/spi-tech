@@ -1,45 +1,53 @@
 import { getBotSettings, updateBotSettings } from './store.js';
 
-export const OWNER_GREETING_INTERVAL_MS = 24 * 60 * 60 * 1000;
-export const OWNER_GREETING_HOUR_KAMPALA = 9;
+export const OWNER_GREETING_MIN_INTERVAL_MS = 36 * 60 * 60 * 1000;
+export const OWNER_GREETING_MAX_INTERVAL_MS = 5 * 24 * 60 * 60 * 1000;
+export const OWNER_GREETING_QUIET_PERIOD_MS = 24 * 60 * 60 * 1000;
 
 const GREETINGS = [
-  'Good morning 😊 Just checking on you. How are you doing today?',
-  'Morning! Hope you woke up feeling good. What’s on your mind today?',
-  'Heyy, good morning ❤️ How’s life treating you today?',
-  'Morning boss 😄 Just dropping by to see how you’re doing. All good?',
-  'Good morning! Remember to take it easy and look after yourself today.',
-  'Hey you 😊 How are things going? Anything exciting happening today?',
-  'Morning! Sending a little positive energy your way. How are you feeling?',
-  'Good morning ❤️ Hope today brings you something worth smiling about.'
+  'Hey 😊 Just checking on you. How are you doing?',
+  'A little hello from me ❤️ How have things been?',
+  'Hey boss 😄 What’s happening in your world today?',
+  'Just passing by to see how you’re holding up. All good?',
+  'Hope life’s being kind to you. How are you feeling?',
+  'Hey you 😊 Anything interesting going on lately?',
+  'Checking in, not disturbing 😌 How’s your day treating you?',
+  'Just wanted to remind you to take care of yourself. How are you?'
 ];
+
+export function getNextOwnerGreetingAt(from = new Date(), random = Math.random) {
+  const base = new Date(from).getTime();
+  if (!Number.isFinite(base)) throw new TypeError('A valid owner greeting reference time is required.');
+  const sample = Number(random());
+  const bounded = Number.isFinite(sample) ? Math.min(0.999999999, Math.max(0, sample)) : 0.5;
+  const delay = OWNER_GREETING_MIN_INTERVAL_MS
+    + Math.floor(bounded * (OWNER_GREETING_MAX_INTERVAL_MS - OWNER_GREETING_MIN_INTERVAL_MS + 1));
+  return new Date(base + delay).toISOString();
+}
 
 export function isOwnerGreetingDue({
   lastActivityAt = null,
   lastSentAt = null,
+  nextCheckInAt = null,
   now = new Date()
 } = {}) {
   const current = new Date(now).getTime();
-  if (!Number.isFinite(current)) return false;
-
-  const localParts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Africa/Kampala',
-    hour: '2-digit',
-    hourCycle: 'h23'
-  }).formatToParts(new Date(current));
-  const localHour = Number(localParts.find((part) => part.type === 'hour')?.value);
-  if (!Number.isFinite(localHour) || localHour < OWNER_GREETING_HOUR_KAMPALA) return false;
+  if (!Number.isFinite(current) || !nextCheckInAt) return false;
+  const next = new Date(nextCheckInAt).getTime();
+  if (!Number.isFinite(next) || current < next) return false;
 
   const activity = lastActivityAt ? new Date(lastActivityAt).getTime() : 0;
   const sent = lastSentAt ? new Date(lastSentAt).getTime() : 0;
-  if (lastActivityAt && (!Number.isFinite(activity) || current - activity < OWNER_GREETING_INTERVAL_MS)) return false;
-  if (lastSentAt && (!Number.isFinite(sent) || current - sent < OWNER_GREETING_INTERVAL_MS)) return false;
+  if (!Number.isFinite(activity) || !lastActivityAt || current - activity < OWNER_GREETING_QUIET_PERIOD_MS) return false;
+  if (lastSentAt && (!Number.isFinite(sent) || current - sent < OWNER_GREETING_QUIET_PERIOD_MS)) return false;
   return true;
 }
 
 export function createOwnerGreeting(previousGreeting = null, random = Math.random) {
   const choices = GREETINGS.filter((greeting) => greeting !== previousGreeting);
-  const index = Math.min(choices.length - 1, Math.max(0, Math.floor(random() * choices.length)));
+  const sample = Number(random());
+  const bounded = Number.isFinite(sample) ? Math.min(0.999999999, Math.max(0, sample)) : 0;
+  const index = Math.floor(bounded * choices.length);
   return choices[index] || GREETINGS[0];
 }
 
@@ -59,41 +67,59 @@ export function findOwnerPrivateChatJid(message, ownerNumber) {
   return null;
 }
 
-export async function recordOwnerActivity(at = new Date()) {
+export async function recordOwnerActivity(at = new Date(), random = Math.random) {
   const timestamp = new Date(at).toISOString();
   await updateBotSettings((settings) => ({
     ...settings,
     ownerGreeting: {
       ...(settings.ownerGreeting || {}),
-      lastActivityAt: timestamp
+      lastActivityAt: timestamp,
+      nextCheckInAt: getNextOwnerGreetingAt(timestamp, random)
     }
   }));
 }
 
-export async function processOwnerGreeting(sock, ownerJid, now = new Date()) {
+export async function processOwnerGreeting(sock, ownerJid, now = new Date(), random = Math.random) {
   if (!sock || typeof sock.sendMessage !== 'function' || !ownerJid) return false;
   const settings = await getBotSettings();
   const greetingSettings = settings.ownerGreeting || {};
-  // On the first deployment there is no historical owner activity to inspect.
-  // Start the quiet-period clock now rather than greeting immediately.
+
+  // Establish a randomized baseline on first deployment; never greet immediately.
   if (!greetingSettings.lastActivityAt && !greetingSettings.lastSentAt) {
-    await recordOwnerActivity(now);
+    await recordOwnerActivity(now, random);
     return false;
   }
+
+  // Migrate existing daily-schedule settings to a randomized interval without
+  // sending a greeting during the migration check.
+  if (!greetingSettings.nextCheckInAt) {
+    const reference = greetingSettings.lastActivityAt || greetingSettings.lastSentAt || now;
+    await updateBotSettings((current) => ({
+      ...current,
+      ownerGreeting: {
+        ...(current.ownerGreeting || {}),
+        nextCheckInAt: getNextOwnerGreetingAt(reference, random)
+      }
+    }));
+    return false;
+  }
+
   if (!isOwnerGreetingDue({
     lastActivityAt: greetingSettings.lastActivityAt,
     lastSentAt: greetingSettings.lastSentAt,
+    nextCheckInAt: greetingSettings.nextCheckInAt,
     now
   })) return false;
 
-  const message = createOwnerGreeting(greetingSettings.lastGreeting);
+  const message = createOwnerGreeting(greetingSettings.lastGreeting, random);
   await sock.sendMessage(ownerJid, { text: message });
   await updateBotSettings((current) => ({
     ...current,
     ownerGreeting: {
       ...(current.ownerGreeting || {}),
       lastSentAt: new Date(now).toISOString(),
-      lastGreeting: message
+      lastGreeting: message,
+      nextCheckInAt: getNextOwnerGreetingAt(now, random)
     }
   }));
   return true;
