@@ -585,8 +585,26 @@ async function shutdown(signal) {
   clearInterval(suspensionTimer);
   clearInterval(aiCoreTimer);
   clearIdleTimers();
-  try { sock?.end?.(new Error(`Process shutdown: ${signal}`)); } catch (error) {
-    console.warn('Spi_tech socket shutdown warning:', error.message);
+  const activeSocket = sock;
+  if (activeSocket?.ws && activeSocket.ws.readyState !== 3) {
+    await new Promise((resolve) => {
+      const timeout = setTimeout(resolve, 5000);
+      activeSocket.ws.once('close', () => {
+        clearTimeout(timeout);
+        resolve();
+      });
+      try {
+        activeSocket.end?.(new Error(`Process shutdown: ${signal}`));
+      } catch (error) {
+        console.warn('Spi_tech socket shutdown warning:', error.message);
+        clearTimeout(timeout);
+        resolve();
+      }
+    });
+  } else {
+    try { activeSocket?.end?.(new Error(`Process shutdown: ${signal}`)); } catch (error) {
+      console.warn('Spi_tech socket shutdown warning:', error.message);
+    }
   }
   sock = null;
   isConnected = false;
