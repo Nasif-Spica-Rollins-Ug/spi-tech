@@ -483,6 +483,21 @@ async function askGemini(groupId, style, profile, mood, proactive, customInstruc
   return backup.answer;
 }
 
+export function buildOpenAICompatibleRequestBody({ model, messages, payload }) {
+  const isGptOss = String(model || '').startsWith('openai/gpt-oss-');
+  const generationConfig = payload?.generationConfig || {};
+  return {
+    model,
+    messages,
+    ...(isGptOss
+      ? { max_completion_tokens: Math.max(1024, generationConfig.maxOutputTokens || 120), reasoning_effort: 'low' }
+      : { max_tokens: generationConfig.maxOutputTokens || 120, temperature: generationConfig.temperature ?? 0.8 }),
+    ...(generationConfig.responseMimeType === 'application/json'
+      ? { response_format: { type: 'json_object' } }
+      : {})
+  };
+}
+
 async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payload }) {
   if (!apiKey) {
     console.warn(`Spi_tech ${provider}: API key is missing; skipping provider.`);
@@ -497,13 +512,7 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
     }))
   ].filter((m) => m.content);
 
-  const requestBody = {
-    model,
-    messages,
-    ...(isGptOss
-      ? { max_completion_tokens: Math.max(1024, payload.generationConfig?.maxOutputTokens || 120), reasoning_effort: 'low' }
-      : { max_tokens: payload.generationConfig?.maxOutputTokens || 120, temperature: payload.generationConfig?.temperature ?? 0.8 })
-  };
+  const requestBody = buildOpenAICompatibleRequestBody({ model, messages, payload });
 
   // Retry one transient failure. Honor provider Retry-After/reset hints so a
   // TPM-limited request waits for capacity before falling back to another provider.
@@ -565,7 +574,7 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
   return null;
 }
 
-export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens = 1000, temperature = 0.3 }) {
+export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens = 1000, temperature = 0.3, jsonMode = false }) {
   const settings = await getBotSettings();
   const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
   const payload = {
@@ -573,7 +582,8 @@ export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens
     contents: [{ role: 'user', parts: [{ text: String(userPrompt || '').slice(0, 60000) }] }],
     generationConfig: {
       maxOutputTokens: Math.max(64, Math.min(8000, Number(maxOutputTokens) || 1000)),
-      temperature: Math.max(0, Math.min(1, Number(temperature) || 0.3))
+      temperature: Math.max(0, Math.min(1, Number(temperature) || 0.3)),
+      ...(jsonMode ? { responseMimeType: 'application/json' } : {})
     }
   };
 
