@@ -118,6 +118,7 @@ function defaultGroup() {
     learnedWords: {},
     profile: { tone: 'adaptive', notes: [] },
     memoryFacts: [],
+    conversationMemory: { version: 1, summary: '', topics: [], decisions: [], openQuestions: [], updatedAt: null, summarizedMessages: 0 },
     rules: [],
     pendingRuleSuggestions: [],
     settings: { linksAllowed: false }
