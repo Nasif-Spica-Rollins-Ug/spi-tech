@@ -74,6 +74,12 @@ export async function processOwnerGreeting(sock, ownerJid, now = new Date()) {
   if (!sock || typeof sock.sendMessage !== 'function' || !ownerJid) return false;
   const settings = await getBotSettings();
   const greetingSettings = settings.ownerGreeting || {};
+  // On the first deployment there is no historical owner activity to inspect.
+  // Start the quiet-period clock now rather than greeting immediately.
+  if (!greetingSettings.lastActivityAt && !greetingSettings.lastSentAt) {
+    await recordOwnerActivity(now);
+    return false;
+  }
   if (!isOwnerGreetingDue({
     lastActivityAt: greetingSettings.lastActivityAt,
     lastSentAt: greetingSettings.lastSentAt,
