@@ -387,6 +387,7 @@ async function requestGeminiModel(model, apiKey, payload, attempts = 2) {
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    let retryAfterMs = null;
     try {
       const response = await fetch(url, {
         method: 'POST',
@@ -412,6 +413,7 @@ async function requestGeminiModel(model, apiKey, payload, attempts = 2) {
       }
 
       const details = await response.text().catch(() => '');
+      retryAfterMs = getRetryAfterMs(response.headers, details);
       const dailyQuotaExceeded = response.status === 429 && /free_tier_requests|per day|daily.*limit|limit.*per day/i.test(details);
       if (dailyQuotaExceeded) {
         geminiQuotaExhausted = true;
@@ -433,7 +435,7 @@ async function requestGeminiModel(model, apiKey, payload, attempts = 2) {
     }
 
     if (attempt < attempts) {
-      await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+      await new Promise((resolve) => setTimeout(resolve, getRetryDelayMs(attempt, { retryAfterMs })));
     }
   }
 
