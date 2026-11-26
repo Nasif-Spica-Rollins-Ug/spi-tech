@@ -15,3 +15,15 @@ test('keeps boxing, wrestling, and non-football trends eligible', () => {
   assert.equal(isFootballTrend('Uganda technology news'), false);
   assert.equal(isFootballTrend('Juice WRLD songs'), false);
 });
+
+test('filters football headlines from personal news alerts', () => {
+  assert.equal(isFootballTrend('Arsenal appoints a new head coach'), true);
+  assert.equal(isFootballTrend('Uganda football federation announces new coach'), true);
+  assert.equal(isFootballTrend('Local striker completes transfer deal'), true);
+});
+
+test('keeps boxing, wrestling, and general Uganda headlines eligible', () => {
+  assert.equal(isFootballTrend('Ugandan boxer wins regional title'), false);
+  assert.equal(isFootballTrend('WWE announces wrestling event'), false);
+  assert.equal(isFootballTrend('Parliament passes new tax bill'), false);
+});
