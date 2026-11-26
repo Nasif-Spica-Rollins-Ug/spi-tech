@@ -52,7 +52,7 @@ export function createOwnerGreeting(previousGreeting = null, random = Math.rando
 }
 
 export function findOwnerPrivateChatJid(message, ownerNumber) {
-  const expected = String(ownerNumber || '').replace(/\\D/g, '');
+  const expected = String(ownerNumber || '').replace(/\D/g, '');
   if (expected.length < 7 || expected.length > 15) return null;
   const key = message?.key || {};
   const remoteJid = key.remoteJid;
@@ -61,7 +61,7 @@ export function findOwnerPrivateChatJid(message, ownerNumber) {
   for (const candidate of candidates) {
     if (typeof candidate !== 'string') continue;
     if (!candidate.endsWith('@s.whatsapp.net') && !candidate.endsWith('@lid')) continue;
-    const digits = candidate.split('@')[0].replace(/\\D/g, '');
+    const digits = candidate.split('@')[0].replace(/\D/g, '');
     if (digits && digits === expected) return key.remoteJid?.endsWith('@lid') ? key.remoteJid : candidate;
   }
   return null;
