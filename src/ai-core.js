@@ -192,7 +192,7 @@ function safePatchFiles(patch) {
   return unique.length >= 1 && unique.length <= 3 ? unique : null;
 }
 
-export function parseCoreCodePatch(raw) {
+export function parseCoreCodePatch(raw, allowedFiles = null) {
   const text = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
@@ -204,6 +204,7 @@ export function parseCoreCodePatch(raw) {
     const risk = String(parsed.risk || '').trim().slice(0, 500);
     const changedFiles = safePatchFiles(patch);
     if (!patch || patch.length > 30000 || !summary || !risk || !changedFiles) return null;
+    if (Array.isArray(allowedFiles) && changedFiles.some((file) => !allowedFiles.includes(file))) return null;
     return { patch, summary, risk, changedFiles };
   } catch {
     return null;
@@ -270,7 +271,7 @@ async function buildAICoreCodeContext(proposal) {
     if (totalChars > 48000) throw new Error('Selected source files exceed the isolated code-generation context limit.');
     sections.push(`--- ${file} ---\n${source}`);
   }
-  return sections.join('\n\n');
+  return { context: sections.join('\n\n'), files: selected };
 }
 
 export async function prepareAICoreProposal(id) {
@@ -292,7 +293,8 @@ export async function prepareAICoreProposal(id) {
   });
 
   try {
-    const context = await buildAICoreCodeContext(proposal);
+    const sourceContext = await buildAICoreCodeContext(proposal);
+    const context = sourceContext.context;
     const answer = await generateAIText({
       systemPrompt: [
         'You are a senior engineer preparing a small, reviewable code improvement for Spi_tech.',
@@ -316,7 +318,7 @@ export async function prepareAICoreProposal(id) {
       maxOutputTokens: 6000,
       temperature: 0.15
     });
-    const parsed = parseCoreCodePatch(answer);
+    const parsed = parseCoreCodePatch(answer, sourceContext.files);
     if (!parsed) throw new Error('The code model did not return a valid, bounded source patch.');
     await updateBotSettings((settings) => {
       const current = normalizeState(settings.aiCore);
