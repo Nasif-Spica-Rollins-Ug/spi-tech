@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatAICoreProposalDiff, formatAICoreProposalNotification, formatAICoreStatus, parseAICoreTargetFiles, parseCoreCodePatch, parseCoreProposal } from './ai-core.js';
+import { diagnoseCoreCodePatch, formatAICoreProposalDiff, formatAICoreProposalNotification, formatAICoreStatus, parseAICoreTargetFiles, parseCoreCodePatch, parseCoreProposal } from './ai-core.js';
 
 test('parses a valid JSON proposal', () => {
   const result = parseCoreProposal(JSON.stringify({
@@ -126,6 +126,35 @@ test('rejects patches that target secrets, deployment files, or traversal paths'
       patch: header + '\n--- a/file\n+++ b/file\n@@ -1 +1 @@\n-a\n+b'
     })), null);
   }
+});
+
+
+test('diagnoses malformed code-model responses without exposing their contents', () => {
+  assert.deepEqual(diagnoseCoreCodePatch(null), { ok: false, reason: 'empty_model_response' });
+  assert.deepEqual(diagnoseCoreCodePatch('not JSON'), { ok: false, reason: 'missing_json_object' });
+  assert.deepEqual(diagnoseCoreCodePatch('{broken}'), { ok: false, reason: 'invalid_json' });
+  assert.deepEqual(diagnoseCoreCodePatch(JSON.stringify({ patch: '', summary: 'x', risk: 'y' })), { ok: false, reason: 'missing_patch' });
+});
+
+test('diagnoses unsafe and out-of-context patch targets explicitly', () => {
+  const patch = [
+    'diff --git a/src/example.js b/src/example.js',
+    '--- a/src/example.js',
+    '+++ b/src/example.js',
+    '@@ -1 +1 @@',
+    '-old',
+    '+new'
+  ].join('\\n');
+  const response = JSON.stringify({ patch, summary: 'Update example.', risk: 'Low.' });
+  assert.deepEqual(diagnoseCoreCodePatch(response, ['src/other.js']), {
+    ok: false,
+    reason: 'patch_targets_file_outside_selected_context'
+  });
+  assert.equal(diagnoseCoreCodePatch(JSON.stringify({
+    patch: 'diff --git a/.env b/.env\\n--- a/.env\\n+++ b/.env\\n@@ -1 +1 @@\\n-a\\n+b',
+    summary: 'Unsafe.',
+    risk: 'Unsafe.'
+  })).reason, 'invalid_diff_headers_or_unsafe_paths');
 });
 
 test('formats a saved patch for owner inspection', () => {
