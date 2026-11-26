@@ -8,6 +8,7 @@ import { reconnectDelay } from './reliability.js';
 import { closeStore, getBotSettings, updateBotSettings } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
 import { acquireWhatsAppInstanceLock } from './whatsapp-instance-lock.js';
+import { createOutgoingMessageCache } from './outgoing-message-cache.js';
 
 import {
   handleMessage,
@@ -51,6 +52,7 @@ const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '')
 // Baileys info/debug logs can dump Signal session internals. Keep protocol logs at warn.
 // Never enable verbose protocol logging: Signal session objects can contain cryptographic state.
 const logger = pino({ level: 'warn' });
+const outgoingMessageCache = createOutgoingMessageCache({ ttlMs: 24 * 60 * 60 * 1000, maxEntries: 1000 });
 
 // Prefer the exact private-chat JID observed from the verified owner. This
 // keeps scheduled owner notifications on the same LID/PN addressing mode.
@@ -422,8 +424,20 @@ async function startWhatsApp() {
       browser: ['Ubuntu', 'Chrome', '20.0.04'],
       printQRInTerminal: false,
       markOnlineOnConnect: false,
-      syncFullHistory: false
+      syncFullHistory: false,
+      // Keep recent outgoing messages available for Baileys retry requests.
+      // The cache is in-memory only, bounded to 1,000 messages and 24 hours.
+      getMessage: async (key) => outgoingMessageCache.get(key)
     });
+
+    // Cache the original message proto after each successful send. Baileys
+    // can then resend it if the recipient reports a decryption/delivery issue.
+    const originalSendMessage = currentSock.sendMessage.bind(currentSock);
+    currentSock.sendMessage = async (...args) => {
+      const sent = await originalSendMessage(...args);
+      outgoingMessageCache.remember(sent);
+      return sent;
+    };
 
     sock = currentSock;
 
