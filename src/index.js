@@ -16,7 +16,7 @@ import {
 import { processProactiveCheckins } from './checkins.js';
 import { processDueSuspensions } from './moderation.js';
 import { fetchTopUgandaNews, fetchUgandaBreakingNews, fetchUgandaTrends, createUgandaNewsBriefing, createBreakingNewsAlert, articleFingerprint, isImportantUgandaStory } from './world-news.js';
-import { claimAICorePlanningWindow, createAICoreProposal, formatAICoreProposalNotification, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
+import { claimAICorePlanningWindow, createAICoreProposal, formatAICoreProposalNotification, getAICoreProposalsNeedingPreparation, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
 
 const makeWASocket =
   typeof baileys.default === 'function'
@@ -257,6 +257,19 @@ const aiCoreTimer = setInterval(async () => {
       });
       await markAICoreProposalNotified(proposal.id);
       console.info('Spi_tech AI Core sent a tested code-patch notification.');
+      return;
+    }
+
+    const queued = await getAICoreProposalsNeedingPreparation();
+    if (queued.length) {
+      const prepared = await prepareAICoreProposal(queued[queued.length - 1].id);
+      if (prepared?.status === 'ready_for_review') {
+        await sock.sendMessage(ownerJid, {
+          text: formatAICoreProposalNotification(prepared)
+        });
+        await markAICoreProposalNotified(prepared.id);
+        console.info('Spi_tech AI Core completed queued sandbox tests and notified its owner.');
+      }
       return;
     }
 
