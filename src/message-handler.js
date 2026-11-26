@@ -531,12 +531,7 @@ export async function handleMessage(sock, message) {
     identitiesMatch(identityKeys(id), botKeys)
   );
   const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
-  const escapedBotName = botName.replace(/[|\\{}()[\]^$+*?.-]/g, '\\  clearIdleTimer(remoteJid);
-  lastActivity.set(remoteJid, Date.now());
-
-  let text = getText(message).trim();
-  let personalLearningText = text;
-  // Route text commands before attempting media downloads or AI media analysis.');
+  const escapedBotName = botName.replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&');
   const botNamePattern = new RegExp(
     '(^|[^\\p{L}\\p{N}_])' + escapedBotName + '(?=$|[^\\p{L}\\p{N}_])',
     'iu'
