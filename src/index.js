@@ -14,6 +14,7 @@ import {
   clearIdleTimers
 } from './message-handler.js';
 import { processProactiveCheckins } from './checkins.js';
+import { findOwnerPrivateChatJid, processOwnerGreeting, recordOwnerActivity } from './owner-greetings.js';
 import { processDueSuspensions } from './moderation.js';
 import { fetchTopUgandaNews, fetchUgandaBreakingNews, fetchUgandaTrends, createUgandaNewsBriefing, createBreakingNewsAlert, articleFingerprint, isImportantUgandaStory } from './world-news.js';
 import { claimAICorePlanningWindow, createAICoreProposal, formatAICoreProposalNotification, getAICoreProposalsNeedingPreparation, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
@@ -150,6 +151,25 @@ const proactiveCheckinTimer = setInterval(async () => {
   }
 }, 30 * 60 * 1000);
 proactiveCheckinTimer.unref?.();
+
+// Owner-only personal greetings: at most once per 24 hours, after 9am Kampala
+// time, and only after 24 hours without a message from the owner.
+let ownerGreetingRunning = false;
+const ownerGreetingTimer = setInterval(async () => {
+  if (!sock || !isConnected || ownerGreetingRunning || shuttingDown) return;
+  ownerGreetingRunning = true;
+  try {
+    const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
+    if (ownerNumber.length < 7 || ownerNumber.length > 15) return;
+    const sent = await processOwnerGreeting(sock, getOwnerChatJid(sock, ownerNumber));
+    if (sent) console.info('Spi_tech sent a personal owner greeting.');
+  } catch (error) {
+    recordRuntimeError('Owner greeting scheduler', error);
+  } finally {
+    ownerGreetingRunning = false;
+  }
+}, 15 * 60 * 1000);
+ownerGreetingTimer.unref?.();
  
 // Uganda-first news monitoring. It sends private alerts only; groups are never broadcast to.
 let worldNewsRunning = false;
@@ -492,6 +512,12 @@ async function startWhatsApp() {
 
       for (const message of incoming) {
         try {
+          const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
+          const ownerChatJid = findOwnerPrivateChatJid(message, ownerNumber);
+          if (ownerChatJid) {
+            currentSock.spiTechOwnerChatJid = ownerChatJid;
+            await recordOwnerActivity();
+          }
           await handleMessage(currentSock, message);
         } catch (error) {
           recordRuntimeError('Message handling', error);
@@ -531,6 +557,7 @@ async function shutdown(signal) {
   console.log(`Spi_tech received ${signal}; shutting down cleanly.`);
   if (reconnectTimer) clearTimeout(reconnectTimer);
   clearInterval(proactiveCheckinTimer);
+  clearInterval(ownerGreetingTimer);
   clearInterval(worldNewsTimer);
   clearInterval(suspensionTimer);
   clearInterval(aiCoreTimer);
