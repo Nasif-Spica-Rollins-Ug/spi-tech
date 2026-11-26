@@ -482,7 +482,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
         const trends = await fetchUgandaTrends();
         const lines = trends.map((item, index) => `${index + 1}. ${item.title}${item.traffic ? ' — ' + item.traffic : ''}`).join('\n');
         await send(sock, chat, lines
-          ? `📈 Google search trends in Uganda\\nThese are search-interest signals, not proof of public opinion.\\n\\n${lines}\\n\\nhttps://trends.google.com/trending?geo=UG`
+          ? `📈 Google search trends in Uganda\nThese are search-interest signals, not proof of public opinion.\n\n${lines}\n\nhttps://trends.google.com/trending?geo=UG`
           : 'No Uganda trend results were returned right now.');
       } catch (error) {
         console.error('Owner requested Uganda trends failed:', error.message);
