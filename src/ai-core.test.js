@@ -91,6 +91,18 @@ test('accepts a bounded unified diff limited to src JavaScript files', () => {
   }));
   assert.ok(result);
   assert.deepEqual(result.changedFiles, ['src/example.test.js']);
+  assert.equal(parseCoreCodePatch(JSON.stringify({
+    summary: 'Patch an unselected file.',
+    risk: 'Low.',
+    patch: [
+      'diff --git a/src/example.test.js b/src/example.test.js',
+      '--- a/src/example.test.js',
+      '+++ b/src/example.test.js',
+      '@@ -1 +1 @@',
+      '-old',
+      '+new'
+    ].join('\\n')
+  }), ['src/other.js']), null);
 });
 
 test('rejects patches that target secrets, deployment files, or traversal paths', () => {
