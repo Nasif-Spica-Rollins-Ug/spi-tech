@@ -22,6 +22,6 @@ test('formats source-linked headlines and handles empty results', () => {
     url: 'https://example.com/story'
   }]);
   assert.match(formatted, /Example headline/);
-  assert.match(formatted, /https:\\/\\/example.com\\/story/);
+  assert.match(formatted, /https:\/\/example.com\/story/);
   assert.match(formatWorldNewsBriefing([]), /couldn't retrieve fresh headlines/);
 });
