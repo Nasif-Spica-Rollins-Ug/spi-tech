@@ -214,11 +214,13 @@ export async function getLiveNewsContext(userText) {
 }
 
 export async function fetchTopUgandaNews() {
-  return getUgandaNews({ timespan: '24h', limit: 7, enrich: true });
+  const articles = await getUgandaNews({ timespan: '24h', limit: 12, enrich: true });
+  return articles.filter((article) => !isFootballTrend(`${article.title || ''} ${article.description || ''}`)).slice(0, 7);
 }
 
 export async function fetchUgandaBreakingNews() {
-  return getUgandaNews({ timespan: '2h', limit: 12, enrich: false });
+  const articles = await getUgandaNews({ timespan: '2h', limit: 18, enrich: false });
+  return articles.filter((article) => !isFootballTrend(`${article.title || ''} ${article.description || ''}`)).slice(0, 12);
 }
 
 export async function fetchUgandaTrends() {
@@ -234,7 +236,7 @@ export async function fetchUgandaTrends() {
 }
 
 export async function createUgandaNewsBriefing(articles, trends = [], heading = 'Uganda News & Trends') {
-  const valid = Array.isArray(articles) ? articles.filter((item) => item?.title && item?.url) : [];
+  const valid = Array.isArray(articles) ? articles.filter((item) => item?.title && item?.url && !isFootballTrend(`${item.title} ${item.description || ''}`)) : [];
   if (!valid.length) return `${heading}\nI couldn't retrieve fresh Uganda news right now. I'll try again later.`;
   const evidence = valid.map((item, index) =>
     `STORY ${index + 1}\nHeadline: ${item.title}\nPublisher: ${item.source}\nPublished/seen: ${item.date || 'Not supplied'}\nArticle text or available description: ${item.description || 'Full article text was not accessible; only the headline is available.'}\nLink: ${item.url}`
@@ -247,7 +249,7 @@ export async function createUgandaNewsBriefing(articles, trends = [], heading = 
 }
 
 export async function createBreakingNewsAlert(articles) {
-  const valid = (articles || []).slice(0, 5);
+  const valid = (articles || []).filter((item) => !isFootballTrend(`${item?.title || ''} ${item?.description || ''}`)).slice(0, 5);
   if (!valid.length) return null;
   const evidence = valid.map((item) => `Headline: ${item.title}\nSource: ${item.source}\nLink: ${item.url}`).join('\n\n');
   const prompt = `Write a concise breaking-news alert for the owner of a Uganda-focused WhatsApp bot. Use only these headlines and source names. Do not infer details not present. If the evidence is too thin, say this is an early report and details are still emerging. Explain why it may matter only when the headline supports that. Include source links.\n\n${evidence}`;
