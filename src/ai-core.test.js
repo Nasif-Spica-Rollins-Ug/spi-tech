@@ -48,14 +48,14 @@ test('caps proposal field lengths and number of steps', () => {
   assert.ok(result.plan.every((step) => step.length <= 350));
 });
 
-test('status clearly states automatic proposal planning is enabled but execution remains disabled', () => {
+test('status reports the sandbox configuration gate and live-code safety boundary', () => {
   const text = formatAICoreStatus({
     proposals: [{ status: 'proposed' }, { status: 'approved_for_manual_work' }],
     lastProposalAt: null
   });
 
   assert.match(text, /inside Spi_tech/);
-  assert.match(text, /Automatic planning: ON/);
+  assert.match(text, /Automatic planning: PAUSED — sandbox configuration required/);
   assert.match(text, /patches are tested only in disposable sandboxes/);
 });
 
