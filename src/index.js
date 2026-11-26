@@ -47,6 +47,17 @@ const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '')
 
 // Baileys info/debug logs can dump Signal session internals. Keep protocol logs at warn.
 const logger = pino({ level: process.env.BAILEYS_LOG_LEVEL || 'warn' });
+
+// Prefer the exact private-chat JID observed from the verified owner. This
+// keeps scheduled owner notifications on the same LID/PN addressing mode.
+function getOwnerChatJid(socket, ownerNumber) {
+  const remembered = socket?.spiTechOwnerChatJid;
+  if (typeof remembered === 'string' &&
+      (remembered.endsWith('@lid') || remembered.endsWith('@s.whatsapp.net'))) {
+    return remembered;
+  }
+  return `${ownerNumber}@s.whatsapp.net`;
+}
 app.use(express.json({ limit: '16kb' }));
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
@@ -165,7 +176,7 @@ const worldNewsTimer = setInterval(async () => {
         fetchUgandaTrends().catch((error) => { console.warn('Uganda trends unavailable:', error.message); return []; })
       ]);
       const briefing = await createUgandaNewsBriefing(articles, trends, 'Your daily Uganda briefing');
-      await sock.sendMessage(`${ownerNumber}@s.whatsapp.net`, { text: briefing });
+      await sock.sendMessage(getOwnerChatJid(sock, ownerNumber), { text: briefing });
       await updateBotSettings((current) => ({
         ...current,
         worldNews: { ...(current.worldNews || {}), enabled: true, lastBriefingDate: localDate }
@@ -247,7 +258,7 @@ const aiCoreTimer = setInterval(async () => {
     const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
     if (ownerNumber.length < 7 || ownerNumber.length > 15) return;
     if (!isAICoreCodePreparationConfigured()) return;
-    const ownerJid = ownerNumber + '@s.whatsapp.net';
+    const ownerJid = getOwnerChatJid(sock, ownerNumber);
 
     const pending = await getPendingAICoreNotifications();
     if (pending.length) {
