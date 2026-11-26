@@ -592,7 +592,6 @@ export async function handleMessage(sock, message) {
 
   const { isAdmin, botIsAdmin, participants, metadataAvailable } =
     await getGroupRoles(sock, remoteJid, sender);
-  const botKeys = getBotKeys(sock);
 
   const groupModerationPolicy = getGroupModerationPolicy((await getGroup(remoteJid)).rules || []);
 
