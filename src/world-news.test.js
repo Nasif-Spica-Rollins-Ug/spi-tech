@@ -4,7 +4,8 @@ import {
   buildNewsSearchQuery,
   shouldSearchLiveNews,
   articleFingerprint,
-  isImportantUgandaStory
+  isImportantUgandaStory,
+  normalizeArticles
 } from './world-news.js';
 
 test('detects Uganda current-news and trend questions', () => {
@@ -23,4 +24,25 @@ test('fingerprints repeated stories and flags high-impact headline topics', () =
   assert.equal(articleFingerprint({ title: 'Parliament approves new bill!' }), 'parliament approves new bill');
   assert.equal(isImportantUgandaStory({ title: 'Police issue public safety warning' }), true);
   assert.equal(isImportantUgandaStory({ title: 'Local artist releases new song' }), false);
+});
+
+test('current news excludes stale and undated articles and sorts newest first', () => {
+  const now = Date.parse('2026-11-26T12:00:00.000Z');
+  const articles = normalizeArticles([
+    { title: 'Old 2024 story', url: 'https://example.com/old', date: 'Fri, 01 Mar 2024 10:00:00 GMT' },
+    { title: 'Undated story', url: 'https://example.com/unknown', date: '' },
+    { title: 'Yesterday story', url: 'https://example.com/yesterday', date: 'Wed, 25 Nov 2026 11:00:00 GMT' },
+    { title: 'Newest story', url: 'https://example.com/newest', date: 'Thu, 26 Nov 2026 10:00:00 GMT' }
+  ], 10, now);
+
+  assert.deepEqual(articles.map((item) => item.title), ['Newest story', 'Yesterday story']);
+});
+
+test('parses compact GDELT timestamps as real dates', () => {
+  const now = Date.parse('2026-11-26T12:00:00.000Z');
+  const articles = normalizeArticles([
+    { title: 'Current GDELT story', url: 'https://example.com/gdelt', date: '20261126T110000Z' }
+  ], 10, now);
+  assert.equal(articles.length, 1);
+  assert.equal(articles[0].date, '2026-11-26T11:00:00.000Z');
 });
