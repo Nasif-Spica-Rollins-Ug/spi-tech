@@ -401,10 +401,15 @@ async function startWhatsApp() {
       console.log('WhatsApp auth storage: local auth_info folder (DATABASE_URL not set).');
     }
 
+    // Do not let a startup that was interrupted by Render's SIGTERM open a
+    // socket after its instance lock has already been released.
+    if (shuttingDown) return;
+
     // Negotiate the WhatsApp Web version supported by the installed Baileys
     // release before creating each socket; this avoids an outdated default
     // protocol version causing immediate 405 connection closures.
     const { version } = await fetchLatestBaileysVersion();
+    if (shuttingDown) return;
     const currentSock = makeWASocket({
       version,
       logger,
