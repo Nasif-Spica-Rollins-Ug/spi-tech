@@ -97,7 +97,15 @@ test('rejects patches that target secrets, deployment files, or traversal paths'
   const unsafe = [
     'diff --git a/.env b/.env',
     'diff --git a/src/../../auth.json b/src/../../auth.json',
-    'diff --git a/render.yaml b/render.yaml'
+    'diff --git a/render.yaml b/render.yaml',
+    [
+      'diff --git a/src/safe.js b/src/safe.js',
+      '--- a/src/safe.js',
+      '+++ b/.env',
+      '@@ -1 +1 @@',
+      '-old',
+      '+new'
+    ].join('\\n')
   ];
   for (const header of unsafe) {
     assert.equal(parseCoreCodePatch(JSON.stringify({
