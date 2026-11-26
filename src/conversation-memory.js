@@ -80,7 +80,7 @@ export async function updateConversationMemory(groupId, summarize) {
   pendingByGroup.set(groupId, pending.slice(batch.length));
   try {
     let updated = false;
-        const group = await getGroup(groupId);
+    const group = await getGroup(groupId);
     const previous = normalizeConversationMemory(group.conversationMemory);
     const result = await summarize(previous, batch);
     const parsed = parseConversationMemory(result);
@@ -134,5 +134,5 @@ export function formatConversationMemoryForPrompt(memoryValue, query) {
   return [
     relevant.summary ? 'Conversation summary: ' + relevant.summary : '',
     ...relevant.items.map((item) => '- [' + item.kind + '] ' + item.text)
-  ].filter(Boolean).join('\n').slice(0, 7000);
+  ].filter(Boolean).join('\n').slice(0, 3600);
 }
