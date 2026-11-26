@@ -2,7 +2,6 @@ import { summarizeNewsWithAI } from './brain.js';
 
 const GDELT_ENDPOINT = 'https://api.gdeltproject.org/api/v2/doc/doc';
 const GOOGLE_NEWS_RSS = 'https://news.google.com/rss/search';
-const GOOGLE_TRENDS_RSS = 'https://trends.google.com/trending/rss';
 const REQUEST_GAP_MS = 5000;
 const CACHE_TTL_MS = 3 * 60 * 1000;
 const cache = new Map();
@@ -204,11 +203,8 @@ export async function getUgandaNews({ timespan = '24h', limit = 8, enrich = true
 export async function getLiveNewsContext(userText) {
   if (!shouldSearchLiveNews(userText)) return null;
   try {
-    const [articles, trends] = await Promise.all([
-      getUgandaNews({ timespan: '24h', limit: 6, enrich: true }),
-      fetchUgandaTrends().catch(() => [])
-    ]);
-    return await createUgandaNewsBriefing(articles, trends, 'Live Uganda news context');
+    const articles = await getUgandaNews({ timespan: '24h', limit: 6, enrich: true });
+    return await createUgandaNewsBriefing(articles, 'Live Uganda news context');
   } catch (error) {
     console.warn('Spi_tech Uganda live news lookup failed:', error.message);
     return 'LIVE UGANDA NEWS UNAVAILABLE: Current Uganda news sources could not be reached. Be transparent and do not invent current events.';
@@ -221,40 +217,27 @@ export async function fetchTopUgandaNews() {
 }
 
 export async function fetchUgandaBreakingNews() {
-  const articles = await getUgandaNews({ timespan: '2h', limit: 18, enrich: false });
+  const articles = await getUgandaNews({ timespan: '6h', limit: 18, enrich: true });
   return articles.filter((article) => !isFootballTrend(`${article.title || ''} ${article.description || ''}`)).slice(0, 12);
 }
 
-export async function fetchUgandaTrends() {
-  const url = new URL(GOOGLE_TRENDS_RSS);
-  url.search = new URLSearchParams({ geo: 'UG' }).toString();
-  const { text: xml } = await fetchText(url.toString());
-  return parseXmlItems(xml).slice(0, 24).map((item) => ({
-    title: item.title,
-    traffic: item.description,
-    url: item.url,
-    date: item.date
-  })).filter((trend) => !isFootballTrend(trend.title)).slice(0, 12);
-}
-
-export async function createUgandaNewsBriefing(articles, trends = [], heading = 'Uganda News & Trends') {
+export async function createUgandaNewsBriefing(articles, heading = 'Uganda News') {
   const valid = Array.isArray(articles) ? articles.filter((item) => item?.title && item?.url && !isFootballTrend(`${item.title} ${item.description || ''}`)) : [];
   if (!valid.length) return `${heading}\nI couldn't retrieve fresh Uganda news right now. I'll try again later.`;
   const evidence = valid.map((item, index) =>
     `STORY ${index + 1}\nHeadline: ${item.title}\nPublisher: ${item.source}\nPublished/seen: ${item.date || 'Not supplied'}\nArticle text or available description: ${item.description || 'Full article text was not accessible; only the headline is available.'}\nLink: ${item.url}`
   ).join('\n\n');
-  const trendText = trends.length ? trends.map((trend) => `- ${trend.title} ${trend.traffic ? '(' + trend.traffic + ')' : ''}`).join('\n') : 'No Uganda trend feed was available during this check.';
-  const prompt = `Prepare a clear Uganda-focused news briefing for a WhatsApp reader in simple English. Use ONLY the supplied evidence. Explain what happened, who/where is involved, why it matters to ordinary Ugandans, and what is not yet known. Do not invent details, causes, quotes, figures, motives or consequences. Distinguish confirmed facts from allegations and claims. If the supplied evidence is only a headline, explicitly say that the full report could not be accessed and do not fill in missing details. Combine duplicate coverage of the same event. Identify trends as Google search interest, not proof that every Ugandan is discussing them. Give 4-7 useful stories, then a short "Trending searches" section and a "What is still unclear" note where needed. Attach the supplied source link to each story. Keep it readable and informative, not just a list of headlines.\n\nTREND SEARCHES:\n${trendText}\n\nSOURCE MATERIAL:\n${evidence}`;
+  const prompt = `Prepare a useful Uganda-focused news briefing for a WhatsApp reader in simple English. These must be actual reported events from the supplied publisher articles, never search trends, keywords, speculation or social-media chatter. Use ONLY the supplied evidence. For each story explain what happened, who/where is involved, when it happened, and why it matters when the source supports that. Prioritize meaningful public-interest developments across government, public safety, courts, business, economy, health, education, infrastructure and other important areas. Do not invent details, causes, quotes, figures, motives or consequences. Distinguish confirmed facts from allegations and claims. If the supplied evidence is only a headline, explicitly say the full report could not be accessed and do not fill in missing details. Combine duplicate coverage. Give 4-7 useful stories with a short factual summary and the publisher's source link for each. Finish with a brief note only if important details remain unclear. Keep it readable and informative, not just a list of headlines.\n\nSOURCE MATERIAL:\n${evidence}`;
   const summary = await summarizeNewsWithAI(prompt);
   if (summary) return `🇺🇬 ${heading}\n\n${summary}`;
-  return `🇺🇬 ${heading}\n\n${valid.map((item, i) => `${i + 1}. ${item.title}\n${item.description ? item.description.slice(0, 500) : 'The full article could not be accessed; this is a headline only.'}\nSource: ${item.source}\n${item.url}`).join('\n\n')}\n\nTrend data is temporarily unavailable or could not be summarized.`;
+  return `🇺🇬 ${heading}\n\n${valid.map((item, i) => `${i + 1}. ${item.title}\n${item.description ? item.description.slice(0, 700) : 'The full article could not be accessed; this is a headline only.'}\nSource: ${item.source}\n${item.url}`).join('\n\n')}`;
 }
 
 export async function createBreakingNewsAlert(articles) {
   const valid = (articles || []).filter((item) => !isFootballTrend(`${item?.title || ''} ${item?.description || ''}`)).slice(0, 5);
   if (!valid.length) return null;
-  const evidence = valid.map((item) => `Headline: ${item.title}\nSource: ${item.source}\nLink: ${item.url}`).join('\n\n');
-  const prompt = `Write a concise breaking-news alert for the owner of a Uganda-focused WhatsApp bot. Use only these headlines and source names. Do not infer details not present. If the evidence is too thin, say this is an early report and details are still emerging. Explain why it may matter only when the headline supports that. Include source links.\n\n${evidence}`;
+  const evidence = valid.map((item) => `Headline: ${item.title}\nPublisher: ${item.source}\nPublished: ${item.date || 'Not supplied'}\nReported details: ${item.description || 'Only the headline was accessible; do not infer further details.'}\nArticle: ${item.url}`).join('\n\n');
+  const prompt = `Write a concise but informative Uganda news alert based on these actual publisher reports. Summarize what each report says, not just its headline. Use ONLY the supplied article details; never invent missing facts. Clearly distinguish allegations from confirmed information. If only a headline is available, say so plainly. Include the publisher and direct article link with every story. Do not include search trends, trending topics, predictions or unrelated commentary.\n\n${evidence}`;
   const summary = await summarizeNewsWithAI(prompt);
   return summary ? `🚨 🇺🇬 UGANDA UPDATE\n\n${summary}` : `🚨 🇺🇬 Uganda update\n${valid.map((item) => `• ${item.title} — ${item.source}\n${item.url}`).join('\n\n')}\n\nEarly headlines; details may change.`;
 }
@@ -270,5 +253,5 @@ export function articleFingerprint(article) {
 
 export function formatUgandaNewsStatus(settings = {}) {
   const news = settings.worldNews || {};
-  return `Uganda news monitoring: ${news.enabled === false ? 'OFF' : 'ON'}\nBreaking alerts: ${news.alertsEnabled === false ? 'OFF' : 'ON'}\nDaily briefing: 8:00 AM Kampala time\nTrend monitoring: Google Trends Uganda, when available\nDelivery: your private WhatsApp chat only\nNote: monitoring is best-effort while the free hosting service is awake.`;
+  return `Uganda news monitoring: ${news.enabled === false ? 'OFF' : 'ON'}\nReported-news alerts: ${news.alertsEnabled === false ? 'OFF' : 'ON'}\nDaily briefing: 8:00 AM Kampala time\nSources: published news reports from GDELT and Google News\nDelivery: your private WhatsApp chat only\nNote: monitoring is best-effort while the hosting service is awake. Search trends are not sent as news.`
 }
