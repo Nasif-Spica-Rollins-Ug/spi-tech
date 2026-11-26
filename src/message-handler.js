@@ -54,6 +54,15 @@ import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } fr
 import { getLiveNewsContext } from './world-news.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
+
+// Privacy-safe diagnostics: log JID types only, never phone numbers or raw identifiers.
+const jidKind = (value) => {
+  if (typeof value !== 'string') return 'absent';
+  if (value.endsWith('@lid')) return 'lid';
+  if (value.endsWith('@s.whatsapp.net')) return 'phone';
+  if (value.endsWith('@g.us')) return 'group';
+  return 'other';
+};
 const bool = (value) => String(value).toLowerCase() === 'true';
 
 const idleTimers = new Map();
@@ -346,6 +355,15 @@ export async function handleMessage(sock, message) {
     if (isOwner && await handlePendingRulebookImport(sock, replyJid, privateText, prefix)) return;
 
     if (isOwner && privateText.startsWith(prefix)) {
+      console.info('[OWNER_CHAT_DIAG]', JSON.stringify({
+        incoming: jidKind(remoteJid),
+        alternate: jidKind(message.key?.remoteJidAlt),
+        senderPn: jidKind(message.key?.senderPn),
+        replyTarget: jidKind(replyJid),
+        ownerMatched: isOwner,
+        botPhone: jidKind(sock.user?.id),
+        botLid: jidKind(sock.user?.lid)
+      }));
       const handled = await handleOwnerCommand(sock, replyJid, privateText.slice(prefix.length), prefix);
       if (handled) return;
       return sock.sendMessage(replyJid, { text: `Unknown owner command. Send ${prefix}help to see the control panel.` });
