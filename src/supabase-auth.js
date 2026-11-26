@@ -18,6 +18,9 @@ export async function useSupabaseAuthState(pool, folder = './auth_info') {
   const safeId = (file) => file.replace(/\//g, '__').replace(/:/g, '-');
 
   const readData = async (file) => {
+    // Signal key reads must not overtake writes already queued by Baileys.
+    // This gives the custom store read-after-write consistency across concurrent events.
+    await authWriteQueue;
     const result = await pool.query('SELECT value FROM public.whatsapp_auth WHERE id = $1', [safeId(file)]);
     if (!result.rows.length) return null;
     return JSON.parse(JSON.stringify(result.rows[0].value), BufferJSON.reviver);
