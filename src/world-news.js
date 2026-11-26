@@ -17,12 +17,12 @@ function decodeEntities(value) {
 }
 
 function cleanText(value, max = 9000) {
-  return decodeEntities(String(value || '')
+  return decodeEntities(String(value || ''))
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim()).slice(0, max);
+    .trim().slice(0, max);
 }
 
 function parseXmlItems(xml) {
