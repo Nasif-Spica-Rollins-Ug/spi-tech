@@ -28,7 +28,8 @@ const makeWASocket =
 const {
   DisconnectReason,
   useMultiFileAuthState,
-  fetchLatestBaileysVersion
+  fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore
 } = baileys;
 
 if (typeof makeWASocket !== 'function') {
@@ -364,7 +365,12 @@ async function startWhatsApp() {
     const currentSock = makeWASocket({
       version,
       logger,
-      auth: state,
+      auth: {
+        creds: state.creds,
+        // Cache Signal keys in-process to avoid a PostgreSQL round-trip for every
+        // encrypt/decrypt operation; writes still persist through the DB-backed store.
+        keys: makeCacheableSignalKeyStore(state.keys, logger)
+      },
       browser: ['Ubuntu', 'Chrome', '20.0.04'],
       printQRInTerminal: false,
       markOnlineOnConnect: false,
