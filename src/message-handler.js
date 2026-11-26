@@ -104,8 +104,8 @@ function rememberLastReply(cache, key, text) {
 
 
 const IDLE_MINUTES = Math.max(
-  1,
-  Number(process.env.IDLE_CHAT_MINUTES || 2)
+  5,
+  Number(process.env.IDLE_CHAT_MINUTES || 5)
 );
 
 const IDLE_COOLDOWN_MINUTES = Math.max(
@@ -518,6 +518,48 @@ export async function handleMessage(sock, message) {
   lastActivity.set(remoteJid, Date.now());
 
   let text = getText(message).trim();
+  const unwrappedMessage = unwrapMessage(message);
+  const contextInfo = unwrappedMessage.extendedTextMessage?.contextInfo
+    || unwrappedMessage.imageMessage?.contextInfo
+    || unwrappedMessage.videoMessage?.contextInfo
+    || unwrappedMessage.documentMessage?.contextInfo
+    || unwrappedMessage.stickerMessage?.contextInfo
+    || {};
+  const mentionedJids = contextInfo.mentionedJid || [];
+  const botKeys = getBotKeys(sock);
+  const isMentioned = mentionedJids.some((id) =>
+    identitiesMatch(identityKeys(id), botKeys)
+  );
+  const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
+  const escapedBotName = botName.replace(/[|\\{}()[\]^$+*?.-]/g, '\\  clearIdleTimer(remoteJid);
+  lastActivity.set(remoteJid, Date.now());
+
+  let text = getText(message).trim();
+  let personalLearningText = text;
+  // Route text commands before attempting media downloads or AI media analysis.');
+  const botNamePattern = new RegExp(
+    '(^|[^\\p{L}\\p{N}_])' + escapedBotName + '(?=$|[^\\p{L}\\p{N}_])',
+    'iu'
+  );
+  const addressedByName = botNamePattern.test(text);
+  const isCommand = text.startsWith(prefix);
+  const explicitlyAddressed = isMentioned || addressedByName;
+
+  // In groups, ordinary chat and unaddressed media are never sent to AI.
+  // Keep text-only history for context, but do not answer or inspect media.
+  // The idle timer is armed only by a direct name mention.
+  if (!explicitlyAddressed && !isCommand) {
+    if (text) {
+      try {
+        await recordGroupActivity(remoteJid, sender);
+      } catch (error) {
+        console.error('Spi_tech group activity tracking error:', error.message);
+      }
+      rememberGroupMessage(remoteJid, text, message.pushName || sender.split('@')[0]);
+    }
+    return;
+  }
+
   let personalLearningText = text;
   // Route text commands before attempting media downloads or AI media analysis.
   // This prevents captions/attachments from swallowing otherwise valid commands.
@@ -553,7 +595,6 @@ export async function handleMessage(sock, message) {
     await learnPersonalStyleFromMessage(personalLearningText);
   }
 
-  const isCommand = text.startsWith(prefix);
   const { isAdmin, botIsAdmin, participants, metadataAvailable } =
     await getGroupRoles(sock, remoteJid, sender);
   const botKeys = getBotKeys(sock);
@@ -576,15 +617,6 @@ export async function handleMessage(sock, message) {
     return;
   }
 
-  const unwrappedMessage = unwrapMessage(message);
-  const contextInfo = unwrappedMessage.extendedTextMessage?.contextInfo
-    || unwrappedMessage.imageMessage?.contextInfo
-    || unwrappedMessage.videoMessage?.contextInfo
-    || {};
-  const mentionedJids = contextInfo.mentionedJid || [];
-  const isMentioned = mentionedJids.some((id) =>
-    identitiesMatch(identityKeys(id), botKeys)
-  );
   const isReplyToBot = identitiesMatch(identityKeys(contextInfo.participant), botKeys);
 
   if (!isCommand) {
@@ -913,16 +945,7 @@ export async function handleMessage(sock, message) {
         }
       : null
   );
-  scheduleIdleConversation(sock, remoteJid);
-
-  const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
-  const escapedBotName = botName.replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&');
-  // Recognise the bot name as a separate phrase anywhere in the message.
-  const botNamePattern = new RegExp(
-    '(^|[^\\p{L}\\p{N}_])' + escapedBotName + '(?=$|[^\\p{L}\\p{N}_])',
-    'iu'
-  );
-  const addressedByName = botNamePattern.test(text);
+  if (explicitlyAddressed && !isCommand) scheduleIdleConversation(sock, remoteJid);
 
   const questionDetected = isQuestionLike(text);
   const voiceRequested = isVoiceReplyRequest(personalLearningText);
