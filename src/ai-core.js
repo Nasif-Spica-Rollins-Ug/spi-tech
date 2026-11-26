@@ -67,6 +67,24 @@ export async function getAICoreState() {
   return normalizeState(settings.aiCore);
 }
 
+// Restart the integrated Core's planning cycle without deleting saved work.
+// Existing proposals, decisions, and completed patches are deliberately kept.
+export async function restartAICorePlanning() {
+  let restartedAt = new Date().toISOString();
+  await updateBotSettings((settings) => {
+    const state = normalizeState(settings.aiCore);
+    return {
+      ...settings,
+      aiCore: {
+        ...state,
+        lastPlanningAttemptAt: null,
+        events: eventFor(state, 'core_restarted', 'Owner restarted the AI Core planning cycle; saved proposals were preserved.')
+      }
+    };
+  });
+  return { restarted: true, restartedAt, state: await getAICoreState() };
+}
+
 export function getAICoreIntervalMs() {
   const hours = Number(process.env.AI_CORE_INTERVAL_HOURS || 6);
   const safeHours = Number.isFinite(hours) ? Math.min(168, Math.max(1, hours)) : 6;
