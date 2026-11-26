@@ -229,12 +229,12 @@ export async function fetchUgandaTrends() {
   const url = new URL(GOOGLE_TRENDS_RSS);
   url.search = new URLSearchParams({ geo: 'UG' }).toString();
   const { text: xml } = await fetchText(url.toString());
-  return parseXmlItems(xml).slice(0, 12).map((item) => ({
+  return parseXmlItems(xml).slice(0, 24).map((item) => ({
     title: item.title,
     traffic: item.description,
     url: item.url,
     date: item.date
-  }));
+  })).filter((trend) => !isFootballTrend(trend.title)).slice(0, 12);
 }
 
 export async function createUgandaNewsBriefing(articles, trends = [], heading = 'Uganda News & Trends') {
