@@ -445,7 +445,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
     const settings = await getBotSettings();
     if (mode === 'status') {
       const enabled = settings.worldNews?.enabled !== false;
-      await send(sock, chat, `World-news briefing: ${enabled ? 'ON' : 'OFF'}\\nSchedule: daily at 8:00 AM Kampala time\\nDelivery: your private WhatsApp chat only\\nLive news lookups: automatic when someone asks a current-news question.`);
+      await send(sock, chat, `World-news briefing: ${enabled ? 'ON' : 'OFF'}\nSchedule: daily at 8:00 AM Kampala time\nDelivery: your private WhatsApp chat only\nLive news lookups: automatic when someone asks a current-news question.`);
       return true;
     }
     if (mode === 'on' || mode === 'off') {
