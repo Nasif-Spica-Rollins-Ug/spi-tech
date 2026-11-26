@@ -83,7 +83,8 @@ async function fetchGoogleNews(query = 'Uganda', limit = 12) {
 
 function parseDate(value) {
   if (!value) return null;
-  const date = new Date(value);
+  const compact = String(value).match(/^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z?$/);
+  const date = compact ? new Date(Date.UTC(+compact[1], +compact[2] - 1, +compact[3], +compact[4], +compact[5], +compact[6])) : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
@@ -161,6 +162,20 @@ export async function getUgandaNews({ timespan = '24h', limit = 8, enrich = true
   const articles = normalizeArticles(combined, limit);
   if (!enrich) return articles;
   return Promise.all(articles.map(enrichArticle));
+}
+
+export async function getLiveNewsContext(userText) {
+  if (!shouldSearchLiveNews(userText)) return null;
+  try {
+    const [articles, trends] = await Promise.all([
+      getUgandaNews({ timespan: '24h', limit: 6, enrich: true }),
+      fetchUgandaTrends().catch(() => [])
+    ]);
+    return await createUgandaNewsBriefing(articles, trends, 'Live Uganda news context');
+  } catch (error) {
+    console.warn('Spi_tech Uganda live news lookup failed:', error.message);
+    return 'LIVE UGANDA NEWS UNAVAILABLE: Current Uganda news sources could not be reached. Be transparent and do not invent current events.';
+  }
 }
 
 export async function fetchTopUgandaNews() {
