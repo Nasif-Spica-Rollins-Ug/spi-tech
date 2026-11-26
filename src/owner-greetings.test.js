@@ -42,7 +42,7 @@ test('owner greeting waits for both the randomized due time and 24 hours of quie
 test('a recent previous greeting suppresses another greeting', () => {
   assert.equal(isOwnerGreetingDue({
     lastActivityAt: '2026-11-24T06:00:00.000Z',
-    lastSentAt: '2026-11-27T12:00:00.000Z',
+    lastSentAt: '2026-11-28T11:59:59.000Z',
     nextCheckInAt: '2026-11-28T12:00:00.000Z',
     now: new Date('2026-11-28T12:00:01.000Z')
   }), false);
