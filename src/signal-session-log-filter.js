@@ -44,11 +44,11 @@ export function createSignalSessionLogFilter() {
 }
 
 export function installSignalSessionLogFilter() {
-  const shouldSuppress = createSignalSessionLogFilter();
   const streams = [process.stdout, process.stderr];
   const restorers = [];
 
   for (const stream of streams) {
+    const shouldSuppress = createSignalSessionLogFilter();
     const originalWrite = stream.write;
     const wrappedWrite = function (chunk, encoding, callback) {
       if (!shouldSuppress(chunk)) {
