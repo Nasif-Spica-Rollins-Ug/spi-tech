@@ -47,7 +47,9 @@ export function findOwnerPrivateChatJid(message, ownerNumber) {
   const expected = String(ownerNumber || '').replace(/\D/g, '');
   if (expected.length < 7 || expected.length > 15) return null;
   const key = message?.key || {};
-  const candidates = [key.remoteJid, key.remoteJidAlt, key.participant, key.participantAlt];
+  const remoteJid = key.remoteJid;
+  if (typeof remoteJid !== 'string' || (!remoteJid.endsWith('@s.whatsapp.net') && !remoteJid.endsWith('@lid'))) return null;
+  const candidates = [remoteJid, key.remoteJidAlt];
   for (const candidate of candidates) {
     if (typeof candidate !== 'string') continue;
     if (!candidate.endsWith('@s.whatsapp.net') && !candidate.endsWith('@lid')) continue;
