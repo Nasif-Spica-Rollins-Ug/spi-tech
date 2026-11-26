@@ -357,6 +357,11 @@ export function formatAICoreProposalDiff(proposal) {
     `Risk: ${code.risk || 'Not provided'}`,
     `Sandbox tests: ${code.status || 'unknown'} (exit ${code.testExitCode ?? 'unknown'})`,
     '',
+    'Test output:',
+    code.testOutput || '(No test output was captured.)',
+    code.testErrors ? `Test errors:\n${code.testErrors}` : '',
+    '',
+    'Patch:',
     code.patch
   ].join('\n');
 }
