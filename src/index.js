@@ -1,3 +1,4 @@
+import './suppress-signal-session-logs.js';
 import 'dotenv/config';
 import express from 'express';
 import pino from 'pino';
