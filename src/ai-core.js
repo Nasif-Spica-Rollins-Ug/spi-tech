@@ -135,6 +135,37 @@ export function formatAICoreProposalNotification(proposal, prefix = '!') {
   ].join('\n');
 }
 
+function safePatchFiles(patch) {
+  const files = [];
+  let current = null;
+  let oldHeader = false;
+  let newHeader = false;
+  for (const line of String(patch || '').split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      if (current && (!oldHeader || !newHeader)) return null;
+      const match = line.match(/^diff --git a\/(src\/[A-Za-z0-9_./-]+\.js) b\/(src\/[A-Za-z0-9_./-]+\.js)$/);
+      if (!match || match[1] !== match[2] || match[1].split('/').includes('..')) return null;
+      current = match[1];
+      files.push(current);
+      oldHeader = false;
+      newHeader = false;
+      continue;
+    }
+    if (line.startsWith('--- ')) {
+      if (!current || line !== `--- a/${current}` || oldHeader) return null;
+      oldHeader = true;
+    } else if (line.startsWith('+++ ')) {
+      if (!current || line !== `+++ b/${current}` || !oldHeader || newHeader) return null;
+      newHeader = true;
+    } else if (line === 'GIT binary patch' || line.startsWith('Binary files ')) {
+      return null;
+    }
+  }
+  if (!current || !oldHeader || !newHeader) return null;
+  const unique = [...new Set(files)];
+  return unique.length >= 1 && unique.length <= 3 ? unique : null;
+}
+
 export function parseCoreCodePatch(raw) {
   const text = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   const start = text.indexOf('{');
@@ -145,16 +176,9 @@ export function parseCoreCodePatch(raw) {
     const patch = String(parsed.patch || '').trim();
     const summary = String(parsed.summary || '').trim().slice(0, 500);
     const risk = String(parsed.risk || '').trim().slice(0, 500);
-    const changedFiles = [];
-    for (const line of patch.split('\n')) {
-      if (!line.startsWith('diff --git ')) continue;
-      const match = line.match(/^diff --git a\/(src\/[A-Za-z0-9_./-]+\.js) b\/(src\/[A-Za-z0-9_./-]+\.js)$/);
-      if (!match || match[1] !== match[2] || match[1].split('/').includes('..')) return null;
-      changedFiles.push(match[1]);
-    }
-    const uniqueFiles = [...new Set(changedFiles)];
-    if (!patch || patch.length > 30000 || !summary || !risk || uniqueFiles.length < 1 || uniqueFiles.length > 3) return null;
-    return { patch, summary, risk, changedFiles: uniqueFiles };
+    const changedFiles = safePatchFiles(patch);
+    if (!patch || patch.length > 30000 || !summary || !risk || !changedFiles) return null;
+    return { patch, summary, risk, changedFiles };
   } catch {
     return null;
   }
@@ -189,7 +213,8 @@ export async function prepareAICoreProposal(id) {
   const wanted = String(id || '').trim();
   const state = await getAICoreState();
   const proposal = state.proposals.find((item) => item.id === wanted);
-  if (!proposal || !['proposed', 'code_preparation_failed'].includes(proposal.status)) return null;
+  const stalePreparation = proposal?.status === 'preparing_code' && Date.now() - new Date(proposal.codePreparation?.startedAt || 0).getTime() > 15 * 60 * 1000;
+  if (!proposal || (!['proposed', 'code_preparation_failed'].includes(proposal.status) && !stalePreparation)) return null;
   if (!isAICoreCodePreparationConfigured()) {
     throw new Error('Isolated code preparation is not configured. Set AI_CORE_CODE_PREPARATION_ENABLED=true and configure Render API/workspace credentials.');
   }
