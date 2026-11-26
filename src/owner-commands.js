@@ -7,7 +7,7 @@ import {
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
 import { fetchTopUgandaNews, fetchUgandaTrends, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
-import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, queueAICoreProposalPreparation, restartAICorePlanning } from './ai-core.js';
+import { getAICoreState, createAICoreProposal, clearAICoreProposals, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, queueAICoreProposalPreparation, restartAICorePlanning } from './ai-core.js';
 
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); else if (number.startsWith('0') && number.length === 10) number = '256' + number.slice(1); return number; };
@@ -518,7 +518,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
     await send(sock, chat, `Spi_tech owner control centre
 1. Global controls: ${prefix}start, ${prefix}stop, ${prefix}start private, ${prefix}stop private, ${prefix}status
 2. Groups: ${prefix}groups, ${prefix}group <group name>
-3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|restart confirm|diff <id>|retry <id>|approve <id>|reject <id> (sandbox-tested patches; owner approval required)
+3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|restart confirm|clear confirm|diff <id>|retry <id>|approve <id>|reject <id> (sandbox-tested patches; owner approval required)
 5. Information: ${prefix}groupinfo <name>, ${prefix}memory <name>, ${prefix}learned <name>, ${prefix}features
 6. World news: ${prefix}news status|on|off|now (daily private briefing at 8:00 AM Kampala time)
 7. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
@@ -574,6 +574,21 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
       } catch (error) {
         console.error('AI Core restart failed:', error.message);
         await send(sock, chat, 'AI Core could not restart its planning cycle. Existing proposals were not intentionally changed.');
+      }
+      return true;
+    }
+    if (mode === 'clear') {
+      if ((args[1] || '').toLowerCase() !== 'confirm') {
+        const state = await getAICoreState();
+        await send(sock, chat, `This permanently clears all ${state.proposals.length} saved AI Core proposal(s), including rejected/approved decisions and prepared patches. AI Core settings and its audit history remain. To proceed: ${prefix}core clear confirm`);
+        return true;
+      }
+      try {
+        const cleared = await clearAICoreProposals();
+        await send(sock, chat, `AI Core clean slate created: cleared ${cleared.clearedCount} saved proposal(s). Saved proposals: ${cleared.state.proposals.length}. Settings and audit history were preserved; the next automatic planning cycle will follow the normal interval.`);
+      } catch (error) {
+        console.error('AI Core proposal clear failed:', error.message);
+        await send(sock, chat, 'AI Core could not clear its saved proposals. No intentional changes were made.');
       }
       return true;
     }
@@ -639,7 +654,7 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
         : `I could not find a pending proposal [${id}].`);
       return true;
     }
-    await send(sock, chat, `Use: ${prefix}core status|plan|proposals|restart confirm|diff <id>|retry <id>|approve <id>|reject <id>`);
+    await send(sock, chat, `Use: ${prefix}core status|plan|proposals|restart confirm|clear confirm|diff <id>|retry <id>|approve <id>|reject <id>`);
     return true;
   }
   if (action === 'ai') {
