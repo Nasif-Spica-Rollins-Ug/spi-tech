@@ -46,7 +46,27 @@ const sameNumber = (a, b) => {
   const right = digits(b);
   return Boolean(left && right && left === right);
 };
-const send = (sock, chat, text) => sock.sendMessage(chat, { text });
+const jidKind = (value) => {
+  if (typeof value !== 'string') return 'absent';
+  if (value.endsWith('@lid')) return 'lid';
+  if (value.endsWith('@s.whatsapp.net')) return 'phone';
+  if (value.endsWith('@g.us')) return 'group';
+  return 'other';
+};
+const send = async (sock, chat, text) => {
+  try {
+    const result = await sock.sendMessage(chat, { text });
+    console.info('[OWNER_SEND_DIAG]', JSON.stringify({
+      target: jidKind(chat),
+      acceptedTarget: jidKind(result?.key?.remoteJid),
+      accepted: Boolean(result?.key?.id)
+    }));
+    return result;
+  } catch (error) {
+    console.warn('[OWNER_SEND_DIAG]', JSON.stringify({ target: jidKind(chat), accepted: false, error: error?.name || 'SendError' }));
+    throw error;
+  }
+};
 
 const pendingRulebookImports = new Map();
 const RULEBOOK_IMPORT_TTL_MS = 10 * 60 * 1000;
