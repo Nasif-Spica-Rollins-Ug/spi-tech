@@ -239,7 +239,7 @@ export async function createBreakingNewsAlert(articles) {
   const evidence = valid.map((item) => `Headline: ${item.title}\nPublisher: ${item.source}\nPublished: ${item.date || 'Not supplied'}\nReported details: ${item.description || 'Only the headline was accessible; do not infer further details.'}\nArticle: ${item.url}`).join('\n\n');
   const prompt = `Write a concise but informative Uganda news alert based on these actual publisher reports. Summarize what each report says, not just its headline. Use ONLY the supplied article details; never invent missing facts. Clearly distinguish allegations from confirmed information. If only a headline is available, say so plainly. Include the publisher and direct article link with every story. Do not include search trends, trending topics, predictions or unrelated commentary.\n\n${evidence}`;
   const summary = await summarizeNewsWithAI(prompt);
-  return summary ? `🚨 🇺🇬 UGANDA UPDATE\n\n${summary}` : `🚨 🇺🇬 Uganda update\n${valid.map((item) => `• ${item.title} — ${item.source}\n${item.url}`).join('\n\n')}\n\nEarly headlines; details may change.`;
+  return summary ? `🚨 🇺🇬 UGANDA UPDATE\n\n${summary}` : `🚨 🇺🇬 Uganda update\n${valid.map((item) => `• ${item.title}\n${item.description ? item.description.slice(0, 700) : 'The full report could not be accessed; this is a headline only.'}\nSource: ${item.source}\n${item.url}`).join('\n\n')}`;
 }
 
 export function isImportantUgandaStory(article) {
