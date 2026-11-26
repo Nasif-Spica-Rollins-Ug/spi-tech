@@ -19,7 +19,7 @@ import {
 import { processProactiveCheckins } from './checkins.js';
 import { findOwnerPrivateChatJid, processOwnerGreeting, recordOwnerActivity } from './owner-greetings.js';
 import { processDueSuspensions } from './moderation.js';
-import { fetchTopUgandaNews, fetchUgandaBreakingNews, fetchUgandaTrends, createUgandaNewsBriefing, createBreakingNewsAlert, articleFingerprint, isImportantUgandaStory } from './world-news.js';
+import { fetchTopUgandaNews, fetchUgandaBreakingNews, fetchUgandaTrends, createUgandaNewsBriefing, createBreakingNewsAlert, articleFingerprint, isImportantUgandaStory, isFootballTrend } from './world-news.js';
 import { claimAICorePlanningWindow, createAICoreProposal, formatAICoreProposalNotification, getAICoreProposalsNeedingPreparation, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
 
 const makeWASocket =
@@ -200,7 +200,7 @@ const worldNewsTimer = setInterval(async () => {
     if (Number(values.hour) >= 8 && newsSettings.lastBriefingDate !== localDate) {
       const [articles, trends] = await Promise.all([
         fetchTopUgandaNews(),
-        fetchUgandaTrends().catch((error) => { console.warn('Uganda trends unavailable:', error.message); return []; })
+        fetchUgandaTrends().then((items) => items.filter((item) => !isFootballTrend(item.title))).catch((error) => { console.warn('Uganda trends unavailable:', error.message); return []; })
       ]);
       const briefing = await createUgandaNewsBriefing(articles, trends, 'Your daily Uganda briefing');
       await sock.sendMessage(getOwnerChatJid(sock, ownerNumber), { text: briefing });
@@ -232,7 +232,7 @@ const worldNewsTimer = setInterval(async () => {
         && date > Date.now() - 3 * 60 * 60 * 1000;
     }).slice(0, 4);
     const freshTrends = trends.filter((trend) =>
-      trend.title && !seenTrends.includes(String(trend.title).toLowerCase())
+      trend.title && !isFootballTrend(trend.title) && !seenTrends.includes(String(trend.title).toLowerCase())
     ).slice(0, 5);
 
     await updateBotSettings((current) => ({
