@@ -218,7 +218,11 @@ async function listAICoreSourceFiles(directory = 'src') {
     const relative = `${directory}/${entry.name}`;
     if (entry.isDirectory()) {
       results.push(...await listAICoreSourceFiles(relative));
-    } else if (entry.isFile() && entry.name.endsWith('.js')) {
+    } else if (
+      entry.isFile()
+      && entry.name.endsWith('.js')
+      && !/(?:personal|auth|credential|secret|token)/i.test(relative)
+    ) {
       const fullPath = path.join(process.cwd(), relative);
       const stat = await fs.stat(fullPath);
       if (stat.size <= 48000) results.push({ path: relative, size: stat.size });
