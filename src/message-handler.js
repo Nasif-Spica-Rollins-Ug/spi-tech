@@ -163,6 +163,11 @@ function normalizePhoneDigits(value) {
   return digits;
 }
 
+export function getPrivateReplyJid(message) {
+  const remoteJid = message?.key?.remoteJid;
+  return typeof remoteJid === 'string' && remoteJid.length > 0 ? remoteJid : null;
+}
+
 export function phoneNumberToJid(value) {
   if (typeof value !== 'string') return null;
   const digits = normalizePhoneDigits(value);
@@ -337,13 +342,11 @@ export async function handleMessage(sock, message) {
       message.key?.participant, message.key?.participantAlt
     ].filter(Boolean);
 
-    // For LID-addressed private messages, prefer Baileys' verified phone JID
-    // alias for outbound replies. This avoids sending the response to a LID
-    // when the recipient's active chat session is addressed by phone number.
-    const replyJid = remoteJid.endsWith('@lid')
-      ? [message.key?.remoteJidAlt, message.key?.senderPn, message.key?.participantAlt]
-          .find((value) => typeof value === 'string' && value.endsWith('@s.whatsapp.net')) || remoteJid
-      : remoteJid;
+    // Keep the exact private-chat JID WhatsApp used for the incoming message.
+    // In LID-addressed chats, replying to the phone-number alias can select a
+    // different Signal session and leave the recipient with "Waiting for this
+    // message". Never rewrite an incoming LID to its PN alias for replies.
+    const replyJid = getPrivateReplyJid(message) || remoteJid;
 
     // Check-in controls are available in private chats for owners and members.
     // Route them before the owner-only command router so !checkins is not
