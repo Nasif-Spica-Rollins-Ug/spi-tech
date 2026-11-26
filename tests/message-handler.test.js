@@ -1,6 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { phoneNumberToJid } from '../src/message-handler.js';
+import { phoneNumberToJid, getPrivateReplyJid } from '../src/message-handler.js';
+
+test('private replies preserve the incoming LID instead of switching to its phone alias', () => {
+  const message = {
+    key: {
+      remoteJid: '123456789012345@lid',
+      remoteJidAlt: '256700000000@s.whatsapp.net',
+      senderPn: '256700000000@s.whatsapp.net'
+    }
+  };
+  assert.equal(getPrivateReplyJid(message), '123456789012345@lid');
+});
+
+test('private replies preserve phone-addressed chats unchanged', () => {
+  const message = { key: { remoteJid: '256700000000@s.whatsapp.net' } };
+  assert.equal(getPrivateReplyJid(message), '256700000000@s.whatsapp.net');
+});
+
+test('private reply target is null when no incoming chat JID exists', () => {
+  assert.equal(getPrivateReplyJid({ key: {} }), null);
+});
 
 test('phone number normalization accepts international numbers with formatting', () => {
   assert.equal(phoneNumberToJid('+256 703 294 413'), '256703294413@s.whatsapp.net');
