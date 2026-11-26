@@ -20,7 +20,7 @@ export function buildNewsSearchQuery(text) {
     .replace(/\s+/g, ' ')
     .trim();
   const terms = cleaned.split(' ').filter(Boolean).slice(0, 8);
-  if (!terms.length && /\\bworld\\b/i.test(String(text || ''))) return 'world';
+  if (!terms.length && /\bworld\b/i.test(String(text || ''))) return 'world';
   return terms.length ? terms.join(' ') : 'world news';
 }
 
