@@ -16,7 +16,7 @@ import {
 import { processProactiveCheckins } from './checkins.js';
 import { processDueSuspensions } from './moderation.js';
 import { fetchTopUgandaNews, fetchUgandaBreakingNews, fetchUgandaTrends, createUgandaNewsBriefing, createBreakingNewsAlert, articleFingerprint, isImportantUgandaStory } from './world-news.js';
-import { claimAICorePlanningWindow, createAICoreProposal, formatAICoreProposalNotification, getPendingAICoreNotifications, markAICoreProposalNotified } from './ai-core.js';
+import { claimAICorePlanningWindow, createAICoreProposal, formatAICoreProposalNotification, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
 
 const makeWASocket =
   typeof baileys.default === 'function'
@@ -244,8 +244,9 @@ const aiCoreTimer = setInterval(async () => {
   if (!sock || !isConnected || aiCoreRunning || shuttingDown) return;
   aiCoreRunning = true;
   try {
-    const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\\D/g, '');
+    const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
     if (ownerNumber.length < 7 || ownerNumber.length > 15) return;
+    if (!isAICoreCodePreparationConfigured()) return;
     const ownerJid = ownerNumber + '@s.whatsapp.net';
 
     const pending = await getPendingAICoreNotifications();
@@ -255,20 +256,25 @@ const aiCoreTimer = setInterval(async () => {
         text: formatAICoreProposalNotification(proposal)
       });
       await markAICoreProposalNotified(proposal.id);
-      console.info('Spi_tech AI Core sent an owner proposal notification.');
+      console.info('Spi_tech AI Core sent a tested code-patch notification.');
       return;
     }
 
     if (await claimAICorePlanningWindow()) {
       const proposal = await createAICoreProposal();
-      if (proposal) {
-        await sock.sendMessage(ownerJid, {
-          text: formatAICoreProposalNotification(proposal)
-        });
-        await markAICoreProposalNotified(proposal.id);
-        console.info('Spi_tech AI Core completed a proposal and notified its owner.');
-      } else {
+      if (!proposal) {
         console.warn('Spi_tech AI Core planning cycle completed without a valid proposal.');
+        return;
+      }
+      const prepared = await prepareAICoreProposal(proposal.id);
+      if (prepared?.status === 'ready_for_review') {
+        await sock.sendMessage(ownerJid, {
+          text: formatAICoreProposalNotification(prepared)
+        });
+        await markAICoreProposalNotified(prepared.id);
+        console.info('Spi_tech AI Core completed sandbox tests and notified its owner.');
+      } else {
+        console.warn('Spi_tech AI Core patch did not pass isolated preparation; no approval notification was sent.');
       }
     }
   } catch (error) {
