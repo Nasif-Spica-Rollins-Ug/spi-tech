@@ -539,7 +539,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
     await send(sock, chat, `Spi_tech owner control centre
 1. Global controls: ${prefix}start, ${prefix}stop, ${prefix}start private, ${prefix}stop private, ${prefix}status
 2. Groups: ${prefix}groups, ${prefix}group <group name>
-3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|restart confirm|clear confirm|diff <id>|retry <id>|approve <id>|reject <id> (sandbox-tested patches; owner approval required)
+3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|restart confirm|clear confirm (or clean confirm)|diff <id>|retry <id>|approve <id>|reject <id> (sandbox-tested patches; owner approval required)
 5. Information: ${prefix}groupinfo <name>, ${prefix}memory <name>, ${prefix}learned <name>, ${prefix}features
 6. World news: ${prefix}news status|on|off|now (daily private briefing at 8:00 AM Kampala time)
 7. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
@@ -579,7 +579,9 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
     return true;
   }
   if (action === 'core') {
-    const mode = (args[0] || 'status').toLowerCase();
+    const requestedMode = (args[0] || 'status').toLowerCase();
+    // Accept the owner's natural "clean" wording as an alias for "clear".
+    const mode = requestedMode === 'clean' ? 'clear' : requestedMode;
     if (mode === 'status') {
       await send(sock, chat, formatAICoreStatus(await getAICoreState()));
       return true;
