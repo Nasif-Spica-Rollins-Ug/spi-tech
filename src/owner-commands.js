@@ -7,6 +7,7 @@ import {
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
 import { fetchTopUgandaNews, fetchUgandaTrends, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
+import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus } from './ai-core.js';
 
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); return number; };
@@ -497,7 +498,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
     await send(sock, chat, `Spi_tech owner control centre
 1. Global controls: ${prefix}start, ${prefix}stop, ${prefix}start private, ${prefix}stop private, ${prefix}status
 2. Groups: ${prefix}groups, ${prefix}group <group name>
-3. AI: ${prefix}ai auto|groq|gemini|status
+3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|approve <id>|reject <id> (suggestions only)
 4. Information: ${prefix}groupinfo <name>, ${prefix}memory <name>, ${prefix}learned <name>, ${prefix}features
 5. World news: ${prefix}news status|on|off|now (daily private briefing at 8:00 AM Kampala time)
 6. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
@@ -534,6 +535,51 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
     if (!resolved) return true;
     await updateBotSettings(s => ({ ...s, groupOverrides: { ...(s.groupOverrides || {}), [resolved.id]: enabled } }));
     await send(sock, chat, `Spi_tech is now ${enabled ? 'ON' : 'OFF'} in "${resolved.group.subject}".`);
+    return true;
+  }
+  if (action === 'core') {
+    const mode = (args[0] || 'status').toLowerCase();
+    if (mode === 'status') {
+      await send(sock, chat, formatAICoreStatus(await getAICoreState()));
+      return true;
+    }
+    if (mode === 'plan') {
+      await send(sock, chat, 'Thinking of one safe improvement for Spi_tech...');
+      try {
+        const proposal = await createAICoreProposal();
+        if (!proposal) {
+          await send(sock, chat, 'I could not create a valid proposal. Check the configured AI provider; nothing was changed.');
+        } else {
+          await send(sock, chat, `AI Core proposal [${proposal.id}]\n${proposal.title}\n\nWhy: ${proposal.rationale}\n\nPlan:\n${proposal.plan.map((step, index) => `${index + 1}. ${step}`).join('\n')}\n\nReview with ${prefix}core approve ${proposal.id} or ${prefix}core reject ${proposal.id}. Approval does not execute anything.`);
+        }
+      } catch (error) {
+        console.error('AI Core planning failed:', error.message);
+        await send(sock, chat, 'AI Core planning failed temporarily. No action was executed.');
+      }
+      return true;
+    }
+    if (mode === 'proposals') {
+      const state = await getAICoreState();
+      const lines = state.proposals.slice(0, 8).map((item) => `[${item.id}] ${item.title} — ${item.status}`);
+      await send(sock, chat, lines.length ? `Recent AI Core proposals:\n${lines.join('\n')}` : 'No AI Core proposals have been saved yet.');
+      return true;
+    }
+    if (mode === 'approve' || mode === 'reject') {
+      const id = args[1] || '';
+      if (!id) {
+        await send(sock, chat, `Usage: ${prefix}core ${mode} <proposal-id>`);
+        return true;
+      }
+      const decision = mode === 'approve' ? 'approved_for_manual_work' : 'rejected';
+      const updated = await decideAICoreProposal(id, decision);
+      await send(sock, chat, updated
+        ? mode === 'approve'
+          ? `Proposal [${id}] approved for manual work. Nothing was executed or deployed.`
+          : `Proposal [${id}] rejected.`
+        : `I could not find a pending proposal [${id}].`);
+      return true;
+    }
+    await send(sock, chat, `Use: ${prefix}core status|plan|proposals|approve <id>|reject <id>`);
     return true;
   }
   if (action === 'ai') {
