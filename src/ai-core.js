@@ -227,9 +227,11 @@ export function diagnoseCoreCodePatch(raw, allowedFiles = null) {
     return { ok: false, reason: 'invalid_json_shape' };
   }
 
-  const patch = typeof parsed.patch === 'string' ? parsed.patch.trim() : '';
-  const summary = String(parsed.summary || '').trim().slice(0, 500);
-  const risk = String(parsed.risk || '').trim().slice(0, 500);
+  const patch = [parsed.patch, parsed.diff, parsed.unified_diff]
+    .find((value) => typeof value === 'string' && value.trim())
+    ?.trim() || '';
+  const summary = String(parsed.summary || parsed.description || '').trim().slice(0, 500);
+  const risk = String(parsed.risk || parsed.risk_assessment || '').trim().slice(0, 500);
   if (!patch) return { ok: false, reason: 'missing_patch' };
   if (patch.length > 30000) return { ok: false, reason: 'patch_exceeds_30kb_limit' };
   if (!summary) return { ok: false, reason: 'missing_summary' };
@@ -305,7 +307,8 @@ async function buildAICoreCodeContext(proposal) {
       'Choose the most relevant 1 or 2 exact file paths. Include a test file when appropriate. Return {"files":["src/file.js"]}.'
     ].join('\n\n'),
     maxOutputTokens: 500,
-    temperature: 0.1
+    temperature: 0.1,
+    jsonMode: true
   });
   const selected = parseAICoreTargetFiles(selection, candidates.map((file) => file.path));
   if (!selected) throw new Error('The code model did not select valid project source files.');
@@ -349,7 +352,7 @@ export async function prepareAICoreProposal(id) {
       'Change only the exact existing JavaScript files listed in the selected source context, under src/. Never create or rename files.',
       'Change at most three files. Do not modify package files, workflows, deployment files, secrets, credentials, WhatsApp auth/session data, or generated binaries.',
       'Do not add network calls, external messaging, moderation side effects, automatic deployment, credential access, or data collection.',
-      'Keep the change tightly related to the proposal. If a safe, testable patch cannot be produced, return an empty patch and explain why in risk.'
+      'Keep the change tightly related to the proposal. Return the complete unified diff in the patch field. Never omit the patch field or substitute a summary for the diff. If a safe patch truly cannot be made, return an empty patch and explain the blocker in risk; the application will reject it safely.'
     ].join(' ');
     const patchUserPrompt = [
       `Proposal: ${proposal.title}`,
@@ -374,8 +377,9 @@ export async function prepareAICoreProposal(id) {
               `Your previous response failed validation: ${lastDiagnostic}.`,
               'Regenerate from scratch. Return one valid JSON object only; do not explain the previous failure. Preserve all file/path restrictions.'
             ].join('\n\n'),
-        maxOutputTokens: 1792,
-        temperature: attempt === 1 ? 0.1 : 0
+        maxOutputTokens: 3072,
+        temperature: attempt === 1 ? 0.1 : 0,
+        jsonMode: true
       });
       const diagnostic = diagnoseCoreCodePatch(answer, sourceContext.files);
       if (diagnostic.ok) {
@@ -498,7 +502,8 @@ export async function createAICoreProposal() {
     systemPrompt,
     userPrompt,
     maxOutputTokens: 1000,
-    temperature: 0.25
+    temperature: 0.25,
+    jsonMode: true
   });
   const parsed = parseCoreProposal(answer);
   if (!parsed) {
