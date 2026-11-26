@@ -390,7 +390,8 @@ export async function decideAICoreProposal(id, decision) {
     const state = normalizeState(settings.aiCore);
     const proposals = state.proposals.map((proposal) => {
       if (proposal.id !== wanted) return proposal;
-      if (proposal.status !== 'ready_for_review') return proposal;
+      if (decision === 'approved_for_manual_work' && proposal.status !== 'ready_for_review') return proposal;
+      if (decision === 'rejected' && !['proposed', 'preparing_code', 'code_preparation_failed', 'ready_for_review'].includes(proposal.status)) return proposal;
       updated = { ...proposal, status: decision, decidedAt: new Date().toISOString() };
       return updated;
     });
@@ -415,7 +416,7 @@ export function formatAICoreStatus(state) {
     'Spi_tech AI Core',
     'Integration: inside Spi_tech',
     'Planning: automatic code-patch preparation',
-    'Automatic planning: ON (one code patch per configured interval)',
+    `Automatic planning: ${isAICoreCodePreparationConfigured() ? 'ON (one code patch per configured interval)' : 'PAUSED — sandbox configuration required'}`,
     `Isolated code preparation: ${isAICoreCodePreparationConfigured() ? 'configured' : 'waiting for sandbox configuration'}`,
     `Saved proposals: ${proposals.length} (${pending} pending, ${approved} approved for manual work)`,
     `Last proposal: ${state.lastProposalAt || 'never'}`,
