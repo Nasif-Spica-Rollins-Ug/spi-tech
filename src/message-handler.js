@@ -328,19 +328,27 @@ export async function handleMessage(sock, message) {
       message.key?.participant, message.key?.participantAlt
     ].filter(Boolean);
 
+    // For LID-addressed private messages, prefer Baileys' verified phone JID
+    // alias for outbound replies. This avoids sending the response to a LID
+    // when the recipient's active chat session is addressed by phone number.
+    const replyJid = remoteJid.endsWith('@lid')
+      ? [message.key?.remoteJidAlt, message.key?.senderPn, message.key?.participantAlt]
+          .find((value) => typeof value === 'string' && value.endsWith('@s.whatsapp.net')) || remoteJid
+      : remoteJid;
+
     // Check-in controls are available in private chats for owners and members.
     // Route them before the owner-only command router so !checkins is not
     // mistaken for an unknown owner command.
     await recordPrivateCheckinActivity(remoteJid, privateAliases);
     if (privateText.startsWith(prefix) &&
-        await handleCheckinsCommand(sock, remoteJid, privateAliases, privateText, prefix)) return;
+        await handleCheckinsCommand(sock, replyJid, privateAliases, privateText, prefix)) return;
 
-    if (isOwner && await handlePendingRulebookImport(sock, remoteJid, privateText, prefix)) return;
+    if (isOwner && await handlePendingRulebookImport(sock, replyJid, privateText, prefix)) return;
 
     if (isOwner && privateText.startsWith(prefix)) {
-      const handled = await handleOwnerCommand(sock, remoteJid, privateText.slice(prefix.length), prefix);
+      const handled = await handleOwnerCommand(sock, replyJid, privateText.slice(prefix.length), prefix);
       if (handled) return;
-      return sock.sendMessage(remoteJid, { text: `Unknown owner command. Send ${prefix}help to see the control panel.` });
+      return sock.sendMessage(replyJid, { text: `Unknown owner command. Send ${prefix}help to see the control panel.` });
     }
 
     // The verified owner can always use private AI. When private AI is disabled
@@ -348,7 +356,7 @@ export async function handleMessage(sock, message) {
     const settings = await getBotSettings();
     if (privateText.startsWith(prefix)) return;
     if (!isOwner && !isLearningOwner && !settings.privateEnabled) {
-      await sock.sendMessage(remoteJid, {
+      await sock.sendMessage(replyJid, {
         text: 'Private chat replies are currently disabled.'
       });
       return;
@@ -359,7 +367,7 @@ export async function handleMessage(sock, message) {
       includeImageBytes: isImageEditPrompt(personalLearningText)
     });
     if (privateMedia?.error) {
-      await sock.sendMessage(remoteJid, { text: `I received your ${privateMedia.kind}, but couldn't process it: ${privateMedia.error}` });
+      await sock.sendMessage(replyJid, { text: `I received your ${privateMedia.kind}, but couldn't process it: ${privateMedia.error}` });
       return;
     }
     if (privateMedia?.text) {
@@ -374,15 +382,15 @@ export async function handleMessage(sock, message) {
     const privateGenerate = parseGenerateCommand(personalLearningText);
     if (privateGenerate.matched) {
       if (!privateGenerate.prompt) {
-        await sock.sendMessage(remoteJid, { text: 'Add a description after generate. Example: generate a futuristic city at night' });
+        await sock.sendMessage(replyJid, { text: 'Add a description after generate. Example: generate a futuristic city at night' });
         return;
       }
-      await generateAndSendImage(sock, { remoteJid, sender, prompt: privateGenerate.prompt });
+      await generateAndSendImage(sock, { remoteJid: replyJid, sender, prompt: privateGenerate.prompt });
       return;
     }
     if (privateMedia?.kind === 'image' && isImageEditPrompt(personalLearningText)) {
       await generateAndSendImage(sock, {
-        remoteJid,
+        remoteJid: replyJid,
         sender,
         prompt: personalLearningText,
         image: {
@@ -400,7 +408,7 @@ export async function handleMessage(sock, message) {
     if (isOwner && privateMedia?.kind === 'audio' && privateMedia.text) {
       const infoCommand = parseVoiceInfoCommand(privateMedia.text);
       if (infoCommand) {
-        await handleOwnerCommand(withReplyMode(sock, remoteJid, 'voice'), remoteJid, infoCommand, prefix);
+        await handleOwnerCommand(withReplyMode(sock, replyJid, 'voice'), replyJid, infoCommand, prefix);
         return;
       }
     }
@@ -409,14 +417,14 @@ export async function handleMessage(sock, message) {
       const voiceCommand = parseVoiceModerationCommand(privateMedia.text);
       if (voiceCommand?.matched) {
         if (voiceCommand.error) {
-          await sendReplyByMode(sock, remoteJid, voiceCommand.error, 'voice');
+          await sendReplyByMode(sock, replyJid, voiceCommand.error, 'voice');
           return;
         }
         try {
-          await handleOwnerVoiceModerationCommand(withReplyMode(sock, remoteJid, 'voice'), remoteJid, voiceCommand, prefix);
+          await handleOwnerVoiceModerationCommand(withReplyMode(sock, replyJid, 'voice'), replyJid, voiceCommand, prefix);
         } catch (error) {
           console.error('Spi_tech private voice moderation failed:', error.message);
-          await sendReplyByMode(sock, remoteJid, 'I could not complete that voice command. Please check the group name, member number, and my group permissions.', 'voice');
+          await sendReplyByMode(sock, replyJid, 'I could not complete that voice command. Please check the group name, member number, and my group permissions.', 'voice');
         }
         return;
       }
@@ -433,19 +441,19 @@ export async function handleMessage(sock, message) {
       const voiceRequested = isVoiceReplyRequest(personalLearningText);
       let answer;
       if (voiceRequested && isGenericVoiceReplyRequest(personalLearningText)) {
-        answer = lastPrivateReplies.get(remoteJid) || 'Sure — what would you like me to say?';
+        answer = lastPrivateReplies.get(replyJid) || 'Sure — what would you like me to say?';
       } else {
-        answer = await thinkPrivate(remoteJid, privateText, { isOwner });
+        answer = await thinkPrivate(replyJid, privateText, { isOwner });
       }
       answer = answer || 'I’m here. Could you say that another way?';
-      rememberLastReply(lastPrivateReplies, remoteJid, answer);
+      rememberLastReply(lastPrivateReplies, replyJid, answer);
       // Match the reply format to the incoming message. Voice notes receive
       // audio only; typed messages receive text only. Never silently drop a
       // permitted private message.
-      await sendReplyByMode(sock, remoteJid, answer, privateMedia?.kind === 'audio' ? 'voice' : 'text');
+      await sendReplyByMode(sock, replyJid, answer, privateMedia?.kind === 'audio' ? 'voice' : 'text');
     } catch (error) {
       console.error('Spi_tech private message handler failed:', error.message);
-      await sock.sendMessage(remoteJid, {
+      await sock.sendMessage(replyJid, {
         text: 'I received your message, but hit a temporary processing error. Please try again.'
       }).catch((sendError) => console.error('Spi_tech private error notice failed:', sendError.message));
     }
