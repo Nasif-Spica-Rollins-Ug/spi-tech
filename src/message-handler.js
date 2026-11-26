@@ -354,6 +354,19 @@ export async function handleMessage(sock, message) {
 
     if (isOwner && await handlePendingRulebookImport(sock, replyJid, privateText, prefix)) return;
 
+    if (privateText.startsWith(prefix)) {
+      console.info('[OWNER_COMMAND_MATCH_DIAG]', JSON.stringify({
+        ownerConfigured: Boolean(ownerDigits),
+        ownerMatched: isOwner,
+        learningOwnerMatched: isLearningOwner,
+        aliasCount: senderAliases.length,
+        incoming: jidKind(remoteJid),
+        alternate: jidKind(message.key?.remoteJidAlt),
+        senderPn: jidKind(message.key?.senderPn),
+        replyTarget: jidKind(replyJid)
+      }));
+    }
+
     if (isOwner && privateText.startsWith(prefix)) {
       console.info('[OWNER_CHAT_DIAG]', JSON.stringify({
         incoming: jidKind(remoteJid),
