@@ -7,7 +7,7 @@ import {
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
 import { fetchTopUgandaNews, fetchUgandaTrends, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
-import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus } from './ai-core.js';
+import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus, markAICoreProposalNotified } from './ai-core.js';
 
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); else if (number.startsWith('0') && number.length === 10) number = '256' + number.slice(1); return number; };
@@ -571,6 +571,7 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
           await send(sock, chat, 'I could not create a valid proposal. Check the configured AI provider; nothing was changed.');
         } else {
           await send(sock, chat, `AI Core proposal [${proposal.id}]\n${proposal.title}\n\nWhy: ${proposal.rationale}\n\nPlan:\n${proposal.plan.map((step, index) => `${index + 1}. ${step}`).join('\n')}\n\nReview with ${prefix}core approve ${proposal.id} or ${prefix}core reject ${proposal.id}. Approval does not execute anything.`);
+          await markAICoreProposalNotified(proposal.id);
         }
       } catch (error) {
         console.error('AI Core planning failed:', error.message);
