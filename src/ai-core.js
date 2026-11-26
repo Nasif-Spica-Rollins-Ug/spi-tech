@@ -6,18 +6,19 @@ const MAX_EVENTS = 40;
 
 const DEFAULT_STATE = Object.freeze({
   version: 1,
-  automaticPlanningEnabled: false,
+  automaticPlanningEnabled: true,
   nextId: 1,
   proposals: [],
   events: [],
-  lastProposalAt: null
+  lastProposalAt: null,
+  lastPlanningAttemptAt: null
 });
 
 function normalizeState(value = {}) {
   return {
     ...DEFAULT_STATE,
     ...value,
-    automaticPlanningEnabled: false,
+    automaticPlanningEnabled: true,
     nextId: Math.max(1, Number(value.nextId) || 1),
     proposals: Array.isArray(value.proposals) ? value.proposals.slice(-MAX_PROPOSALS) : [],
     events: Array.isArray(value.events) ? value.events.slice(-MAX_EVENTS) : []
@@ -60,6 +61,73 @@ function eventFor(state, type, detail) {
 export async function getAICoreState() {
   const settings = await getBotSettings();
   return normalizeState(settings.aiCore);
+}
+
+export function getAICoreIntervalMs() {
+  const hours = Number(process.env.AI_CORE_INTERVAL_HOURS || 6);
+  const safeHours = Number.isFinite(hours) ? Math.min(168, Math.max(1, hours)) : 6;
+  return safeHours * 60 * 60 * 1000;
+}
+
+// Persist the planning window before making an AI request so a restart or
+// transient provider failure cannot cause a request every scheduler tick.
+export async function claimAICorePlanningWindow(now = Date.now()) {
+  const current = await getAICoreState();
+  if (!current.automaticPlanningEnabled) return false;
+  const last = current.lastPlanningAttemptAt ? new Date(current.lastPlanningAttemptAt).getTime() : 0;
+  if (last && now - last < getAICoreIntervalMs()) return false;
+  await updateBotSettings((settings) => {
+    const state = normalizeState(settings.aiCore);
+    return {
+      ...settings,
+      aiCore: {
+        ...state,
+        lastPlanningAttemptAt: new Date(now).toISOString(),
+        events: eventFor(state, 'planning_started', 'Automatic improvement proposal cycle started.')
+      }
+    };
+  });
+  return true;
+}
+
+export async function getPendingAICoreNotifications() {
+  const state = await getAICoreState();
+  return state.proposals.filter((proposal) =>
+    proposal.status === 'proposed' && !proposal.notificationSentAt
+  );
+}
+
+export async function markAICoreProposalNotified(id) {
+  const wanted = String(id || '').trim();
+  if (!wanted) return false;
+  let marked = false;
+  await updateBotSettings((settings) => {
+    const state = normalizeState(settings.aiCore);
+    const proposals = state.proposals.map((proposal) => {
+      if (proposal.id !== wanted || proposal.notificationSentAt) return proposal;
+      marked = true;
+      return { ...proposal, notificationSentAt: new Date().toISOString() };
+    });
+    return marked ? { ...settings, aiCore: { ...state, proposals } } : settings;
+  });
+  return marked;
+}
+
+export function formatAICoreProposalNotification(proposal, prefix = '!') {
+  return [
+    `AI Core proposal ready [${proposal.id}]`,
+    proposal.title,
+    '',
+    `Why: ${proposal.rationale}`,
+    '',
+    'Proposed steps:',
+    ...proposal.plan.map((step, index) => `${index + 1}. ${step}`),
+    '',
+    'This is a review proposal only — no code has been changed or deployed.',
+    `Review: ${prefix}core proposals`,
+    `Approve for manual work: ${prefix}core approve ${proposal.id}`,
+    `Reject: ${prefix}core reject ${proposal.id}`
+  ].join('\n');
 }
 
 export async function createAICoreProposal() {
@@ -157,10 +225,11 @@ export function formatAICoreStatus(state) {
   return [
     'Spi_tech AI Core',
     'Integration: inside Spi_tech',
-    'Planning: owner-triggered only',
-    'Automatic planning: OFF',
+    'Planning: automatic proposal preparation',
+    'Automatic planning: ON (one proposal per configured interval)',
     `Saved proposals: ${proposals.length} (${pending} pending, ${approved} approved for manual work)`,
     `Last proposal: ${state.lastProposalAt || 'never'}`,
-    'Safety: suggestions only; no code or actions are executed.'
+    `Last planning attempt: ${state.lastPlanningAttemptAt || 'not yet'}`,
+    'Safety: proposals only; no code changes, merges, deployments or WhatsApp group actions are executed.'
   ].join('\n');
 }
