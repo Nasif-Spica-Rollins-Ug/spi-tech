@@ -82,3 +82,31 @@ test('parses a rulebook import command for a multi-word group when content follo
 test('parses a rulebook included after the import command on a new line', () => {
   assert.deepEqual(parseRulebookImportCommand('group DIE HARDS import-rules\nRule one\nRule two'), { groupName: 'DIE HARDS', rulebook: 'Rule one\nRule two' });
 });
+
+
+import { normalizeOwnerCommandText, parseOwnerCommand } from '../src/owner-commands.js';
+
+test('routes the exact AI Core clear confirmation command', () => {
+  assert.deepEqual(parseOwnerCommand('core clear confirm'), {
+    action: 'core',
+    args: ['clear', 'confirm']
+  });
+});
+
+test('routes AI Core clear when WhatsApp inserts non-breaking spaces', () => {
+  assert.deepEqual(parseOwnerCommand('core\u00a0clear\u00a0confirm'), {
+    action: 'core',
+    args: ['clear', 'confirm']
+  });
+});
+
+test('removes invisible formatting characters from copied WhatsApp commands', () => {
+  assert.deepEqual(parseOwnerCommand('core\u200b clear\u2060 confirm'), {
+    action: 'core',
+    args: ['clear', 'confirm']
+  });
+});
+
+test('normalizes full-width command characters', () => {
+  assert.equal(normalizeOwnerCommandText('ｃｏｒｅ　ｃｌｅａｒ　ｃｏｎｆｉｒｍ'), 'core clear confirm');
+});

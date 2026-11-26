@@ -403,8 +403,25 @@ export function parseGroupResetCommand(commandText) {
     : null;
 }
 
+// Normalize invisible formatting and Unicode whitespace inserted by WhatsApp.
+export function normalizeOwnerCommandText(commandText) {
+  return String(commandText || '')
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+export function parseOwnerCommand(commandText) {
+  const normalized = normalizeOwnerCommandText(commandText);
+  const [rawAction, ...args] = normalized.split(' ');
+  return { action: (rawAction || '').toLowerCase(), args };
+}
+
 export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') {
-  const rawCommand = String(commandText || '').trim();
+  const rawCommand = normalizeOwnerCommandText(commandText);
   // Handle resets before the generic group-action tokenizer. This keeps
   // multi-word group names intact and guarantees a reply for both success
   // and failure instead of silently falling through the normal command path.
@@ -457,8 +474,12 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
     }
     return true;
   }
-  const [rawAction, ...args] = rawCommand.split(/\s+/);
-  const action = (rawAction || '').toLowerCase();
+  const { action, args } = parseOwnerCommand(rawCommand);
+  console.info('[OWNER_COMMAND_ROUTE_DIAG]', JSON.stringify({
+    action,
+    mode: action === 'core' ? (args[0] || 'status').toLowerCase() : undefined,
+    argumentCount: args.length
+  }));
   if (!action) return true;
 
   if (action === 'news') {
