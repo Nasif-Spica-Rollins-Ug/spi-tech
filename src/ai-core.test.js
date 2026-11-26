@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatAICoreProposalDiff, formatAICoreProposalNotification, formatAICoreStatus, parseCoreCodePatch, parseCoreProposal } from './ai-core.js';
+import { formatAICoreProposalDiff, formatAICoreProposalNotification, formatAICoreStatus, parseAICoreTargetFiles, parseCoreCodePatch, parseCoreProposal } from './ai-core.js';
 
 test('parses a valid JSON proposal', () => {
   const result = parseCoreProposal(JSON.stringify({
@@ -132,4 +132,15 @@ test('formats a saved patch for owner inspection', () => {
   assert.match(output, /diff --git a\/src\/example.js/);
   assert.match(output, /Sandbox tests: passed/);
   assert.match(output, /Tests: 12 passed/);
+});
+
+test('selects only exact existing source paths for patch context', () => {
+  const allowed = ['src/message-handler.js', 'src/message-handler.test.js', 'src/index.js'];
+  assert.deepEqual(
+    parseAICoreTargetFiles(JSON.stringify({ files: ['src/message-handler.js', 'src/message-handler.test.js'] }), allowed),
+    ['src/message-handler.js', 'src/message-handler.test.js']
+  );
+  assert.equal(parseAICoreTargetFiles(JSON.stringify({ files: ['src/../../.env'] }), allowed), null);
+  assert.equal(parseAICoreTargetFiles(JSON.stringify({ files: ['package.json'] }), allowed), null);
+  assert.equal(parseAICoreTargetFiles(JSON.stringify({ files: ['src/index.js', 'src/index.js'] }), allowed), null);
 });
