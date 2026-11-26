@@ -499,10 +499,10 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
 1. Global controls: ${prefix}start, ${prefix}stop, ${prefix}start private, ${prefix}stop private, ${prefix}status
 2. Groups: ${prefix}groups, ${prefix}group <group name>
 3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|approve <id>|reject <id> (suggestions only)
-4. Information: ${prefix}groupinfo <name>, ${prefix}memory <name>, ${prefix}learned <name>, ${prefix}features
-5. World news: ${prefix}news status|on|off|now (daily private briefing at 8:00 AM Kampala time)
-6. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
-7. Reset: ${prefix}resetgroup <name> confirm
+5. Information: ${prefix}groupinfo <name>, ${prefix}memory <name>, ${prefix}learned <name>, ${prefix}features
+6. World news: ${prefix}news status|on|off|now (daily private briefing at 8:00 AM Kampala time)
+7. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
+8. Reset: ${prefix}resetgroup <name> confirm
 
 Group actions: ${prefix}group <name> on|off|status|tone|memory|learned|rules|pending|import-rules|rule add|rule remove|approve|reject|warnings|warn|kick|ban|unban|reset. Only you can approve or change official group rules.
 Only your verified private chat can use owner controls. Check-in settings are personal and private.`);
