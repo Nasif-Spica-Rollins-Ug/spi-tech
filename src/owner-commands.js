@@ -7,7 +7,7 @@ import {
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
 import { fetchTopUgandaNews, fetchUgandaTrends, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
-import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalNotification, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
+import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalNotification, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, markAICoreProposalNotified, queueAICoreProposalPreparation } from './ai-core.js';
 
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); else if (number.startsWith('0') && number.length === 10) number = '256' + number.slice(1); return number; };
@@ -569,19 +569,14 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
         if (!proposal) {
           await send(sock, chat, 'I could not create a valid proposal. Check the configured AI provider; nothing was changed.');
         } else if (!isAICoreCodePreparationConfigured()) {
-          await send(sock, chat, `Proposal [${proposal.id}] saved, but isolated code preparation is not configured yet. No patch was prepared.`);
+          await send(sock, chat, `Proposal [${proposal.id}] saved. Isolated sandbox configuration is still required before code preparation can start.`);
         } else {
-          const prepared = await prepareAICoreProposal(proposal.id);
-          if (prepared?.status === 'ready_for_review') {
-            await send(sock, chat, formatAICoreProposalNotification(prepared));
-            await markAICoreProposalNotified(proposal.id);
-          } else {
-            await send(sock, chat, `Proposal [${proposal.id}] was saved, but its patch did not pass isolated testing. Use ${prefix}core proposals to inspect its status.`);
-          }
+          await queueAICoreProposalPreparation(proposal.id);
+          await send(sock, chat, `Proposal [${proposal.id}] saved and queued for isolated code preparation. I'll notify you only after its patch has been tested.`);
         }
       } catch (error) {
-        console.error('AI Core code preparation failed:', error.message);
-        await send(sock, chat, 'AI Core could not complete isolated code preparation. No live code was changed.');
+        console.error('AI Core planning failed:', error.message);
+        await send(sock, chat, 'AI Core planning failed temporarily. No live code was changed.');
       }
       return true;
     }
@@ -609,16 +604,10 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
         await send(sock, chat, `Usage: ${prefix}core retry <proposal-id>`);
         return true;
       }
-      try {
-        const prepared = await prepareAICoreProposal(id);
-        await send(sock, chat, prepared?.status === 'ready_for_review'
-          ? formatAICoreProposalNotification(prepared)
-          : `Proposal [${id}] is not ready for review yet. Check ${prefix}core proposals.`);
-        if (prepared?.status === 'ready_for_review') await markAICoreProposalNotified(id);
-      } catch (error) {
-        console.error('AI Core retry failed:', error.message);
-        await send(sock, chat, 'Retry failed. No live code was changed.');
-      }
+      const queued = await queueAICoreProposalPreparation(id);
+      await send(sock, chat, queued
+        ? `Proposal [${id}] queued for a fresh isolated patch and test run. I'll notify you when it is ready.`
+        : `Proposal [${id}] could not be queued. Check its status with ${prefix}core proposals.`);
       return true;
     }
     if (mode === 'approve' || mode === 'reject') {
