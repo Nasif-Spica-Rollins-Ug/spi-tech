@@ -152,8 +152,8 @@ const proactiveCheckinTimer = setInterval(async () => {
 }, 30 * 60 * 1000);
 proactiveCheckinTimer.unref?.();
 
-// Owner-only personal greetings: at most once per 24 hours, after 9am Kampala
-// time, and only after 24 hours without a message from the owner.
+// Owner-only personal check-ins use a persisted randomized 36-hour-to-5-day
+// interval, and only send after at least 24 hours without an owner message.
 let ownerGreetingRunning = false;
 const ownerGreetingTimer = setInterval(async () => {
   if (!sock || !isConnected || ownerGreetingRunning || shuttingDown) return;
