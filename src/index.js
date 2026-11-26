@@ -1,3 +1,4 @@
+import './suppress-signal-session-logs.js';
 import 'dotenv/config';
 import express from 'express';
 import pino from 'pino';
@@ -7,6 +8,8 @@ import { registerDashboardRoutes } from './dashboard.js';
 import { reconnectDelay } from './reliability.js';
 import { closeStore, getBotSettings, updateBotSettings } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
+import { acquireWhatsAppInstanceLock } from './whatsapp-instance-lock.js';
+import { createOutgoingMessageCache } from './outgoing-message-cache.js';
 
 import {
   handleMessage,
@@ -50,6 +53,7 @@ const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '')
 // Baileys info/debug logs can dump Signal session internals. Keep protocol logs at warn.
 // Never enable verbose protocol logging: Signal session objects can contain cryptographic state.
 const logger = pino({ level: 'warn' });
+const outgoingMessageCache = createOutgoingMessageCache({ ttlMs: 24 * 60 * 60 * 1000, maxEntries: 1000 });
 
 // Prefer the exact private-chat JID observed from the verified owner. This
 // keeps scheduled owner notifications on the same LID/PN addressing mode.
@@ -70,6 +74,7 @@ app.use((req, res, next) => {
 });
 
 let sock = null;
+let releaseWhatsAppInstanceLock = null;
 let isConnected = false;
 let isStarting = false;
 let reconnectTimer = null;
@@ -367,6 +372,27 @@ async function startWhatsApp() {
           connectionTimeoutMillis: 10000
         });
       }
+
+      // Render may briefly run old and new processes together during a
+      // zero-downtime deploy. Serialize access to the WhatsApp identity so
+      // only one Baileys socket can own this account at a time.
+      if (!releaseWhatsAppInstanceLock) {
+        let waitNoticeLogged = false;
+        releaseWhatsAppInstanceLock = await acquireWhatsAppInstanceLock(
+          globalThis.spiTechSupabasePool,
+          {
+            shouldStop: () => shuttingDown,
+            onWait: () => {
+              if (waitNoticeLogged) return;
+              waitNoticeLogged = true;
+              console.info('Waiting for the previous Spi_tech process to release the WhatsApp session lock.');
+            }
+          }
+        );
+        if (!releaseWhatsAppInstanceLock) return;
+        console.info('Spi_tech acquired the exclusive WhatsApp session lock.');
+      }
+
       const authState = await useSupabaseAuthState(globalThis.spiTechSupabasePool, './auth_info');
       state = authState.state;
       saveCreds = authState.saveCreds;
@@ -378,10 +404,15 @@ async function startWhatsApp() {
       console.log('WhatsApp auth storage: local auth_info folder (DATABASE_URL not set).');
     }
 
+    // Do not let a startup that was interrupted by Render's SIGTERM open a
+    // socket after its instance lock has already been released.
+    if (shuttingDown) return;
+
     // Negotiate the WhatsApp Web version supported by the installed Baileys
     // release before creating each socket; this avoids an outdated default
     // protocol version causing immediate 405 connection closures.
     const { version } = await fetchLatestBaileysVersion();
+    if (shuttingDown) return;
     const currentSock = makeWASocket({
       version,
       logger,
@@ -394,8 +425,20 @@ async function startWhatsApp() {
       browser: ['Ubuntu', 'Chrome', '20.0.04'],
       printQRInTerminal: false,
       markOnlineOnConnect: false,
-      syncFullHistory: false
+      syncFullHistory: false,
+      // Keep recent outgoing messages available for Baileys retry requests.
+      // The cache is in-memory only, bounded to 1,000 messages and 24 hours.
+      getMessage: async (key) => outgoingMessageCache.get(key)
     });
+
+    // Cache the original message proto after each successful send. Baileys
+    // can then resend it if the recipient reports a decryption/delivery issue.
+    const originalSendMessage = currentSock.sendMessage.bind(currentSock);
+    currentSock.sendMessage = async (...args) => {
+      const sent = await originalSendMessage(...args);
+      outgoingMessageCache.remember(sent);
+      return sent;
+    };
 
     sock = currentSock;
 
@@ -562,8 +605,38 @@ async function shutdown(signal) {
   clearInterval(suspensionTimer);
   clearInterval(aiCoreTimer);
   clearIdleTimers();
-  try { sock?.end?.(new Error(`Process shutdown: ${signal}`)); } catch (error) {
-    console.warn('Spi_tech socket shutdown warning:', error.message);
+  const activeSocket = sock;
+  if (activeSocket?.ws && activeSocket.ws.readyState !== 3) {
+    await new Promise((resolve) => {
+      const timeout = setTimeout(resolve, 5000);
+      activeSocket.ws.once('close', () => {
+        clearTimeout(timeout);
+        resolve();
+      });
+      try {
+        activeSocket.end?.(new Error(`Process shutdown: ${signal}`));
+      } catch (error) {
+        console.warn('Spi_tech socket shutdown warning:', error.message);
+        clearTimeout(timeout);
+        resolve();
+      }
+    });
+  } else {
+    try { activeSocket?.end?.(new Error(`Process shutdown: ${signal}`)); } catch (error) {
+      console.warn('Spi_tech socket shutdown warning:', error.message);
+    }
+  }
+  sock = null;
+  isConnected = false;
+  if (releaseWhatsAppInstanceLock) {
+    const release = releaseWhatsAppInstanceLock;
+    releaseWhatsAppInstanceLock = null;
+    try {
+      await release();
+      console.info('Spi_tech released the exclusive WhatsApp session lock.');
+    } catch (error) {
+      console.warn('Spi_tech WhatsApp session lock release warning:', error.message);
+    }
   }
   const closeServer = new Promise((resolve) => server.close(() => resolve()));
   const closeTasks = [closeServer, closeStore()];
