@@ -337,6 +337,10 @@ export async function handleMessage(sock, message) {
       (ownerDigits && senderAliases.includes(ownerDigits)) || isLearningOwner
     );
 
+    // Remember the verified owner's exact routing JID for scheduled private
+    // notifications during this process. Keep LID and PN identities distinct.
+    if (isOwner) sock.spiTechOwnerChatJid = remoteJid;
+
     const privateAliases = [
       remoteJid, message.key?.remoteJidAlt, message.key?.senderPn,
       message.key?.participant, message.key?.participantAlt
