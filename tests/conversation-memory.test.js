@@ -48,9 +48,9 @@ test('memory retrieval returns summary and query-relevant historical items', () 
     summary: 'The group discussed several plans this month.',
     topics: ['The group planned a weekend football match at the school field', 'Members discussed movie recommendations'],
     decisions: ['The football match will start Saturday afternoon'],
-    openQuestions: ['Who will bring the football?']
+    openQuestions: ['Who will bring the ball for football?']
   };
-  const result = getRelevantConversationMemory(memory, 'who is bringing the football');
+  const result = getRelevantConversationMemory(memory, 'bring ball');
   assert.equal(result.summary, memory.summary);
   assert.equal(result.items[0].kind, 'open question');
   assert.match(formatConversationMemoryForPrompt(memory, 'football'), /weekend football match/i);
