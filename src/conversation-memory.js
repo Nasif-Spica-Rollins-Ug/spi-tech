@@ -17,6 +17,7 @@ function cleanItems(value) {
   const seen = new Set();
   const items = [];
   for (const raw of value) {
+    if (typeof raw !== 'string') continue;
     const item = cleanText(raw);
     const key = item.toLowerCase();
     if (item.length < 8 || seen.has(key)) continue;
@@ -28,6 +29,7 @@ function cleanItems(value) {
 }
 
 export function normalizeConversationMemory(value = {}) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) value = {};
   return {
     version: 1,
     summary: cleanText(value.summary, MAX_SUMMARY_CHARS),
