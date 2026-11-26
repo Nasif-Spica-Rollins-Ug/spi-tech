@@ -100,7 +100,7 @@ export function normalizeArticles(items, limit = 10, now = Date.now()) {
     source: cleanText(item.source || new URL(item.url).hostname, 100),
     id: item.id || item.url
   })).filter((item) => {
-    if (!item.title || !item.date || !/^https?:\\/\\//i.test(item.url || '')) return false;
+    if (!item.title || !item.date || !(String(item.url || '').startsWith('https://') || String(item.url || '').startsWith('http://'))) return false;
     const publishedAt = new Date(item.date).getTime();
     if (!Number.isFinite(publishedAt) || publishedAt < now - maxAgeMs || publishedAt > now + maxFutureMs) return false;
     const key = item.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
