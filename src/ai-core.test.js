@@ -188,7 +188,7 @@ test('selects only exact existing source paths for patch context', () => {
 
 test('clears proposal history and patches while preserving Core settings and audit history', () => {
   const original = {
-    automaticPlanningEnabled: false,
+    automaticPlanningEnabled: true,
     nextId: 19,
     proposalGeneration: 2,
     proposals: [
@@ -203,7 +203,7 @@ test('clears proposal history and patches while preserving Core settings and aud
   assert.deepEqual(cleared.proposals, []);
   assert.equal(cleared.nextId, 19);
   assert.equal(cleared.proposalGeneration, 3);
-  assert.equal(cleared.automaticPlanningEnabled, false);
+  assert.equal(cleared.automaticPlanningEnabled, true);
   assert.equal(cleared.lastProposalAt, null);
   assert.equal(cleared.lastPlanningAttemptAt, '2026-11-26T20:00:00.000Z');
   assert.ok(cleared.events.some((event) => event.type === 'previous_event'));
