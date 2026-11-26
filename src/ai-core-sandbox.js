@@ -109,6 +109,7 @@ export async function testAICorePatchInSandbox(patch) {
   const archivePath = path.join(tempDir, 'source.tar.gz');
   let sandboxId = null;
   let completed = false;
+  let sandboxesClient = null;
   try {
     await execFileAsync('tar', [
       '-czf', archivePath,
@@ -120,20 +121,27 @@ export async function testAICorePatchInSandbox(patch) {
 
     const render = new Render();
     const sandboxes = render.sandboxes;
+    sandboxesClient = sandboxes;
     const group = await getSandboxGroup(sandboxes);
     const build = await getNodeBuild(sandboxes, group.id);
-    const sandbox = await sandboxes.create({
-      sandboxGroupId: group.id,
-      buildId: build.id,
-      timeoutSeconds: 600,
-      idleTimeoutSeconds: 300,
-      networkPolicy: {
-        type: 'allow-list',
-        rules: [{ domain: 'registry.npmjs.org' }]
-      },
-      wait: { timeoutMs: 120000 }
-    });
-    sandboxId = sandbox.id;
+    let sandbox;
+    try {
+      sandbox = await sandboxes.create({
+        sandboxGroupId: group.id,
+        buildId: build.id,
+        timeoutSeconds: 600,
+        idleTimeoutSeconds: 300,
+        networkPolicy: {
+          type: 'allow-list',
+          rules: [{ domain: 'registry.npmjs.org' }]
+        },
+        wait: { timeoutMs: 120000 }
+      });
+      sandboxId = sandbox.id;
+    } catch (error) {
+      sandboxId = error?.sandboxId || null;
+      throw error;
+    }
 
     await sandboxes.upload(sandboxId, '/tmp/spi-tech-source.tar.gz', await fs.readFile(archivePath));
     await sandboxes.upload(sandboxId, '/tmp/ai-core.patch', Buffer.from(String(patch), 'utf8'));
@@ -156,17 +164,24 @@ export async function testAICorePatchInSandbox(patch) {
     completed = true;
     return { passed: true, changedFiles, sandboxId, ...result };
   } finally {
-    if (sandboxId) {
+    if (sandboxId && sandboxesClient) {
+      let cleanupTimer;
       try {
         await Promise.race([
-          new Render().sandboxes.terminate(sandboxId),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Sandbox cleanup deadline exceeded')), 15000))
+          sandboxesClient.terminate(sandboxId),
+          new Promise((_, reject) => {
+            cleanupTimer = setTimeout(() => reject(new Error('Sandbox cleanup deadline exceeded')), 15000);
+          })
         ]);
       } catch (error) {
         console.error('AI Core sandbox cleanup could not be confirmed:', sandboxId, error.message);
         if (completed) throw new Error(`Tests passed, but sandbox cleanup is unconfirmed for ${sandboxId}.`);
+      } finally {
+        clearTimeout(cleanupTimer);
       }
     }
-    await fs.rm(tempDir, { recursive: true, force: true });
+    await fs.rm(tempDir, { recursive: true, force: true }).catch((error) => {
+      console.warn('AI Core temporary source cleanup failed:', error.message);
+    });
   }
 }
