@@ -19,16 +19,33 @@ export function isAICoreCodePreparationConfigured() {
 
 function changedFilesFromPatch(patch) {
   const files = [];
+  let current = null;
+  let oldHeader = false;
+  let newHeader = false;
   for (const line of String(patch).split('\n')) {
-    if (!line.startsWith('diff --git ')) continue;
-    const match = line.match(/^diff --git a\/(src\/[A-Za-z0-9_./-]+\.js) b\/(src\/[A-Za-z0-9_./-]+\.js)$/);
-    if (!match || match[1] !== match[2] || match[1].split('/').includes('..')) {
-      throw new Error('Patch contains a path outside the permitted src JavaScript files.');
+    if (line.startsWith('diff --git ')) {
+      if (current && (!oldHeader || !newHeader)) throw new Error('Patch file headers are incomplete.');
+      const match = line.match(/^diff --git a\/(src\/[A-Za-z0-9_./-]+\.js) b\/(src\/[A-Za-z0-9_./-]+\.js)$/);
+      if (!match || match[1] !== match[2] || match[1].split('/').includes('..')) {
+        throw new Error('Patch contains a path outside the permitted src JavaScript files.');
+      }
+      current = match[1];
+      files.push(current);
+      oldHeader = false;
+      newHeader = false;
+    } else if (line.startsWith('--- ')) {
+      if (!current || line !== `--- a/${current}` || oldHeader) throw new Error('Patch contains an unsafe old-file header.');
+      oldHeader = true;
+    } else if (line.startsWith('+++ ')) {
+      if (!current || line !== `+++ b/${current}` || !oldHeader || newHeader) throw new Error('Patch contains an unsafe new-file header.');
+      newHeader = true;
+    } else if (line === 'GIT binary patch' || line.startsWith('Binary files ')) {
+      throw new Error('Binary patches are not permitted.');
     }
-    files.push(match[1]);
   }
+  if (!current || !oldHeader || !newHeader) throw new Error('Patch file headers are incomplete.');
   const unique = [...new Set(files)];
-  if (!unique.length || unique.length > 3) {
+  if (unique.length < 1 || unique.length > 3) {
     throw new Error('Patch must change between 1 and 3 permitted src JavaScript files.');
   }
   return unique;
