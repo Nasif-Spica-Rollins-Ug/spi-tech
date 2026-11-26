@@ -254,6 +254,13 @@ export async function prepareAICoreProposal(id) {
     });
     const parsed = parseCoreCodePatch(answer);
     if (!parsed) throw new Error('The code model did not return a valid, bounded source patch.');
+    await updateBotSettings((settings) => {
+      const current = normalizeState(settings.aiCore);
+      const proposals = current.proposals.map((item) => item.id === wanted
+        ? { ...item, codePreparation: { status: 'testing', summary: parsed.summary, risk: parsed.risk, patch: parsed.patch, changedFiles: parsed.changedFiles, startedAt: new Date().toISOString() } }
+        : item);
+      return { ...settings, aiCore: { ...current, proposals } };
+    });
     const tested = await testAICorePatchInSandbox(parsed.patch);
     const codePreparation = {
       status: tested.passed ? 'passed' : 'failed',
@@ -293,7 +300,16 @@ export async function prepareAICoreProposal(id) {
     await updateBotSettings((settings) => {
       const current = normalizeState(settings.aiCore);
       const proposals = current.proposals.map((item) => item.id === wanted
-        ? { ...item, status: 'code_preparation_failed', codePreparation: { status: 'failed', error: String(error.message || error).slice(0, 600), finishedAt: new Date().toISOString() } }
+        ? {
+            ...item,
+            status: 'code_preparation_failed',
+            codePreparation: {
+              ...(item.codePreparation || {}),
+              status: 'failed',
+              error: String(error.message || error).slice(0, 600),
+              finishedAt: new Date().toISOString()
+            }
+          }
         : item);
       return { ...settings, aiCore: { ...current, proposals, events: eventFor(current, 'code_preparation_failed', `Proposal ${wanted}: ${error.message || error}`) } };
     });
