@@ -1,4 +1,4 @@
-import { updateGroup } from './store.js';
+import { getGroup, updateGroup } from './store.js';
 
 const MAX_PENDING_MESSAGES = 80;
 const MIN_BATCH_MESSAGES = 5;
@@ -80,9 +80,7 @@ export async function updateConversationMemory(groupId, summarize) {
   pendingByGroup.set(groupId, pending.slice(batch.length));
   try {
     let updated = false;
-    await updateGroup(groupId, async (group) => group);
-    const { getGroup } = await import('./store.js');
-    const group = await getGroup(groupId);
+        const group = await getGroup(groupId);
     const previous = normalizeConversationMemory(group.conversationMemory);
     const result = await summarize(previous, batch);
     const parsed = parseConversationMemory(result);
