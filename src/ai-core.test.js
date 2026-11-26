@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatAICoreStatus, parseCoreProposal } from './ai-core.js';
+import { formatAICoreProposalNotification, formatAICoreStatus, parseCoreProposal } from './ai-core.js';
 
 test('parses a valid JSON proposal', () => {
   const result = parseCoreProposal(JSON.stringify({
@@ -57,4 +57,17 @@ test('status clearly states automatic proposal planning is enabled but execution
   assert.match(text, /inside Spi_tech/);
   assert.match(text, /Automatic planning: ON/);
   assert.match(text, /no code changes, merges, deployments or WhatsApp group actions are executed/);
+});
+
+test('owner notification clearly identifies a proposal as review-only', () => {
+  const message = formatAICoreProposalNotification({
+    id: '12',
+    title: 'Improve startup checks',
+    rationale: 'Detect missing configuration early.',
+    plan: ['Add validation', 'Test expected cases']
+  });
+  assert.match(message, /AI Core proposal ready \[12\]/);
+  assert.match(message, /no code has been changed or deployed/i);
+  assert.match(message, /!core approve 12/);
+  assert.match(message, /!core reject 12/);
 });
