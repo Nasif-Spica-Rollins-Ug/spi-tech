@@ -27,6 +27,11 @@ test('conversation memory parser rejects malformed or empty responses', () => {
   assert.equal(parseConversationMemory('{"summary":"","topics":[],"decisions":[]}'), null);
 });
 
+test('null and malformed stored memory normalise safely', () => {
+  assert.equal(normalizeConversationMemory(null).summary, '');
+  assert.deepEqual(normalizeConversationMemory({ topics: [42, 'A meaningful topic that is long enough'] }).topics, ['A meaningful topic that is long enough']);
+});
+
 test('conversation memory fields are capped and deduplicated', () => {
   const memory = normalizeConversationMemory({
     summary: 'x'.repeat(7000),
