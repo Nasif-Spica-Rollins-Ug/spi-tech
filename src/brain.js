@@ -546,10 +546,10 @@ export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens
   const settings = await getBotSettings();
   const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
   const payload = {
-    systemInstruction: { parts: [{ text: String(systemPrompt || '').slice(0, 5000) }] },
-    contents: [{ role: 'user', parts: [{ text: String(userPrompt || '').slice(0, 12000) }] }],
+    systemInstruction: { parts: [{ text: String(systemPrompt || '').slice(0, 10000) }] },
+    contents: [{ role: 'user', parts: [{ text: String(userPrompt || '').slice(0, 60000) }] }],
     generationConfig: {
-      maxOutputTokens: Math.max(64, Math.min(2000, Number(maxOutputTokens) || 1000)),
+      maxOutputTokens: Math.max(64, Math.min(8000, Number(maxOutputTokens) || 1000)),
       temperature: Math.max(0, Math.min(1, Number(temperature) || 0.3))
     }
   };

@@ -7,7 +7,7 @@ import {
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
 import { fetchTopUgandaNews, fetchUgandaTrends, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
-import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus } from './ai-core.js';
+import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, queueAICoreProposalPreparation } from './ai-core.js';
 
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); else if (number.startsWith('0') && number.length === 10) number = '256' + number.slice(1); return number; };
@@ -518,7 +518,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
     await send(sock, chat, `Spi_tech owner control centre
 1. Global controls: ${prefix}start, ${prefix}stop, ${prefix}start private, ${prefix}stop private, ${prefix}status
 2. Groups: ${prefix}groups, ${prefix}group <group name>
-3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|approve <id>|reject <id> (suggestions only)
+3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|diff <id>|retry <id>|approve <id>|reject <id> (sandbox-tested patches; owner approval required)
 5. Information: ${prefix}groupinfo <name>, ${prefix}memory <name>, ${prefix}learned <name>, ${prefix}features
 6. World news: ${prefix}news status|on|off|now (daily private briefing at 8:00 AM Kampala time)
 7. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
@@ -564,24 +564,50 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
       return true;
     }
     if (mode === 'plan') {
-      // Send one complete reply instead of a progress bubble followed by a result.
       try {
         const proposal = await createAICoreProposal();
         if (!proposal) {
           await send(sock, chat, 'I could not create a valid proposal. Check the configured AI provider; nothing was changed.');
+        } else if (!isAICoreCodePreparationConfigured()) {
+          await send(sock, chat, `Proposal [${proposal.id}] saved. Isolated sandbox configuration is still required before code preparation can start.`);
         } else {
-          await send(sock, chat, `AI Core proposal [${proposal.id}]\n${proposal.title}\n\nWhy: ${proposal.rationale}\n\nPlan:\n${proposal.plan.map((step, index) => `${index + 1}. ${step}`).join('\n')}\n\nReview with ${prefix}core approve ${proposal.id} or ${prefix}core reject ${proposal.id}. Approval does not execute anything.`);
+          await queueAICoreProposalPreparation(proposal.id);
+          await send(sock, chat, `Proposal [${proposal.id}] saved and queued for isolated code preparation. I'll notify you only after its patch has been tested.`);
         }
       } catch (error) {
         console.error('AI Core planning failed:', error.message);
-        await send(sock, chat, 'AI Core planning failed temporarily. No action was executed.');
+        await send(sock, chat, 'AI Core planning failed temporarily. No live code was changed.');
       }
       return true;
     }
     if (mode === 'proposals') {
       const state = await getAICoreState();
-      const lines = state.proposals.slice(0, 8).map((item) => `[${item.id}] ${item.title} — ${item.status}`);
-      await send(sock, chat, lines.length ? `Recent AI Core proposals:\n${lines.join('\n')}` : 'No AI Core proposals have been saved yet.');
+      const lines = state.proposals.slice(0, 10).map((item) => `[${item.id}] ${item.title} — ${item.status}${item.codePreparation?.status ? ` (tests: ${item.codePreparation.status})` : ''}`);
+      await send(sock, chat, lines.length ? `Recent AI Core proposals:\n${lines.join('\n')}\nUse ${prefix}core diff <id> to inspect a patch.` : 'No AI Core proposals have been saved yet.');
+      return true;
+    }
+    if (mode === 'diff') {
+      const proposal = await getAICoreProposal(args[1]);
+      if (!proposal?.codePreparation?.patch) {
+        await send(sock, chat, 'No prepared patch is available for that proposal.');
+        return true;
+      }
+      const diff = formatAICoreProposalDiff(proposal);
+      for (let offset = 0; offset < diff.length; offset += 3000) {
+        await send(sock, chat, diff.slice(offset, offset + 3000));
+      }
+      return true;
+    }
+    if (mode === 'retry') {
+      const id = args[1] || '';
+      if (!id) {
+        await send(sock, chat, `Usage: ${prefix}core retry <proposal-id>`);
+        return true;
+      }
+      const queued = await queueAICoreProposalPreparation(id);
+      await send(sock, chat, queued
+        ? `Proposal [${id}] queued for a fresh isolated patch and test run. I'll notify you when it is ready.`
+        : `Proposal [${id}] could not be queued. Check its status with ${prefix}core proposals.`);
       return true;
     }
     if (mode === 'approve' || mode === 'reject') {
@@ -599,7 +625,7 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
         : `I could not find a pending proposal [${id}].`);
       return true;
     }
-    await send(sock, chat, `Use: ${prefix}core status|plan|proposals|approve <id>|reject <id>`);
+    await send(sock, chat, `Use: ${prefix}core status|plan|proposals|diff <id>|retry <id>|approve <id>|reject <id>`);
     return true;
   }
   if (action === 'ai') {

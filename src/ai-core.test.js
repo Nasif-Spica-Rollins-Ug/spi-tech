@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatAICoreStatus, parseCoreProposal } from './ai-core.js';
+import { formatAICoreProposalDiff, formatAICoreProposalNotification, formatAICoreStatus, parseAICoreTargetFiles, parseCoreCodePatch, parseCoreProposal } from './ai-core.js';
 
 test('parses a valid JSON proposal', () => {
   const result = parseCoreProposal(JSON.stringify({
@@ -48,13 +48,111 @@ test('caps proposal field lengths and number of steps', () => {
   assert.ok(result.plan.every((step) => step.length <= 350));
 });
 
-test('status clearly states that the core does not execute proposals', () => {
+test('status reports the sandbox configuration gate and live-code safety boundary', () => {
   const text = formatAICoreStatus({
     proposals: [{ status: 'proposed' }, { status: 'approved_for_manual_work' }],
     lastProposalAt: null
   });
 
   assert.match(text, /inside Spi_tech/);
-  assert.match(text, /Automatic planning: OFF/);
-  assert.match(text, /no code or actions are executed/);
+  assert.match(text, /Automatic planning: PAUSED — sandbox configuration required/);
+  assert.match(text, /patches are tested only in disposable sandboxes/);
+});
+
+test('owner notification clearly identifies a proposal as review-only', () => {
+  const message = formatAICoreProposalNotification({
+    id: '12',
+    title: 'Improve startup checks',
+    rationale: 'Detect missing configuration early.',
+    plan: ['Add validation', 'Test expected cases'],
+    codePreparation: { summary: 'Add validation tests.', risk: 'Low.', changedFiles: ['src/ai-core.js'], status: 'passed', testExitCode: 0, patch: 'diff --git a/src/ai-core.js b/src/ai-core.js' }
+  });
+  assert.match(message, /AI Core code improvement ready \[12\]/);
+  assert.match(message, /Live Spi_tech is unchanged/i);
+  assert.match(message, /Isolated tests: PASSED/);
+  assert.match(message, /!core diff 12/);
+  assert.match(message, /!core approve 12/);
+  assert.match(message, /!core reject 12/);
+});
+
+test('accepts a bounded unified diff limited to src JavaScript files', () => {
+  const result = parseCoreCodePatch(JSON.stringify({
+    summary: 'Add a validation test.',
+    risk: 'Low risk; test-only change.',
+    patch: [
+      'diff --git a/src/example.test.js b/src/example.test.js',
+      'index 1111111..2222222 100644',
+      '--- a/src/example.test.js',
+      '+++ b/src/example.test.js',
+      '@@ -1 +1,2 @@',
+      ' import test from "node:test";',
+      '+// new test'
+    ].join('\n')
+  }));
+  assert.ok(result);
+  assert.deepEqual(result.changedFiles, ['src/example.test.js']);
+  assert.equal(parseCoreCodePatch(JSON.stringify({
+    summary: 'Patch an unselected file.',
+    risk: 'Low.',
+    patch: [
+      'diff --git a/src/example.test.js b/src/example.test.js',
+      '--- a/src/example.test.js',
+      '+++ b/src/example.test.js',
+      '@@ -1 +1 @@',
+      '-old',
+      '+new'
+    ].join('\n')
+  }), ['src/other.js']), null);
+});
+
+test('rejects patches that target secrets, deployment files, or traversal paths', () => {
+  const unsafe = [
+    'diff --git a/.env b/.env',
+    'diff --git a/src/../../auth.json b/src/../../auth.json',
+    'diff --git a/render.yaml b/render.yaml',
+    [
+      'diff --git a/src/safe.js b/src/safe.js',
+      '--- a/src/safe.js',
+      '+++ b/.env',
+      '@@ -1 +1 @@',
+      '-old',
+      '+new'
+    ].join('\n')
+  ];
+  for (const header of unsafe) {
+    assert.equal(parseCoreCodePatch(JSON.stringify({
+      summary: 'Unsafe',
+      risk: 'Unsafe',
+      patch: header + '\n--- a/file\n+++ b/file\n@@ -1 +1 @@\n-a\n+b'
+    })), null);
+  }
+});
+
+test('formats a saved patch for owner inspection', () => {
+  const output = formatAICoreProposalDiff({
+    id: '7',
+    title: 'Improve checks',
+    codePreparation: {
+      summary: 'Add a guard.',
+      risk: 'Low.',
+      status: 'passed',
+      testExitCode: 0,
+      patch: 'diff --git a/src/example.js b/src/example.js',
+      testOutput: 'Tests: 12 passed.'
+    }
+  });
+  assert.match(output, /diff --git a\/src\/example.js/);
+  assert.match(output, /Sandbox tests: passed/);
+  assert.match(output, /Tests: 12 passed/);
+});
+
+test('selects only exact existing source paths for patch context', () => {
+  const allowed = ['src/message-handler.js', 'src/message-handler.test.js', 'src/index.js'];
+  assert.deepEqual(
+    parseAICoreTargetFiles(JSON.stringify({ files: ['src/message-handler.js', 'src/message-handler.test.js'] }), allowed),
+    ['src/message-handler.js', 'src/message-handler.test.js']
+  );
+  assert.equal(parseAICoreTargetFiles(JSON.stringify({ files: ['src/../../.env'] }), allowed), null);
+  assert.equal(parseAICoreTargetFiles(JSON.stringify({ files: ['package.json'] }), allowed), null);
+  assert.equal(parseAICoreTargetFiles(JSON.stringify({ files: ['src/index.js', 'src/index.js'] }), allowed), null);
 });
