@@ -105,7 +105,7 @@ test('rejects patches that target secrets, deployment files, or traversal paths'
       '@@ -1 +1 @@',
       '-old',
       '+new'
-    ].join('\\n')
+    ].join('\n')
   ];
   for (const header of unsafe) {
     assert.equal(parseCoreCodePatch(JSON.stringify({
