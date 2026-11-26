@@ -158,13 +158,29 @@ export function buildNewsSearchQuery(text) {
 }
 
 export async function getUgandaNews({ timespan = '24h', limit = 8, enrich = true } = {}) {
-  const settled = await Promise.allSettled([
-    fetchGdelt('Uganda', timespan, Math.min(20, limit * 2)),
-    fetchGoogleNews('Uganda', Math.min(20, limit * 2))
-  ]);
-  const combined = settled.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
+  const providers = [
+    { name: 'GDELT', run: () => fetchGdelt('Uganda', timespan, Math.min(20, limit * 2)) },
+    { name: 'Google News RSS', run: () => fetchGoogleNews('Uganda', Math.min(20, limit * 2)) }
+  ];
+  const settled = await Promise.allSettled(providers.map((provider) => provider.run()));
+  const combined = [];
+  settled.forEach((result, index) => {
+    const provider = providers[index].name;
+    if (result.status === 'rejected') {
+      const reason = result.reason;
+      console.warn('Spi_tech news provider failed:', {
+        provider,
+        error: reason?.name || 'Error',
+        message: String(reason?.message || reason || 'Unknown error').slice(0, 240)
+      });
+      return;
+    }
+    console.info('Spi_tech news provider result:', { provider, articleCount: result.value.length });
+    combined.push(...result.value);
+  });
   if (!combined.length) throw new Error('Uganda news sources are temporarily unavailable.');
   const articles = normalizeArticles(combined, limit);
+  console.info('Spi_tech fresh news articles after validation:', { articleCount: articles.length, received: combined.length });
   if (!enrich) return articles;
   return Promise.all(articles.map(enrichArticle));
 }
