@@ -6,6 +6,7 @@ import {
 } from './store.js';
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
+import { fetchTopWorldNews, formatWorldNewsBriefing } from './world-news.js';
 
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); return number; };
@@ -227,6 +228,7 @@ async function groupCommand(sock, chat, prefix, args, resolvedGroupId = null) {
   const action = (actionRaw || '').toLowerCase();
   if (!action) return send(sock, chat, formatGroupMenu(group.subject, prefix));
 
+
   if (action === 'status') {
     const [settings, profile, bans] = await Promise.all([getBotSettings(), getGroupProfile(groupId), getBans(groupId)]);
     const enabled = Object.hasOwn(settings.groupOverrides || {}, groupId) ? settings.groupOverrides[groupId] : settings.groupsEnabled !== false;
@@ -438,14 +440,44 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
   const action = (rawAction || '').toLowerCase();
   if (!action) return true;
 
+  if (action === 'news') {
+    const mode = (args[0] || 'status').toLowerCase();
+    const settings = await getBotSettings();
+    if (mode === 'status') {
+      const enabled = settings.worldNews?.enabled !== false;
+      await send(sock, chat, `World-news briefing: ${enabled ? 'ON' : 'OFF'}\nSchedule: daily at 8:00 AM Kampala time\nDelivery: your private WhatsApp chat only\nLive news lookups: automatic when someone asks a current-news question.`);
+      return true;
+    }
+    if (mode === 'on' || mode === 'off') {
+      await updateBotSettings((current) => ({
+        ...current,
+        worldNews: { ...(current.worldNews || {}), enabled: mode === 'on' }
+      }));
+      await send(sock, chat, `Daily world-news briefing is now ${mode.toUpperCase()}.`);
+      return true;
+    }
+    if (mode === 'now') {
+      try {
+        const articles = await fetchTopWorldNews();
+        await send(sock, chat, formatWorldNewsBriefing(articles, 'World news — on demand'));
+      } catch (error) {
+        console.error('Owner requested world-news briefing failed:', error.message);
+        await send(sock, chat, 'I could not retrieve fresh headlines right now. Please try again shortly.');
+      }
+      return true;
+    }
+    await send(sock, chat, `Use: ${prefix}news status|on|off|now`);
+    return true;
+  }
   if (action === 'help') {
     await send(sock, chat, `Spi_tech owner control centre
 1. Global controls: ${prefix}start, ${prefix}stop, ${prefix}start private, ${prefix}stop private, ${prefix}status
 2. Groups: ${prefix}groups, ${prefix}group <group name>
 3. AI: ${prefix}ai auto|groq|gemini|status
 4. Information: ${prefix}groupinfo <name>, ${prefix}memory <name>, ${prefix}learned <name>, ${prefix}features
-5. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
-6. Reset: ${prefix}resetgroup <name> confirm
+5. World news: ${prefix}news status|on|off|now (daily private briefing at 8:00 AM Kampala time)
+6. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
+7. Reset: ${prefix}resetgroup <name> confirm
 
 Group actions: ${prefix}group <name> on|off|status|tone|memory|learned|rules|pending|import-rules|rule add|rule remove|approve|reject|warnings|warn|kick|ban|unban|reset. Only you can approve or change official group rules.
 Only your verified private chat can use owner controls. Check-in settings are personal and private.`);
