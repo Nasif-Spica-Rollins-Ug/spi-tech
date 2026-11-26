@@ -8,8 +8,8 @@ const CACHE_TTL_MS = 3 * 60 * 1000;
 const cache = new Map();
 let lastRequestAt = 0;
 
-const FOOTBALL_COMPETITION_TERMS = /\\b(?:football|soccer|uefa|fifa|premier league|champions league|europa league|conference league|la liga|bundesliga|serie a|ligue 1|fa cup|carabao cup|efl cup|afcon|caf champions league|club world cup)\\b/i;
-const FOOTBALL_CLUB_TERMS = /\\b(?:ajax|dinamo zagreb|bayer leverkusen|leverkusen|thun|arsenal|chelsea|liverpool|manchester city|manchester united|man city|man utd|barcelona|real madrid|bayern munich|bayern|borussia dortmund|dortmund|paris saint germain|\\bpsg\\b|juventus|inter milan|ac milan|napoli|roma|tottenham|newcastle united|atletico madrid|benfica|porto|sporting lisbon|celtic|rangers|galatasaray|fenerbahce|besiktas|rb leipzig|eintracht frankfurt|atalanta|fiorentina|sevilla|valencia|villarreal|monaco|marseille|lyon|psv|feyenoord|club brugge|anderlecht|young boys|basel|red bull salzburg|shakhtar donetsk|dynamo kyiv|dinamo kiev)\\b/i;
+const FOOTBALL_COMPETITION_TERMS = /\b(?:football|soccer|uefa|fifa|premier league|champions league|europa league|conference league|la liga|bundesliga|serie a|ligue 1|fa cup|carabao cup|efl cup|afcon|caf champions league|club world cup)\b/i;
+const FOOTBALL_CLUB_TERMS = /\b(?:ajax|dinamo zagreb|bayer leverkusen|leverkusen|thun|arsenal|chelsea|liverpool|manchester city|manchester united|man city|man utd|barcelona|real madrid|bayern munich|bayern|borussia dortmund|dortmund|paris saint germain|\bpsg\b|juventus|inter milan|ac milan|napoli|roma|tottenham|newcastle united|atletico madrid|benfica|porto|sporting lisbon|celtic|rangers|galatasaray|fenerbahce|besiktas|rb leipzig|eintracht frankfurt|atalanta|fiorentina|sevilla|valencia|villarreal|monaco|marseille|lyon|psv|feyenoord|club brugge|anderlecht|young boys|basel|red bull salzburg|shakhtar donetsk|dynamo kyiv|dinamo kiev)\b/i;
 
 /**
  * Personal alert preference: exclude association-football news/trends while
@@ -19,7 +19,7 @@ export function isFootballTrend(value) {
   const title = String(value || '').trim();
   if (!title) return false;
   if (FOOTBALL_COMPETITION_TERMS.test(title)) return true;
-  return /\\b(?:vs\\.?|versus)\\b/i.test(title) && FOOTBALL_CLUB_TERMS.test(title);
+  return /\b(?:vs\.?|versus)\b/i.test(title) && FOOTBALL_CLUB_TERMS.test(title);
 }
 
 function decodeEntities(value) {
