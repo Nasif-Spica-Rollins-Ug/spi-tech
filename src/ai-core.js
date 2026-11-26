@@ -3,6 +3,7 @@ import { generateAIText } from './brain.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isAICoreCodePreparationConfigured, testAICorePatchInSandbox } from './ai-core-sandbox.js';
+export { isAICoreCodePreparationConfigured };
 
 const MAX_PROPOSALS = 100;
 const MAX_EVENTS = 40;
