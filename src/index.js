@@ -46,7 +46,8 @@ const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '')
   .replace(/\D/g, '');
 
 // Baileys info/debug logs can dump Signal session internals. Keep protocol logs at warn.
-const logger = pino({ level: process.env.BAILEYS_LOG_LEVEL || 'warn' });
+// Never enable verbose protocol logging: Signal session objects can contain cryptographic state.
+const logger = pino({ level: 'warn' });
 
 // Prefer the exact private-chat JID observed from the verified owner. This
 // keeps scheduled owner notifications on the same LID/PN addressing mode.
