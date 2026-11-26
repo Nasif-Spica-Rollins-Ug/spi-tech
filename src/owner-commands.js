@@ -7,7 +7,7 @@ import {
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
 import { fetchTopUgandaNews, fetchUgandaTrends, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
-import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalNotification, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, markAICoreProposalNotified, queueAICoreProposalPreparation } from './ai-core.js';
+import { getAICoreState, createAICoreProposal, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, queueAICoreProposalPreparation } from './ai-core.js';
 
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); else if (number.startsWith('0') && number.length === 10) number = '256' + number.slice(1); return number; };
