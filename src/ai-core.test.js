@@ -125,9 +125,11 @@ test('formats a saved patch for owner inspection', () => {
       risk: 'Low.',
       status: 'passed',
       testExitCode: 0,
-      patch: 'diff --git a/src/example.js b/src/example.js'
+      patch: 'diff --git a/src/example.js b/src/example.js',
+      testOutput: 'Tests: 12 passed.'
     }
   });
   assert.match(output, /diff --git a\/src\/example.js/);
   assert.match(output, /Sandbox tests: passed/);
+  assert.match(output, /Tests: 12 passed/);
 });
