@@ -518,7 +518,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
     await send(sock, chat, `Spi_tech owner control centre
 1. Global controls: ${prefix}start, ${prefix}stop, ${prefix}start private, ${prefix}stop private, ${prefix}status
 2. Groups: ${prefix}groups, ${prefix}group <group name>
-3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|approve <id>|reject <id> (suggestions only)
+3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|approve <id>|reject <id> (automatic proposals; owner approval required)
 5. Information: ${prefix}groupinfo <name>, ${prefix}memory <name>, ${prefix}learned <name>, ${prefix}features
 6. World news: ${prefix}news status|on|off|now (daily private briefing at 8:00 AM Kampala time)
 7. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
