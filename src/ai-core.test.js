@@ -101,7 +101,7 @@ test('accepts a bounded unified diff limited to src JavaScript files', () => {
       '@@ -1 +1 @@',
       '-old',
       '+new'
-    ].join('\\n')
+    ].join('\n')
   }), ['src/other.js']), null);
 });
 
