@@ -14,6 +14,7 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      - run: node --check src/ai-core-sandbox.js
       - run: node --check src/ai-core.js
       - run: node --check src/index.js
       - run: node --check src/owner-commands.js
