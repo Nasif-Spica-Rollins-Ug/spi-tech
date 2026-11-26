@@ -6,7 +6,7 @@ import {
 } from './store.js';
 import { warnMember, removeMember, getWarningCount } from './moderation.js';
 import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importGroupRulebook, approveRuleSuggestion, rejectRuleSuggestion, removeGroupRule } from './group-rules.js';
-import { fetchTopWorldNews, formatWorldNewsBriefing } from './world-news.js';
+import { fetchTopUgandaNews, fetchUgandaTrends, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
 
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); return number; };
@@ -444,8 +444,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
     const mode = (args[0] || 'status').toLowerCase();
     const settings = await getBotSettings();
     if (mode === 'status') {
-      const enabled = settings.worldNews?.enabled !== false;
-      await send(sock, chat, `World-news briefing: ${enabled ? 'ON' : 'OFF'}\nSchedule: daily at 8:00 AM Kampala time\nDelivery: your private WhatsApp chat only\nLive news lookups: automatic when someone asks a current-news question.`);
+      await send(sock, chat, formatUgandaNewsStatus(settings));
       return true;
     }
     if (mode === 'on' || mode === 'off') {
@@ -453,20 +452,45 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
         ...current,
         worldNews: { ...(current.worldNews || {}), enabled: mode === 'on' }
       }));
-      await send(sock, chat, `Daily world-news briefing is now ${mode.toUpperCase()}.`);
+      await send(sock, chat, `Uganda news monitoring is now ${mode.toUpperCase()}.`);
+      return true;
+    }
+    if (mode === 'alerts' && ['on', 'off'].includes((args[1] || '').toLowerCase())) {
+      const enabled = args[1].toLowerCase() === 'on';
+      await updateBotSettings((current) => ({
+        ...current,
+        worldNews: { ...(current.worldNews || {}), alertsEnabled: enabled }
+      }));
+      await send(sock, chat, `Uganda breaking-news and trend alerts are now ${enabled ? 'ON' : 'OFF'}.`);
       return true;
     }
     if (mode === 'now') {
       try {
-        const articles = await fetchTopWorldNews();
-        await send(sock, chat, formatWorldNewsBriefing(articles, 'World news — on demand'));
+        const [articles, trends] = await Promise.all([
+          fetchTopUgandaNews(),
+          fetchUgandaTrends().catch((error) => { console.warn('Uganda trends unavailable:', error.message); return []; })
+        ]);
+        await send(sock, chat, await createUgandaNewsBriefing(articles, trends, 'Uganda news — on demand'));
       } catch (error) {
-        console.error('Owner requested world-news briefing failed:', error.message);
-        await send(sock, chat, 'I could not retrieve fresh headlines right now. Please try again shortly.');
+        console.error('Owner requested Uganda news briefing failed:', error.message);
+        await send(sock, chat, 'I could not retrieve fresh Uganda news right now. Please try again shortly.');
       }
       return true;
     }
-    await send(sock, chat, `Use: ${prefix}news status|on|off|now`);
+    if (mode === 'trends') {
+      try {
+        const trends = await fetchUgandaTrends();
+        const lines = trends.map((item, index) => `${index + 1}. ${item.title}${item.traffic ? ' — ' + item.traffic : ''}`).join('\n');
+        await send(sock, chat, lines
+          ? `📈 Google search trends in Uganda\\nThese are search-interest signals, not proof of public opinion.\\n\\n${lines}\\n\\nhttps://trends.google.com/trending?geo=UG`
+          : 'No Uganda trend results were returned right now.');
+      } catch (error) {
+        console.error('Owner requested Uganda trends failed:', error.message);
+        await send(sock, chat, 'Uganda trend data is temporarily unavailable.');
+      }
+      return true;
+    }
+    await send(sock, chat, `Use: ${prefix}news status|on|off|now|trends|alerts on|alerts off`);
     return true;
   }
   if (action === 'help') {
