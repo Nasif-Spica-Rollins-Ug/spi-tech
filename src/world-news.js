@@ -83,26 +83,31 @@ async function fetchGoogleNews(query = 'Uganda', limit = 12) {
 
 function parseDate(value) {
   if (!value) return null;
-  const compact = String(value).match(/^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z?$/);
+  const compact = String(value).match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?$/);
   const date = compact ? new Date(Date.UTC(+compact[1], +compact[2] - 1, +compact[3], +compact[4], +compact[5], +compact[6])) : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function normalizeArticles(items, limit = 10) {
+export function normalizeArticles(items, limit = 10, now = Date.now()) {
   const seen = new Set();
-  return items.filter((item) => {
-    const key = String(item.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).slice(0, limit).map((item) => ({
+  const maxAgeMs = 48 * 60 * 60 * 1000;
+  const maxFutureMs = 15 * 60 * 1000;
+  return items.map((item) => ({
     ...item,
     title: cleanText(item.title, 240),
     description: cleanText(item.description, 900),
     date: parseDate(item.date),
     source: cleanText(item.source || new URL(item.url).hostname, 100),
     id: item.id || item.url
-  }));
+  })).filter((item) => {
+    if (!item.title || !item.date || !/^https?:\\/\\//i.test(item.url || '')) return false;
+    const publishedAt = new Date(item.date).getTime();
+    if (!Number.isFinite(publishedAt) || publishedAt < now - maxAgeMs || publishedAt > now + maxFutureMs) return false;
+    const key = item.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, limit);
 }
 
 function extractArticleText(html) {
