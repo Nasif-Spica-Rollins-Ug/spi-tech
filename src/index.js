@@ -146,7 +146,7 @@ const worldNewsTimer = setInterval(async () => {
   try {
     const settings = await getBotSettings();
     if (settings.worldNews?.enabled === false) return;
-    const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\\D/g, '');
+    const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
     if (ownerNumber.length < 7 || ownerNumber.length > 15) return;
 
     const parts = new Intl.DateTimeFormat('en-GB', {
