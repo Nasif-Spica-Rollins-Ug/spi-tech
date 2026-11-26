@@ -48,6 +48,9 @@ test('owner matching can use the alternate phone identity for a LID chat', () =>
 
 test('owner matching never treats a group as an owner private chat', () => {
   assert.equal(findOwnerPrivateChatJid({
-    key: { remoteJid: '256700000001-123456@g.us' }
+    key: {
+      remoteJid: '120363000000000000@g.us',
+      participant: '256700000001@s.whatsapp.net'
+    }
   }, '256700000001'), null);
 });
