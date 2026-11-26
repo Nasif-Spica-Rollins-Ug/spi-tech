@@ -19,7 +19,8 @@ const emptyStore = () => ({
     groupsEnabled: true,
     privateEnabled: false,
     groupOverrides: {},
-    aiMode: 'auto'
+    aiMode: 'auto',
+    worldNews: { enabled: true, lastBriefingDate: null }
   }
 });
 
@@ -56,7 +57,7 @@ async function readStore() {
     if (queryMs > 250) console.warn(`Spi_tech timing: database store read took ${queryMs.toFixed(0)}ms.`);
     const parsed = result.rows[0]?.value;
     if (!parsed) return emptyStore();
-    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, personalLearning: parsed.personalLearning || emptyStore().personalLearning, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto' } };
+    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, personalLearning: parsed.personalLearning || emptyStore().personalLearning, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto', worldNews: { ...emptyStore().botSettings.worldNews, ...(parsed.botSettings?.worldNews || {}) } } };
   }
   await fs.mkdir(DATA_DIR, { recursive: true });
 
@@ -74,7 +75,8 @@ async function readStore() {
         ...emptyStore().botSettings,
         ...(parsed.botSettings || {}),
         groupOverrides: parsed.botSettings?.groupOverrides || {},
-      aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto'
+      aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto',
+      worldNews: { ...emptyStore().botSettings.worldNews, ...(parsed.botSettings?.worldNews || {}) }
       }
     };
   } catch (error) {
