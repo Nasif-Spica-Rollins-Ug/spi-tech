@@ -2,7 +2,7 @@ export function isIdleConversationEligible({
   lastActivityAt,
   lastProactiveAt = 0,
   now = Date.now(),
-  idleMs = 2 * 60 * 1000,
+  idleMs = 5 * 60 * 1000,
   cooldownMs = 60 * 60 * 1000
 }) {
   const activity = Number(lastActivityAt);
