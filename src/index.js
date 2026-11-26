@@ -7,6 +7,7 @@ import { registerDashboardRoutes } from './dashboard.js';
 import { reconnectDelay } from './reliability.js';
 import { closeStore, getBotSettings, updateBotSettings } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
+import { acquireWhatsAppInstanceLock } from './whatsapp-instance-lock.js';
 
 import {
   handleMessage,
@@ -70,6 +71,7 @@ app.use((req, res, next) => {
 });
 
 let sock = null;
+let releaseWhatsAppInstanceLock = null;
 let isConnected = false;
 let isStarting = false;
 let reconnectTimer = null;
@@ -367,6 +369,27 @@ async function startWhatsApp() {
           connectionTimeoutMillis: 10000
         });
       }
+
+      // Render may briefly run old and new processes together during a
+      // zero-downtime deploy. Serialize access to the WhatsApp identity so
+      // only one Baileys socket can own this account at a time.
+      if (!releaseWhatsAppInstanceLock) {
+        let waitNoticeLogged = false;
+        releaseWhatsAppInstanceLock = await acquireWhatsAppInstanceLock(
+          globalThis.spiTechSupabasePool,
+          {
+            shouldStop: () => shuttingDown,
+            onWait: () => {
+              if (waitNoticeLogged) return;
+              waitNoticeLogged = true;
+              console.info('Waiting for the previous Spi_tech process to release the WhatsApp session lock.');
+            }
+          }
+        );
+        if (!releaseWhatsAppInstanceLock) return;
+        console.info('Spi_tech acquired the exclusive WhatsApp session lock.');
+      }
+
       const authState = await useSupabaseAuthState(globalThis.spiTechSupabasePool, './auth_info');
       state = authState.state;
       saveCreds = authState.saveCreds;
@@ -564,6 +587,18 @@ async function shutdown(signal) {
   clearIdleTimers();
   try { sock?.end?.(new Error(`Process shutdown: ${signal}`)); } catch (error) {
     console.warn('Spi_tech socket shutdown warning:', error.message);
+  }
+  sock = null;
+  isConnected = false;
+  if (releaseWhatsAppInstanceLock) {
+    const release = releaseWhatsAppInstanceLock;
+    releaseWhatsAppInstanceLock = null;
+    try {
+      await release();
+      console.info('Spi_tech released the exclusive WhatsApp session lock.');
+    } catch (error) {
+      console.warn('Spi_tech WhatsApp session lock release warning:', error.message);
+    }
   }
   const closeServer = new Promise((resolve) => server.close(() => resolve()));
   const closeTasks = [closeServer, closeStore()];
