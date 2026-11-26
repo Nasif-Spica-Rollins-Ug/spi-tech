@@ -400,10 +400,13 @@ async function startWhatsApp() {
             const code =
               await currentSock.requestPairingCode(phoneNumber);
 
-            console.log('WhatsApp pairing code:', code);
-            console.log(
-              'Enter it in WhatsApp > Linked Devices > Link with phone number instead.'
-            );
+            if (process.env.WHATSAPP_PAIRING_CODE_LOGGING === 'true') {
+              console.warn('TEMPORARY SECURITY OVERRIDE: WhatsApp pairing-code logging is enabled.');
+              console.log('WhatsApp pairing code:', code);
+              console.log('Enter it in WhatsApp > Linked Devices > Link with phone number instead.');
+            } else {
+              console.info('WhatsApp pairing code generated; plaintext logging is disabled. If a fresh pairing is required, enable WHATSAPP_PAIRING_CODE_LOGGING temporarily and disable it immediately after pairing.');
+            }
           } catch (error) {
             pairingCodeRequested = false;
             console.error('Pairing code request failed:', error.message);
