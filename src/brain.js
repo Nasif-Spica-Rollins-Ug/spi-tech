@@ -5,6 +5,7 @@ import { bluntComeback, localConversationReply } from './local-engine.js';
 import { PERSONAL_STYLE_PROFILE } from './personal-profile.js';
 import { summarizePersonalLearning } from './personal-learning.js';
 import { resolveGroqModel } from './ai-models.js';
+import { getRetryAfterMs, getRetryDelayMs, isRetryableProviderStatus } from './ai-request-policy.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
@@ -494,52 +495,72 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
     }))
   ].filter((m) => m.content);
 
-  try {
-    console.info(`Spi_tech ${provider}: sending request; model=${model}, messages=${messages.length}.`);
-    const requestBody = {
-      model,
-      messages,
-      ...(isGptOss
-        ? { max_completion_tokens: Math.max(1024, payload.generationConfig?.maxOutputTokens || 120), reasoning_effort: 'low' }
-        : { max_tokens: payload.generationConfig?.maxOutputTokens || 120, temperature: payload.generationConfig?.temperature ?? 0.8 })
-    };
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${apiKey}`,
-        ...(provider.toLowerCase() === 'openrouter' ? {
-          'HTTP-Referer': 'https://spi-tech-5c59.onrender.com',
-          'X-Title': 'Spi_tech'
-        } : {})
-      },
-      body: JSON.stringify(requestBody),
-      signal: AbortSignal.timeout(25000)
-    });
-    if (!response.ok) {
-      const details = await response.text().catch(() => '');
-      console.error(`Spi_tech ${provider} error: HTTP ${response.status}.`, details.slice(0, 500));
-      return null;
-    }
+  const requestBody = {
+    model,
+    messages,
+    ...(isGptOss
+      ? { max_completion_tokens: Math.max(1024, payload.generationConfig?.maxOutputTokens || 120), reasoning_effort: 'low' }
+      : { max_tokens: payload.generationConfig?.maxOutputTokens || 120, temperature: payload.generationConfig?.temperature ?? 0.8 })
+  };
 
-    const data = await response.json();
-    const message = data.choices?.[0]?.message;
-    const rawAnswer = message?.content;
-    const answer = typeof rawAnswer === 'string'
-      ? rawAnswer.trim()
-      : Array.isArray(rawAnswer)
-        ? rawAnswer.map((part) => typeof part === 'string' ? part : part?.text || '').join('').trim()
-        : '';
-    if (!answer) {
-      console.error(`Spi_tech ${provider}: HTTP success but response contained no text.`);
+  // Retry one transient failure. Honor provider Retry-After/reset hints so a
+  // TPM-limited request waits for capacity before falling back to another provider.
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      console.info(`Spi_tech ${provider}: sending request; model=${model}, messages=${messages.length}, attempt=${attempt}/2.`);
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${apiKey}`,
+          ...(provider.toLowerCase() === 'openrouter' ? {
+            'HTTP-Referer': 'https://spi-tech-5c59.onrender.com',
+            'X-Title': 'Spi_tech'
+          } : {})
+        },
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(25000)
+      });
+      if (!response.ok) {
+        const details = await response.text().catch(() => '');
+        const retryable = isRetryableProviderStatus(response.status);
+        if (retryable && attempt < 2) {
+          const retryAfterMs = getRetryAfterMs(response.headers, details);
+          const delayMs = getRetryDelayMs(attempt, { retryAfterMs });
+          console.warn(`Spi_tech ${provider}: temporary HTTP ${response.status}; retrying once after ${delayMs}ms.`);
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          continue;
+        }
+        console.error(`Spi_tech ${provider} error: HTTP ${response.status}.`, details.slice(0, 500));
+        return null;
+      }
+
+      const data = await response.json();
+      const message = data.choices?.[0]?.message;
+      const rawAnswer = message?.content;
+      const answer = typeof rawAnswer === 'string'
+        ? rawAnswer.trim()
+        : Array.isArray(rawAnswer)
+          ? rawAnswer.map((part) => typeof part === 'string' ? part : part?.text || '').join('').trim()
+          : '';
+      if (!answer) {
+        console.error(`Spi_tech ${provider}: HTTP success but response contained no text.`);
+        return null;
+      }
+      console.info(`Spi_tech ${provider}: response received successfully.`);
+      return answer;
+    } catch (error) {
+      if (attempt < 2) {
+        const delayMs = getRetryDelayMs(attempt);
+        console.warn(`Spi_tech ${provider} request failed temporarily; retrying once after ${delayMs}ms: ${error.message}`);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+      console.error(`Spi_tech ${provider} request failed:`, error.message);
       return null;
     }
-    console.info(`Spi_tech ${provider}: response received successfully.`);
-    return answer;
-  } catch (error) {
-    console.error(`Spi_tech ${provider} request failed:`, error.message);
-    return null;
   }
+  return null;
 }
 
 export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens = 1000, temperature = 0.3 }) {
