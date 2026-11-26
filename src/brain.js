@@ -542,6 +542,49 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
   }
 }
 
+export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens = 1000, temperature = 0.3 }) {
+  const settings = await getBotSettings();
+  const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
+  const payload = {
+    systemInstruction: { parts: [{ text: String(systemPrompt || '').slice(0, 5000) }] },
+    contents: [{ role: 'user', parts: [{ text: String(userPrompt || '').slice(0, 12000) }] }],
+    generationConfig: {
+      maxOutputTokens: Math.max(64, Math.min(2000, Number(maxOutputTokens) || 1000)),
+      temperature: Math.max(0, Math.min(1, Number(temperature) || 0.3))
+    }
+  };
+
+  if (mode !== 'gemini' && process.env.GROQ_API_KEY) {
+    const answer = await requestOpenAICompatible({
+      provider: 'Groq',
+      apiKey: process.env.GROQ_API_KEY,
+      model: resolveGroqModel(process.env.GROQ_MODEL),
+      endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+      payload
+    });
+    if (answer) return answer.slice(0, 12000);
+  }
+
+  if (mode !== 'groq' && process.env.GEMINI_API_KEY) {
+    const configuredModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+    const model = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(configuredModel) ? 'gemini-3.8-flash' : configuredModel;
+    const result = await requestGeminiModel(model, process.env.GEMINI_API_KEY, payload, 1);
+    if (result.answer) return result.answer.slice(0, 12000);
+  }
+
+  if (mode === 'auto' && process.env.OPENROUTER_API_KEY) {
+    const answer = await requestOpenAICompatible({
+      provider: 'OpenRouter',
+      apiKey: process.env.OPENROUTER_API_KEY,
+      model: process.env.OPENROUTER_MODEL || 'openrouter/free',
+      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+      payload
+    });
+    if (answer) return answer.slice(0, 12000);
+  }
+  return null;
+}
+
 export async function summarizeNewsWithAI(prompt) {
   const settings = await getBotSettings();
   const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
