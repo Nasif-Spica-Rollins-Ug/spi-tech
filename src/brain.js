@@ -542,6 +542,46 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
   }
 }
 
+export async function summarizeNewsWithAI(prompt) {
+  const settings = await getBotSettings();
+  const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
+  const payload = {
+    systemInstruction: { parts: [{ text: 'You are a careful Uganda news editor. Summarise only the evidence provided. Never invent missing facts. Clearly distinguish verified reporting, claims and uncertainty. Use plain, accessible English.' }] },
+    contents: [{ role: 'user', parts: [{ text: String(prompt || '').slice(0, 26000) }] }],
+    generationConfig: { maxOutputTokens: 1400, temperature: 0.25 }
+  };
+
+  if (mode !== 'gemini' && process.env.GROQ_API_KEY) {
+    const answer = await requestOpenAICompatible({
+      provider: 'Groq',
+      apiKey: process.env.GROQ_API_KEY,
+      model: resolveGroqModel(process.env.GROQ_MODEL),
+      endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+      payload
+    });
+    if (answer) return answer.slice(0, 8500);
+  }
+
+  if (mode !== 'groq' && process.env.GEMINI_API_KEY) {
+    const configuredModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+    const model = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(configuredModel) ? 'gemini-3.8-flash' : configuredModel;
+    const result = await requestGeminiModel(model, process.env.GEMINI_API_KEY, payload, 1);
+    if (result.answer) return result.answer.slice(0, 8500);
+  }
+
+  if (mode === 'auto' && process.env.OPENROUTER_API_KEY) {
+    const answer = await requestOpenAICompatible({
+      provider: 'openrouter',
+      apiKey: process.env.OPENROUTER_API_KEY,
+      model: process.env.OPENROUTER_MODEL || 'openrouter/free',
+      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+      payload
+    });
+    if (answer) return answer.slice(0, 8500);
+  }
+  return null;
+}
+
 // Provider order: Groq primary, existing Gemini backup, optional OpenRouter backup.
 // Missing keys and exhausted providers are skipped without blocking local replies.
 async function askAIProviders(groupId, style, profile, mood, proactive, customInstructions = null, settingsOverride = null) {
