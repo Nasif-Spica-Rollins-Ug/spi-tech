@@ -19,7 +19,7 @@ import {
 import { processProactiveCheckins } from './checkins.js';
 import { findOwnerPrivateChatJid, processOwnerGreeting, recordOwnerActivity } from './owner-greetings.js';
 import { processDueSuspensions } from './moderation.js';
-import { fetchTopUgandaNews, fetchUgandaBreakingNews, fetchUgandaTrends, createUgandaNewsBriefing, createBreakingNewsAlert, articleFingerprint, isImportantUgandaStory, isFootballTrend } from './world-news.js';
+import { fetchTopUgandaNews, fetchUgandaBreakingNews, createUgandaNewsBriefing, createBreakingNewsAlert, articleFingerprint, isImportantUgandaStory } from './world-news.js';
 import { claimAICorePlanningWindow, createAICoreProposal, formatAICoreProposalNotification, getAICoreProposalsNeedingPreparation, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
 
 const makeWASocket =
@@ -198,11 +198,8 @@ const worldNewsTimer = setInterval(async () => {
     const localDate = `${values.year}-${values.month}-${values.day}`;
 
     if (Number(values.hour) >= 8 && newsSettings.lastBriefingDate !== localDate) {
-      const [articles, trends] = await Promise.all([
-        fetchTopUgandaNews(),
-        fetchUgandaTrends().then((items) => items.filter((item) => !isFootballTrend(item.title))).catch((error) => { console.warn('Uganda trends unavailable:', error.message); return []; })
-      ]);
-      const briefing = await createUgandaNewsBriefing(articles, trends, 'Your daily Uganda briefing');
+      const articles = await fetchTopUgandaNews();
+      const briefing = await createUgandaNewsBriefing(articles, 'Your daily Uganda briefing');
       await sock.sendMessage(getOwnerChatJid(sock, ownerNumber), { text: briefing });
       await updateBotSettings((current) => ({
         ...current,
@@ -213,17 +210,14 @@ const worldNewsTimer = setInterval(async () => {
 
     if (Date.now() - lastUgandaPollAt < 10 * 60 * 1000) return;
     lastUgandaPollAt = Date.now();
-    const [articlesResult, trendsResult] = await Promise.allSettled([
-      fetchUgandaBreakingNews(),
-      fetchUgandaTrends()
-    ]);
-    const articles = articlesResult.status === 'fulfilled' ? articlesResult.value : [];
-    const trends = trendsResult.status === 'fulfilled' ? trendsResult.value : [];
-    if (articlesResult.status === 'rejected') console.warn('Uganda breaking-news poll failed:', articlesResult.reason?.message);
-    if (trendsResult.status === 'rejected') console.warn('Uganda trend poll failed:', trendsResult.reason?.message);
+    let articles = [];
+    try {
+      articles = await fetchUgandaBreakingNews();
+    } catch (error) {
+      console.warn('Uganda breaking-news poll failed:', error.message);
+    }
 
     const seenStories = Array.isArray(newsSettings.seenStoryIds) ? newsSettings.seenStoryIds : [];
-    const seenTrends = Array.isArray(newsSettings.seenTrendTerms) ? newsSettings.seenTrendTerms : [];
     const initialized = newsSettings.monitorInitialized === true;
     const freshStories = articles.filter((article) => {
       const date = article.date ? new Date(article.date).getTime() : 0;
@@ -231,16 +225,11 @@ const worldNewsTimer = setInterval(async () => {
         && !seenStories.includes(articleFingerprint(article))
         && date > Date.now() - 3 * 60 * 60 * 1000;
     }).slice(0, 4);
-    const freshTrends = trends.filter((trend) =>
-      trend.title && !isFootballTrend(trend.title) && !seenTrends.includes(String(trend.title).toLowerCase())
-    ).slice(0, 5);
-
     await updateBotSettings((current) => ({
       ...current,
       worldNews: {
         ...(current.worldNews || {}),
         seenStoryIds: [...new Set([...seenStories, ...articles.map(articleFingerprint)])].slice(-500),
-        seenTrendTerms: [...new Set([...seenTrends, ...trends.map((trend) => String(trend.title || '').toLowerCase())])].slice(-300),
         monitorInitialized: true,
         lastMonitorPollAt: new Date().toISOString()
       }
@@ -249,21 +238,16 @@ const worldNewsTimer = setInterval(async () => {
     if (!initialized) return;
     const alertsEnabled = newsSettings.alertsEnabled !== false;
     const lastAlertAt = newsSettings.lastAlertAt ? new Date(newsSettings.lastAlertAt).getTime() : 0;
-    if (!alertsEnabled || (!freshStories.length && !freshTrends.length) || Date.now() - lastAlertAt < 15 * 60 * 1000) return;
+    if (!alertsEnabled || !freshStories.length || Date.now() - lastAlertAt < 15 * 60 * 1000) return;
 
-    let alertText = '';
-    if (freshStories.length) alertText += (await createBreakingNewsAlert(freshStories)) || '';
-    if (freshTrends.length) {
-      const trendLines = freshTrends.map((trend) => `• ${trend.title}${trend.traffic ? ' — ' + trend.traffic : ''}`).join('\n');
-      alertText += `${alertText ? '\n\n' : ''}📈 NEW UGANDA SEARCH TRENDS\nThese topics have newly appeared in Google Trends for Uganda (search interest, not proof of public opinion):\n${trendLines}\nExplore: https://trends.google.com/trending?geo=UG`;
-    }
+    const alertText = await createBreakingNewsAlert(freshStories);
     if (alertText) {
       await sock.sendMessage(`${ownerNumber}@s.whatsapp.net`, { text: alertText });
       await updateBotSettings((current) => ({
         ...current,
         worldNews: { ...(current.worldNews || {}), lastAlertAt: new Date().toISOString() }
       }));
-      console.info('Spi_tech sent a Uganda breaking-news/trend alert.');
+      console.info('Spi_tech sent a Uganda reported-news alert.');
     }
   } catch (error) {
     recordRuntimeError('Uganda news monitor', error);
