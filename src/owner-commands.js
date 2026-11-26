@@ -544,7 +544,7 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
       return true;
     }
     if (mode === 'plan') {
-      await send(sock, chat, 'Thinking of one safe improvement for Spi_tech...');
+      // Send one complete reply instead of a progress bubble followed by a result.
       try {
         const proposal = await createAICoreProposal();
         if (!proposal) {
