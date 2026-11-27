@@ -66,7 +66,7 @@ export function bluntComeback(input) {
 
   // Introduce Abbie by her personal name when a private contact asks who
   // they are speaking with. The service label is not her personal identity.
-  if (/^(who am i talking to|who am i speaking to|who is this|who s this|who are you|what is your name|whats your name|your name)$/.test(value)) {
+  if (/^(who am i talking to|who am i talking too|who am i speaking to|who am i speaking too|who is this|who s this|who are you|what is your name|what s your name|whats your name|your name)$/.test(value)) {
     return "You're talking to Abbie 😊";
   }
   if (/^(is this abbie|are you abbie|is that abbie)$/.test(value)) {
