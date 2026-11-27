@@ -7,7 +7,8 @@ import {
   isInDirectGroupConversation,
   endDirectGroupConversation,
   clearVolatileContext,
-  privateInstructions
+  privateInstructions,
+  buildOpenAICompatibleRequestBody
 } from '../src/brain.js';
 
 test('a swipe-reply to the bot starts a direct conversation for that sender', () => {
@@ -98,4 +99,21 @@ test('Abbie never implies she can physically attend visits or holidays', () => {
 
 test('simple greetings receive a warm, natural local response', () => {
   assert.equal(localConversationReply('Hello 👋'), 'Hey! 👋');
+});
+
+
+test('JSON-mode provider requests always contain lowercase json in a message', () => {
+  const request = buildOpenAICompatibleRequestBody({
+    model: 'llama-3.3-70b-versatile',
+    messages: [{ role: 'system', content: 'Return JSON only.' }],
+    payload: {
+      generationConfig: {
+        responseMimeType: 'application/json',
+        maxOutputTokens: 700,
+        temperature: 0.65
+      }
+    }
+  });
+  assert.match(request.messages[0].content, /\bjson\b/);
+  assert.deepEqual(request.response_format, { type: 'json_object' });
 });
