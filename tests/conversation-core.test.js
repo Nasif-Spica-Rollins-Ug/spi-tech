@@ -115,6 +115,25 @@ test('private turn builder includes a bounded transcript and marks assistant mes
   assert.equal(turn.transcript[0].text, 'message 4');
   assert.equal(turn.transcript[1].role, 'assistant');
   assert.equal(turn.isOwner, true);
+  assert.deepEqual(turn.identityContext.currentSpeaker, {
+    name: 'Nasif Spica Rollins',
+    relationshipToAbbie: 'older brother figure',
+    isVerifiedCreator: true,
+    addressDirectly: true
+  });
+  assert.equal(turn.identityContext.creator.isAlsoCreator, true);
+  assert.equal(turn.identityContext.creator.relationshipNature, 'fictional family-style AI relationship, not biological siblinghood');
+});
+
+test('unverified private contacts do not inherit the Creator speaker identity', () => {
+  const turn = buildPrivateConversationTurn({
+    chatId: 'chat-contact',
+    userText: 'How is Nasif?',
+    isOwner: false
+  });
+  assert.equal(turn.identityContext.currentSpeaker.isVerifiedCreator, false);
+  assert.equal(turn.identityContext.currentSpeaker.name, null);
+  assert.equal(turn.identityContext.creator.name, 'Nasif Spica Rollins');
 });
 
 test('private conversation accepts a natural-language model reply without JSON metadata', () => {
