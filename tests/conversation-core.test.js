@@ -122,6 +122,8 @@ test('private conversation accepts a natural-language model reply without JSON m
   const parsed = parsePrivateConversationDecision('Hey! I\'m doing good, how are you?');
   assert.ok(parsed);
   assert.equal(parsed.reply, "Hey! I'm doing good, how are you?");
+  const withBraces = parsePrivateConversationDecision('That looks {fine} to me.');
+  assert.equal(withBraces.reply, 'That looks {fine} to me.');
   assert.equal(parsed.preservePreviousState, true);
   assert.equal(parsed.understanding.intent, 'general conversation');
   clearPrivateConversationState();
