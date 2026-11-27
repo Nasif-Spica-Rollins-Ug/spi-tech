@@ -1,0 +1,122 @@
+// Private conversation orchestration: model understanding, response generation,
+// and bounded short-term state are one explicit application-level turn.
+const states = new Map();
+const STATE_TTL_MS = 12 * 60 * 60 * 1000;
+const MAX_STATES = 500;
+const MAX_TRANSCRIPT_TURNS = 16;
+
+function cleanText(value, limit) {
+  return String(value || '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, limit);
+}
+
+function safeMemoryText(value, limit) {
+  const text = cleanText(value, limit);
+  // Short-term conversational memory must never become a secret or sensitive
+  // profile store. If a candidate summary looks sensitive, discard that field.
+  if (!text || /\b(password|passcode|api.?key|access token|secret|credential|medical|diagnos(?:is|ed)|religion|politic(?:al|s)?|sexual|bank account)\b/i.test(text)) return '';
+  if (/\b\+?\d[\d\s().-]{7,}\b/.test(text) || /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(text)) return '';
+  return text;
+}
+
+function currentState(chatId, now = Date.now()) {
+  const state = states.get(String(chatId));
+  if (!state) return emptyState();
+  if (now - state.updatedAt > STATE_TTL_MS) {
+    states.delete(String(chatId));
+    return emptyState();
+  }
+  return { ...state, openThreads: [...state.openThreads] };
+}
+
+function emptyState() {
+  return { summary: '', activeTopic: '', openThreads: [], turns: 0, updatedAt: 0 };
+}
+
+export function buildPrivateConversationTurn({ chatId, history = [], userText, isOwner = false, now = Date.now() }) {
+  const transcript = (Array.isArray(history) ? history : [])
+    .slice(-MAX_TRANSCRIPT_TURNS)
+    .map((entry) => ({
+      role: entry?.role === 'model' ? 'assistant' : 'user',
+      text: cleanText(entry?.parts?.map((part) => part?.text || '').join(' '), 1200)
+    }))
+    .filter((entry) => entry.text);
+  return {
+    chatId: String(chatId || ''),
+    isOwner: Boolean(isOwner),
+    currentMessage: cleanText(userText, 2000),
+    transcript,
+    priorState: currentState(chatId, now)
+  };
+}
+
+export function parsePrivateConversationDecision(raw) {
+  const source = String(raw || '').trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '');
+  const start = source.indexOf('{');
+  const end = source.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+
+  try {
+    const parsed = JSON.parse(source.slice(start, end + 1));
+    const understanding = parsed?.understanding;
+    const state = parsed?.conversationState;
+    const reply = cleanText(parsed?.reply, 500);
+    if (!reply || !understanding || !state) return null;
+    const intent = cleanText(understanding.intent, 120);
+    const socialMeaning = cleanText(understanding.socialMeaning, 220);
+    const responseStrategy = cleanText(understanding.responseStrategy, 160);
+    if (!intent || !socialMeaning || !responseStrategy) return null;
+
+    const confidence = Number(understanding.confidence);
+    return {
+      understanding: {
+        intent,
+        socialMeaning,
+        tone: cleanText(understanding.tone, 80) || 'neutral',
+        responseStrategy,
+        confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0.5
+      },
+      reply,
+      conversationState: {
+        summary: safeMemoryText(state.summary, 700),
+        activeTopic: safeMemoryText(state.activeTopic, 120),
+        openThreads: (Array.isArray(state.openThreads) ? state.openThreads : [])
+          .map((item) => safeMemoryText(item, 120))
+          .filter(Boolean)
+          .slice(0, 3)
+      }
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function commitPrivateConversationTurn(chatId, decision, now = Date.now()) {
+  if (!chatId || !decision?.conversationState) return emptyState();
+  const previous = currentState(chatId, now);
+  const next = {
+    ...decision.conversationState,
+    turns: previous.turns + 1,
+    updatedAt: now
+  };
+  if (states.size >= MAX_STATES && !states.has(String(chatId))) {
+    const oldest = [...states.entries()].sort((a, b) => a[1].updatedAt - b[1].updatedAt)[0];
+    if (oldest) states.delete(oldest[0]);
+  }
+  states.set(String(chatId), next);
+  return { ...next, openThreads: [...next.openThreads] };
+}
+
+export function clearPrivateConversationState(chatId) {
+  if (chatId) states.delete(String(chatId));
+  else states.clear();
+}
+
+export function getPrivateConversationState(chatId, now = Date.now()) {
+  return currentState(chatId, now);
+}
