@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { localConversationReply } from '../src/local-engine.js';
 import {
   rememberBotReply,
   startDirectGroupConversation,
@@ -68,7 +69,7 @@ test('private persona stays warm and honest about physical limitations without u
   const prompt = privateInstructions(false);
   assert.match(prompt, /underlying social intent warmly and honestly/i);
   assert.match(prompt, /Do not automatically explain that you are AI/i);
-  assert.match(prompt, /when that limitation matters/i);
+  assert.match(prompt, /Never imply that you can physically travel, visit, attend a holiday/i);
 });
 
 
@@ -92,4 +93,9 @@ test('Abbie never implies she can physically attend visits or holidays', () => {
   assert.match(prompt, /Never imply that you can physically travel, visit, attend a holiday/i);
   assert.match(prompt, /"let's plan something"/i);
   assert.match(prompt, /without suggesting you will be there/i);
+});
+
+
+test('simple greetings receive a warm, natural local response', () => {
+  assert.equal(localConversationReply('Hello 👋'), 'Hey! 👋');
 });
