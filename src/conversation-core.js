@@ -59,7 +59,26 @@ export function parsePrivateConversationDecision(raw) {
     .replace(/\s*```$/, '');
   const start = source.indexOf('{');
   const end = source.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
+
+  // Private chat replies must not depend on the model satisfying a JSON
+  // metadata schema. When the model returns ordinary text, treat that text
+  // as the user-facing reply and preserve the existing short-term state.
+  if (start < 0 || end <= start) {
+    const reply = cleanText(source, 500);
+    if (!reply || /^\[\[SILENT\]\]$/i.test(reply)) return null;
+    return {
+      understanding: {
+        intent: 'general conversation',
+        socialMeaning: 'natural conversational response',
+        tone: 'neutral',
+        responseStrategy: 'respond naturally to the latest message',
+        confidence: 0.5
+      },
+      reply,
+      preservePreviousState: true,
+      conversationState: { summary: '', activeTopic: '', openThreads: [] }
+    };
+  }
 
   try {
     const parsed = JSON.parse(source.slice(start, end + 1));
