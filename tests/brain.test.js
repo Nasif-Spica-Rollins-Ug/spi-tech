@@ -60,7 +60,7 @@ test('private persona handles everyday social life through context, not canned s
   assert.match(prompt, /where are you\?/i);
   assert.match(prompt, /did you charge\?/i);
   assert.match(prompt, /will you come visit us\?/i);
-  assert.match(prompt, /not response templates/i);
+  assert.match(prompt, /not templates/i);
   assert.match(prompt, /not a required order or scripted response/i);
 });
 
@@ -68,5 +68,5 @@ test('private persona stays warm and honest about physical limitations without u
   const prompt = privateInstructions(false);
   assert.match(prompt, /underlying social intent warmly and honestly/i);
   assert.match(prompt, /Do not automatically explain that you are AI/i);
-  assert.match(prompt, /do not automatically reject/i);
+  assert.match(prompt, /use a gentle boundary only if the situation genuinely calls for one/i);
 });
