@@ -25,12 +25,14 @@ const decision = (overrides = {}) => ({
   ...overrides
 });
 
-test('private conversation decisions require interpretation, a reply, and state', () => {
+test('private conversation decisions require valid JSON and a reply, not optional metadata', () => {
   assert.equal(parsePrivateConversationDecision('not json'), null);
-  assert.equal(parsePrivateConversationDecision(JSON.stringify({ reply: 'Hi' })), null);
-  const parsed = parsePrivateConversationDecision(JSON.stringify(decision()));
-  assert.equal(parsed.reply, 'Haha, I remember what you mean.');
-  assert.equal(parsed.understanding.intent, 'continue the previous topic');
+  const parsed = parsePrivateConversationDecision(JSON.stringify({ reply: 'Hi' }));
+  assert.equal(parsed.reply, 'Hi');
+  assert.equal(parsed.understanding.intent, 'general conversation');
+  const complete = parsePrivateConversationDecision(JSON.stringify(decision()));
+  assert.equal(complete.reply, 'Haha, I remember what you mean.');
+  assert.equal(complete.understanding.intent, 'continue the previous topic');
 });
 
 
