@@ -18,7 +18,7 @@ test('does not trigger on harmless substrings', () => {
 });
 
 test('local conversation replies work without an AI key', () => {
-  assert.equal(localConversationReply('hello there'), 'How are you?');
+  assert.equal(localConversationReply('hello there'), 'Hey there.');
   assert.equal(localConversationReply('Sorry'), 'All good.');
   assert.equal(localConversationReply('Yes'), 'Alright, go on.');
 });
