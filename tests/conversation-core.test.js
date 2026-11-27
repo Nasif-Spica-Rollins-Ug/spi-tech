@@ -25,8 +25,8 @@ const decision = (overrides = {}) => ({
   ...overrides
 });
 
-test('private conversation decisions require valid JSON and a reply, not optional metadata', () => {
-  assert.equal(parsePrivateConversationDecision('not json'), null);
+test('private conversation decisions accept plain text and valid JSON replies', () => {
+  assert.equal(parsePrivateConversationDecision('not json').reply, 'not json');
   const parsed = parsePrivateConversationDecision(JSON.stringify({ reply: 'Hi' }));
   assert.equal(parsed.reply, 'Hi');
   assert.equal(parsed.understanding.intent, 'general conversation');
@@ -115,4 +115,20 @@ test('private turn builder includes a bounded transcript and marks assistant mes
   assert.equal(turn.transcript[0].text, 'message 4');
   assert.equal(turn.transcript[1].role, 'assistant');
   assert.equal(turn.isOwner, true);
+});
+
+test('private conversation accepts a natural-language model reply without JSON metadata', () => {
+  clearPrivateConversationState();
+  const parsed = parsePrivateConversationDecision('Hey! I\'m doing good, how are you?');
+  assert.ok(parsed);
+  assert.equal(parsed.reply, "Hey! I'm doing good, how are you?");
+  const withBraces = parsePrivateConversationDecision('That looks {fine} to me.');
+  assert.equal(withBraces.reply, 'That looks {fine} to me.');
+  assert.equal(parsed.preservePreviousState, true);
+  assert.equal(parsed.understanding.intent, 'general conversation');
+  clearPrivateConversationState();
+});
+
+test('private conversation still rejects malformed JSON rather than sending raw metadata', () => {
+  assert.equal(parsePrivateConversationDecision('{"reply": "Hello"'), null);
 });
