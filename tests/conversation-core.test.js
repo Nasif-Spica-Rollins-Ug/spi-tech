@@ -116,3 +116,17 @@ test('private turn builder includes a bounded transcript and marks assistant mes
   assert.equal(turn.transcript[1].role, 'assistant');
   assert.equal(turn.isOwner, true);
 });
+
+test('private conversation accepts a natural-language model reply without JSON metadata', () => {
+  clearPrivateConversationState();
+  const parsed = parsePrivateConversationDecision('Hey! I\'m doing good, how are you?');
+  assert.ok(parsed);
+  assert.equal(parsed.reply, "Hey! I'm doing good, how are you?");
+  assert.equal(parsed.preservePreviousState, true);
+  assert.equal(parsed.understanding.intent, 'general conversation');
+  clearPrivateConversationState();
+});
+
+test('private conversation still rejects malformed JSON rather than sending raw metadata', () => {
+  assert.equal(parsePrivateConversationDecision('{"reply": "Hello"'), null);
+});
