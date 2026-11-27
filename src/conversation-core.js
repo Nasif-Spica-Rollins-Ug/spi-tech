@@ -1,5 +1,7 @@
 // Private conversation orchestration: model understanding, response generation,
-// and bounded short-term state are one explicit application-level turn.
+// canonical identity context, and bounded short-term state form one application-level turn.
+import { ABBIE_IDENTITY } from './abbie-identity.js';
+
 const states = new Map();
 const STATE_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_STATES = 500;
@@ -47,6 +49,32 @@ export function buildPrivateConversationTurn({ chatId, history = [], userText, i
   return {
     chatId: String(chatId || ''),
     isOwner: Boolean(isOwner),
+    identityContext: {
+      persona: {
+        name: ABBIE_IDENTITY.personalName,
+        serviceName: ABBIE_IDENTITY.botName,
+        gender: ABBIE_IDENTITY.gender,
+        dateOfBirth: ABBIE_IDENTITY.dateOfBirth
+      },
+      creator: {
+        name: ABBIE_IDENTITY.creatorName,
+        relationshipToAbbie: ABBIE_IDENTITY.creatorRelationship,
+        isAlsoCreator: true,
+        relationshipNature: ABBIE_IDENTITY.relationshipNature
+      },
+      currentSpeaker: isOwner
+        ? {
+            name: ABBIE_IDENTITY.creatorName,
+            relationshipToAbbie: ABBIE_IDENTITY.creatorRelationship,
+            isVerifiedCreator: true,
+            addressDirectly: true
+          }
+        : {
+            name: null,
+            isVerifiedCreator: false,
+            addressDirectly: false
+          }
+    },
     currentMessage: cleanText(userText, 2000),
     transcript,
     priorState: currentState(chatId, now)
