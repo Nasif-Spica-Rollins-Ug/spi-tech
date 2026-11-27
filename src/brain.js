@@ -961,7 +961,8 @@ export async function thinkPrivate(chatId, userText, { isOwner = false } = {}) {
         previousConversationState: turn.priorState,
         recentTranscript: turn.transcript,
         latestMessage: turn.currentMessage,
-        verifiedOwnerConversation: turn.isOwner
+        verifiedOwnerConversation: turn.isOwner,
+        canonicalIdentityContext: turn.identityContext
       }),
       maxOutputTokens: 700,
       temperature: 0.65,
