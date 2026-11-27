@@ -64,6 +64,19 @@ export function bluntComeback(input) {
   const value = normalizeForMatching(input);
   if (!value) return null;
 
+  const compact = value.replace(/\s+/g, '');
+  for (const item of insultPatterns) {
+    if (item.pattern.test(value) || item.pattern.test(compact)) {
+      const index = [...value].reduce((sum, char) => sum + char.codePointAt(0), 0) % item.replies.length;
+      return item.replies[index];
+    }
+  }
+  return null;
+}
+
+export function localConversationReply(input, mood = 'neutral or unclear') {
+  const value = normalizeForMatching(input);
+  if (!value) return null;
   // Introduce Abbie by her personal name when a private contact asks who
   // they are speaking with. The service label is not her personal identity.
   if (/^(who am i talking to|who am i talking too|who am i speaking to|who am i speaking too|who is this|who s this|who are you|what is your name|what s your name|whats your name|your name)$/.test(value)) {
@@ -80,19 +93,6 @@ export function bluntComeback(input) {
   if (/^(where are you|wya)$/.test(value)) {
     return "Right here chatting with you 😊";
   }
-  const compact = value.replace(/\s+/g, '');
-  for (const item of insultPatterns) {
-    if (item.pattern.test(value) || item.pattern.test(compact)) {
-      const index = [...value].reduce((sum, char) => sum + char.codePointAt(0), 0) % item.replies.length;
-      return item.replies[index];
-    }
-  }
-  return null;
-}
-
-export function localConversationReply(input, mood = 'neutral or unclear') {
-  const value = normalizeForMatching(input);
-  if (!value) return null;
   if (/^(hi|hey|hello|yo|hiya|heya)$/.test(value)) return 'Hey! 👋';
   if (/^(hello there)$/.test(value)) return 'Hey there.';
   if (/^(thanks|thank you|thx|ty)$/.test(value)) return 'Anytime.';
