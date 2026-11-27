@@ -64,7 +64,7 @@ export function parsePrivateConversationDecision(raw) {
   // metadata schema. Treat ordinary prose as the user-facing reply even if
   // it happens to contain braces; only parse JSON when the whole answer starts
   // with a JSON object.
-  if (start < 0 || end <= start) {
+  if (start < 0) {
     const reply = cleanText(source, 500);
     if (!reply || /^\[\[SILENT\]\]$/i.test(reply)) return null;
     return {
