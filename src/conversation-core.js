@@ -63,15 +63,22 @@ export function parsePrivateConversationDecision(raw) {
 
   try {
     const parsed = JSON.parse(source.slice(start, end + 1));
-    const understanding = parsed?.understanding;
-    const state = parsed?.conversationState;
+    const understanding = parsed?.understanding && typeof parsed.understanding === 'object'
+      ? parsed.understanding
+      : {};
+    const state = parsed?.conversationState && typeof parsed.conversationState === 'object'
+      ? parsed.conversationState
+      : null;
     const reply = cleanText(parsed?.reply, 500);
-    if (!reply || !understanding || !state) return null;
-    const intent = cleanText(understanding.intent, 120);
-    const socialMeaning = cleanText(understanding.socialMeaning, 220);
-    const responseStrategy = cleanText(understanding.responseStrategy, 160);
-    if (!intent || !socialMeaning || !responseStrategy) return null;
 
+    // The user-facing reply is essential. Interpretation metadata and memory
+    // are useful enhancements, but partial analysis must not discard a valid answer.
+    if (!reply) return null;
+
+    const intent = cleanText(understanding.intent, 120) || 'general conversation';
+    const socialMeaning = cleanText(understanding.socialMeaning, 220) || intent;
+    const responseStrategy = cleanText(understanding.responseStrategy, 160) ||
+      'respond naturally to the latest message';
     const confidence = Number(understanding.confidence);
     return {
       understanding: {
@@ -82,10 +89,11 @@ export function parsePrivateConversationDecision(raw) {
         confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0.5
       },
       reply,
+      preservePreviousState: !state,
       conversationState: {
-        summary: safeMemoryText(state.summary, 700),
-        activeTopic: safeMemoryText(state.activeTopic, 120),
-        openThreads: (Array.isArray(state.openThreads) ? state.openThreads : [])
+        summary: safeMemoryText(state?.summary, 700),
+        activeTopic: safeMemoryText(state?.activeTopic, 120),
+        openThreads: (Array.isArray(state?.openThreads) ? state.openThreads : [])
           .map((item) => safeMemoryText(item, 120))
           .filter(Boolean)
           .slice(0, 3)
@@ -100,7 +108,13 @@ export function commitPrivateConversationTurn(chatId, decision, now = Date.now()
   if (!chatId || !decision?.conversationState) return emptyState();
   const previous = currentState(chatId, now);
   const next = {
-    ...decision.conversationState,
+    ...(decision.preservePreviousState
+      ? {
+          summary: previous.summary,
+          activeTopic: previous.activeTopic,
+          openThreads: [...previous.openThreads]
+        }
+      : decision.conversationState),
     turns: previous.turns + 1,
     updatedAt: now
   };
