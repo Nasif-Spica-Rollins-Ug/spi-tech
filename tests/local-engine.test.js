@@ -27,11 +27,13 @@ test('local conversation replies work without an AI key', () => {
 test('private identity questions introduce Abbie by her personal name', () => {
   for (const phrase of [
     'Who am I talking to?',
+    'Who am I talking too?',
     'Who am I speaking to?',
     'Who is this?',
     "Who's this?",
     'Who are you?',
     'What is your name?',
+    'What’s your name?',
     "What's your name?"
   ]) {
     assert.equal(localConversationReply(phrase), "You're talking to Abbie 😊", phrase);
