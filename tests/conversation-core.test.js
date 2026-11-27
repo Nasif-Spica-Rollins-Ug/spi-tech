@@ -25,12 +25,43 @@ const decision = (overrides = {}) => ({
   ...overrides
 });
 
-test('private conversation decisions require interpretation, a reply, and state', () => {
+test('private conversation decisions require valid JSON and a reply, not optional metadata', () => {
   assert.equal(parsePrivateConversationDecision('not json'), null);
-  assert.equal(parsePrivateConversationDecision(JSON.stringify({ reply: 'Hi' })), null);
-  const parsed = parsePrivateConversationDecision(JSON.stringify(decision()));
-  assert.equal(parsed.reply, 'Haha, I remember what you mean.');
-  assert.equal(parsed.understanding.intent, 'continue the previous topic');
+  const parsed = parsePrivateConversationDecision(JSON.stringify({ reply: 'Hi' }));
+  assert.equal(parsed.reply, 'Hi');
+  assert.equal(parsed.understanding.intent, 'general conversation');
+  const complete = parsePrivateConversationDecision(JSON.stringify(decision()));
+  assert.equal(complete.reply, 'Haha, I remember what you mean.');
+  assert.equal(complete.understanding.intent, 'continue the previous topic');
+});
+
+
+test('a valid reply survives incomplete optional analysis or missing conversation state', () => {
+  clearPrivateConversationState();
+  const partial = parsePrivateConversationDecision(JSON.stringify({
+    understanding: { intent: 'casual follow-up' },
+    reply: 'Yeah, that makes sense.'
+  }));
+  assert.ok(partial);
+  assert.equal(partial.reply, 'Yeah, that makes sense.');
+  assert.equal(partial.understanding.socialMeaning, 'casual follow-up');
+  assert.equal(partial.understanding.responseStrategy, 'respond naturally to the latest message');
+
+  const complete = parsePrivateConversationDecision(JSON.stringify(decision()));
+  commitPrivateConversationTurn('chat-partial', complete, 1000);
+  commitPrivateConversationTurn('chat-partial', partial, 2000);
+  const state = getPrivateConversationState('chat-partial', 2000);
+  assert.equal(state.activeTopic, 'holiday plans');
+  assert.equal(state.summary, 'They are discussing their holiday plans.');
+  assert.equal(state.turns, 2);
+  clearPrivateConversationState();
+});
+
+test('a private decision still requires a non-empty user-facing reply', () => {
+  assert.equal(parsePrivateConversationDecision(JSON.stringify({
+    understanding: { intent: 'greeting' },
+    conversationState: {}
+  })), null);
 });
 
 test('private conversation state carries forward across turns and stays isolated by chat', () => {
