@@ -76,8 +76,8 @@ export function bluntComeback(input) {
 export function localConversationReply(input, mood = 'neutral or unclear') {
   const value = normalizeForMatching(input);
   if (!value) return null;
-  if (/^(hi|hey|hello|yo|hiya|heya)$/.test(value)) return 'Hey. What’s up?';
-  if (/^(hello there)$/.test(value)) return 'How are you?';
+  if (/^(hi|hey|hello|yo|hiya|heya)$/.test(value)) return 'Hey.';
+  if (/^(hello there)$/.test(value)) return 'Hey there.';
   if (/^(thanks|thank you|thx|ty)$/.test(value)) return 'Anytime.';
   if (/^(sorry|my bad|apologies)$/.test(value)) return 'All good.';
   if (/^(lol|lmao|haha|hahaha)$/.test(value)) return '😂';
