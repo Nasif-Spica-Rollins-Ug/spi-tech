@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildPrivateConversationTurn,
+  parsePrivateConversationDecision,
+  commitPrivateConversationTurn,
+  getPrivateConversationState,
+  clearPrivateConversationState
+} from '../src/conversation-core.js';
+
+const decision = (overrides = {}) => ({
+  understanding: {
+    intent: 'continue the previous topic',
+    socialMeaning: 'the person is following up casually',
+    tone: 'playful',
+    responseStrategy: 'use the earlier context and respond directly',
+    confidence: 0.9
+  },
+  reply: 'Haha, I remember what you mean.',
+  conversationState: {
+    summary: 'They are discussing their holiday plans.',
+    activeTopic: 'holiday plans',
+    openThreads: ['They have not chosen the dates yet.']
+  },
+  ...overrides
+});
+
+test('private conversation decisions require interpretation, a reply, and state', () => {
+  assert.equal(parsePrivateConversationDecision('not json'), null);
+  assert.equal(parsePrivateConversationDecision(JSON.stringify({ reply: 'Hi' })), null);
+  const parsed = parsePrivateConversationDecision(JSON.stringify(decision()));
+  assert.equal(parsed.reply, 'Haha, I remember what you mean.');
+  assert.equal(parsed.understanding.intent, 'continue the previous topic');
+});
+
+test('private conversation state carries forward across turns and stays isolated by chat', () => {
+  clearPrivateConversationState();
+  const parsed = parsePrivateConversationDecision(JSON.stringify(decision()));
+  commitPrivateConversationTurn('chat-a', parsed, 1000);
+  const nextTurn = buildPrivateConversationTurn({
+    chatId: 'chat-a',
+    userText: 'What about the dates?',
+    history: [{ role: 'user', parts: [{ text: 'We should travel during the holidays.' }] }],
+    now: 2000
+  });
+  assert.equal(nextTurn.priorState.activeTopic, 'holiday plans');
+  assert.equal(nextTurn.priorState.turns, 1);
+  assert.equal(getPrivateConversationState('chat-b', 2000).turns, 0);
+  clearPrivateConversationState();
+});
+
+test('private conversation state expires and is bounded to short-term context', () => {
+  clearPrivateConversationState();
+  const parsed = parsePrivateConversationDecision(JSON.stringify(decision()));
+  commitPrivateConversationTurn('chat-expire', parsed, 1000);
+  assert.equal(getPrivateConversationState('chat-expire', 1000 + 12 * 60 * 60 * 1000 + 1).turns, 0);
+  clearPrivateConversationState();
+});
+
+test('private conversation memory drops secrets, contact details, and excessive open threads', () => {
+  const parsed = parsePrivateConversationDecision(JSON.stringify(decision({
+    conversationState: {
+      summary: 'Their password is hunter2.',
+      activeTopic: 'holiday plans',
+      openThreads: ['Call me at +256 700 123456', 'Choose a date', 'Book transport', 'Pack bags']
+    }
+  })));
+  assert.equal(parsed.conversationState.summary, '');
+  assert.deepEqual(parsed.conversationState.openThreads, ['Choose a date', 'Book transport', 'Pack bags']);
+});
+
+test('private turn builder includes a bounded transcript and marks assistant messages', () => {
+  const history = Array.from({ length: 20 }, (_, i) => ({
+    role: i % 2 ? 'model' : 'user',
+    parts: [{ text: 'message ' + i }]
+  }));
+  const turn = buildPrivateConversationTurn({
+    chatId: 'chat-a',
+    userText: 'latest',
+    history,
+    isOwner: true
+  });
+  assert.equal(turn.transcript.length, 16);
+  assert.equal(turn.transcript[0].text, 'message 4');
+  assert.equal(turn.transcript[1].role, 'assistant');
+  assert.equal(turn.isOwner, true);
+});
