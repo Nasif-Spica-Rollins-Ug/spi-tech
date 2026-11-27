@@ -3,6 +3,7 @@ import { getRelevantLearningFromGroup } from './learning.js';
 import { performance } from 'node:perf_hooks';
 import { bluntComeback, localConversationReply } from './local-engine.js';
 import { PERSONAL_STYLE_PROFILE } from './personal-profile.js';
+import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
 import { summarizePersonalLearning } from './personal-learning.js';
 import { resolveGroqModel } from './ai-models.js';
 import { getRetryAfterMs, getRetryDelayMs, isRetryableProviderStatus } from './ai-request-policy.js';
@@ -126,6 +127,8 @@ stay quiet by returning an empty response.
 
   return `You are ${botName}, an intelligent, warm, funny and respectful
 WhatsApp group assistant.
+
+${ABBIE_PERSONA_INSTRUCTIONS}
 
 CREATOR-INSPIRED PERSONALITY FOR GROUPS:
 Use the Creator's selected communication and lifestyle profile below as
