@@ -22,3 +22,31 @@ test('local conversation replies work without an AI key', () => {
   assert.equal(localConversationReply('Sorry'), 'All good.');
   assert.equal(localConversationReply('Yes'), 'Alright, go on.');
 });
+
+
+test('private identity questions introduce Abbie by her personal name', () => {
+  for (const phrase of [
+    'Who am I talking to?',
+    'Who am I speaking to?',
+    'Who is this?',
+    "Who's this?",
+    'Who are you?',
+    'What is your name?',
+    "What's your name?"
+  ]) {
+    assert.equal(localConversationReply(phrase), "You're talking to Abbie 😊", phrase);
+  }
+  assert.equal(localConversationReply('Is this Abbie?'), "Yes, it's Abbie 😊");
+});
+
+test('private origin and whereabouts questions sound natural without inventing a location', () => {
+  assert.equal(
+    localConversationReply('From where?'),
+    "I'm Abbie, right here on WhatsApp. I don't have a hometown, though 😊"
+  );
+  assert.equal(
+    localConversationReply('Where are you from?'),
+    "I'm Abbie, right here on WhatsApp. I don't have a hometown, though 😊"
+  );
+  assert.equal(localConversationReply('Where are you?'), 'Right here chatting with you 😊');
+});
