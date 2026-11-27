@@ -57,12 +57,13 @@ export function parsePrivateConversationDecision(raw) {
   const source = String(raw || '').trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/, '');
-  const start = source.indexOf('{');
+  const start = source.startsWith('{') ? 0 : -1;
   const end = source.lastIndexOf('}');
 
   // Private chat replies must not depend on the model satisfying a JSON
-  // metadata schema. When the model returns ordinary text, treat that text
-  // as the user-facing reply and preserve the existing short-term state.
+  // metadata schema. Treat ordinary prose as the user-facing reply even if
+  // it happens to contain braces; only parse JSON when the whole answer starts
+  // with a JSON object.
   if (start < 0 || end <= start) {
     const reply = cleanText(source, 500);
     if (!reply || /^\[\[SILENT\]\]$/i.test(reply)) return null;
