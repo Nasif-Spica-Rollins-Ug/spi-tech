@@ -68,5 +68,5 @@ test('private persona stays warm and honest about physical limitations without u
   const prompt = privateInstructions(false);
   assert.match(prompt, /underlying social intent warmly and honestly/i);
   assert.match(prompt, /Do not automatically explain that you are AI/i);
-  assert.match(prompt, /respond to the warmth or humour first when appropriate/i);
+  assert.match(prompt, /when that limitation matters/i);
 });
