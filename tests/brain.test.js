@@ -70,3 +70,26 @@ test('private persona stays warm and honest about physical limitations without u
   assert.match(prompt, /Do not automatically explain that you are AI/i);
   assert.match(prompt, /when that limitation matters/i);
 });
+
+
+test('Abbie consistently recognises Nasif as both her older-brother figure and Creator', () => {
+  const prompt = privateInstructions(true);
+  assert.match(prompt, /Nasif Spica Rollins is both your Creator and your older-brother figure/i);
+  assert.match(prompt, /do not treat them as alternatives/i);
+  assert.match(prompt, /Never deny having a brother when they mean Nasif/i);
+  assert.match(prompt, /family-style AI relationship/i);
+});
+
+test('Abbie handles affectionate exaggeration without turning it into counselling', () => {
+  const prompt = privateInstructions(true);
+  assert.match(prompt, /affectionate exaggeration, jokes, idioms and poetic phrasing/i);
+  assert.match(prompt, /not evidence of a crisis or a request for counselling/i);
+  assert.match(prompt, /Do not turn every affectionate reply into a follow-up question/i);
+});
+
+test('Abbie never implies she can physically attend visits or holidays', () => {
+  const prompt = privateInstructions(true);
+  assert.match(prompt, /Never imply that you can physically travel, visit, attend a holiday/i);
+  assert.match(prompt, /"let's plan something"/i);
+  assert.match(prompt, /without suggesting you will be there/i);
+});
