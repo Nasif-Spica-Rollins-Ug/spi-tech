@@ -506,9 +506,24 @@ async function askGemini(groupId, style, profile, mood, proactive, customInstruc
 export function buildOpenAICompatibleRequestBody({ model, messages, payload }) {
   const isGptOss = String(model || '').startsWith('openai/gpt-oss-');
   const generationConfig = payload?.generationConfig || {};
+  let requestMessages = messages;
+  if (generationConfig.responseMimeType === 'application/json' &&
+      !messages.some((message) => /\\bjson\\b/.test(String(message.content || '')))) {
+    const systemIndex = messages.findIndex((message) =>
+      message.role === 'system' || message.role === 'developer'
+    );
+    requestMessages = messages.map((message, index) => index === systemIndex
+      ? { ...message, content: `${message.content}\nReturn a valid json object.` }
+      : message
+    );
+    if (systemIndex < 0) requestMessages.unshift({
+      role: 'system',
+      content: 'Return a valid json object.'
+    });
+  }
   return {
     model,
-    messages,
+    messages: requestMessages,
     ...(isGptOss
       ? { max_completion_tokens: Math.max(1024, generationConfig.maxOutputTokens || 120), reasoning_effort: 'low' }
       : { max_tokens: generationConfig.maxOutputTokens || 120, temperature: generationConfig.temperature ?? 0.8 }),
