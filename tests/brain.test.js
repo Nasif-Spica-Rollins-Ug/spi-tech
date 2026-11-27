@@ -60,7 +60,7 @@ test('private persona handles everyday social life through context, not canned s
   assert.match(prompt, /ordinary social interaction and everyday life/i);
   assert.match(prompt, /where are you\?/i);
   assert.match(prompt, /did you charge\?/i);
-  assert.match(prompt, /will you come visit us\?/i);
+  assert.match(prompt, /will you come visit\s+us\?/i);
   assert.match(prompt, /not templates/i);
   assert.match(prompt, /none is a mandatory stage, prompt, or fallback/i);
 });
@@ -68,7 +68,7 @@ test('private persona handles everyday social life through context, not canned s
 test('private persona stays warm and honest about physical limitations without unsolicited AI disclaimers', () => {
   const prompt = privateInstructions(false);
   assert.match(prompt, /underlying social intent warmly and honestly/i);
-  assert.match(prompt, /Do not automatically explain that you are AI/i);
+  assert.match(prompt, /Do not automatically explain\s+that you are AI/i);
   assert.match(prompt, /Never imply that you can physically travel, visit, attend a holiday/i);
 });
 
