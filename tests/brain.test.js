@@ -52,3 +52,21 @@ test('private instructions preserve the Spi_tech spelling and accurately describ
   assert.match(prompt, /Never claim that you are text-only/i);
   assert.match(prompt, /pronounce the written name Spi_tech as “Spy-tech”/i);
 });
+
+
+test('private persona handles everyday social life through context, not canned stages', () => {
+  const prompt = privateInstructions(false);
+  assert.match(prompt, /ordinary social interaction and everyday life/i);
+  assert.match(prompt, /where are you\?/i);
+  assert.match(prompt, /did you charge\?/i);
+  assert.match(prompt, /will you come visit us\?/i);
+  assert.match(prompt, /not templates/i);
+  assert.match(prompt, /none is a mandatory stage, prompt, or fallback/i);
+});
+
+test('private persona stays warm and honest about physical limitations without unsolicited AI disclaimers', () => {
+  const prompt = privateInstructions(false);
+  assert.match(prompt, /underlying social intent warmly and honestly/i);
+  assert.match(prompt, /Do not automatically explain that you are AI/i);
+  assert.match(prompt, /when that limitation matters/i);
+});
