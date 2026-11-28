@@ -532,23 +532,86 @@ class MainActivity : Activity() {
         sectionButton(accessCard, "Allow data usage access") { PhoneControlManager.openUsageSettings(this) }
 
         val network = pages["network"]!!
-        heading(card(network), "Network & connections", "Manage your phone's wireless connections.")
+        heading(card(network), "Network & connections", "Live throughput, cellular radio type and nearby Bluetooth devices.")
+        val speedCard = card(network)
+        heading(speedCard, "Live internet speed", "One-second measurement from Android traffic counters")
+        val speedText = note(speedCard, "Tap measure to read live download and upload speeds.", 13f)
+        sectionButton(speedCard, "Measure network speed") {
+            speedText.text = "Measuring for one second…"
+            val rx = TrafficStats.getTotalRxBytes()
+            val tx = TrafficStats.getTotalTxBytes()
+            val mobileRx = TrafficStats.getMobileRxBytes()
+            val mobileTx = TrafficStats.getMobileTxBytes()
+            val type = PhoneControlManager.liveNetworkType(this)
+            mainHandler.postDelayed({
+                val totalDown = (TrafficStats.getTotalRxBytes() - rx).coerceAtLeast(0)
+                val totalUp = (TrafficStats.getTotalTxBytes() - tx).coerceAtLeast(0)
+                val cellDown = (TrafficStats.getMobileRxBytes() - mobileRx).coerceAtLeast(0)
+                val cellUp = (TrafficStats.getMobileTxBytes() - mobileTx).coerceAtLeast(0)
+                speedText.text = "ACTIVE NETWORK  " + PhoneControlManager.liveNetworkType(this) +
+                    "\n\nINTERNET TOTAL\n↓  " + PhoneControlManager.formatSpeed(totalDown) + "     ↑  " + PhoneControlManager.formatSpeed(totalUp) +
+                    "\n\nMOBILE DATA · " + type + "\n↓  " + PhoneControlManager.formatSpeed(cellDown) + "     ↑  " + PhoneControlManager.formatSpeed(cellUp) +
+                    "\n\nWI-FI\n↓  " + PhoneControlManager.formatSpeed((totalDown-cellDown).coerceAtLeast(0)) +
+                    "     ↑  " + PhoneControlManager.formatSpeed((totalUp-cellUp).coerceAtLeast(0))
+            }, 1000)
+        }
         val wireless = card(network)
+        heading(wireless, "Wireless controls")
         tileRow(wireless,
-            listOf(Triple("⌁", "Wi-Fi", "Internet"), Triple("ᛒ", "Bluetooth", "Nearby devices")),
+            listOf(Triple("⌁", "Wi-Fi", "Internet"), Triple("ᛒ", "Bluetooth", "Devices")),
             listOf(
                 { try { PhoneControlManager.openWifiControls(this) } catch (_: Exception) {} },
                 { try { PhoneControlManager.openBluetoothControls(this) } catch (_: Exception) {} }
             ))
-        sectionButton(wireless, "Open mobile data settings") {
-            try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {}
+        sectionButton(wireless, "Open mobile data settings") { try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {} }
+        sectionButton(wireless, "Turn Bluetooth on") { if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this) }
+        val bluetoothCard = card(network)
+        heading(bluetoothCard, "Bluetooth devices", "Paired devices are listed here. Android 10 often does not share accessory battery percentages.")
+        val bluetoothList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        bluetoothCard.addView(bluetoothList)
+        fun refreshBluetoothDevices() {
+            bluetoothList.removeAllViews()
+            val adapter = BluetoothAdapter.getDefaultAdapter()
+            if (adapter == null) {
+                bluetoothList.addView(TextView(this).apply { text = "Bluetooth is not supported."; setTextColor(uiColor("muted")) })
+            } else if (!adapter.isEnabled) {
+                bluetoothList.addView(TextView(this).apply { text = "Bluetooth is off."; setTextColor(uiColor("muted")) })
+            } else {
+                val paired = try { adapter.bondedDevices.orEmpty().toList().sortedBy { it.name ?: it.address } } catch (_: Exception) { emptyList() }
+                if (paired.isEmpty()) bluetoothList.addView(TextView(this).apply { text = "No paired devices found. Search nearby to discover devices."; setTextColor(uiColor("muted")) })
+                paired.forEach { device ->
+                    bluetoothList.addView(TextView(this).apply {
+                        text = "•  " + (device.name ?: "Unnamed device") + "\n    " + device.address + "\n    Paired device · battery level not exposed by Android 10"
+                        textSize = 13f
+                        setTextColor(uiColor("text"))
+                        setPadding(0, dp(8), 0, dp(8))
+                    })
+                }
+            }
         }
-        sectionButton(wireless, "Turn Bluetooth on") {
-            if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this)
+        refreshBluetoothDevices()
+        sectionButton(bluetoothCard, "Refresh paired devices") { refreshBluetoothDevices() }
+        sectionButton(bluetoothCard, "Search nearby Bluetooth devices") {
+            val adapter = BluetoothAdapter.getDefaultAdapter()
+            if (adapter != null && adapter.isEnabled) {
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), REQUEST_LOCATION)
+                } else {
+                    try {
+                        if (adapter.isDiscovering) adapter.cancelDiscovery()
+                        adapter.startDiscovery()
+                        bluetoothList.addView(TextView(this).apply { text = "Discovery started. Android's Bluetooth settings show discovered devices."; setTextColor(uiColor("accent")) })
+                    } catch (_: SecurityException) {
+                        bluetoothList.addView(TextView(this).apply { text = "Bluetooth discovery was denied by Android."; setTextColor(uiColor("muted")) })
+                    }
+                }
+            } else {
+                bluetoothList.addView(TextView(this).apply { text = "Turn Bluetooth on first."; setTextColor(uiColor("muted")) })
+            }
         }
         val networkNote = card(network)
-        heading(networkNote, "Android controls")
-        note(networkNote, "Android may ask you to confirm wireless changes. Normal apps cannot silently switch mobile data on or off on modern Android versions.")
+        heading(networkNote, "Android access limits")
+        note(networkNote, "Live speed is based on device counters and can read zero when idle. Cellular type requires phone-state access. Bluetooth discovery requires location permission on Android 10; connected accessory battery levels are not universally exposed.")
 
         val phone = pages["phone"]!!
         heading(card(phone), "Phone tools", "Useful controls for your device.")
