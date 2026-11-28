@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, createPublicKey } from 'node:crypto
 import { Pool } from 'pg';
 
 let pool = null;
+let tablesReady = null;
 const startAttempts = new Map();
 
 function database() {
@@ -37,27 +38,35 @@ function validPublicKey(encoded) {
 }
 
 async function ensureTables(db) {
-  await db.query(`
-    CREATE TABLE IF NOT EXISTS public.spi_tech_device_pairing_requests (
-      request_hash text PRIMARY KEY,
-      code_hash text NOT NULL UNIQUE,
-      public_key_pem text NOT NULL,
-      device_name text NOT NULL,
-      created_at timestamptz NOT NULL DEFAULT now(),
-      expires_at timestamptz NOT NULL,
-      paired_device_id text
-    )
-  `);
-  await db.query(`
-    CREATE TABLE IF NOT EXISTS public.spi_tech_android_devices (
-      id text PRIMARY KEY,
-      public_key_pem text NOT NULL,
-      device_name text NOT NULL,
-      created_at timestamptz NOT NULL DEFAULT now(),
-      last_seen_at timestamptz,
-      revoked_at timestamptz
-    )
-  `);
+  if (!tablesReady) {
+    tablesReady = (async () => {
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS public.spi_tech_device_pairing_requests (
+          request_hash text PRIMARY KEY,
+          code_hash text NOT NULL UNIQUE,
+          public_key_pem text NOT NULL,
+          device_name text NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          expires_at timestamptz NOT NULL,
+          paired_device_id text
+        )
+      `);
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS public.spi_tech_android_devices (
+          id text PRIMARY KEY,
+          public_key_pem text NOT NULL,
+          device_name text NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          last_seen_at timestamptz,
+          revoked_at timestamptz
+        )
+      `);
+    })().catch((error) => {
+      tablesReady = null;
+      throw error;
+    });
+  }
+  return tablesReady;
 }
 
 function allowStart(ip) {
