@@ -355,21 +355,23 @@ class MainActivity : Activity() {
 
         val batteryPage = pages["battery"]!!
         val batterySnapshot = PhoneControlManager.batterySnapshot(this)
+        val batteryGauge = ArcGaugeView(this, "BATTERY",
+            if (batterySnapshot.percent >= 0) batterySnapshot.percent.toString() + "%" else "—",
+            if (batterySnapshot.percent >= 0) batterySnapshot.percent / 100f else null,
+            if (batterySnapshot.charging) "⚡ CHARGING" else "ON BATTERY", 0xFF72E7B4.toInt(), batterySnapshot.charging)
+        val temperatureGauge = ArcGaugeView(this, "TEMPERATURE",
+            batterySnapshot.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
+            batterySnapshot.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) },
+            "BATTERY TEMP", 0xFFFFB45C.toInt())
+        val chargingGauge = ArcGaugeView(this, "CHARGE POWER",
+            batterySnapshot.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
+            batterySnapshot.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) },
+            "BATTERY-SIDE EST.", 0xFF75C9FF.toInt(), batterySnapshot.charging)
         val batteryPanel = accentPanel(batteryPage) {
-            addView(ArcGaugeView(this@MainActivity, "BATTERY",
-                if (batterySnapshot.percent >= 0) batterySnapshot.percent.toString() + "%" else "—",
-                if (batterySnapshot.percent >= 0) batterySnapshot.percent / 100f else null,
-                if (batterySnapshot.charging) "⚡ CHARGING" else "ON BATTERY", 0xFF72E7B4.toInt(), batterySnapshot.charging),
-                LinearLayout.LayoutParams(-1, dp(190)))
+            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(190)))
             val gauges = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            gauges.addView(ArcGaugeView(this@MainActivity, "TEMPERATURE",
-                batterySnapshot.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
-                batterySnapshot.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) },
-                "BATTERY TEMP", 0xFFFFB45C.toInt()), LinearLayout.LayoutParams(0, dp(160), 1f))
-            gauges.addView(ArcGaugeView(this@MainActivity, "CHARGE POWER",
-                batterySnapshot.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
-                batterySnapshot.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) },
-                "BATTERY-SIDE EST.", 0xFF75C9FF.toInt(), batterySnapshot.charging), LinearLayout.LayoutParams(0, dp(160), 1f))
+            gauges.addView(temperatureGauge, LinearLayout.LayoutParams(0, dp(160), 1f))
+            gauges.addView(chargingGauge, LinearLayout.LayoutParams(0, dp(160), 1f))
             addView(gauges)
         }
         val batteryInfo = card(batteryPage)
@@ -383,6 +385,15 @@ class MainActivity : Activity() {
             "Thermal status   " + batterySnapshot.thermalStatus, 13f)
         sectionButton(batteryInfo, "↻  Refresh battery information") {
             val fresh = PhoneControlManager.batterySnapshot(this)
+            batteryGauge.update(
+                if (fresh.percent >= 0) fresh.percent.toString() + "%" else "—",
+                if (fresh.percent >= 0) fresh.percent / 100f else null,
+                if (fresh.charging) "⚡ CHARGING" else "ON BATTERY",
+                fresh.charging)
+            temperatureGauge.update(fresh.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
+                fresh.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP", false)
+            chargingGauge.update(fresh.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
+                fresh.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE EST.", fresh.charging)
             batteryDetails.text = "Battery level    " + (if (fresh.percent >= 0) fresh.percent.toString() + "%" else "Unknown") +
                 "\nTemperature     " + (fresh.temperatureC?.toString() ?: "Unavailable") + " °C" +
                 "\nBattery health   " + fresh.health +
@@ -1412,13 +1423,20 @@ class ArcGaugeView(
     initialFraction: Float?,
     initialSubtitle: String,
     private val accent: Int,
-    private val charging: Boolean = false
+    private var charging: Boolean = false
 ) : View(context) {
     private var value = initialValue
     private var fraction = initialFraction
     private var subtitle = initialSubtitle
     private val density = resources.displayMetrics.density
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    fun update(newValue: String, newFraction: Float?, newSubtitle: String, isCharging: Boolean = charging) {
+        value = newValue
+        fraction = newFraction
+        subtitle = newSubtitle
+        charging = isCharging
+        invalidate()
+    }
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f
