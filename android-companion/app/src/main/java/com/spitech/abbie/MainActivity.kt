@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "Abbie"
             textSize = 32f
-            setTextColor(Color.rgb(28, 35, 54))
+            setTextColor(uiColor("text"))
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
@@ -160,7 +160,7 @@ class MainActivity : Activity() {
             row.addView(TextView(this).apply {
                 text = capability.description
                 textSize = 13f
-                setTextColor(Color.rgb(105, 112, 128))
+                setTextColor(uiColor("muted"))
                 setPadding(0, 4, 0, 6)
             })
             if (capability.state != CapabilityRegistry.State.GRANTED && capability.state != CapabilityRegistry.State.NOT_IMPLEMENTED) {
@@ -316,6 +316,14 @@ class MainActivity : Activity() {
         deviceCard.addView(deviceCommandStatus)
         deviceCard.addView(actionButton("Check connection now") { pollForCommands() })
 
+        val activityCard = sectionCard(root, "Recent activity", "A clear view of what Abbie has heard and what this version can do.")
+        activityCard.addView(TextView(this).apply {
+            text = "Voice input is currently on demand. Hands-free listening uses Android speech recognition and stays visible in the notification shade. Some requested actions still open Android settings rather than changing protected system switches directly."
+            textSize = 14f
+            setTextColor(uiColor("muted"))
+            setPadding(0, 8, 0, 4)
+        })
+
         root.addView(TextView(this).apply {
             text = "Abbie only uses capabilities you approve. Android may restrict background operation, and some system-level powers are unavailable to ordinary apps."
             textSize = 12f
@@ -324,7 +332,22 @@ class MainActivity : Activity() {
         })
         status = TextView(this).apply { textSize = 12f; setTextColor(Color.rgb(115, 121, 136)); setPadding(4, 0, 4, 16) }
         root.addView(status, 2)
-        setContentView(page)
+        voiceCard.visibility = if (selectedTab == "home") ViewGroup.VISIBLE else ViewGroup.GONE
+        systemCard.visibility = if (selectedTab == "settings") ViewGroup.VISIBLE else ViewGroup.GONE
+        activityCard.visibility = if (selectedTab == "activity") ViewGroup.VISIBLE else ViewGroup.GONE
+        val deviceVisible = selectedTab == "device"
+        controlsCard.visibility = if (deviceVisible) ViewGroup.VISIBLE else ViewGroup.GONE
+        monitorCard.visibility = if (deviceVisible) ViewGroup.VISIBLE else ViewGroup.GONE
+        deviceCard.visibility = if (deviceVisible) ViewGroup.VISIBLE else ViewGroup.GONE
+        val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(uiColor("background")) }
+        shell.addView(page, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(8, 8, 8, 8); setBackgroundColor(uiColor("surface")) }
+        listOf("home" to "⌂\nHome", "activity" to "◷\nActivity", "device" to "▣\nDevice", "settings" to "⚙\nSettings").forEach { (key, label) ->
+            val item = TextView(this).apply { text = label; textSize = 12f; gravity = android.view.Gravity.CENTER; setPadding(4, 8, 4, 8); setTextColor(if (selectedTab == key) uiColor("accent") else uiColor("muted")); setTypeface(null, if (selectedTab == key) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL); setOnClickListener { selectedTab = key; getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", key).apply(); render() } }
+            nav.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        shell.addView(nav)
+        setContentView(shell)
         refreshStatus()
         val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
         pairingStatus.text = if (deviceId == null) "Phone pairing: not paired" else "Phone pairing: paired"
@@ -336,9 +359,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 20, 22, 20)
             background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 24f
-                setStroke(1, Color.rgb(232, 235, 242))
+                setColor(uiColor("surface"))
+                cornerRadius = 22f
+                setStroke(1, uiColor("border"))
             }
         }
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -473,6 +496,42 @@ class MainActivity : Activity() {
         val command = spoken.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
             .removePrefix("abbie ").trim()
         when {
+            command.contains("play music") || command == "music" -> {
+                try {
+                    PhoneControlManager.openMusic(this)
+                    voiceStatus.text = "Opening your music player. Choose a track if nothing is already playing."
+                    speak("Opening your music player.")
+                } catch (error: Exception) {
+                    voiceStatus.text = "I couldn't open a music player: ${error.message ?: "not available"}"
+                    speak("I couldn't find a music player.")
+                }
+            }
+            command.contains("turn on wifi") || command.contains("open wifi") || command == "wifi" -> {
+                try {
+                    PhoneControlManager.openWifiControls(this)
+                    voiceStatus.text = "Opening Android's internet controls. You may need to confirm Wi-Fi there."
+                    speak("Opening Wi-Fi controls.")
+                } catch (_: Exception) { speak("I couldn't open Wi-Fi settings.") }
+            }
+            command.contains("turn on bluetooth") || command.contains("enable bluetooth") -> {
+                if (PhoneControlManager.requestBluetoothOn(this)) {
+                    voiceStatus.text = "Android is asking you to confirm Bluetooth."
+                    speak("Please confirm Bluetooth.")
+                } else {
+                    PhoneControlManager.openBluetoothControls(this)
+                    speak("Opening Bluetooth settings.")
+                }
+            }
+            command.contains("turn off bluetooth") || command.contains("disable bluetooth") -> {
+                PhoneControlManager.openBluetoothControls(this)
+                voiceStatus.text = "Android's Bluetooth settings are open. Turn Bluetooth off there."
+                speak("Opening Bluetooth settings.")
+            }
+            command.contains("mobile data") || command.contains("cellular data") -> {
+                PhoneControlManager.openMobileDataControls(this)
+                voiceStatus.text = "Opening mobile network settings. Android controls the data switch."
+                speak("Opening mobile network settings.")
+            }
             command.contains("where is my phone") || command.contains("find my phone") || command.contains("ring my phone") || command == "phone" -> {
                 voiceStatus.text = "Phone finder is ringing this phone."
                 speak("I'm right here. Your phone is ringing.")
@@ -524,7 +583,25 @@ class MainActivity : Activity() {
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
-        Button(this).apply { text = label; setOnClickListener { action() } }
+        Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            if (Build.VERSION.SDK_INT >= 21) backgroundTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
+            setPadding(16, 8, 16, 8)
+            setOnClickListener { action() }
+        }
+
+    private fun uiColor(role: String): Int {
+        val colors = when (selectedTheme) {
+            "dark" -> mapOf("background" to 0xFF101827.toInt(), "surface" to 0xFF1B2638.toInt(), "text" to 0xFFF3F5FA.toInt(), "muted" to 0xFFB0B9C9.toInt(), "accent" to 0xFF8B5CF6.toInt(), "border" to 0xFF344155.toInt())
+            "futuristic" -> mapOf("background" to 0xFF070B13.toInt(), "surface" to 0xFF111C2A.toInt(), "text" to 0xFFEAF7FF.toInt(), "muted" to 0xFF9DB6C8.toInt(), "accent" to 0xFF06B6D4.toInt(), "border" to 0xFF234052.toInt())
+            "samsung" -> mapOf("background" to 0xFFF1F4FA.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF4965D6.toInt(), "border" to 0xFFE1E6F0.toInt())
+            else -> mapOf("background" to 0xFFF5F7FB.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF2563EB.toInt(), "border" to 0xFFE2E8F0.toInt())
+        }
+        return colors[role] ?: Color.BLACK
+    }
 
     private fun beginPairing() {
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) return
