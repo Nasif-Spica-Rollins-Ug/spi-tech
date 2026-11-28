@@ -1829,7 +1829,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             registerReceiver(batteryReceiver, filter)
         } catch (_: Exception) { }
         startNetworkMonitoring()
-        modelExecutor.execute {
+        if (spokenNotificationsEnabled()) modelExecutor.execute {
             try {
                 val manager = getSystemService(android.net.ConnectivityManager::class.java)
                 if (manager.activeNetwork != null) AbbieVoiceEngine.prepare(applicationContext) { }
