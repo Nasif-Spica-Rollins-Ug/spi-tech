@@ -28,6 +28,8 @@ import android.os.Looper
 import android.provider.Settings
 import android.content.ActivityNotFoundException
 import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.VibrationEffect
@@ -72,6 +74,9 @@ class MainActivity : Activity() {
     private lateinit var pairButton: Button
     private lateinit var deviceCommandStatus: TextView
     private lateinit var voiceStatus: TextView
+    private lateinit var voiceTranscript: TextView
+    private var voiceRecognizer: SpeechRecognizer? = null
+    private var resumeHandsFreeAfterVoice = false
     private var selectedTab: String = "home"
     private var selectedTheme: String = "professional"
     private var speechOutput: TextToSpeech? = null
@@ -138,6 +143,8 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(liveMetricsPoll)
         worker.shutdownNow()
         stopFindMyPhone()
+        try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
+        voiceRecognizer = null
         speechOutput?.shutdown()
         speechOutput = null
         super.onDestroy()
@@ -405,7 +412,22 @@ class MainActivity : Activity() {
         }
         val voiceCard = card(voice)
         heading(voiceCard, "Conversation status")
-        voiceStatus = note(voiceCard, "Say “Abbie” followed by a command. Hands-free listening can continue while the screen is off and phone is locked.", 12f)
+        voiceStatus = note(voiceCard, "Ready when you are. Tap Start Talking and speak naturally.", 12f)
+        heading(voiceCard, "What Abbie hears")
+        voiceTranscript = TextView(this).apply {
+            text = "Your spoken words will appear here while you talk."
+            textSize = 16f
+            setTextColor(uiColor("text"))
+            setPadding(dp(14), dp(16), dp(14), dp(16))
+            minHeight = dp(88)
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            background = GradientDrawable().apply {
+                setColor(uiColor("tile"))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), uiColor("border"))
+            }
+        }
+        voiceCard.addView(voiceTranscript, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         settingSwitch(voiceCard, "Hands-free voice activation", "Keep Abbie listening for her name in the background. Uses Android speech recognition and may use battery; offline availability depends on the phone's speech service.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) { enabled ->
             setAlwaysListeningEnabled(enabled)
         }
@@ -1164,23 +1186,86 @@ class MainActivity : Activity() {
             voiceStatus.text = "Microphone permission is needed before Abbie can listen."
             return
         }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-            // Do not force offline recognition: many Android devices have no
-            // downloaded offline speech model, while online recognition works.
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Abbie")
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceStatus.text = "Speech recognition isn't available. Check your phone's speech service."
+            voiceTranscript.text = "I can't hear you yet because Android speech recognition is unavailable."
+            return
         }
+        resumeHandsFreeAfterVoice = getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)
+        if (resumeHandsFreeAfterVoice) stopService(Intent(this, AlwaysListeningService::class.java))
         try {
-            voiceStatus.text = "Listening…"
-            startActivityForResult(intent, REQUEST_VOICE_INPUT)
-        } catch (_: ActivityNotFoundException) {
-            voiceStatus.text = "Speech recognition is not installed on this phone."
-            speak("Speech recognition is not available on this phone yet.")
+            voiceRecognizer?.cancel()
+            voiceRecognizer?.destroy()
+            voiceRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        voiceStatus.text = "Speak to Abbie. I'm ready."
+                        voiceTranscript.text = "Listening is ready. Start speaking…"
+                    }
+                    override fun onBeginningOfSpeech() {
+                        voiceStatus.text = "I'm listening…"
+                        voiceTranscript.text = "I'm listening to you…"
+                    }
+                    override fun onRmsChanged(rmsdB: Float) { }
+                    override fun onBufferReceived(buffer: ByteArray?) { }
+                    override fun onEndOfSpeech() { voiceStatus.text = "I heard you. Processing…" }
+                    override fun onError(error: Int) {
+                        val message = when (error) {
+                            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I couldn't hear you clearly. Please try again."
+                            SpeechRecognizer.ERROR_AUDIO -> "The microphone had a problem. Check that it isn't being used by another app."
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is needed before I can listen."
+                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition couldn't connect. Check your internet or try again."
+                            else -> "Listening stopped unexpectedly. Tap Start Talking to try again."
+                        }
+                        voiceStatus.text = message
+                        if (voiceTranscript.text.toString().startsWith("Listening")) voiceTranscript.text = message
+                        finishVoiceCapture()
+                    }
+                    override fun onResults(results: Bundle?) {
+                        val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        if (spoken.isBlank()) {
+                            voiceStatus.text = "I couldn't hear any words. Please try again."
+                            voiceTranscript.text = "No words were recognized."
+                        } else {
+                            voiceTranscript.text = spoken
+                            voiceStatus.text = "I heard you. One moment…"
+                            handleVoiceCommand(spoken)
+                        }
+                        finishVoiceCapture()
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        if (partial.isNotBlank()) {
+                            voiceTranscript.text = partial
+                            voiceStatus.text = "I'm listening…"
+                        }
+                    }
+                    override fun onEvent(eventType: Int, params: Bundle?) { }
+                })
+            }
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+            }
+            voiceStatus.text = "Speak to Abbie. I'm ready."
+            voiceTranscript.text = "Waiting for your voice…"
+            voiceRecognizer?.startListening(request)
         } catch (error: Exception) {
-            voiceStatus.text = "Could not start voice input: ${error.message ?: "unknown error"}"
+            voiceStatus.text = "I couldn't start listening: ${error.message ?: "Android speech service error"}."
+            voiceTranscript.text = "Try again in a moment."
+            finishVoiceCapture()
+        }
+    }
+
+    private fun finishVoiceCapture() {
+        try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
+        voiceRecognizer = null
+        if (resumeHandsFreeAfterVoice) {
+            resumeHandsFreeAfterVoice = false
+            mainHandler.postDelayed({ startAlwaysListeningService() }, 3500L)
         }
     }
 
