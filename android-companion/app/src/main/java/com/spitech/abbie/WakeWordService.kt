@@ -229,6 +229,8 @@ class WakeWordService : Service() {
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ").trim()
         when {
+            command == "help" || command == "what can you do" ->
+                speak("I can call a saved contact by opening the dialer, open apps, use the flashlight and camera, set alarms and timers, check battery, tell the time and date, control music and volume, find your phone, lock the screen, and open network settings.")
             command.startsWith("call ") -> speak(PhoneActionExecutor.execute(this, "call_contact", command.removePrefix("call ").trim()).second)
             command.startsWith("open app ") -> speak(PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open app ").trim()).second)
             command.startsWith("open ") && command.removePrefix("open ").isNotBlank() &&
