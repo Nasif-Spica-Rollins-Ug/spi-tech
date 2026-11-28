@@ -4,6 +4,13 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.ComponentName
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.MediaMetadata
+import android.media.session.PlaybackState
+import android.bluetooth.BluetoothAdapter
+import android.net.TrafficStats
 import android.content.pm.PackageManager
 import android.content.IntentFilter
 import android.net.ConnectivityManager
@@ -62,6 +69,7 @@ class MainActivity : Activity() {
     private var speechOutput: TextToSpeech? = null
     private var findPhoneRingtone: Ringtone? = null
     private var phoneVibrator: Vibrator? = null
+    private var musicController: MediaController? = null
     @Volatile private var commandPollInProgress = false
     private val commandPoll = object : Runnable { override fun run() { pollForCommands(); mainHandler.postDelayed(this, 8000) } }
     @Volatile private var pairingInProgress = false
@@ -345,33 +353,21 @@ class MainActivity : Activity() {
         val batteryPage = pages["battery"]!!
         val batterySnapshot = PhoneControlManager.batterySnapshot(this)
         val batteryPanel = accentPanel(batteryPage) {
-            addView(TextView(this@MainActivity).apply {
-                text = "BATTERY LEVEL"
-                textSize = 11f
-                letterSpacing = .12f
-                setTextColor(0xFFEDE7FF.toInt())
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = if (batterySnapshot.percent >= 0) batterySnapshot.percent.toString() + "%" else "—"
-                textSize = 52f
-                setTextColor(Color.WHITE)
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(0, dp(3), 0, 0)
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = if (batterySnapshot.charging) "⚡  Charging" else "◉  On battery"
-                textSize = 13f
-                setTextColor(0xFFF4EFFF.toInt())
-            })
-            val bar = android.widget.ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progress = batterySnapshot.percent.coerceAtLeast(0)
-                if (Build.VERSION.SDK_INT >= 21) {
-                    progressTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x55FFFFFF)
-                }
-            }
-            addView(bar, LinearLayout.LayoutParams(-1, dp(9)).apply { topMargin = dp(15) })
+            addView(ArcGaugeView(this@MainActivity, "BATTERY",
+                if (batterySnapshot.percent >= 0) batterySnapshot.percent.toString() + "%" else "—",
+                if (batterySnapshot.percent >= 0) batterySnapshot.percent / 100f else null,
+                if (batterySnapshot.charging) "⚡ CHARGING" else "ON BATTERY", 0xFF72E7B4.toInt(), batterySnapshot.charging),
+                LinearLayout.LayoutParams(-1, dp(190)))
+            val gauges = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
+            gauges.addView(ArcGaugeView(this@MainActivity, "TEMPERATURE",
+                batterySnapshot.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
+                batterySnapshot.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) },
+                "BATTERY TEMP", 0xFFFFB45C.toInt()), LinearLayout.LayoutParams(0, dp(160), 1f))
+            gauges.addView(ArcGaugeView(this@MainActivity, "CHARGE POWER",
+                batterySnapshot.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
+                batterySnapshot.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) },
+                "BATTERY-SIDE EST.", 0xFF75C9FF.toInt(), batterySnapshot.charging), LinearLayout.LayoutParams(0, dp(160), 1f))
+            addView(gauges)
         }
         val batteryInfo = card(batteryPage)
         heading(batteryInfo, "Battery details", "Live readings from Android")
@@ -1140,5 +1136,100 @@ class MainActivity : Activity() {
         private const val REQUEST_VOICE_INPUT = 104
         private const val REQUEST_WAKE_MICROPHONE = 105
         private const val REQUEST_CAPABILITY_PERMISSION = 106
+    }
+}
+
+
+class MusicSessionNotificationListener : android.service.notification.NotificationListenerService()
+
+class ArcGaugeView(
+    context: android.content.Context,
+    private val heading: String,
+    initialValue: String,
+    initialFraction: Float?,
+    initialSubtitle: String,
+    private val accent: Int,
+    private val charging: Boolean = false
+) : View(context) {
+    private var value = initialValue
+    private var fraction = initialFraction
+    private var subtitle = initialSubtitle
+    private val density = resources.displayMetrics.density
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val cx = width / 2f
+        val cy = height * .58f
+        val radius = minOf(width * .34f, height * .36f)
+        val rect = android.graphics.RectF(cx-radius, cy-radius, cx+radius, cy+radius)
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 12f * density
+        paint.strokeCap = android.graphics.Paint.Cap.ROUND
+        paint.color = 0x44FFFFFF
+        canvas.drawArc(rect, 135f, 270f, false, paint)
+        if (fraction != null) {
+            paint.color = if (charging) 0xFF72E7B4.toInt() else accent
+            canvas.drawArc(rect, 135f, 270f * fraction!!.coerceIn(0f,1f), false, paint)
+        }
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.color = 0xFFEDE7FF.toInt()
+        paint.textAlign = android.graphics.Paint.Align.CENTER
+        paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        paint.textSize = 10f * density
+        canvas.drawText(heading, cx, 18f*density, paint)
+        paint.color = android.graphics.Color.WHITE
+        paint.textSize = 24f*density
+        canvas.drawText(value, cx, cy+8f*density, paint)
+        paint.color = 0xFFEDE7FF.toInt()
+        paint.textSize = 9f*density
+        paint.typeface = android.graphics.Typeface.DEFAULT
+        canvas.drawText(subtitle, cx, height-7f*density, paint)
+    }
+}
+
+class MonthlyUsageChartView(context: android.content.Context) : View(context) {
+    private var rows: List<PhoneControlManager.MonthlyUsage> = emptyList()
+    private val density = resources.displayMetrics.density
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    fun setData(data: List<PhoneControlManager.MonthlyUsage>) { rows = data; invalidate() }
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val left = 18f*density
+        val right = width - 18f*density
+        val top = 24f*density
+        val bottom = height - 34f*density
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.textSize = 10f*density
+        paint.textAlign = android.graphics.Paint.Align.LEFT
+        paint.color = 0xFF9AA2B4.toInt()
+        canvas.drawText("Mobile", left, 13f*density, paint)
+        paint.color = 0xFF58C7B5.toInt()
+        canvas.drawRect(left+42f*density, 5f*density, left+52f*density, 14f*density, paint)
+        paint.color = 0xFF9AA2B4.toInt()
+        canvas.drawText("Wi-Fi", left+64f*density, 13f*density, paint)
+        paint.color = 0xFF8B79E8.toInt()
+        canvas.drawRect(left+97f*density, 5f*density, left+107f*density, 14f*density, paint)
+        if (rows.isEmpty()) {
+            paint.color = 0xFF9AA2B4.toInt()
+            paint.textAlign = android.graphics.Paint.Align.CENTER
+            canvas.drawText("Monthly history appears with Usage Access", width/2f, height/2f, paint)
+            return
+        }
+        val maxValue = rows.maxOf { (it.mobileBytes ?: 0L) + (it.wifiBytes ?: 0L) }.coerceAtLeast(1L).toFloat()
+        val slot = (right-left) / rows.size
+        val barWidth = minOf(14f*density, slot*.28f)
+        rows.forEachIndexed { index, item ->
+            val x = left + slot*index + slot/2f
+            val mobile = (item.mobileBytes ?: 0L).toFloat()/maxValue*(bottom-top)
+            val wifi = (item.wifiBytes ?: 0L).toFloat()/maxValue*(bottom-top)
+            paint.color = 0xFF58C7B5.toInt()
+            canvas.drawRoundRect(x-barWidth-2f*density, bottom-mobile, x-2f*density, bottom, 4f*density, 4f*density, paint)
+            paint.color = 0xFF8B79E8.toInt()
+            canvas.drawRoundRect(x+2f*density, bottom-wifi, x+barWidth+2f*density, bottom, 4f*density, 4f*density, paint)
+            paint.color = 0xFF9AA2B4.toInt()
+            paint.textAlign = android.graphics.Paint.Align.CENTER
+            paint.textSize = 9f*density
+            canvas.drawText(item.label, x, height-9f*density, paint)
+        }
     }
 }
