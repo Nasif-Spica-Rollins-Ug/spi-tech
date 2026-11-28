@@ -264,7 +264,7 @@ export async function createPhoneStatusCommand() {
 }
 
 export async function queuePhoneActionCommand(action) {
-  const allowed = new Set(['ring_phone','stop_ring','volume_up','volume_down','volume_mute','volume_unmute','open_settings','open_music']);
+  const allowed = new Set(['ring_phone','stop_ring','volume_up','volume_down','volume_mute','volume_unmute','open_settings','open_music','lock_screen','unlock_screen']);
   if (!allowed.has(action)) return null;
   const db = database();
   await ensureTables(db);
