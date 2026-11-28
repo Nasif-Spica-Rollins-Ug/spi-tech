@@ -438,23 +438,41 @@ class MainActivity : Activity() {
         val usageCard = card(dataPage)
         heading(usageCard, "Usage overview", "Mobile data, Wi-Fi and app-by-app usage")
         usageCard.addView(usageResult)
+        val monthlyCard = card(dataPage)
+        heading(monthlyCard, "Monthly data usage", "Calendar-month totals · mobile vs Wi-Fi")
+        val monthlyChart = MonthlyUsageChartView(this)
+        monthlyCard.addView(monthlyChart, LinearLayout.LayoutParams(-1, dp(210)))
         val appUsageCard = card(dataPage)
-        heading(appUsageCard, "App data usage", "Apps are listed using Android's reported network totals.")
-        val appUsage = note(appUsageCard, "Choose a period to see which apps use the most data.", 12f)
+        heading(appUsageCard, "App data usage", "Installed app icons and Android-reported network totals, including background traffic.")
+        val appUsage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        appUsage.addView(TextView(this).apply { text = "Choose a period to see which apps use the most data."; textSize = 12f; setTextColor(uiColor("muted")) })
+        appUsageCard.addView(appUsage)
+        fun showAppUsageMessage(message: String) {
+            appUsage.removeAllViews()
+            appUsage.addView(TextView(this).apply { text = message; textSize = 12f; setTextColor(uiColor("muted")); setPadding(0, dp(8), 0, dp(8)) })
+        }
+        fun loadMonthlyUsage() {
+            if (!PhoneControlManager.hasUsageAccess(this)) return
+            worker.execute {
+                val monthly = try { PhoneControlManager.monthlyNetworkUsage(this, 6) } catch (_: Exception) { emptyList() }
+                mainHandler.post { monthlyChart.setData(monthly) }
+            }
+        }
+        loadMonthlyUsage()
         fun loadUsage(days: Int) {
             if (!PhoneControlManager.hasUsageAccess(this)) {
                 usageResult.text = "Usage Access is not enabled. Tap the button below, enable Abbie in Android settings, then return and choose a period."
-                appUsage.text = "Waiting for Usage Access."
+                showAppUsageMessage("Waiting for Usage Access.")
                 return
             }
             usageResult.text = "Loading network usage…"
-            appUsage.text = "Reading app usage…"
+            showAppUsageMessage("Reading app usage…")
             worker.execute {
                 val snapshot = try { PhoneControlManager.networkSnapshot(this, days, 40) } catch (_: Exception) { null }
                 mainHandler.post {
                     if (snapshot == null) {
                         usageResult.text = "Android could not return network statistics for this period."
-                        appUsage.text = "No app usage data available."
+                        showAppUsageMessage("No app usage data available.")
                     } else {
                         val mobile = PhoneControlManager.formatBytes(snapshot.mobileTotalBytes)
                         val wifi = PhoneControlManager.formatBytes(snapshot.wifiTotalBytes)
@@ -462,13 +480,34 @@ class MainActivity : Activity() {
                         usageResult.text = snapshot.periodLabel + "\n\nTotal used     " + total +
                             "\nMobile data    " + mobile + "\nWi-Fi data      " + wifi
                         val ranked = snapshot.apps.sortedByDescending { it.mobileBytes + it.wifiBytes }
-                        appUsage.text = if (ranked.isEmpty()) "No per-app usage was returned by Android." else buildString {
-                            ranked.forEachIndexed { index, app ->
-                                if (index > 0) append("\n\n")
-                                append(index + 1).append(".  ").append(app.label)
-                                append("\n     Mobile  ").append(PhoneControlManager.formatBytes(app.mobileBytes))
-                                append("     Wi-Fi  ").append(PhoneControlManager.formatBytes(app.wifiBytes))
+                        appUsage.removeAllViews()
+                        if (ranked.isEmpty()) showAppUsageMessage("No per-app usage was returned by Android.")
+                        else ranked.forEachIndexed { index, app ->
+                            val row = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = android.view.Gravity.CENTER_VERTICAL
+                                setPadding(0, dp(8), 0, dp(8))
                             }
+                            val icon = android.widget.ImageView(this).apply {
+                                setImageDrawable(try { packageManager.getApplicationIcon(app.packageName) } catch (_: Exception) { packageManager.defaultActivityIcon })
+                                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                            }
+                            row.addView(icon, LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(12) })
+                            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                            details.addView(TextView(this).apply {
+                                text = (index + 1).toString() + ".  " + app.label
+                                textSize = 14f
+                                setTextColor(uiColor("text"))
+                                setTypeface(null, android.graphics.Typeface.BOLD)
+                            })
+                            details.addView(TextView(this).apply {
+                                text = "Mobile  " + PhoneControlManager.formatBytes(app.mobileBytes) + "     Wi-Fi  " + PhoneControlManager.formatBytes(app.wifiBytes)
+                                textSize = 11f
+                                setTextColor(uiColor("muted"))
+                            })
+                            row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                            appUsage.addView(row)
+                            if (index < ranked.lastIndex) appUsage.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
                         }
                     }
                 }
