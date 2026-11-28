@@ -225,7 +225,7 @@ async function authenticateDeviceRequest(req, method, path, body) {
   return { ok: true, deviceId };
 }
 
-export async function createPhoneStatusCommand(deviceId) {
+export async function createPhoneStatusCommand() {
   const db = database();
   await ensureTables(db);
   const id = 'abbiecmd_' + randomBytes(12).toString('hex');
@@ -233,9 +233,11 @@ export async function createPhoneStatusCommand(deviceId) {
     INSERT INTO public.spi_tech_device_commands (id, device_id, command, expires_at)
     SELECT $1, id, 'phone_status', now() + interval '90 seconds'
     FROM public.spi_tech_android_devices
-    WHERE id = $2 AND revoked_at IS NULL
+    WHERE revoked_at IS NULL
+    ORDER BY created_at DESC
+    LIMIT 1
     RETURNING id
-  `, [id, deviceId]);
+  `, [id]);
   return result.rowCount ? id : null;
 }
 
