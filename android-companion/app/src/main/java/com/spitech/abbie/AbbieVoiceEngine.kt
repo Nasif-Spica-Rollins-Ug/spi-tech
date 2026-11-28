@@ -8,7 +8,7 @@ import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsKittenModelConfig
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.BufferedInputStream
@@ -24,8 +24,8 @@ import java.net.URL
  */
 object AbbieVoiceEngine {
     private const val MODEL_URL =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-amy-low.tar.bz2"
-    private const val MODEL_FOLDER = "abbie-amy-low"
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kitten-nano-en-v0_1-fp16.tar.bz2"
+    private const val MODEL_FOLDER = "abbie-kitten-female"
 
     @Volatile private var engine: OfflineTts? = null
     private val lock = Any()
@@ -38,7 +38,7 @@ object AbbieVoiceEngine {
 
             val root = File(context.filesDir, "abbie-voice")
             val modelDir = File(root, MODEL_FOLDER)
-            val modelFile = File(modelDir, "en_US-amy-low.onnx")
+            val modelFile = File(modelDir, "model.fp16.onnx")
             val tokensFile = File(modelDir, "tokens.txt")
             val espeakDir = File(modelDir, "espeak-ng-data")
 
@@ -100,7 +100,7 @@ object AbbieVoiceEngine {
                         }
                     }
 
-                    check(File(staging, "en_US-amy-low.onnx").isFile) {
+                    check(File(staging, "model.fp16.onnx").isFile) {
                         "The voice model was missing from the download."
                     }
                     check(File(staging, "tokens.txt").isFile) {
@@ -121,13 +121,15 @@ object AbbieVoiceEngine {
             }
 
             onStatus("Preparing Abbie's voice…")
-            val vits = OfflineTtsVitsModelConfig(
+            val kitten = OfflineTtsKittenModelConfig(
                 model = modelFile.absolutePath,
+                voices = File(modelDir, "voices.bin").absolutePath,
                 tokens = tokensFile.absolutePath,
                 dataDir = espeakDir.absolutePath
             )
+            check(File(modelDir, "voices.bin").isFile) { "Abbie's voice profiles were missing." }
             val model = OfflineTtsModelConfig(
-                vits = vits,
+                kitten = kitten,
                 numThreads = 1,
                 debug = false
             )
@@ -141,7 +143,7 @@ object AbbieVoiceEngine {
             val current = engine ?: return
             current.generateWithConfigAndCallback(
                 text = text,
-                config = GenerationConfig(sid = 0, speed = 1.02f, silenceScale = 0.2f),
+                config = GenerationConfig(sid = 1, speed = 1.0f, silenceScale = 0.2f),
                 callback = { 1 }
             )
         }
