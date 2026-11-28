@@ -53,7 +53,10 @@ object CapabilityRegistry {
             (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(context.packageName)
 
         return listOf(
-            runtime("microphone", "Microphone", "Voice input and an on-device wake-word engine. Android will show microphone use.", Manifest.permission.RECORD_AUDIO),
+            runtime("microphone", "Microphone", "Voice input and hands-free listening. Android will show microphone use.", Manifest.permission.RECORD_AUDIO),
+            runtime("location", "Location", "Use your location for location-aware commands and services when you choose.", Manifest.permission.ACCESS_FINE_LOCATION),
+            runtime("contacts", "Contacts", "Look up people in your contacts when you ask Abbie to.", Manifest.permission.READ_CONTACTS),
+            runtime("camera", "Camera", "Use the camera for features you request.", Manifest.permission.CAMERA),
             Capability("notifications", "Notification access", "A notification-listener service must be implemented before Android can grant this access.", State.NOT_IMPLEMENTED, "Not available yet"),
             special("accessibility", "Accessibility", "Optional: enables Abbie's explicitly requested lock-screen workflow. It does not bypass your PIN, password or biometrics.", accessibilityAccess, "Open settings", Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
             special("usage", "App usage & data statistics", "Read Android's bucketed per-app network totals and usage information. This is not packet-level live monitoring.", usageAllowed, "Open settings", Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)),
