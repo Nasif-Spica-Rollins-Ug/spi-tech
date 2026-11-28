@@ -36,9 +36,18 @@ jobs:
           tar -xjf /tmp/abbie-kws.tar.bz2 -C /tmp/abbie-kws
           KWS_ROOT="$(find /tmp/abbie-kws -type f -name 'tokens.txt' -printf '%h\n' | head -n 1)"
           test -n "$KWS_ROOT"
-          cp "$KWS_ROOT/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" "$APP/src/main/assets/abbie-kws/"
-          cp "$KWS_ROOT/decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" "$APP/src/main/assets/abbie-kws/"
-          cp "$KWS_ROOT/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx" "$APP/src/main/assets/abbie-kws/"
+          choose_model() {
+            local root="$1" preferred="$2" fallback="$3" found=""
+            found="$(find "$root" -maxdepth 1 -type f -name "$preferred" -print -quit || true)"
+            if [[ -z "$found" ]]; then
+              found="$(find "$root" -maxdepth 1 -type f -name "$fallback" -print -quit || true)"
+            fi
+            test -n "$found"
+            printf '%s' "$found"
+          }
+          cp "$(choose_model "$KWS_ROOT" '*encoder*int8.onnx' '*encoder*.onnx')" "$APP/src/main/assets/abbie-kws/encoder.onnx"
+          cp "$(choose_model "$KWS_ROOT" '*decoder*int8.onnx' '*decoder*.onnx')" "$APP/src/main/assets/abbie-kws/decoder.onnx"
+          cp "$(choose_model "$KWS_ROOT" '*joiner*int8.onnx' '*joiner*.onnx')" "$APP/src/main/assets/abbie-kws/joiner.onnx"
           cp "$KWS_ROOT/tokens.txt" "$APP/src/main/assets/abbie-kws/"
           python3 -m pip install --disable-pip-version-check sentencepiece==0.2.1
           python3 - "$KWS_ROOT/bpe.model" "$APP/src/main/assets/abbie-kws/keywords.txt" <<'PY'
@@ -56,9 +65,9 @@ jobs:
           tar -xjf /tmp/abbie-asr.tar.bz2 -C /tmp/abbie-asr
           ASR_ROOT="$(find /tmp/abbie-asr -type f -name 'tokens.txt' -printf '%h\n' | head -n 1)"
           test -n "$ASR_ROOT"
-          cp "$ASR_ROOT/encoder-epoch-99-avg-1.int8.onnx" "$APP/src/main/assets/abbie-asr/"
-          cp "$ASR_ROOT/decoder-epoch-99-avg-1.onnx" "$APP/src/main/assets/abbie-asr/"
-          cp "$ASR_ROOT/joiner-epoch-99-avg-1.int8.onnx" "$APP/src/main/assets/abbie-asr/"
+          cp "$(choose_model "$ASR_ROOT" '*encoder*int8.onnx' '*encoder*.onnx')" "$APP/src/main/assets/abbie-asr/encoder.onnx"
+          cp "$(choose_model "$ASR_ROOT" '*decoder*int8.onnx' '*decoder*.onnx')" "$APP/src/main/assets/abbie-asr/decoder.onnx"
+          cp "$(choose_model "$ASR_ROOT" '*joiner*int8.onnx' '*joiner*.onnx')" "$APP/src/main/assets/abbie-asr/joiner.onnx"
           cp "$ASR_ROOT/tokens.txt" "$APP/src/main/assets/abbie-asr/"
           du -h "$APP/libs/sherpa-onnx-2.0.3.aar" "$APP"/src/main/assets/abbie-kws/* "$APP"/src/main/assets/abbie-asr/*
       - name: Assemble debug APK
