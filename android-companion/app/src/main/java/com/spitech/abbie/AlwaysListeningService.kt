@@ -40,6 +40,8 @@ class AlwaysListeningService : Service() {
     private var vibrator: Vibrator? = null
     private var active = false
     private var listening = false
+    private var consecutiveServiceFailures = 0
+    private var pausedForSpeechFailure = false
     private val restartListening = Runnable { startListening() }
     private val renewWakeLock = object : Runnable {
         override fun run() {
@@ -87,6 +89,8 @@ class AlwaysListeningService : Service() {
         }
         if (!active) {
             active = true
+            pausedForSpeechFailure = false
+            consecutiveServiceFailures = 0
             startForeground(NOTIFICATION_ID, buildNotification())
             renewWakeLock.run()
             createRecognizer()
@@ -110,33 +114,42 @@ class AlwaysListeningService : Service() {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Abbie is listening")
-            .setContentText("Say “Abbie” followed by a voice command. Tap Stop to pause.")
+            .setContentTitle(if (pausedForSpeechFailure) "Abbie listening is paused" else "Abbie is listening")
+            .setContentText(if (pausedForSpeechFailure) "Android speech service is unavailable. Open Abbie and toggle hands-free listening off and on." else "Say “Abbie” followed by a voice command. Tap Stop to pause.")
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "Stop listening", stop)
             .build()
     }
 
     private fun createRecognizer() {
+        if (!active || pausedForSpeechFailure || recognizer != null) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            scheduleListening(10000L)
+            handleSpeechServiceFailure()
             return
         }
         try {
-            recognizer?.destroy()
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
                 setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) { listening = true }
+                    override fun onReadyForSpeech(params: Bundle?) { }
                     override fun onBeginningOfSpeech() { }
                     override fun onRmsChanged(rmsdB: Float) { }
                     override fun onBufferReceived(buffer: ByteArray?) { }
                     override fun onEndOfSpeech() { }
                     override fun onError(error: Int) {
                         listening = false
-                        if (active) scheduleListening(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1800L else 1200L)
+                        releaseRecognizer()
+                        if (!active || pausedForSpeechFailure) return
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            consecutiveServiceFailures = 0
+                            scheduleListening(1800L)
+                        } else {
+                            handleSpeechServiceFailure(error)
+                        }
                     }
                     override fun onResults(results: Bundle?) {
                         listening = false
+                        consecutiveServiceFailures = 0
+                        releaseRecognizer()
                         val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                         handleRecognizedPhrase(phrase)
                     }
@@ -145,13 +158,44 @@ class AlwaysListeningService : Service() {
                 })
             }
         } catch (_: Exception) {
-            recognizer = null
-            scheduleListening(5000L)
+            releaseRecognizer()
+            handleSpeechServiceFailure()
         }
     }
 
+    private fun releaseRecognizer() {
+        val old = recognizer
+        recognizer = null
+        try { old?.cancel() } catch (_: Exception) { }
+        try { old?.destroy() } catch (_: Exception) { }
+    }
+
+    private fun handleSpeechServiceFailure(error: Int? = null) {
+        if (!active || pausedForSpeechFailure) return
+        consecutiveServiceFailures++
+        listening = false
+        releaseRecognizer()
+        if (consecutiveServiceFailures >= MAX_SERVICE_FAILURES) {
+            pausedForSpeechFailure = true
+            handler.removeCallbacks(restartListening)
+            try {
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                    .notify(NOTIFICATION_ID, buildNotification())
+            } catch (_: Exception) { }
+            return
+        }
+        val delay = when (consecutiveServiceFailures) {
+            1 -> 5000L
+            2 -> 10000L
+            3 -> 20000L
+            4 -> 40000L
+            else -> 60000L
+        }
+        scheduleListening(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) maxOf(delay, 10000L) else delay)
+    }
+
     private fun startListening() {
-        if (!active || listening) return
+        if (!active || listening || pausedForSpeechFailure) return
         if (recognizer == null) createRecognizer()
         val engine = recognizer ?: return
         val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -166,12 +210,12 @@ class AlwaysListeningService : Service() {
             engine.startListening(request)
         } catch (_: Exception) {
             listening = false
-            scheduleListening(2500L)
+            handleSpeechServiceFailure()
         }
     }
 
     private fun scheduleListening(delayMs: Long) {
-        if (!active) return
+        if (!active || pausedForSpeechFailure) return
         handler.removeCallbacks(restartListening)
         handler.postDelayed(restartListening, delayMs)
     }
@@ -264,22 +308,19 @@ class AlwaysListeningService : Service() {
 
     private fun reply(message: String) {
         val engine = speechOutput
-        if (engine == null) { scheduleListening(2500L); return }
+        if (engine == null) { scheduleListening(5000L); return }
         try {
             val result = engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "abbie_handsfree_reply")
-            if (result == TextToSpeech.ERROR) scheduleListening(2500L)
-            handler.postDelayed({ if (active && !listening) startListening() }, 15000L)
-        } catch (_: Exception) { scheduleListening(2500L) }
+            if (result == TextToSpeech.ERROR) scheduleListening(5000L)
+        } catch (_: Exception) { scheduleListening(5000L) }
     }
 
-    private fun resumeAfterSpeech() { if (active) scheduleListening(650L) }
+    private fun resumeAfterSpeech() { if (active && !pausedForSpeechFailure) scheduleListening(1200L) }
 
     override fun onDestroy() {
         active = false
         handler.removeCallbacksAndMessages(null)
-        try { recognizer?.cancel() } catch (_: Exception) { }
-        try { recognizer?.destroy() } catch (_: Exception) { }
-        recognizer = null
+        releaseRecognizer()
         try { ringtone?.stop() } catch (_: Exception) { }
         try { vibrator?.cancel() } catch (_: Exception) { }
         try { wakeLock?.release() } catch (_: Exception) { }
@@ -296,5 +337,6 @@ class AlwaysListeningService : Service() {
         const val ACTION_STOP = "com.spitech.abbie.action.STOP_ALWAYS_LISTENING"
         private const val CHANNEL_ID = "abbie_always_listening"
         private const val NOTIFICATION_ID = 2411
+        private const val MAX_SERVICE_FAILURES = 6
     }
 }
