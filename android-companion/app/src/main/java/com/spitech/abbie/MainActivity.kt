@@ -279,6 +279,7 @@ class MainActivity : Activity() {
             "data" to "Data",
             "network" to "Network",
             "phone" to "Phone",
+            "files" to "Files",
             "security" to "Security",
             "connection" to "Spi_tech",
             "activity" to "Activity",
@@ -770,75 +771,24 @@ class MainActivity : Activity() {
         heading(networkNote, "Android access limits")
         note(networkNote, "Live speed is based on device counters and can read zero when idle. Cellular type requires phone-state access. Bluetooth discovery requires location permission on Android 10; connected accessory battery levels are not universally exposed.")
 
+        val files = pages["files"]!!
+        heading(card(files), "Files & Music", "A dedicated file manager and music studio, separate from Phone tools.")
+        val filesIntro = card(files)
+        heading(filesIntro, "Your music, your way", "Browse selected folders, scan local songs, enjoy background playback, search lyrics and use genre sound profiles.")
+        sectionButton(filesIntro, "♫  Open Files & Music") {
+            startActivity(Intent(this, FileManagerActivity::class.java))
+        }
+        note(filesIntro, "Music playback runs in its own Android media service, so leaving this screen does not stop a playing track.")
+
         val phone = pages["phone"]!!
         heading(card(phone), "Phone tools", "Useful controls for your device.")
         val phoneTools = card(phone)
         tileRow(phoneTools,
-            listOf(Triple("🔔", "Find phone", "Ring & vibrate"), Triple("♫", "Music", "Playback controls")),
+            listOf(Triple("🔔", "Find phone", "Ring & vibrate"), Triple("☎", "Call", "Open dialer")),
             listOf(
                 { startFindMyPhone(); voiceStatusOrStatus("Phone finder is ringing.") },
-                { voiceStatusOrStatus("Use Abbie's playback controls below.") }
+                { try { PhoneControlManager.dial(this, null) } catch (_: Exception) {} }
             ))
-        val musicCard = card(phone)
-        heading(musicCard, "Music player", "Play, pause, skip, repeat and preview the active track.")
-        val musicInfo = note(musicCard, "Enable notification access, then start a track in your music app. Abbie can control players that publish a media session.", 12f)
-        fun activeMusicController(): MediaController? {
-            return try {
-                val manager = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
-                val sessions = manager.getActiveSessions(ComponentName(this, MusicSessionNotificationListener::class.java))
-                val active = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
-                musicController = active
-                val title = active?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "No active track"
-                val artist = active?.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                musicInfo.text = if (active == null) "No active music session. Start a song in a player first." else
-                    "Preview: " + title + (if (artist.isNullOrBlank()) "" else " · " + artist) +
-                    "\nPlayer: " + active.packageName + "\nStatus: " + (if (active.playbackState?.state == PlaybackState.STATE_PLAYING) "Playing" else "Paused / ready")
-                active
-            } catch (_: SecurityException) {
-                musicInfo.text = "Notification access is off. Tap Enable music access below, then allow Abbie."
-                null
-            } catch (e: Exception) {
-                musicInfo.text = "Music session unavailable: " + (e.message ?: "unknown error")
-                null
-            }
-        }
-        val musicButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        musicCard.addView(musicButtons)
-        fun addMediaButton(label: String, action: (MediaController) -> Unit) {
-            musicButtons.addView(Button(this).apply {
-                text = label
-                isAllCaps = false
-                textSize = 11f
-                setOnClickListener {
-                    val controller = activeMusicController()
-                    if (controller == null) musicInfo.text = "No active player session. Start music and allow notification access."
-                    else try { action(controller); mainHandler.postDelayed({ activeMusicController() }, 500) }
-                    catch (e: Exception) { musicInfo.text = "Player did not accept the command: " + (e.message ?: "unsupported") }
-                }
-            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(2), dp(5), dp(2), dp(5)) })
-        }
-        addMediaButton("▶ Play") { it.transportControls.play() }
-        addMediaButton("Ⅱ Pause") { it.transportControls.pause() }
-        addMediaButton("⏭ Next") { it.transportControls.skipToNext() }
-        sectionButton(musicCard, "Repeat all tracks") {
-            val controller = activeMusicController()
-            if (controller != null) {
-                try {
-                    controller.transportControls.sendCustomAction("android.media.action.SET_REPEAT_MODE",
-                        android.os.Bundle().apply { putInt("android.media.extra.REPEAT_MODE", 2) })
-                    musicInfo.text = "Repeat-all request sent. The music player must support this optional media action."
-                } catch (_: Exception) { musicInfo.text = "This player does not expose repeat control to Abbie." }
-            } else musicInfo.text = "No active music session."
-        }
-        sectionButton(musicCard, "Preview current track") { activeMusicController() }
-        val musicAccessGranted = try {
-            Build.VERSION.SDK_INT >= 27 && getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(
-                ComponentName(this, MusicSessionNotificationListener::class.java))
-        } catch (_: Exception) { false }
-        settingSwitch(musicCard, "Music control access", "Allow Abbie to control active music sessions", musicAccessGranted) {
-            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            catch (_: Exception) { musicInfo.text = "Settings → Notifications → Notification access → enable Abbie." }
-        }
         sectionButton(phoneTools, "Stop ringing") { stopFindMyPhone(); voiceStatusOrStatus("Phone-finder alarm stopped.") }
         sectionButton(phoneTools, "Make a call") { try { PhoneControlManager.dial(this, null) } catch (_: Exception) {} }
         sectionButton(phoneTools, "Hang up call") {
@@ -1002,7 +952,7 @@ class MainActivity : Activity() {
         }
         val labels = mapOf(
             "home" to "⌂\nHome", "voice" to "🎙\nAbbie", "battery" to "🔋\nBattery",
-            "data" to "▥\nData", "network" to "⌁\nNetwork", "phone" to "▣\nPhone",
+            "data" to "▥\nData", "network" to "⌁\nNetwork", "phone" to "▣\nPhone", "files" to "♫\nFiles",
             "security" to "🔐\nSecurity", "connection" to "☁\nSpi_tech",
             "activity" to "◷\nActivity", "settings" to "⚙\nSettings"
         )
