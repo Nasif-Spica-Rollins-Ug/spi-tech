@@ -12,8 +12,16 @@ import android.os.Build
  */
 class AbbieBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        val action = intent?.action
+        if (action !in setOf(
+                Intent.ACTION_BOOT_COMPLETED,
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED
+            )) return
         val prefs = context.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("hourly_aura_enabled", true)) AbbieHourlyScheduler.scheduleNext(context)
+        else AbbieHourlyScheduler.cancel(context)
+        if (action != Intent.ACTION_BOOT_COMPLETED) return
         if (prefs.getBoolean("wake_word_enabled", false) &&
             context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             val voice = Intent(context, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
