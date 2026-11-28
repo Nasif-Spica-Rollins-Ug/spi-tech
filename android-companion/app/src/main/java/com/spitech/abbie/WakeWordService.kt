@@ -45,12 +45,12 @@ class WakeWordService : Service(), RecognitionListener {
         }
         if (intent?.action == ACTION_START || !active) {
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                getSharedPreferences("abbie_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
+                getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
                 stopSelf()
                 return START_NOT_STICKY
             }
             active = true
-            getSharedPreferences("abbie_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", true).apply()
+            getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", true).apply()
             startForeground(NOTIFICATION_ID, buildNotification())
             beginListening()
         }
@@ -205,7 +205,7 @@ class WakeWordService : Service(), RecognitionListener {
 
     override fun onDestroy() {
         active = false
-        getSharedPreferences("abbie_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
+        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
         handler.removeCallbacksAndMessages(null)
         stopPhoneFinder()
         recognizer?.cancel()
