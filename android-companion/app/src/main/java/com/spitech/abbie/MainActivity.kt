@@ -194,6 +194,8 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(115, 121, 136))
             setPadding(4, 18, 4, 0)
         })
+        status = TextView(this).apply { textSize = 12f; setTextColor(Color.rgb(115, 121, 136)); setPadding(4, 0, 4, 16) }
+        root.addView(status, 2)
         setContentView(page)
         refreshStatus()
         val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
@@ -305,6 +307,8 @@ class MainActivity : Activity() {
             startVoiceInput()
         } else if (requestCode == REQUEST_MICROPHONE) {
             voiceStatus.text = "Microphone permission was not granted."
+        } else if (requestCode == REQUEST_CAPABILITY_PERMISSION) {
+            render()
         }
     }
 
