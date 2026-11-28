@@ -1745,26 +1745,38 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 lastBatteryPercent = percent
                 lastPlugged = plugged
                 lastFull = full
-                if (percent in 0..20) announce("Aura alert! Battery is at $percent percent. Please charge me before I run out of energy.")
-                if (temperature >= 45.0) {
+                val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+                if (percent in 0..20 && !preferences.getBoolean("battery_low_announced", false)) {
+                    announce("Aura alert! Battery is at $percent percent. Please charge me before I run out of energy.")
+                    preferences.edit().putBoolean("battery_low_announced", true).apply()
+                }
+                if (temperature >= 45.0 && !preferences.getBoolean("battery_hot_announced", false)) {
                     batteryHot = true
                     announce("Heat alert! My battery is running hot. Please give your phone a cool break.")
+                    preferences.edit().putBoolean("battery_hot_announced", true).apply()
                 }
                 return
             }
-            if (percent in 0..20 && lastBatteryPercent > 20) {
+            val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+            if (percent in 0..20 && lastBatteryPercent > 20 && !preferences.getBoolean("battery_low_announced", false)) {
                 announce("Low battery, please charge me. I'm at $percent percent and my energy aura is fading.")
+                preferences.edit().putBoolean("battery_low_announced", true).apply()
             }
-            if (percent > 25) getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).edit().putBoolean("battery_low_announced", false).apply()
+            if (percent > 25) preferences.edit().putBoolean("battery_low_announced", false).apply()
             if (lastPlugged != null && plugged != lastPlugged) {
                 announce(if (plugged) "Power link established! Charger plugged in. My energy is coming back." else
                     "Charger unplugged. I'm back on battery, let's make this power count.")
             }
             if (full && !lastFull) announce("Full power unlocked! Battery is fully charged. One hundred percent aura.")
-            if (temperature >= 45.0 && !batteryHot) {
+            if (temperature >= 45.0 && !batteryHot && !preferences.getBoolean("battery_hot_announced", false)) {
                 batteryHot = true
                 announce("Heat alert! My battery temperature is high. Please stop heavy tasks and let the phone cool down.")
-            } else if (temperature < 42.0) batteryHot = false
+                preferences.edit().putBoolean("battery_hot_announced", true).apply()
+            } else if (temperature < 42.0) {
+                batteryHot = false
+                preferences.edit().putBoolean("battery_hot_announced", false).apply()
+            }
+            if (percent in 0..10 && lastBatteryPercent > 10) announce("Critical battery! Only $percent percent left. Please plug me in now.")
             lastBatteryPercent = percent
             lastPlugged = plugged
             lastFull = full
