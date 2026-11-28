@@ -23,7 +23,7 @@ class MusicPlaybackService : MediaSessionService() {
             setAudioAttributes(AudioAttributes.DEFAULT, true)
             setHandleAudioBecomingNoisy(true)
             repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
-            setWakeMode(C.WAKE_MODE_NETWORK)
+            setWakeMode(C.WAKE_MODE_LOCAL)
         }
         MusicEffects.attach(sessionId)
         mediaSession = MediaSession.Builder(this, player).build()
