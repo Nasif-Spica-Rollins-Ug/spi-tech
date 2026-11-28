@@ -156,9 +156,10 @@ object PhoneControlManager {
         return stats.map { stat ->
             val app = try { context.packageManager.getApplicationInfo(stat.packageName, 0) } catch (_: Exception) { null }
             val label = app?.let { context.packageManager.getApplicationLabel(it).toString() } ?: stat.packageName
+            val uid = app?.uid
             AppUsage(label, stat.packageName, TimeUnit.MILLISECONDS.toMinutes(stat.totalTimeInForeground),
-                uidBytes(network, ConnectivityManager.TYPE_MOBILE, stat.uid, start, now),
-                uidBytes(network, ConnectivityManager.TYPE_WIFI, stat.uid, start, now))
+                uid?.let { uidBytes(network, ConnectivityManager.TYPE_MOBILE, it, start, now) },
+                uid?.let { uidBytes(network, ConnectivityManager.TYPE_WIFI, it, start, now) })
         }
     }
 
