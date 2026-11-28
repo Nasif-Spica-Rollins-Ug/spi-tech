@@ -7,7 +7,7 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.spitech.abbie"
-        minSdk = 29
+        minSdk = 26
         targetSdk = 29
         versionCode = 1
         versionName = "0.1.0"
