@@ -69,6 +69,9 @@ import java.util.Base64
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
+internal fun normalizeAbbieSpeech(message: String): String =
+    message.replace(Regex("(?i)spi[_\\s-]*tech"), "Spytech")
+
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var pairingStatus: TextView
@@ -1646,7 +1649,7 @@ class MainActivity : Activity() {
     }
 
     private fun speak(message: String) {
-        speechOutput?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "abbie_voice_reply")
+        speechOutput?.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, null, "abbie_voice_reply")
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
@@ -2100,8 +2103,8 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         if ((notification.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return
         if ((notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
 
-        // Privacy by design: never inspect notification title, sender, text, MessagingStyle,
-        // inbox lines, or big-text fields. Announce only the source app and broad category.
+        // Read only the notification title as a possible sender name for message/social alerts.
+        // Never inspect message body, MessagingStyle, inbox lines, or big-text fields.
         val appName = try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
         } catch (_: Exception) {
@@ -2126,14 +2129,18 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             android.app.Notification.CATEGORY_STATUS -> "status update"
             else -> "notification"
         }
-        announceAppNotification(sbn, appName, type, urgent)
+        val senderName = if (category == android.app.Notification.CATEGORY_MESSAGE || category == android.app.Notification.CATEGORY_SOCIAL) {
+            sanitizeNotificationName(notification.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE))
+        } else null
+        announceAppNotification(sbn, appName, type, urgent, senderName)
     }
 
     private fun announceAppNotification(
         sbn: android.service.notification.StatusBarNotification,
         appName: String,
         type: String,
-        urgent: Boolean
+        urgent: Boolean,
+        senderName: String?
     ) {
         val now = System.currentTimeMillis()
         val eventKey = sbn.key + "|" + sbn.postTime
@@ -2153,7 +2160,18 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 iterator.remove()
             }
         }
-        announce(if (urgent) "$appName: $type." else "$appName: $type.")
+        val cleanAppName = sanitizeNotificationName(appName)
+        val speech = if (senderName != null) "$cleanAppName. From $senderName: $type." else "$cleanAppName: $type."
+        announce(speech)
+    }
+
+    private fun sanitizeNotificationName(value: CharSequence?): String {
+        val cleaned = value?.toString()
+            ?.replace(Regex("[^\\\\p{L}]+"), " ")
+            ?.trim()
+            ?.replace(Regex("\\\\s+"), " ")
+            .orEmpty()
+        return cleaned.ifBlank { "unknown" }
     }
 
     private fun announceDeduplicated(key: String, message: String) {
@@ -2224,7 +2242,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 val volume = android.os.Bundle().apply {
                     putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
                 }
-                val result = engine.speak(message, TextToSpeech.QUEUE_ADD, volume, "abbie_event_" + System.currentTimeMillis())
+                val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_ADD, volume, "abbie_event_" + System.currentTimeMillis())
                 if (result == TextToSpeech.ERROR) request?.let { manager?.abandonAudioFocusRequest(it) }
             } catch (_: Throwable) {
                 try { request?.let { manager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }

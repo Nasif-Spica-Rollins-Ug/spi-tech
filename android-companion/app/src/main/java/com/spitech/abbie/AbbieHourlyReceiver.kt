@@ -134,7 +134,7 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
                     val volume = android.os.Bundle().apply {
                         putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
                     }
-                    val result = engine.speak(message, TextToSpeech.QUEUE_FLUSH, volume, "abbie_hour_$hourKey")
+                    val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, volume, "abbie_hour_$hourKey")
                     if (result == TextToSpeech.ERROR) finish()
                 } catch (_: Throwable) {
                     finish()

@@ -324,7 +324,7 @@ class AlwaysListeningService : Service() {
         val engine = speechOutput
         if (engine == null) { scheduleListening(5000L); return }
         try {
-            val result = engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "abbie_handsfree_reply")
+            val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, null, "abbie_handsfree_reply")
             if (result == TextToSpeech.ERROR) scheduleListening(5000L)
         } catch (_: Exception) { scheduleListening(5000L) }
     }
