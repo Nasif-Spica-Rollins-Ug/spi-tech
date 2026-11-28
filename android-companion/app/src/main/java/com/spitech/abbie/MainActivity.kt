@@ -768,7 +768,9 @@ class MainActivity : Activity() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            // Do not force offline recognition: many Android devices have no
+            // downloaded offline speech model, while online recognition works.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Abbie")
         }
@@ -787,7 +789,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_VOICE_INPUT) return
         if (resultCode != RESULT_OK) {
-            voiceStatus.text = "I didn't catch that. Tap Talk to Abbie and try again."
+            voiceStatus.text = "Voice recognition didn't return a result. Check that your phone's speech service is enabled and connected, then try again."
             return
         }
         val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
