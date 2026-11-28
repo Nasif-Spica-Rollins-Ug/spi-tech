@@ -16,8 +16,6 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.os.Handler
-import android.os.Looper
 import com.k2fsa.sherpa.onnx.EndpointConfig
 import com.k2fsa.sherpa.onnx.EndpointRule
 import com.k2fsa.sherpa.onnx.FeatureConfig
@@ -45,7 +43,6 @@ class WakeWordService : Service() {
     private var audioThread: Thread? = null
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
-    private val handler = Handler(Looper.getMainLooper())
 
     @Volatile private var active = false
     @Volatile private var awaitingCommand = false
