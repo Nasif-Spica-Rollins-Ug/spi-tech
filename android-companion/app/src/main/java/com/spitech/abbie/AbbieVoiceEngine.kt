@@ -22,6 +22,7 @@ object AbbieVoiceEngine {
     private const val MODEL_BASE =
         "https://huggingface.co/csukuangfj/kitten-nano-en-v0_1-fp16/resolve/main/"
     private const val MODEL_FOLDER = "abbie-kitten-female"
+    private const val LEXICON_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt"
 
     @Volatile private var engine: OfflineTts? = null
     private val lock = Any()
@@ -36,6 +37,7 @@ object AbbieVoiceEngine {
             val modelFile = File(modelDir, "model.fp16.onnx")
             val voicesFile = File(modelDir, "voices.bin")
             val tokensFile = File(modelDir, "tokens.txt")
+            val lexiconFile = File(modelDir, "lexicon-en-us.txt")
             modelDir.mkdirs()
 
             if (!modelFile.isFile || modelFile.length() < 1_000_000L) {
@@ -53,11 +55,17 @@ object AbbieVoiceEngine {
                 download("$MODEL_BASE/tokens.txt", tokensFile) {}
             }
 
+            if (!lexiconFile.isFile || lexiconFile.length() < 100_000L) {
+                onStatus("Downloading Abbie's pronunciation dictionary…")
+                download(LEXICON_URL, lexiconFile) {}
+            }
+
             onStatus("Preparing Abbie's voice…")
             val kitten = OfflineTtsKittenModelConfig(
                 model = modelFile.absolutePath,
                 voices = voicesFile.absolutePath,
-                tokens = tokensFile.absolutePath
+                tokens = tokensFile.absolutePath,
+                lexicon = lexiconFile.absolutePath
             )
             val model = OfflineTtsModelConfig(
                 kitten = kitten,
