@@ -397,7 +397,7 @@ export async function handleMessage(sock, message) {
           const pairing = await confirmDevicePairing(code);
           await sock.sendMessage(replyJid, {
             text: pairing.ok
-              ? `Phone paired successfully: ${pairing.deviceName}. Secure device identity: ${pairing.deviceId}. Remote actions are not enabled yet.`
+              ? `Phone paired successfully: ${pairing.deviceName}. Secure device identity: ${pairing.deviceId}. Remote phone control is ready. Try !phone ring, !phone stop, !phone volume up, !phone volume down, !phone mute, !phone unmute, !phone settings or !phone music.`
               : 'That pairing code is invalid or has expired. Generate a fresh code in Abbie Companion and try again.'
           });
         } catch (error) {
@@ -407,9 +407,9 @@ export async function handleMessage(sock, message) {
         return;
       }
 
-      const phoneActionMatch = ownerCommandText.match(/^phone\\s+(ring|find|stop|volume\\s+up|volume\\s+down|mute|unmute|settings|music)$/i);
+      const phoneActionMatch = ownerCommandText.match(/^phone\s+(ring|find|stop|volume\s+up|volume\s+down|mute|unmute|settings|music)$/i);
       if (phoneActionMatch) {
-        const requested = phoneActionMatch[1].toLowerCase().replace(/\\s+/g, ' ');
+        const requested = phoneActionMatch[1].toLowerCase().replace(/\s+/g, ' ');
         const action = ({
           ring: 'ring_phone', find: 'ring_phone', stop: 'stop_ring',
           'volume up': 'volume_up', 'volume down': 'volume_down',
