@@ -255,10 +255,17 @@ class WakeWordService : Service() {
                 speak("It's " + java.text.SimpleDateFormat("h:mm a", Locale.getDefault()).format(java.util.Date()) + ".")
             command == "what is the date" || command == "date" || command == "what day is it" ->
                 speak(java.text.SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(java.util.Date()))
-            command.contains("open wifi") || command.contains("wifi settings") ->
+            command.contains("open wifi") || command.contains("wifi settings") || command.contains("turn on wifi") || command.contains("turn off wifi") ->
                 speak(PhoneActionExecutor.execute(this, "open_wifi_settings").second)
-            command.contains("bluetooth settings") || command.contains("open bluetooth") ->
+            command.contains("turn on bluetooth") || command.contains("enable bluetooth") -> {
+                if (PhoneControlManager.requestBluetoothOn(this)) speak("Please confirm Bluetooth.")
+                else speak(PhoneActionExecutor.execute(this, "open_bluetooth_settings").second)
+            }
+            command.contains("turn off bluetooth") || command.contains("disable bluetooth") ||
+                command.contains("bluetooth settings") || command.contains("open bluetooth") ->
                 speak(PhoneActionExecutor.execute(this, "open_bluetooth_settings").second)
+            command.contains("mobile data") || command.contains("cellular data") ->
+                speak(PhoneActionExecutor.execute(this, "open_mobile_data_settings").second)
             command.contains("open camera") || command == "camera" ->
                 speak(PhoneActionExecutor.execute(this, "open_camera").second)
             command.contains("where is my phone") || command.contains("find my phone") ||
