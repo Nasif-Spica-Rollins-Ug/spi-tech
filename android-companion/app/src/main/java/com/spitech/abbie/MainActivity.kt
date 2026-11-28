@@ -1145,6 +1145,14 @@ class MainActivity : Activity() {
             startVoiceInput()
         } else if (requestCode == REQUEST_MICROPHONE) {
             voiceStatus.text = "Microphone permission was not granted."
+        } else if (requestCode == REQUEST_WAKE_MICROPHONE) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", true).apply()
+                startWakeListening()
+            } else {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
+                voiceStatus.text = "Microphone permission was denied. Enable it in Android app permissions before using hands-free listening."
+            }
         } else if (requestCode == REQUEST_CAPABILITY_PERMISSION) {
             render()
         }
