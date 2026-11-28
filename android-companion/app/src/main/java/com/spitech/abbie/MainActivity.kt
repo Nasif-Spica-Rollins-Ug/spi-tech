@@ -14,6 +14,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.content.ActivityNotFoundException
+import android.speech.RecognizerIntent
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.widget.Button
@@ -39,6 +47,10 @@ class MainActivity : Activity() {
     private lateinit var pairingStatus: TextView
     private lateinit var pairButton: Button
     private lateinit var deviceCommandStatus: TextView
+    private lateinit var voiceStatus: TextView
+    private var speechOutput: TextToSpeech? = null
+    private var findPhoneRingtone: Ringtone? = null
+    private var phoneVibrator: Vibrator? = null
     @Volatile private var commandPollInProgress = false
     private val commandPoll = object : Runnable { override fun run() { pollForCommands(); mainHandler.postDelayed(this, 8000) } }
     @Volatile private var pairingInProgress = false
@@ -47,6 +59,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        speechOutput = TextToSpeech(this) { result ->
+            if (result == TextToSpeech.SUCCESS) speechOutput?.language = Locale.getDefault()
+        }
         render()
     }
 
@@ -73,6 +88,9 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(commandPoll)
         worker.shutdownNow()
+        stopFindMyPhone()
+        speechOutput?.shutdown()
+        speechOutput = null
         super.onDestroy()
     }
 
@@ -92,6 +110,15 @@ class MainActivity : Activity() {
         })
         status = TextView(this).apply { textSize = 14f }
         root.addView(status)
+
+        voiceStatus = TextView(this).apply {
+            textSize = 14f
+            text = "Voice: ready. Tap Talk to Abbie to speak."
+            setPadding(0, 16, 0, 8)
+        }
+        root.addView(voiceStatus)
+        root.addView(actionButton("Talk to Abbie") { startVoiceInput() })
+        root.addView(actionButton("Stop phone-finder alarm") { stopFindMyPhone() })
 
         pairingStatus = TextView(this).apply {
             textSize = 14f
@@ -126,7 +153,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
         root.addView(TextView(this).apply {
-            text = "Only signed, read-only battery and network status requests are currently supported. Keep this app open to receive WhatsApp requests. No contacts, messages, photos, location, camera, or microphone data are accessed or uploaded."
+            text = "Voice starts only when you tap Talk to Abbie. Basic phone-finder commands run on this phone; speech recognition can work offline when an offline language pack is available. Keep this app open to receive WhatsApp device requests. No voice recordings are uploaded by this local voice-command feature."
             textSize = 13f
             setPadding(0, 24, 0, 0)
         })
@@ -135,6 +162,109 @@ class MainActivity : Activity() {
         val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
         pairingStatus.text = if (deviceId == null) "Phone pairing: not paired" else "Phone pairing: paired ($deviceId)"
         pairButton.isEnabled = deviceId == null
+    }
+
+    private fun startVoiceInput() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
+            voiceStatus.text = "Microphone permission is needed before Abbie can listen."
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Abbie")
+        }
+        try {
+            voiceStatus.text = "Listening…"
+            startActivityForResult(intent, REQUEST_VOICE_INPUT)
+        } catch (_: ActivityNotFoundException) {
+            voiceStatus.text = "Speech recognition is not installed on this phone."
+            speak("Speech recognition is not available on this phone yet.")
+        } catch (error: Exception) {
+            voiceStatus.text = "Could not start voice input: ${error.message ?: "unknown error"}"
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_VOICE_INPUT) return
+        if (resultCode != RESULT_OK) {
+            voiceStatus.text = "I didn't catch that. Tap Talk to Abbie and try again."
+            return
+        }
+        val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+        if (spoken.isBlank()) {
+            voiceStatus.text = "No speech was recognized. Try again."
+            return
+        }
+        voiceStatus.text = "You said: $spoken"
+        handleVoiceCommand(spoken)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_MICROPHONE && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            startVoiceInput()
+        } else if (requestCode == REQUEST_MICROPHONE) {
+            voiceStatus.text = "Microphone permission was not granted."
+        }
+    }
+
+    private fun handleVoiceCommand(spoken: String) {
+        val command = spoken.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+            .removePrefix("abbie ").trim()
+        when {
+            command.contains("where is my phone") || command.contains("find my phone") || command.contains("ring my phone") || command == "phone" -> {
+                voiceStatus.text = "Phone finder is ringing this phone."
+                speak("I'm right here. Your phone is ringing.")
+                startFindMyPhone()
+            }
+            command == "stop" || command.contains("stop ringing") || command.contains("i found it") || command.contains("quiet") -> {
+                stopFindMyPhone()
+                voiceStatus.text = "Phone-finder alarm stopped."
+                speak("Okay, I've stopped.")
+            }
+            command.contains("hello") || command.contains("hi abbie") -> {
+                voiceStatus.text = "Abbie heard you: $spoken"
+                speak("Hey! I'm here. What do you need?")
+            }
+            else -> {
+                voiceStatus.text = "Heard: $spoken. This first voice version handles local phone commands; online conversation is a later stage."
+                speak("I heard you. I can handle phone commands locally so far. More voice conversation is coming next.")
+            }
+        }
+    }
+
+    private fun startFindMyPhone() {
+        try {
+            if (findPhoneRingtone?.isPlaying != true) {
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                findPhoneRingtone = RingtoneManager.getRingtone(this, uri)?.apply {
+                    isLooping = true
+                    play()
+                }
+            }
+            phoneVibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
+            if (phoneVibrator?.hasVibrator() == true) {
+                phoneVibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 350), 0))
+            }
+        } catch (error: Exception) {
+            voiceStatus.text = "Could not start the phone finder: ${error.message ?: "device restriction"}"
+        }
+    }
+
+    private fun stopFindMyPhone() {
+        try { findPhoneRingtone?.stop() } catch (_: Exception) { }
+        findPhoneRingtone = null
+        try { phoneVibrator?.cancel() } catch (_: Exception) { }
+    }
+
+    private fun speak(message: String) {
+        speechOutput?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "abbie_voice_reply")
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
@@ -354,5 +484,6 @@ class MainActivity : Activity() {
         private const val REQUEST_CONTACTS = 101
         private const val REQUEST_CAMERA = 102
         private const val REQUEST_MICROPHONE = 103
+        private const val REQUEST_VOICE_INPUT = 104
     }
 }
