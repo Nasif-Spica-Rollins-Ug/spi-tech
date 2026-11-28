@@ -10,6 +10,7 @@ import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.RecognitionListener
@@ -126,7 +127,29 @@ class WakeWordService : Service(), RecognitionListener {
                 stopPhoneFinder()
                 speak("Okay, I've stopped.")
             }
-            else -> speak("I'm listening, but I can only find this phone so far.")
+            command.contains("unlock phone") || command.contains("unlock my phone") || command == "unlock" -> {
+                when {
+                    !LockCredentialStore.hasCredential(this) ->
+                        speak("I need you to save your phone PIN or password in Abbie first.")
+                    !LockCredentialStore.isAccessibilityEnabled(this) ->
+                        speak("Please enable Abbie's lock-screen Accessibility service first.")
+                    else -> {
+                        LockCredentialStore.requestUnlock(this)
+                        val power = getSystemService(POWER_SERVICE) as PowerManager
+                        try {
+                            val wakeLock = power.newWakeLock(
+                                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                                "Abbie:OneShotUnlock"
+                            )
+                            wakeLock.acquire(5000L)
+                            speak("I'll try to unlock your phone now.")
+                        } catch (_: Exception) {
+                            speak("I prepared the unlock request, but Android would not wake the screen. Please wake it manually.")
+                        }
+                    }
+                }
+            }
+            else -> speak("I'm listening, but I can only find this phone and try an unlock request so far.")
         }
     }
 

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Abbie❤️</string>
+    <string name="abbie_unlock_accessibility_description">Allows Abbie to enter your saved unlock PIN or password only after you explicitly ask it to unlock the phone.</string>
 </resources>

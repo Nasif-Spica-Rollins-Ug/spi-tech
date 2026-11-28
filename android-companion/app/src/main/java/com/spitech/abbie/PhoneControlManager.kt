@@ -2,6 +2,7 @@ package com.spitech.abbie
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.app.usage.UsageStatsManager
 import android.bluetooth.BluetoothAdapter
@@ -36,8 +37,24 @@ object PhoneControlManager {
         val label: String,
         val packageName: String,
         val foregroundMinutes: Long,
-        val mobileBytes: Long?,
-        val wifiBytes: Long?
+        val mobileBytes: Long,
+        val wifiBytes: Long,
+        val mobileForegroundBytes: Long,
+        val wifiForegroundBytes: Long
+    )
+
+    data class NetworkSnapshot(
+        val periodLabel: String,
+        val mobileTotalBytes: Long?,
+        val wifiTotalBytes: Long?,
+        val apps: List<AppUsage>
+    )
+
+    private data class UidTraffic(
+        var mobile: Long = 0L,
+        var wifi: Long = 0L,
+        var mobileForeground: Long = 0L,
+        var wifiForeground: Long = 0L
     )
 
     fun requestUnlock(activity: Activity, onResult: (String) -> Unit) {
@@ -59,7 +76,7 @@ object PhoneControlManager {
 
     fun openWifiControls(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try { context.startActivity(Intent(Settings.Panel.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            try { context.startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             catch (_: Exception) { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         } else {
             context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -143,38 +160,83 @@ object PhoneControlManager {
         context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    fun recentApps(context: Context, limit: Int = 8): List<AppUsage> {
-        if (!hasUsageAccess(context)) return emptyList()
-        val now = System.currentTimeMillis()
-        val start = now - TimeUnit.DAYS.toMillis(1)
-        val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val stats = usage.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, now)
-            .filter { it.totalTimeInForeground > 0 }
-            .sortedByDescending { it.totalTimeInForeground }
-            .take(limit)
+    /**
+     * Reads Android's network accounting for the selected rolling period.
+     * Includes apps with background-only traffic, not just apps recently opened.
+     * Android reports bucketed network-layer totals; this is not packet-by-packet
+     * live inspection and refresh precision depends on Android's accounting bins.
+     */
+    fun networkSnapshot(context: Context, days: Int, limit: Int = 40): NetworkSnapshot {
+        val safeDays = days.coerceIn(1, 30)
+        val end = System.currentTimeMillis()
+        val start = end - TimeUnit.DAYS.toMillis(safeDays.toLong())
         val network = context.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
-        return stats.map { stat ->
-            val app = try { context.packageManager.getApplicationInfo(stat.packageName, 0) } catch (_: Exception) { null }
-            val label = app?.let { context.packageManager.getApplicationLabel(it).toString() } ?: stat.packageName
-            val uid = app?.uid
-            AppUsage(label, stat.packageName, TimeUnit.MILLISECONDS.toMinutes(stat.totalTimeInForeground),
-                uid?.let { uidBytes(network, ConnectivityManager.TYPE_MOBILE, it, start, now) },
-                uid?.let { uidBytes(network, ConnectivityManager.TYPE_WIFI, it, start, now) })
-        }
-    }
+        val byUid = mutableMapOf<Int, UidTraffic>()
 
-    private fun uidBytes(manager: NetworkStatsManager, type: Int, uid: Int, start: Long, end: Long): Long? {
-        return try {
-            val stats = manager.queryDetailsForUid(type, null, start, end, uid)
-            var total = 0L
-            val bucket = NetworkStatsManager.Bucket()
-            while (stats.hasNextBucket()) {
-                if (!stats.getNextBucket(bucket)) break
-                total += bucket.rxBytes + bucket.txBytes
+        fun collect(type: Int, mobile: Boolean) {
+            val stats = network.querySummary(type, null, start, end)
+            val bucket = NetworkStats.Bucket()
+            try {
+                while (stats.hasNextBucket()) {
+                    if (!stats.getNextBucket(bucket)) break
+                    val uid = bucket.uid
+                    if (uid < 0) continue
+                    val bytes = bucket.rxBytes + bucket.txBytes
+                    val traffic = byUid.getOrPut(uid) { UidTraffic() }
+                    if (mobile) {
+                        traffic.mobile += bytes
+                        if (bucket.state == NetworkStats.Bucket.STATE_FOREGROUND) traffic.mobileForeground += bytes
+                    } else {
+                        traffic.wifi += bytes
+                        if (bucket.state == NetworkStats.Bucket.STATE_FOREGROUND) traffic.wifiForeground += bytes
+                    }
+                }
+            } finally {
+                stats.close()
             }
-            stats.close()
-            total
+        }
+
+        try { collect(ConnectivityManager.TYPE_MOBILE, true) } catch (_: Exception) { }
+        try { collect(ConnectivityManager.TYPE_WIFI, false) } catch (_: Exception) { }
+
+        val foregroundByPackage = mutableMapOf<String, Long>()
+        try {
+            val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+            usage.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end).forEach {
+                foregroundByPackage[it.packageName] = (foregroundByPackage[it.packageName] ?: 0L) + it.totalTimeInForeground
+            }
+        } catch (_: Exception) { }
+
+        val rows = byUid.mapNotNull { (uid, traffic) ->
+            val packages = try { context.packageManager.getPackagesForUid(uid)?.toList().orEmpty() } catch (_: Exception) { emptyList() }
+            val packageName = packages.firstOrNull() ?: "uid:$uid"
+            val appInfo = try { context.packageManager.getApplicationInfo(packageName, 0) } catch (_: Exception) { null }
+            val label = appInfo?.let { context.packageManager.getApplicationLabel(it).toString() }
+                ?: if (packages.isEmpty()) "Android / system (UID $uid)" else packageName
+            val foreground = packages.sumOf { foregroundByPackage[it] ?: 0L }
+            if (traffic.mobile == 0L && traffic.wifi == 0L && foreground == 0L) null
+            else AppUsage(
+                label = label,
+                packageName = packageName,
+                foregroundMinutes = TimeUnit.MILLISECONDS.toMinutes(foreground),
+                mobileBytes = traffic.mobile,
+                wifiBytes = traffic.wifi,
+                mobileForegroundBytes = traffic.mobileForeground,
+                wifiForegroundBytes = traffic.wifiForeground
+            )
+        }.sortedByDescending { it.mobileBytes + it.wifiBytes }.take(limit)
+
+        fun deviceTotal(type: Int): Long? = try {
+            val bucket = network.querySummaryForDevice(type, null, start, end)
+            bucket.rxBytes + bucket.txBytes
         } catch (_: Exception) { null }
+
+        return NetworkSnapshot(
+            periodLabel = when (safeDays) { 1 -> "Last 24 hours"; 7 -> "Last 7 days"; else -> "Last 30 days" },
+            mobileTotalBytes = deviceTotal(ConnectivityManager.TYPE_MOBILE),
+            wifiTotalBytes = deviceTotal(ConnectivityManager.TYPE_WIFI),
+            apps = rows
+        )
     }
 
     fun formatBytes(bytes: Long?): String = when {
