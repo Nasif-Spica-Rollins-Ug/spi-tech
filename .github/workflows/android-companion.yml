@@ -14,6 +14,11 @@ permissions:
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
+    env:
+      ABBIE_SIGNING_KEY_BASE64: ${{ secrets.ABBIE_SIGNING_KEY_BASE64 }}
+      ABBIE_SIGNING_STORE_PASSWORD: ${{ secrets.ABBIE_SIGNING_STORE_PASSWORD }}
+      ABBIE_SIGNING_KEY_ALIAS: ${{ secrets.ABBIE_SIGNING_KEY_ALIAS }}
+      ABBIE_SIGNING_KEY_PASSWORD: ${{ secrets.ABBIE_SIGNING_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -33,3 +38,23 @@ jobs:
           path: android-companion/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Prepare release signing key
+        if: env.ABBIE_SIGNING_KEY_BASE64 != ''
+        run: |
+          mkdir -p android-companion/signing
+          echo "$ABBIE_SIGNING_KEY_BASE64" | base64 --decode > android-companion/signing/abbie-release.jks
+          chmod 600 android-companion/signing/abbie-release.jks
+      - name: Assemble signed release APK
+        if: env.ABBIE_SIGNING_KEY_BASE64 != '' && env.ABBIE_SIGNING_STORE_PASSWORD != '' && env.ABBIE_SIGNING_KEY_ALIAS != '' && env.ABBIE_SIGNING_KEY_PASSWORD != ''
+        working-directory: android-companion
+        env:
+          ABBIE_SIGNING_STORE_FILE: signing/abbie-release.jks
+        run: gradle assembleRelease
+      - name: Upload signed release APK
+        if: env.ABBIE_SIGNING_KEY_BASE64 != '' && env.ABBIE_SIGNING_STORE_PASSWORD != '' && env.ABBIE_SIGNING_KEY_ALIAS != '' && env.ABBIE_SIGNING_KEY_PASSWORD != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: abbie-companion-release-apk
+          path: android-companion/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
