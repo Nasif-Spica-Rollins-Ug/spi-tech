@@ -10,6 +10,8 @@ import android.media.session.MediaSessionManager
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothDevice
 import android.net.TrafficStats
 import android.content.pm.PackageManager
 import android.content.IntentFilter
@@ -537,6 +539,11 @@ class MainActivity : Activity() {
         heading(speedCard, "Live internet speed", "One-second measurement from Android traffic counters")
         val speedText = note(speedCard, "Tap measure to read live download and upload speeds.", 13f)
         sectionButton(speedCard, "Measure network speed") {
+            if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), REQUEST_CAPABILITY_PERMISSION)
+                speedText.text = "Allow Phone permission so Android can report LTE / 3G / 2G network type, then measure again."
+                return@sectionButton
+            }
             speedText.text = "Measuring for one second…"
             val rx = TrafficStats.getTotalRxBytes()
             val tx = TrafficStats.getTotalTxBytes()
@@ -581,11 +588,36 @@ class MainActivity : Activity() {
                 if (paired.isEmpty()) bluetoothList.addView(TextView(this).apply { text = "No paired devices found. Search nearby to discover devices."; setTextColor(uiColor("muted")) })
                 paired.forEach { device ->
                     bluetoothList.addView(TextView(this).apply {
-                        text = "•  " + (device.name ?: "Unnamed device") + "\n    " + device.address + "\n    Paired device · battery level not exposed by Android 10"
+                        text = "•  " + (device.name ?: "Unnamed device") + "\n    " + device.address + "\n    Paired · Android 10 does not expose battery percentage for most accessories"
                         textSize = 13f
                         setTextColor(uiColor("text"))
                         setPadding(0, dp(8), 0, dp(8))
                     })
+                }
+                listOf(BluetoothProfile.HEADSET, BluetoothProfile.A2DP, BluetoothProfile.GATT).forEach { profile ->
+                    try {
+                        adapter.getProfileProxy(this, object : BluetoothProfile.ServiceListener {
+                            override fun onServiceConnected(profileType: Int, proxy: BluetoothProfile) {
+                                try {
+                                    proxy.connectedDevices.forEach { device ->
+                                        bluetoothList.addView(TextView(this@MainActivity).apply {
+                                            text = "✓ CONNECTED · " + (device.name ?: "Bluetooth device") +
+                                                "\n    " + device.address + "\n    Profile: " + when (profileType) {
+                                                    BluetoothProfile.HEADSET -> "Headset / hands-free"
+                                                    BluetoothProfile.A2DP -> "Audio streaming"
+                                                    else -> "Bluetooth LE / GATT"
+                                                } + "\n    Battery: not reported by this Android 10 device"
+                                            textSize = 13f
+                                            setTextColor(0xFF38A77D.toInt())
+                                            setPadding(dp(4), dp(7), 0, dp(7))
+                                        })
+                                    }
+                                } catch (_: SecurityException) { }
+                                try { adapter.closeProfileProxy(profileType, proxy) } catch (_: Exception) { }
+                            }
+                            override fun onServiceDisconnected(profileType: Int) { }
+                        }, profile)
+                    } catch (_: Exception) { }
                 }
             }
         }
