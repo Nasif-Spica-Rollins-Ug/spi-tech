@@ -438,8 +438,20 @@ class MainActivity : Activity() {
         settingSwitch(voiceCard, "Hands-free voice activation", "Keep Abbie listening for her name in the background. Uses Android speech recognition and may use battery; offline availability depends on the phone's speech service.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) { enabled ->
             setAlwaysListeningEnabled(enabled)
         }
-        settingSwitch(voiceCard, "Spoken notifications", "Abbie announces WhatsApp messages, battery changes and connection events. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
+        settingSwitch(voiceCard, "Spoken notifications", "Abbie announces app names and notification types only. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", enabled).apply()
+        }
+        settingSwitch(voiceCard, "Calls and alarms", "Announce urgent call and alarm notifications immediately.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_calls_alarms", enabled).apply()
+        }
+        settingSwitch(voiceCard, "Messages and social apps", "Announce message and social notification types without reading previews.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_messages_social", enabled).apply()
+        }
+        settingSwitch(voiceCard, "Email and calendar", "Announce email and event reminder types.", getPreferences(MODE_PRIVATE).getBoolean("notify_email_events", true)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_email_events", enabled).apply()
+        }
+        settingSwitch(voiceCard, "System and other apps", "Announce system status, downloads, updates and other app notification types.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_system_other", enabled).apply()
         }
         settingSwitch(voiceCard, "Hourly aura greetings", "Abbie speaks a fresh, personal greeting at the start of every hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("hourly_aura_enabled", enabled).apply()
@@ -2040,6 +2052,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         val category = notification.category.orEmpty()
         val urgent = category == android.app.Notification.CATEGORY_CALL ||
             category == android.app.Notification.CATEGORY_ALARM
+        if (!notificationCategoryEnabled(category)) return
         val type = when (category) {
             android.app.Notification.CATEGORY_CALL -> "incoming call alert"
             android.app.Notification.CATEGORY_ALARM -> "alarm alert"
@@ -2099,6 +2112,19 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
 
     private fun spokenNotificationsEnabled(): Boolean =
         getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)
+
+    private fun notificationCategoryEnabled(category: String): Boolean {
+        val prefs = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+        return when (category) {
+            android.app.Notification.CATEGORY_CALL, android.app.Notification.CATEGORY_ALARM ->
+                prefs.getBoolean("notify_calls_alarms", true)
+            android.app.Notification.CATEGORY_MESSAGE, android.app.Notification.CATEGORY_SOCIAL ->
+                prefs.getBoolean("notify_messages_social", true)
+            android.app.Notification.CATEGORY_EMAIL, android.app.Notification.CATEGORY_EVENT ->
+                prefs.getBoolean("notify_email_events", true)
+            else -> prefs.getBoolean("notify_system_other", true)
+        }
+    }
 
     private fun announce(message: String) {
         if (message.isBlank() || !spokenNotificationsEnabled()) return
