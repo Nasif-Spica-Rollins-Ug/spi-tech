@@ -305,10 +305,7 @@ class MainActivity : Activity() {
                 val requestId = started.getString("requestId")
                 val code = started.getString("code")
                 mainHandler.post {
-                    pairingStatus.text = "Pairing code: $code
-Send this from your owner WhatsApp chat:
-!pair-device $code
-Waiting for confirmation…"
+                    pairingStatus.text = "Pairing code: $code\nSend this from your owner WhatsApp chat:\n!pair-device $code\nWaiting for confirmation…"
                 }
                 var paired = false
                 var expired = false
@@ -401,8 +398,7 @@ Waiting for confirmation…"
         val timestamp = System.currentTimeMillis().toString()
         val nonce = UUID.randomUUID().toString().replace("-", "")
         val bodyHash = MessageDigest.getInstance("SHA-256").digest(bodyText.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        val canonical = listOf(deviceId, timestamp, nonce, method, path, bodyHash).joinToString("
-")
+        val canonical = listOf(deviceId, timestamp, nonce, method, path, bodyHash).joinToString("\n")
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val privateKey = keyStore.getKey(DEVICE_KEY_ALIAS, null) as java.security.PrivateKey
         val signer = Signature.getInstance("SHA256withECDSA")
@@ -495,8 +491,7 @@ Waiting for confirmation…"
             "Camera: " + if (granted(Manifest.permission.CAMERA)) "granted" else "not granted",
             "Microphone: " + if (granted(Manifest.permission.RECORD_AUDIO)) "granted" else "not granted",
             "Android version: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
-        ).joinToString("
-")
+        ).joinToString("\n")
     }
 
     companion object {
