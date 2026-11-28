@@ -8,6 +8,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
 }
 android {
     namespace = "com.spitech.abbie"
@@ -17,7 +18,8 @@ android {
         minSdk = 26
         targetSdk = 29
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.1.1"
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
     buildTypes {
         release {
