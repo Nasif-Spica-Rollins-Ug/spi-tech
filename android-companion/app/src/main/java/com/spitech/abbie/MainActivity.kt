@@ -48,7 +48,7 @@ class MainActivity : Activity() {
             pairingStatus.text = if (deviceId == null) {
                 "Phone pairing: not paired"
             } else {
-                "Phone pairing: paired (\u001b[0m$deviceId)"
+                "Phone pairing: paired ($deviceId)"
             }
             pairButton.isEnabled = deviceId == null
         }
