@@ -16,8 +16,6 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.os.Handler
 import android.os.Looper
 import com.k2fsa.sherpa.onnx.EndpointConfig
@@ -45,8 +43,6 @@ class WakeWordService : Service() {
     private var commandStream: OnlineStream? = null
     private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -58,22 +54,6 @@ class WakeWordService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        tts = TextToSpeech(this) { result ->
-            if (result == TextToSpeech.SUCCESS) {
-                val languageResult = tts?.setLanguage(Locale.ENGLISH) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                ttsReady = languageResult >= TextToSpeech.LANG_AVAILABLE
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {
-                        handler.post { speechOutputActive = false }
-                    }
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        handler.post { speechOutputActive = false }
-                    }
-                })
-            }
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -166,6 +146,14 @@ class WakeWordService : Service() {
             audioRecord = record
             record.startRecording()
             updateNotification("Offline voice ready · say “Hey Abbie”")
+            thread(name = "AbbieVoiceSetup", start = true) {
+                try {
+                    AbbieVoiceEngine.prepare(applicationContext) { status -> updateNotification(status) }
+                    updateNotification("Abbie's voice is ready · say “Hey Abbie”")
+                } catch (_: Exception) {
+                    updateNotification("Abbie voice download failed · connect internet and restart voice control")
+                }
+            }
             processAudio(record)
         } catch (error: Exception) {
             updateNotification("Offline voice couldn't start: ${error.message ?: "model or microphone error"}")
@@ -322,10 +310,17 @@ class WakeWordService : Service() {
     }
 
     private fun speak(message: String) {
-        if (!ttsReady || tts == null) return
+        if (!AbbieVoiceEngine.isReady() || speechOutputActive) return
         speechOutputActive = true
-        val result = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "abbie_reply_${System.currentTimeMillis()}")
-        if (result == TextToSpeech.ERROR) speechOutputActive = false
+        thread(name = "AbbieVoiceReply", start = true) {
+            try {
+                AbbieVoiceEngine.speak(message)
+            } catch (_: Exception) {
+                updateNotification("Abbie voice playback failed")
+            } finally {
+                speechOutputActive = false
+            }
+        }
     }
 
     private fun updateNotification(message: String) {
@@ -373,8 +368,9 @@ class WakeWordService : Service() {
         keywordSpotter = null
         recognizer = null
         stopPhoneFinder()
-        tts?.shutdown()
-        tts = null
+        thread(name = "AbbieVoiceRelease", start = true) {
+            AbbieVoiceEngine.release()
+        }
         super.onDestroy()
     }
 
