@@ -99,6 +99,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         selectedTab = getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
         selectedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "professional") ?: "professional"
+        getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) speechOutput?.language = Locale.getDefault()
         }
@@ -114,8 +115,6 @@ class MainActivity : Activity() {
         lastTrafficSampleAt = System.currentTimeMillis()
         mainHandler.post(liveMetricsPoll)
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
-        if (getPreferences(MODE_PRIVATE).getBoolean("wake_word_enabled", false) &&
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startWakeListening()
         if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             pairingStatus.text = if (deviceId == null) {
@@ -405,11 +404,8 @@ class MainActivity : Activity() {
         }
         val voiceCard = card(voice)
         heading(voiceCard, "Conversation status")
-        voiceStatus = note(voiceCard, "Offline wake-word listening is available when enabled. Say “Hey Abbie”, wait for “I'm listening”, then give one command.", 12f)
-        settingSwitch(voiceCard, "Hands-free listening", "Keep Abbie listening for her wake word. This uses microphone access and battery.", getPreferences(MODE_PRIVATE).getBoolean("wake_word_enabled", false)) { enabled ->
-            getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", enabled).apply()
-            if (enabled) startWakeListening() else stopWakeListening()
-        }
+        voiceStatus = note(voiceCard, "Tap to speak. Abbie uses Android speech recognition and runs supported phone actions on-device. Offline recognition depends on an installed Android language pack.", 12f)
+        note(voiceCard, "Always-listening wake-word mode is disabled in this lightweight version to avoid large speech models, background CPU use and extra battery drain.", 12f)
         settingSwitch(voiceCard, "Spoken notifications", "Abbie announces WhatsApp messages, battery changes and connection events. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", enabled).apply()
         }
@@ -1102,24 +1098,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startWakeListening() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_WAKE_MICROPHONE)
-            voiceStatus.text = "Allow microphone access, then turn on hands-free listening again."
-            return
-        }
-        val intent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-        voiceStatus.text = "Hands-free listening requested. Look for Abbie's listening notification."
-    }
-
-    private fun stopWakeListening() {
-        getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
-        stopService(Intent(this, WakeWordService::class.java))
-        voiceStatus.text = "Hands-free listening stopped."
-    }
-
     private fun showUnlockCredentialDialog() {
         val input = EditText(this).apply {
             hint = "PIN or password"
@@ -1160,7 +1138,7 @@ class MainActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
             // Do not force offline recognition: many Android devices have no
             // downloaded offline speech model, while online recognition works.
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Abbie")
         }
@@ -1197,14 +1175,6 @@ class MainActivity : Activity() {
             startVoiceInput()
         } else if (requestCode == REQUEST_MICROPHONE) {
             voiceStatus.text = "Microphone permission was not granted."
-        } else if (requestCode == REQUEST_WAKE_MICROPHONE) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", true).apply()
-                startWakeListening()
-            } else {
-                getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
-                voiceStatus.text = "Microphone permission was denied. Enable it in Android app permissions before using hands-free listening."
-            }
         } else if (requestCode == REQUEST_CAPABILITY_PERMISSION) {
             render()
         }
@@ -1732,7 +1702,6 @@ class MainActivity : Activity() {
         private const val REQUEST_CAMERA = 102
         private const val REQUEST_MICROPHONE = 103
         private const val REQUEST_VOICE_INPUT = 104
-        private const val REQUEST_WAKE_MICROPHONE = 105
         private const val REQUEST_CAPABILITY_PERMISSION = 106
     }
 }

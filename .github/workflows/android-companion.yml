@@ -1,9 +1,5 @@
 name: Android companion
 on:
-  pull_request:
-    paths:
-      - "android-companion/**"
-      - ".github/workflows/android-companion.yml"
   push:
     branches: [main]
     paths:
@@ -23,57 +19,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.14.8"
-      - name: Fetch sherpa-onnx runtime and offline models
-        shell: bash
-        run: |
-          set -euo pipefail
-          APP="android-companion/app"
-          mkdir -p "$APP/libs" "$APP/src/main/assets/abbie-kws" "$APP/src/main/assets/abbie-asr"
-          curl -fL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar" -o "$APP/libs/sherpa-onnx-2.0.3.aar"
-
-          mkdir -p /tmp/abbie-kws /tmp/abbie-asr
-          curl -fL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2" -o /tmp/abbie-kws.tar.bz2
-          tar -xjf /tmp/abbie-kws.tar.bz2 -C /tmp/abbie-kws
-          KWS_ROOT="$(find /tmp/abbie-kws -type f -name 'tokens.txt' -printf '%h\n' | head -n 1)"
-          test -n "$KWS_ROOT"
-          choose_model() {
-            local root="$1" preferred="$2" fallback="$3" found=""
-            found="$(find "$root" -maxdepth 1 -type f -name "$preferred" -print -quit || true)"
-            if [[ -z "$found" ]]; then
-              found="$(find "$root" -maxdepth 1 -type f -name "$fallback" -print -quit || true)"
-            fi
-            test -n "$found"
-            printf '%s' "$found"
-          }
-          cp "$(choose_model "$KWS_ROOT" '*encoder*int8.onnx' '*encoder*.onnx')" "$APP/src/main/assets/abbie-kws/encoder.onnx"
-          cp "$(choose_model "$KWS_ROOT" '*decoder*int8.onnx' '*decoder*.onnx')" "$APP/src/main/assets/abbie-kws/decoder.onnx"
-          cp "$(choose_model "$KWS_ROOT" '*joiner*int8.onnx' '*joiner*.onnx')" "$APP/src/main/assets/abbie-kws/joiner.onnx"
-          cp "$KWS_ROOT/tokens.txt" "$APP/src/main/assets/abbie-kws/"
-          python3 -m pip install --disable-pip-version-check sentencepiece==0.2.1
-          python3 - "$KWS_ROOT/bpe.model" "$APP/src/main/assets/abbie-kws/keywords.txt" <<'PY'
-          import sentencepiece as spm, sys
-          processor = spm.SentencePieceProcessor(model_file=sys.argv[1])
-          pieces = processor.encode("HEY ABBIE", out_type=str)
-          if not pieces:
-              raise SystemExit("Could not tokenize the Hey Abbie wake phrase")
-          with open(sys.argv[2], "w", encoding="utf-8") as output:
-              output.write(" ".join(pieces) + " @HEY_ABBIE\n")
-          print("Generated wake phrase tokens:", pieces)
-          PY
-
-          curl -fL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17-mobile.tar.bz2" -o /tmp/abbie-asr.tar.bz2
-          tar -xjf /tmp/abbie-asr.tar.bz2 -C /tmp/abbie-asr
-          ASR_ROOT="$(find /tmp/abbie-asr -type f -name 'tokens.txt' -printf '%h\n' | head -n 1)"
-          test -n "$ASR_ROOT"
-          cp "$(choose_model "$ASR_ROOT" '*encoder*int8.onnx' '*encoder*.onnx')" "$APP/src/main/assets/abbie-asr/encoder.onnx"
-          cp "$(choose_model "$ASR_ROOT" '*decoder*int8.onnx' '*decoder*.onnx')" "$APP/src/main/assets/abbie-asr/decoder.onnx"
-          cp "$(choose_model "$ASR_ROOT" '*joiner*int8.onnx' '*joiner*.onnx')" "$APP/src/main/assets/abbie-asr/joiner.onnx"
-          cp "$ASR_ROOT/tokens.txt" "$APP/src/main/assets/abbie-asr/"
-          du -h "$APP/libs/sherpa-onnx-2.0.3.aar" "$APP"/src/main/assets/abbie-kws/* "$APP"/src/main/assets/abbie-asr/*
-      - name: Assemble debug APK
+      - name: Assemble lightweight debug APK
         working-directory: android-companion
         run: gradle assembleDebug
-      - name: Upload debug APK
+      - name: Report APK size
+        run: du -h android-companion/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload final debug APK
         uses: actions/upload-artifact@v7
         with:
           name: abbie-companion-debug-apk
