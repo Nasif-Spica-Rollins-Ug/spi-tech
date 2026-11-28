@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.os.Build
@@ -13,36 +16,62 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.os.Handler
 import android.os.Looper
+import com.k2fsa.sherpa.onnx.EndpointConfig
+import com.k2fsa.sherpa.onnx.EndpointRule
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.KeywordSpotter
+import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineRecognizer
+import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OnlineStream
+import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.util.Locale
+import kotlin.concurrent.thread
 
-class WakeWordService : Service(), RecognitionListener {
-    private var recognizer: SpeechRecognizer? = null
+/**
+ * Fully local voice pipeline:
+ * AudioRecord -> sherpa-onnx keyword spotting -> sherpa-onnx streaming ASR -> local phone actions.
+ * No microphone audio or transcripts are uploaded by this service.
+ */
+class WakeWordService : Service() {
+    private var keywordSpotter: KeywordSpotter? = null
+    private var kwsStream: OnlineStream? = null
+    private var recognizer: OnlineRecognizer? = null
+    private var commandStream: OnlineStream? = null
+    private var audioRecord: AudioRecord? = null
+    private var audioThread: Thread? = null
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
-    private var active = false
-    private var awaitingCommand = false
-    private var listeningSession = false
-    private var restartPending = false
-    private var consecutiveErrors = 0
 
-    private val restartTask = Runnable {
-        restartPending = false
-        if (active) beginListening()
-    }
+    @Volatile private var active = false
+    @Volatile private var awaitingCommand = false
+    @Volatile private var speechOutputActive = false
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         tts = TextToSpeech(this) { result ->
-            if (result == TextToSpeech.SUCCESS) tts?.language = Locale.getDefault()
+            if (result == TextToSpeech.SUCCESS) {
+                ttsReady = tts?.setLanguage(Locale.ENGLISH) != TextToSpeech.LANG_MISSING_DATA
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        handler.post { speechOutputActive = false }
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        handler.post { speechOutputActive = false }
+                    }
+                })
+            }
         }
     }
 
@@ -51,120 +80,162 @@ class WakeWordService : Service(), RecognitionListener {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_START || !active) {
+        if (!active) {
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
                 stopSelf()
                 return START_NOT_STICKY
             }
-            if (!active) {
-                active = true
-                getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", true).apply()
-                startForeground(NOTIFICATION_ID, buildNotification())
-                beginListening()
-            }
+            active = true
+            getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", true).apply()
+            startForeground(NOTIFICATION_ID, buildNotification("Loading offline voice models…"))
+            audioThread = thread(name = "AbbieOfflineVoice", start = true) { initializeAndListen() }
         }
         return START_STICKY
     }
 
-    private fun beginListening() {
-        if (!active || listeningSession || restartPending) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            updateNotification("Speech recognition is unavailable on this phone")
-            stopSelf()
-            return
-        }
+    private fun initializeAndListen() {
         try {
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(this) }
-            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                // Android's configured speech provider is used here. This is not
-                // guaranteed offline; a local sherpa-onnx engine is not bundled yet.
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            }
-            listeningSession = true
-            recognizer?.startListening(request)
-            updateNotification("Listening · say “Abbie”")
-        } catch (_: Exception) {
-            listeningSession = false
-            releaseRecognizer()
-            scheduleRestart(2500L)
-        }
-    }
+            updateNotification("Loading offline wake-word model…")
+            val kwsDir = "abbie-kws"
+            val kwsModel = OnlineModelConfig(
+                transducer = OnlineTransducerModelConfig(
+                    encoder = "$kwsDir/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                    decoder = "$kwsDir/decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+                    joiner = "$kwsDir/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"
+                ),
+                tokens = "$kwsDir/tokens.txt",
+                numThreads = 1,
+                provider = "cpu",
+                modelType = "zipformer2"
+            )
+            keywordSpotter = KeywordSpotter(
+                assetManager = assets,
+                config = KeywordSpotterConfig(
+                    featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+                    modelConfig = kwsModel,
+                    keywordsFile = "$kwsDir/keywords.txt",
+                    keywordsScore = 1.5f,
+                    keywordsThreshold = 0.25f,
+                    numTrailingBlanks = 1
+                )
+            )
+            kwsStream = keywordSpotter!!.createStream()
 
-    override fun onResults(results: android.os.Bundle?) {
-        if (!active) return
-        val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-        consecutiveErrors = 0
-        listeningSession = false
-        releaseRecognizer()
-        processSpeech(heard)
-        scheduleRestart(if (awaitingCommand) 2200L else 1400L)
-    }
+            updateNotification("Loading offline command model…")
+            val asrDir = "abbie-asr"
+            val asrModel = OnlineModelConfig(
+                transducer = OnlineTransducerModelConfig(
+                    encoder = "$asrDir/encoder-epoch-99-avg-1.int8.onnx",
+                    decoder = "$asrDir/decoder-epoch-99-avg-1.onnx",
+                    joiner = "$asrDir/joiner-epoch-99-avg-1.int8.onnx"
+                ),
+                tokens = "$asrDir/tokens.txt",
+                numThreads = 2,
+                provider = "cpu",
+                modelType = "zipformer"
+            )
+            recognizer = OnlineRecognizer(
+                assetManager = assets,
+                config = OnlineRecognizerConfig(
+                    featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+                    modelConfig = asrModel,
+                    endpointConfig = EndpointConfig(
+                        rule1 = EndpointRule(false, 1.8f, 0.0f),
+                        rule2 = EndpointRule(true, 0.65f, 0.0f),
+                        rule3 = EndpointRule(false, 0.0f, 12.0f)
+                    ),
+                    enableEndpoint = true
+                )
+            )
 
-    override fun onError(error: Int) {
-        if (!active) return
-        listeningSession = false
-        releaseRecognizer()
-        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+            if (!active) return
+            val minBytes = AudioRecord.getMinBufferSize(
+                SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            check(minBytes > 0) { "This device cannot open a 16 kHz microphone stream." }
+            val record = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minBytes * 2, SAMPLE_RATE * 2)
+            )
+            check(record.state == AudioRecord.STATE_INITIALIZED) { "Android could not initialize the microphone." }
+            audioRecord = record
+            record.startRecording()
+            updateNotification("Offline voice ready · say “Hey Abbie”")
+            processAudio(record)
+        } catch (error: Exception) {
+            updateNotification("Offline voice couldn't start: ${error.message ?: "model or microphone error"}")
             getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
-            updateNotification("Microphone permission is required")
+            active = false
             stopSelf()
-            return
         }
-        consecutiveErrors = (consecutiveErrors + 1).coerceAtMost(6)
-        val delay = when (error) {
-            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 5000L
-            SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> 12000L
-            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 7000L
-            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 2500L
-            else -> (2500L * consecutiveErrors).coerceAtMost(15000L)
-        }
-        updateNotification("Speech service paused · retrying")
-        scheduleRestart(delay)
     }
 
-    override fun onPartialResults(partialResults: android.os.Bundle?) {}
-    override fun onReadyForSpeech(params: android.os.Bundle?) { if (active) updateNotification("Listening · say “Abbie”") }
-    override fun onBeginningOfSpeech() {}
-    override fun onRmsChanged(rmsdB: Float) {}
-    override fun onBufferReceived(buffer: ByteArray?) {}
-    override fun onEndOfSpeech() {}
-    override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+    private fun processAudio(record: AudioRecord) {
+        val kws = keywordSpotter ?: return
+        val wakeStream = kwsStream ?: return
+        val buffer = ShortArray(1600) // 100 ms at 16 kHz
+        try {
+            while (active) {
+                val count = record.read(buffer, 0, buffer.size)
+                if (count <= 0) {
+                    if (count == AudioRecord.ERROR_DEAD_OBJECT) break
+                    continue
+                }
+                if (speechOutputActive) continue
+                val samples = FloatArray(count) { buffer[it] / 32768.0f }
 
-    private fun releaseRecognizer() {
-        try { recognizer?.cancel() } catch (_: Exception) {}
-        try { recognizer?.destroy() } catch (_: Exception) {}
-        recognizer = null
+                if (!awaitingCommand) {
+                    wakeStream.acceptWaveform(samples, SAMPLE_RATE)
+                    while (kws.isReady(wakeStream)) kws.decode(wakeStream)
+                    val keyword = kws.getResult(wakeStream).keyword
+                    if (keyword.isNotBlank()) {
+                        kws.reset(wakeStream)
+                        commandStream?.release()
+                        commandStream = recognizer?.createStream()
+                        awaitingCommand = commandStream != null
+                        if (awaitingCommand) {
+                            updateNotification("Abbie heard you · say your command")
+                            speak("I'm listening.")
+                        }
+                    }
+                } else {
+                    val asr = recognizer ?: continue
+                    val stream = commandStream ?: continue
+                    stream.acceptWaveform(samples, SAMPLE_RATE)
+                    while (asr.isReady(stream)) asr.decode(stream)
+                    if (asr.isEndpoint(stream)) {
+                        val phrase = asr.getResult(stream).text.trim()
+                        asr.reset(stream)
+                        if (phrase.isNotBlank()) {
+                            awaitingCommand = false
+                            updateNotification("Command heard · returning to wake-word mode")
+                            runCommand(phrase)
+                        }
+                    }
+                }
+            }
+        } finally {
+            try { wakeStream.release() } catch (_: Exception) {}
+            kwsStream = null
+            try { commandStream?.release() } catch (_: Exception) {}
+            commandStream = null
+            try { record.stop() } catch (_: Exception) {}
+            try { record.release() } catch (_: Exception) {}
+            if (audioRecord === record) audioRecord = null
+        }
     }
 
-    private fun processSpeech(raw: String) {
-        if (raw.isBlank()) return
-        val text = raw.lowercase(Locale.ROOT)
+    private fun runCommand(raw: String) {
+        val command = raw.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ").trim()
-        val hasWake = Regex("\\b(hey )?abbie\\b").containsMatchIn(text)
-        val command = if (hasWake) text.replace(Regex("^.*?\\babbie\\b"), "").trim() else text
-        if (awaitingCommand && !hasWake) {
-            awaitingCommand = false
-            runCommand(command)
-        } else if (hasWake && command.isNotBlank()) {
-            awaitingCommand = false
-            runCommand(command)
-        } else if (hasWake) {
-            awaitingCommand = true
-            speak("I'm listening.")
-        }
-    }
-
-    private fun runCommand(command: String) {
         when {
             command.contains("where is my phone") || command.contains("find my phone") ||
-                command.contains("ring my phone") || command == "phone" || command.contains("where's my phone") -> {
+                command.contains("ring my phone") || command == "phone" || command.contains("where s my phone") -> {
                 startPhoneFinder()
                 speak("I'm right here. Your phone is ringing.")
             }
@@ -173,26 +244,23 @@ class WakeWordService : Service(), RecognitionListener {
                 stopPhoneFinder()
                 speak("Okay, I've stopped.")
             }
-            (command.contains("lock phone") || command.contains("lock my phone") || command.contains("lock the phone") || command == "lock" || command.contains("lock the screen")) && !command.contains("unlock") -> {
-                val locked = LockScreenAccessibilityService.lockNow()
-                if (locked) speak("Phone locked.")
+            (command.contains("lock phone") || command.contains("lock my phone") || command.contains("lock the phone") ||
+                command == "lock" || command.contains("lock the screen")) && !command.contains("unlock") -> {
+                if (LockScreenAccessibilityService.lockNow()) speak("Phone locked.")
                 else speak("I couldn't lock it. Please enable Abbie's Accessibility service in Android settings first.")
             }
             command.contains("unlock phone") || command.contains("unlock my phone") || command == "unlock" -> {
                 when {
-                    !LockCredentialStore.hasCredential(this) ->
-                        speak("I need you to save your phone PIN or password in Abbie first.")
-                    !LockCredentialStore.isAccessibilityEnabled(this) ->
-                        speak("Please enable Abbie's lock-screen Accessibility service first.")
+                    !LockCredentialStore.hasCredential(this) -> speak("I need you to save your phone PIN or password in Abbie first.")
+                    !LockCredentialStore.isAccessibilityEnabled(this) -> speak("Please enable Abbie's lock-screen Accessibility service first.")
                     else -> {
                         LockCredentialStore.requestUnlock(this)
-                        val power = getSystemService(POWER_SERVICE) as PowerManager
                         try {
-                            val wakeLock = power.newWakeLock(
+                            val power = getSystemService(POWER_SERVICE) as PowerManager
+                            power.newWakeLock(
                                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
                                 "Abbie:OneShotUnlock"
-                            )
-                            wakeLock.acquire(5000L)
+                            ).acquire(5000L)
                             speak("I'll try to unlock your phone now.")
                         } catch (_: Exception) {
                             speak("I prepared the unlock request, but Android would not wake the screen. Please wake it manually.")
@@ -200,12 +268,14 @@ class WakeWordService : Service(), RecognitionListener {
                     }
                 }
             }
-            command.contains("volume up") || command.contains("increase volume") || command.contains("turn it up") -> {
+            command.contains("volume up") || command.contains("increase volume") || command.contains("turn it up") ||
+                command.contains("raise the volume") -> {
                 val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
                 speak("Volume up.")
             }
-            command.contains("volume down") || command.contains("lower volume") || command.contains("turn it down") -> {
+            command.contains("volume down") || command.contains("lower volume") || command.contains("turn it down") ||
+                command.contains("decrease volume") -> {
                 val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
                 speak("Volume down.")
@@ -228,7 +298,7 @@ class WakeWordService : Service(), RecognitionListener {
                 startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 speak("Opening music.")
             }
-            else -> speak("I didn't recognize that command. Try find my phone, stop, volume up or down, mute, open settings, or open music.")
+            else -> speak("I didn't catch that command. Try volume up, volume down, find my phone, lock phone, unlock phone, mute, or open settings.")
         }
     }
 
@@ -251,14 +321,10 @@ class WakeWordService : Service(), RecognitionListener {
     }
 
     private fun speak(message: String) {
-        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "abbie_handsfree_reply")
-    }
-
-    private fun scheduleRestart(delay: Long) {
-        if (!active || restartPending) return
-        restartPending = true
-        handler.removeCallbacks(restartTask)
-        handler.postDelayed(restartTask, delay)
+        if (!ttsReady || tts == null) return
+        speechOutputActive = true
+        val result = tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "abbie_reply_${System.currentTimeMillis()}")
+        if (result == TextToSpeech.ERROR) speechOutputActive = false
     }
 
     private fun updateNotification(message: String) {
@@ -266,14 +332,14 @@ class WakeWordService : Service(), RecognitionListener {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
     }
 
-    private fun buildNotification(status: String = "Say “Abbie” to start"): Notification {
+    private fun buildNotification(status: String = "Say “Hey Abbie” to start"): Notification {
         val stopIntent = Intent(this, WakeWordService::class.java).setAction(ACTION_STOP)
         val pending = PendingIntent.getService(this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         val content = launch?.let { PendingIntent.getActivity(this, 2, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Abbie is listening")
+            .setContentTitle("Abbie · Offline voice")
             .setContentText(status)
             .setOngoing(true)
             .setContentIntent(content)
@@ -283,19 +349,27 @@ class WakeWordService : Service(), RecognitionListener {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "Abbie hands-free listening", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, "Abbie offline voice", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
     override fun onDestroy() {
         active = false
-        listeningSession = false
-        restartPending = false
+        awaitingCommand = false
+        speechOutputActive = false
         getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
-        handler.removeCallbacksAndMessages(null)
+        try { audioRecord?.stop() } catch (_: Exception) {}
+        try { audioThread?.join(700) } catch (_: Exception) {}
+        try { kwsStream?.release() } catch (_: Exception) {}
+        try { commandStream?.release() } catch (_: Exception) {}
+        try { keywordSpotter?.release() } catch (_: Exception) {}
+        try { recognizer?.release() } catch (_: Exception) {}
+        kwsStream = null
+        commandStream = null
+        keywordSpotter = null
+        recognizer = null
         stopPhoneFinder()
-        releaseRecognizer()
         tts?.shutdown()
         tts = null
         super.onDestroy()
@@ -308,5 +382,6 @@ class WakeWordService : Service(), RecognitionListener {
         const val ACTION_STOP = "com.spitech.abbie.action.STOP_WAKE_LISTENING"
         private const val CHANNEL_ID = "abbie_handsfree"
         private const val NOTIFICATION_ID = 2409
+        private const val SAMPLE_RATE = 16000
     }
 }
