@@ -17,7 +17,7 @@ class AbbieBootReceiver : BroadcastReceiver() {
                 Intent.ACTION_TIME_CHANGED,
                 Intent.ACTION_TIMEZONE_CHANGED
             )) return
-        val prefs = context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
         if (prefs.getBoolean("hourly_aura_enabled", true)) AbbieHourlyScheduler.scheduleNext(context)
         else AbbieHourlyScheduler.cancel(context)
         if (action != Intent.ACTION_BOOT_COMPLETED) return
