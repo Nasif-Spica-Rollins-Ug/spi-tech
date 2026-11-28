@@ -413,6 +413,10 @@ class MainActivity : Activity() {
         settingSwitch(voiceCard, "Spoken notifications", "Abbie announces WhatsApp messages, battery changes and connection events. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", enabled).apply()
         }
+        settingSwitch(voiceCard, "Hourly aura greetings", "Abbie speaks a fresh, personal greeting at the start of every hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean("hourly_aura_enabled", enabled).apply()
+            if (enabled) AbbieHourlyScheduler.scheduleNext(this) else AbbieHourlyScheduler.cancel(this)
+        }
         sectionButton(voiceCard, "Enable notification access") {
             try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
@@ -1879,10 +1883,53 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
     private fun announce(message: String) {
         if (message.isBlank() || !spokenNotificationsEnabled()) return
         speechExecutor.execute {
+            var manager: android.media.AudioManager? = null
+            var request: android.media.AudioFocusRequest? = null
             try {
-                if (AbbieVoiceEngine.isReady()) AbbieVoiceEngine.speak(message)
-                else fallbackTts?.speak(message, TextToSpeech.QUEUE_ADD, null, "abbie_event_" + System.currentTimeMillis())
-            } catch (_: Throwable) { }
+                manager = getSystemService(android.media.AudioManager::class.java)
+                val attrs = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
+                    request = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(attrs)
+                        .setWillPauseWhenDucked(false)
+                        .setOnAudioFocusChangeListener { }
+                        .build()
+                    if (manager.requestAudioFocus(request!!) != android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return@execute
+                }
+                if (AbbieVoiceEngine.isReady()) {
+                    AbbieVoiceEngine.speak(message)
+                    request?.let { manager?.abandonAudioFocusRequest(it) }
+                } else {
+                    val engine = fallbackTts ?: run {
+                        request?.let { manager?.abandonAudioFocusRequest(it) }
+                        return@execute
+                    }
+                    engine.setAudioAttributes(attrs)
+                    val focusManager = manager
+                    val focus = request
+                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        private fun releaseFocus() {
+                            try { focus?.let { focusManager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
+                        }
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onDone(utteranceId: String?) { releaseFocus() }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) { releaseFocus() }
+                        override fun onError(utteranceId: String?, errorCode: Int) { releaseFocus() }
+                        override fun onStop(utteranceId: String?, interrupted: Boolean) { releaseFocus() }
+                    })
+                    val volume = android.os.Bundle().apply {
+                        putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+                    }
+                    val result = engine.speak(message, TextToSpeech.QUEUE_ADD, volume, "abbie_event_" + System.currentTimeMillis())
+                    if (result == TextToSpeech.ERROR) request?.let { manager?.abandonAudioFocusRequest(it) }
+                }
+            } catch (_: Throwable) {
+                try { request?.let { manager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
+            }
         }
     }
 
