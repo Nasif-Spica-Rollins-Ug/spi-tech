@@ -83,6 +83,17 @@ class MainActivity : Activity() {
     @Volatile private var pairingInProgress = false
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var liveBatteryGauge: ArcGaugeView? = null
+    private var liveTemperatureGauge: ArcGaugeView? = null
+    private var liveChargingGauge: ArcGaugeView? = null
+    private var liveBatteryDetails: TextView? = null
+    private var liveSpeedText: TextView? = null
+    private var lastTrafficRx = TrafficStats.getTotalRxBytes()
+    private var lastTrafficTx = TrafficStats.getTotalTxBytes()
+    private var lastTrafficSampleAt = System.currentTimeMillis()
+    private val liveMetricsPoll = object : Runnable {
+        override fun run() { updateLiveMetrics(); mainHandler.postDelayed(this, 1000L) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,6 +108,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::status.isInitialized) render()
+        mainHandler.removeCallbacks(liveMetricsPoll)
+        lastTrafficRx = TrafficStats.getTotalRxBytes()
+        lastTrafficTx = TrafficStats.getTotalTxBytes()
+        lastTrafficSampleAt = System.currentTimeMillis()
+        mainHandler.post(liveMetricsPoll)
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
         if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
@@ -111,11 +127,13 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         mainHandler.removeCallbacks(commandPoll)
+        mainHandler.removeCallbacks(liveMetricsPoll)
         super.onPause()
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(commandPoll)
+        mainHandler.removeCallbacks(liveMetricsPoll)
         worker.shutdownNow()
         stopFindMyPhone()
         speechOutput?.shutdown()
@@ -413,6 +431,9 @@ class MainActivity : Activity() {
             batterySnapshot.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
             batterySnapshot.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) },
             "BATTERY-SIDE EST.", 0xFF75C9FF.toInt(), batterySnapshot.charging)
+        liveBatteryGauge = batteryGauge
+        liveTemperatureGauge = temperatureGauge
+        liveChargingGauge = chargingGauge
         val batteryPanel = accentPanel(batteryPage) {
             addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(190)))
             val gauges = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
@@ -429,6 +450,7 @@ class MainActivity : Activity() {
             "Voltage          " + (batterySnapshot.voltageMv?.let { it.toString() + " mV" } ?: "Unavailable") + "\n" +
             "Charge power     " + (batterySnapshot.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") + "\n" +
             "Thermal status   " + batterySnapshot.thermalStatus, 13f)
+        liveBatteryDetails = batteryDetails
         sectionButton(batteryInfo, "↻  Refresh battery information") {
             val fresh = PhoneControlManager.batterySnapshot(this)
             batteryGauge.update(
@@ -618,31 +640,9 @@ class MainActivity : Activity() {
         heading(card(network), "Network & connections", "Live throughput, cellular radio type and nearby Bluetooth devices.")
         val speedCard = card(network)
         heading(speedCard, "Live internet speed", "One-second measurement from Android traffic counters")
-        val speedText = note(speedCard, "Tap measure to read live download and upload speeds.", 13f)
-        sectionButton(speedCard, "Measure network speed") {
-            if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(Manifest.permission.READ_PHONE_STATE), REQUEST_CAPABILITY_PERMISSION)
-                speedText.text = "Allow Phone permission so Android can report LTE / 3G / 2G network type, then measure again."
-                return@sectionButton
-            }
-            speedText.text = "Measuring for one second…"
-            val rx = TrafficStats.getTotalRxBytes()
-            val tx = TrafficStats.getTotalTxBytes()
-            val mobileRx = TrafficStats.getMobileRxBytes()
-            val mobileTx = TrafficStats.getMobileTxBytes()
-            val type = PhoneControlManager.liveNetworkType(this)
-            mainHandler.postDelayed({
-                val totalDown = (TrafficStats.getTotalRxBytes() - rx).coerceAtLeast(0)
-                val totalUp = (TrafficStats.getTotalTxBytes() - tx).coerceAtLeast(0)
-                val cellDown = (TrafficStats.getMobileRxBytes() - mobileRx).coerceAtLeast(0)
-                val cellUp = (TrafficStats.getMobileTxBytes() - mobileTx).coerceAtLeast(0)
-                speedText.text = "ACTIVE NETWORK  " + PhoneControlManager.liveNetworkType(this) +
-                    "\n\nINTERNET TOTAL\n↓  " + PhoneControlManager.formatSpeed(totalDown) + "     ↑  " + PhoneControlManager.formatSpeed(totalUp) +
-                    "\n\nMOBILE DATA · " + type + "\n↓  " + PhoneControlManager.formatSpeed(cellDown) + "     ↑  " + PhoneControlManager.formatSpeed(cellUp) +
-                    "\n\nWI-FI\n↓  " + PhoneControlManager.formatSpeed((totalDown-cellDown).coerceAtLeast(0)) +
-                    "     ↑  " + PhoneControlManager.formatSpeed((totalUp-cellUp).coerceAtLeast(0))
-            }, 1000)
-        }
+        val speedText = note(speedCard, "Starting live download and upload monitoring…", 13f)
+        liveSpeedText = speedText
+        note(speedCard, "Updates automatically every second while Abbie is open. Device traffic-counter estimates may show 0 B/s when idle.")
         val wireless = card(network)
         heading(wireless, "Wireless controls", "Compact switches show the current device state. Android may ask you to confirm changes.")
         val wifiManager = applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager
@@ -819,6 +819,27 @@ class MainActivity : Activity() {
             PhoneControlManager.requestUnlock(this) { message -> lockStatus.text = message; speak(message); refreshLock() }
         }
         sectionButton(lock, "Clear saved unlock credential") { LockCredentialStore.clear(this); refreshLock() }
+        val overlayCard = card(security)
+        heading(overlayCard, "Floating live monitor", "Show battery and changing network speed over other apps.")
+        val overlayStatus = note(overlayCard, if (Settings.canDrawOverlays(this)) "Overlay permission: enabled" else "Overlay permission: off — Android requires you to enable it.")
+        sectionButton(overlayCard, "Allow display over other apps") {
+            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+            catch (_: Exception) { overlayStatus.text = "Open Android Settings and enable Display over other apps for Abbie." }
+        }
+        sectionButton(overlayCard, "Start floating live monitor") {
+            if (!Settings.canDrawOverlays(this)) {
+                overlayStatus.text = "Permission is off. Enable Display over other apps first."
+                try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
+            } else {
+                val intent = Intent(this, LiveMonitorOverlayService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                overlayStatus.text = "Floating live monitor requested."
+            }
+        }
+        sectionButton(overlayCard, "Stop floating live monitor") {
+            startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_STOP))
+            overlayStatus.text = "Floating live monitor stopped."
+        }
         val privacy = card(security)
         heading(privacy, "Privacy")
         note(privacy, "Your saved unlock credential is encrypted locally with Android Keystore. It is not sent to Spi_tech. Abbie cannot bypass your PIN, password or biometrics.")
@@ -1481,6 +1502,40 @@ class MainActivity : Activity() {
             throw IOException(message.ifBlank { "Server returned HTTP $code" })
         }
         return JSONObject(response)
+    }
+
+    private fun updateLiveMetrics() {
+        try {
+            val battery = PhoneControlManager.batterySnapshot(this)
+            liveBatteryGauge?.update(if (battery.percent >= 0) "${battery.percent}%" else "—",
+                if (battery.percent >= 0) battery.percent / 100f else null,
+                if (battery.charging) "⚡ CHARGING" else "ON BATTERY", battery.charging)
+            liveTemperatureGauge?.update(battery.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
+                battery.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP")
+            liveChargingGauge?.update(battery.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
+                battery.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE EST.", battery.charging)
+            liveBatteryDetails?.text =
+                "Battery level    " + (if (battery.percent >= 0) "${battery.percent}%" else "Unknown") +
+                "\nTemperature     " + (battery.temperatureC?.let { "%.1f °C".format(it) } ?: "Unavailable") +
+                "\nBattery health   " + battery.health +
+                "\nCharging state   " + (if (battery.charging) "Charging" else "Not charging") +
+                "\nVoltage          " + (battery.voltageMv?.let { "${it} mV" } ?: "Unavailable") +
+                "\nCharge power     " + (battery.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") +
+                "\nThermal status   " + battery.thermalStatus
+            val now = System.currentTimeMillis()
+            val rx = TrafficStats.getTotalRxBytes()
+            val tx = TrafficStats.getTotalTxBytes()
+            val elapsed = ((now - lastTrafficSampleAt).coerceAtLeast(1L)) / 1000.0
+            val down = if (rx >= 0L && lastTrafficRx >= 0L) ((rx - lastTrafficRx).coerceAtLeast(0L) / elapsed).toLong() else -1L
+            val up = if (tx >= 0L && lastTrafficTx >= 0L) ((tx - lastTrafficTx).coerceAtLeast(0L) / elapsed).toLong() else -1L
+            lastTrafficRx = rx
+            lastTrafficTx = tx
+            lastTrafficSampleAt = now
+            liveSpeedText?.text = "ACTIVE NETWORK  " + PhoneControlManager.liveNetworkType(this) +
+                "\n\n↓ DOWNLOAD   " + (if (down >= 0) PhoneControlManager.formatSpeed(down) else "Not reported") +
+                "\n↑ UPLOAD       " + (if (up >= 0) PhoneControlManager.formatSpeed(up) else "Not reported") +
+                "\n\nLIVE · refreshes every second"
+        } catch (_: Exception) { }
     }
 
     private fun refreshStatus() {
