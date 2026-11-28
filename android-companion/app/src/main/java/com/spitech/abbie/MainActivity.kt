@@ -405,7 +405,7 @@ class MainActivity : Activity() {
         }
         val voiceCard = card(voice)
         heading(voiceCard, "Conversation status")
-        voiceStatus = note(voiceCard, "Ready when you are. Hands-free wake-word support is still being developed.", 12f)
+        voiceStatus = note(voiceCard, "Offline wake-word listening is available when enabled. Say “Hey Abbie”, wait for “I'm listening”, then give one command.", 12f)
         settingSwitch(voiceCard, "Hands-free listening", "Keep Abbie listening for her wake word. This uses microphone access and battery.", getPreferences(MODE_PRIVATE).getBoolean("wake_word_enabled", false)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", enabled).apply()
             if (enabled) startWakeListening() else stopWakeListening()
