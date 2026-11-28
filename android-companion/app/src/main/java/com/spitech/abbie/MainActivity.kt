@@ -225,8 +225,6 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(0, dp(11), 0, dp(11))
-                isClickable = true
-                setOnClickListener { }
             }
             val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             copy.addView(TextView(this).apply {
@@ -253,6 +251,7 @@ class MainActivity : Activity() {
                 setOnCheckedChangeListener { _, enabled -> onToggle(enabled) }
             }
             row.addView(control, LinearLayout.LayoutParams(dp(56), dp(42)))
+            row.setOnClickListener { control.toggle() }
             parent.addView(row)
             parent.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
             return control
@@ -956,13 +955,17 @@ class MainActivity : Activity() {
                 val capabilitySwitch = Switch(this).apply {
                     showText = false
                     isChecked = capability.state == CapabilityRegistry.State.GRANTED
-                    isEnabled = capability.state != CapabilityRegistry.State.GRANTED
                     if (Build.VERSION.SDK_INT >= 21) {
                         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
                         thumbTintList = ColorStateList(states, intArrayOf(uiColor("accent"), 0xFF9AA3B2.toInt()))
                         trackTintList = ColorStateList(states, intArrayOf(0x558B79E8, 0x559AA3B2))
                     }
-                    setOnClickListener { openCapability(capability); isChecked = capability.state == CapabilityRegistry.State.GRANTED }
+                    setOnClickListener {
+                        if (capability.state == CapabilityRegistry.State.GRANTED) {
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                        } else openCapability(capability)
+                        isChecked = capability.state == CapabilityRegistry.State.GRANTED
+                    }
                 }
                 capabilityHeader.addView(capabilitySwitch, LinearLayout.LayoutParams(dp(56), dp(42)))
             }
