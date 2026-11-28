@@ -632,7 +632,8 @@ class MainActivity : Activity() {
                 } else {
                     try {
                         if (adapter.isDiscovering) adapter.cancelDiscovery()
-                        val foundReceiver = object : BroadcastReceiver() {
+                        lateinit var foundReceiver: BroadcastReceiver
+                        foundReceiver = object : BroadcastReceiver() {
                             override fun onReceive(context: android.content.Context?, intent: Intent?) {
                                 when (intent?.action) {
                                     BluetoothDevice.ACTION_FOUND -> {
