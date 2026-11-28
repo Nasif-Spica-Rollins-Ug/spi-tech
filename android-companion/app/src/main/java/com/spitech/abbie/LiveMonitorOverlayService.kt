@@ -136,7 +136,7 @@ class LiveMonitorOverlayService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        try { if (panel != null) windowManager?.removeView(panel) } catch (_: Exception) {}
+        try { panel?.let { view -> windowManager?.removeView(view) } } catch (_: Exception) {}
         panel = null
         windowManager = null
         stopForeground(true)
