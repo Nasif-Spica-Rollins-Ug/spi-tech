@@ -170,6 +170,83 @@ class MainActivity : Activity() {
             })
         }
 
+        val controlsCard = sectionCard(root, "Phone controls", "Use Android-approved controls. Some switches require a system confirmation or Settings screen.")
+        controlsCard.addView(actionButton("Unlock phone") {
+            PhoneControlManager.requestUnlock(this) { message ->
+                voiceStatus.text = message
+                speak(message)
+            }
+        })
+        controlsCard.addView(actionButton("Wi-Fi settings") {
+            try { PhoneControlManager.openWifiControls(this) } catch (error: Exception) { voiceStatus.text = "Wi-Fi settings unavailable: \${error.message}" }
+        })
+        controlsCard.addView(actionButton("Mobile data settings") {
+            try { PhoneControlManager.openMobileDataControls(this) } catch (error: Exception) { voiceStatus.text = "Mobile data settings unavailable: \${error.message}" }
+        })
+        controlsCard.addView(actionButton("Turn Bluetooth on") {
+            if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this)
+        })
+        controlsCard.addView(actionButton("Bluetooth settings / turn off") {
+            try { PhoneControlManager.openBluetoothControls(this) } catch (error: Exception) { voiceStatus.text = "Bluetooth settings unavailable: \${error.message}" }
+        })
+        controlsCard.addView(actionButton("Play music") {
+            try { PhoneControlManager.openMusic(this) } catch (_: Exception) {
+                voiceStatus.text = "No compatible music app was found."
+                speak("I couldn't find a music app.")
+            }
+        })
+        controlsCard.addView(actionButton("Make a call") {
+            try { PhoneControlManager.dial(this, null) } catch (error: Exception) { voiceStatus.text = "Dialer unavailable: \${error.message}" }
+        })
+        controlsCard.addView(actionButton("Hang up call") {
+            voiceStatus.text = PhoneControlManager.hangUpLimitation()
+            speak("Android does not currently allow me to hang up calls as a normal app.")
+        })
+
+        val monitorCard = sectionCard(root, "Battery, temperature and app activity", "Live battery and thermal readings, plus the apps used most in the last 24 hours. Per-app battery power attribution is restricted by Android and is not claimed here.")
+        val batteryInfo = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.rgb(65, 73, 92))
+            setPadding(0, 8, 0, 10)
+        }
+        monitorCard.addView(batteryInfo)
+        fun refreshBatteryInfo() {
+            val b = PhoneControlManager.batterySnapshot(this)
+            batteryInfo.text = buildString {
+                append("Battery: ").append(if (b.percent >= 0) "\${b.percent}%" else "Unknown")
+                append(if (b.charging) " · Charging" else if (b.pluggedIn) " · Plugged in" else " · Not charging")
+                append("\nTemperature: ").append(b.temperatureC?.let { "\$it °C" } ?: "Unavailable")
+                append("\nBattery health: ").append(b.health)
+                append("\nThermal status: ").append(b.thermalStatus)
+                append("\nVoltage: ").append(b.voltageMv?.let { "\$it mV" } ?: "Unavailable")
+            }
+        }
+        refreshBatteryInfo()
+        monitorCard.addView(actionButton("Refresh battery and temperature") { refreshBatteryInfo() })
+        val appsInfo = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.rgb(65, 73, 92))
+            setPadding(0, 12, 0, 8)
+            text = if (PhoneControlManager.hasUsageAccess(this@MainActivity)) "Tap refresh to inspect app activity and available data usage." else "Allow Usage Access to inspect app activity and per-app data usage."
+        }
+        monitorCard.addView(appsInfo)
+        monitorCard.addView(actionButton("Allow app usage access") { PhoneControlManager.openUsageSettings(this) })
+        monitorCard.addView(actionButton("Refresh app activity and data") {
+            if (!PhoneControlManager.hasUsageAccess(this)) {
+                appsInfo.text = "Usage Access is not enabled. Open its settings above, enable Abbie, then return here."
+            } else {
+                appsInfo.text = "Reading app activity and available data usage…"
+                worker.execute {
+                    val rows = try { PhoneControlManager.recentApps(this, 8) } catch (error: Exception) { emptyList() }
+                    mainHandler.post {
+                        appsInfo.text = if (rows.isEmpty()) "No app activity data is available for this period." else rows.joinToString("\n\n") {
+                            "\${it.label}\nForeground use: \${it.foregroundMinutes} min · Mobile: \${PhoneControlManager.formatBytes(it.mobileBytes)} · Wi-Fi: \${PhoneControlManager.formatBytes(it.wifiBytes)}"
+                        }
+                    }
+                }
+            }
+        })
+
         val deviceCard = sectionCard(root, "Phone connection", "Connect Abbie to Spi_tech while keeping the phone's private signing key on this device.")
         pairingStatus = TextView(this).apply {
             textSize = 14f
