@@ -108,97 +108,568 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
-        fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
-        val page=ScrollView(this).apply { setBackgroundColor(uiColor("background")); isFillViewport=true }
-        val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(20),dp(22),dp(20),dp(24)) }; page.addView(root)
-        val header=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL }
-        val brand=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        brand.addView(TextView(this).apply { text="Abbie ❤️"; textSize=29f; setTextColor(uiColor("text")); setTypeface(null,android.graphics.Typeface.BOLD) })
-        brand.addView(TextView(this).apply { text="YOUR SMART ASSISTANT  ·  TALK  •  CONTROL  •  EXPLORE"; textSize=9f; letterSpacing=.08f; setTextColor(uiColor("muted")) })
-        header.addView(brand,LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(TextView(this).apply { text="☰"; textSize=25f; setTextColor(uiColor("text")); setOnClickListener { selectedTab="settings"; render() } })
+        fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+        val page = ScrollView(this).apply {
+            setBackgroundColor(uiColor("background"))
+            isFillViewport = true
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(20), dp(18), dp(24))
+        }
+        page.addView(root)
+
+        fun card(parent: LinearLayout, padding: Int = 18): LinearLayout {
+            val view = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
+                background = GradientDrawable().apply {
+                    setColor(uiColor("surface"))
+                    cornerRadius = dp(23).toFloat()
+                    setStroke(dp(1), uiColor("border"))
+                }
+            }
+            val params = LinearLayout.LayoutParams(-1, -2)
+            params.bottomMargin = dp(14)
+            parent.addView(view, params)
+            return view
+        }
+        fun heading(parent: LinearLayout, value: String, subtitle: String? = null) {
+            parent.addView(TextView(this).apply {
+                text = value
+                textSize = 19f
+                setTextColor(uiColor("text"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            if (subtitle != null) parent.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 12f
+                setTextColor(uiColor("muted"))
+                setPadding(0, dp(4), 0, dp(10))
+            })
+        }
+        fun note(parent: LinearLayout, value: String, size: Float = 13f): TextView {
+            return TextView(this).apply {
+                text = value
+                textSize = size
+                setTextColor(uiColor("muted"))
+                setLineSpacing(dp(3).toFloat(), 1f)
+                parent.addView(this)
+            }
+        }
+        fun tile(parent: LinearLayout, emoji: String, label: String, detail: String, action: () -> Unit) {
+            val view = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(dp(8), dp(13), dp(8), dp(13))
+                background = GradientDrawable().apply {
+                    setColor(uiColor("tile"))
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(1), uiColor("border"))
+                }
+                setOnClickListener { action() }
+            }
+            view.addView(TextView(this).apply {
+                text = emoji
+                textSize = 25f
+                gravity = android.view.Gravity.CENTER
+            })
+            view.addView(TextView(this).apply {
+                text = label
+                textSize = 12f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(uiColor("text"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, dp(5), 0, dp(2))
+            })
+            view.addView(TextView(this).apply {
+                text = detail
+                textSize = 10f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(uiColor("muted"))
+            })
+            val params = LinearLayout.LayoutParams(0, -2, 1f)
+            params.setMargins(dp(4), 0, dp(4), dp(4))
+            parent.addView(view, params)
+        }
+        fun tileRow(parent: LinearLayout, items: List<Triple<String, String, String>>, actions: List<() -> Unit>) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            parent.addView(row)
+            items.forEachIndexed { index, item ->
+                tile(row, item.first, item.second, item.third, actions[index])
+            }
+        }
+        fun sectionButton(parent: LinearLayout, label: String, action: () -> Unit) {
+            parent.addView(actionButton(label, action), LinearLayout.LayoutParams(-1, dp(48)).apply {
+                bottomMargin = dp(7)
+            })
+        }
+        fun accentPanel(parent: LinearLayout, content: LinearLayout.() -> Unit): LinearLayout {
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(20), dp(20), dp(20))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(uiColor("heroStart"), uiColor("heroEnd"))
+                ).apply { cornerRadius = dp(26).toFloat() }
+            }
+            val params = LinearLayout.LayoutParams(-1, -2)
+            params.bottomMargin = dp(15)
+            parent.addView(panel, params)
+            panel.content()
+            return panel
+        }
+
+        val tabs = linkedMapOf(
+            "home" to "Home",
+            "voice" to "Abbie",
+            "battery" to "Battery",
+            "data" to "Data",
+            "network" to "Network",
+            "phone" to "Phone",
+            "security" to "Security",
+            "connection" to "Spi_tech",
+            "activity" to "Activity",
+            "settings" to "Settings"
+        )
+        if (!tabs.containsKey(selectedTab)) selectedTab = "home"
+        val pages = linkedMapOf<String, LinearLayout>()
+        tabs.keys.forEach { key ->
+            pages[key] = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(15))
+        }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(TextView(this).apply {
+            text = "Abbie ❤️"
+            textSize = 29f
+            setTextColor(uiColor("text"))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        brand.addView(TextView(this).apply {
+            text = "YOUR PERSONAL SMART ASSISTANT"
+            textSize = 9f
+            letterSpacing = .12f
+            setTextColor(uiColor("muted"))
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(TextView(this).apply {
+            text = "●"
+            textSize = 14f
+            setTextColor(0xFF16A879.toInt())
+        })
         root.addView(header)
-        root.addView(TextView(this).apply { text="●  YOUR ASSISTANT IS READY"; textSize=10f; setTextColor(0xFF16A879.toInt()); setPadding(0,dp(12),0,dp(12)) })
-        fun card(parent:LinearLayout,pad:Int=18):LinearLayout { val c=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(pad),dp(pad),dp(pad),dp(pad)); background=GradientDrawable().apply { setColor(uiColor("surface")); cornerRadius=dp(23).toFloat(); setStroke(dp(1),uiColor("border")) } }; val lp=LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=dp(15); parent.addView(c,lp); return c }
-        fun title(parent:LinearLayout,t:String,s:String?=null) { parent.addView(TextView(this).apply { text=t; textSize=18f; setTextColor(uiColor("text")); setTypeface(null,android.graphics.Typeface.BOLD) }); if(s!=null) parent.addView(TextView(this).apply { text=s; textSize=12f; setTextColor(uiColor("muted")); setPadding(0,dp(4),0,dp(10)) }) }
-        fun tile(parent:LinearLayout,ico:String,t:String,sub:String,act:()->Unit) { val v=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=android.view.Gravity.CENTER; setPadding(dp(5),dp(12),dp(5),dp(12)); background=GradientDrawable().apply { setColor(uiColor("tile")); cornerRadius=dp(17).toFloat(); setStroke(dp(1),uiColor("border")) }; setOnClickListener { act() } }; v.addView(TextView(this).apply { text=ico; textSize=24f; gravity=android.view.Gravity.CENTER }); v.addView(TextView(this).apply { text=t; textSize=11f; gravity=android.view.Gravity.CENTER; setTextColor(uiColor("text")); setTypeface(null,android.graphics.Typeface.BOLD) }); v.addView(TextView(this).apply { text=sub; textSize=9f; gravity=android.view.Gravity.CENTER; setTextColor(uiColor("muted")) }); val lp=LinearLayout.LayoutParams(0,-2,1f); lp.setMargins(dp(3),0,dp(3),0); parent.addView(v,lp) }
-        val home=LinearLayout(this).apply { orientation=1 }; val activity=LinearLayout(this).apply { orientation=1 }; val device=LinearLayout(this).apply { orientation=1 }; val settings=LinearLayout(this).apply { orientation=1 }; listOf(home,activity,device,settings).forEach { root.addView(it) }
 
-        val hero=card(home,20); hero.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(0xFF5930D0.toInt(),0xFF9149E9.toInt(),0xFF20BFE0.toInt())).apply { cornerRadius=dp(28).toFloat() }
-        val top=LinearLayout(this).apply { orientation=0; gravity=android.view.Gravity.CENTER_VERTICAL }
-        top.addView(TextView(this).apply { text="🦋"; textSize=43f; gravity=android.view.Gravity.CENTER; background=GradientDrawable().apply { shape=GradientDrawable.OVAL; setColor(0x55FFFFFF); setStroke(dp(2),0x99FFFFFF.toInt()) } },LinearLayout.LayoutParams(dp(76),dp(76)))
-        val hello=LinearLayout(this).apply { orientation=1; setPadding(dp(13),0,0,0) }
-        hello.addView(TextView(this).apply { text="Hey there! 👋"; textSize=21f; setTextColor(-1); setTypeface(null,android.graphics.Typeface.BOLD) })
-        hello.addView(TextView(this).apply { text="I'm Abbie, always here with you."; textSize=12f; setTextColor(0xFFF2EFFF.toInt()) }); top.addView(hello,LinearLayout.LayoutParams(0,-2,1f)); hero.addView(top)
-        hero.addView(TextView(this).apply { text="What can I help you with today?"; textSize=15f; setTextColor(-1); setPadding(0,dp(18),0,dp(12)) })
-        hero.addView(Button(this).apply { text="🎙   TALK TO ABBIE"; isAllCaps=false; textSize=16f; setTextColor(0xFF5426B8.toInt()); backgroundTintList=android.content.res.ColorStateList.valueOf(-1); setOnClickListener { startVoiceInput() } },LinearLayout.LayoutParams(-1,dp(54)))
-        voiceStatus=TextView(this).apply { text="Voice input is on demand. Tap to speak; hands-free wake-word support is still being developed."; textSize=11f; setTextColor(0xFFF4EDFF.toInt()); setPadding(0,dp(10),0,0) }; hero.addView(voiceStatus)
-        val quick=card(home); title(quick,"Quick actions","Just say what you need — or tap a shortcut."); val qrow=LinearLayout(this).apply { orientation=0 }; quick.addView(qrow)
-        tile(qrow,"♫","Play music","Phoenix") { try { PhoneControlManager.openMusic(this) } catch (_:Exception) { voiceStatus.text="No compatible music player was found." } }
-        tile(qrow,"⌁","Wi-Fi","Connection") { try { PhoneControlManager.openWifiControls(this) } catch (_:Exception) {} }
-        tile(qrow,"▥","Check data","Usage stats") { selectedTab="device"; render() }
-        tile(qrow,"⌑","Find phone","Ring device") { startFindMyPhone(); voiceStatus.text="Phone finder is ringing." }
-        val aboutHome=card(home); title(aboutHome,"A little about Abbie")
-        aboutHome.addView(TextView(this).apply { text="Your voice-first companion for everyday help, phone controls and staying connected with Spi_tech. You stay in control of permissions and device access."; textSize=13f; setTextColor(uiColor("muted")) })
+        val home = pages["home"]!!
+        val hero = accentPanel(home) {
+            addView(TextView(this@MainActivity).apply {
+                text = "🦋"
+                textSize = 38f
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Hey there! 👋"
+                textSize = 23f
+                setTextColor(Color.WHITE)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, dp(4), 0, dp(3))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "I'm Abbie. What shall we do today?"
+                textSize = 13f
+                setTextColor(0xFFF4EFFF.toInt())
+                setPadding(0, 0, 0, dp(14))
+            })
+            addView(actionButton("🎙   TALK TO ABBIE") {
+                selectedTab = "voice"
+                getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+                render()
+                startVoiceInput()
+            }, LinearLayout.LayoutParams(-1, dp(52)))
+        }
+        heading(card(home), "Your phone at a glance", "Every feature has its own space. Tap to open.")
+        val shortcuts = card(home)
+        tileRow(shortcuts,
+            listOf(Triple("🔋", "Battery", "Power & health"), Triple("📶", "Data", "Usage manager")),
+            listOf({ selectedTab = "battery"; render() }, { selectedTab = "data"; render() }))
+        tileRow(shortcuts,
+            listOf(Triple("⌁", "Network", "Wi-Fi & Bluetooth"), Triple("📱", "Phone", "Phone tools")),
+            listOf({ selectedTab = "network"; render() }, { selectedTab = "phone"; render() }))
+        tileRow(shortcuts,
+            listOf(Triple("🔐", "Security", "Lock screen"), Triple("☁", "Spi_tech", "Connection")),
+            listOf({ selectedTab = "security"; render() }, { selectedTab = "connection"; render() }))
+        tileRow(shortcuts,
+            listOf(Triple("🎙", "Abbie", "Voice assistant"), Triple("⚙", "Settings", "Personalise")),
+            listOf({ selectedTab = "voice"; render() }, { selectedTab = "settings"; render() }))
+        val homeAbout = card(home)
+        heading(homeAbout, "Made to work with you")
+        note(homeAbout, "Your voice-first companion for everyday help and phone controls, with a connection to Spi_tech. You stay in control of permissions and device access.")
 
-        val act=card(activity); title(act,"Your activity","A clear picture of what Abbie can do right now.")
-        act.addView(TextView(this).apply { text="🎙 Voice input\nTap Talk to Abbie and speak a supported phone command. Always-listening wake-word detection is not yet ready.\n\n🔔 Phone finder\nAbbie can ring and vibrate this phone until you stop the alarm.\n\n🔐 Privacy\nYour unlock credential is encrypted locally with Android Keystore and is not sent to Spi_tech."; textSize=13f; setTextColor(uiColor("muted")) })
-        val actStatus=card(activity); title(actStatus,"Device & app status"); status=TextView(this).apply { textSize=12f; setTextColor(uiColor("muted")) }; actStatus.addView(status)
+        val voice = pages["voice"]!!
+        val voiceHero = accentPanel(voice) {
+            addView(TextView(this@MainActivity).apply {
+                text = "Your assistant"
+                textSize = 13f
+                setTextColor(0xFFEDE7FF.toInt())
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Talk to Abbie 💜"
+                textSize = 27f
+                setTextColor(Color.WHITE)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, dp(6), 0, dp(6))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Tap below and speak naturally. Voice input currently uses Android speech recognition."
+                textSize = 12f
+                setTextColor(0xFFF4EFFF.toInt())
+            })
+            addView(actionButton("🎙   START TALKING") { startVoiceInput() },
+                LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
+        }
+        val voiceCard = card(voice)
+        heading(voiceCard, "Conversation status")
+        voiceStatus = note(voiceCard, "Ready when you are. Hands-free wake-word support is still being developed.", 12f)
+        sectionButton(voiceCard, "Find my phone") {
+            startFindMyPhone()
+            voiceStatus.text = "Phone finder is ringing."
+        }
+        sectionButton(voiceCard, "Stop phone finder") {
+            stopFindMyPhone()
+            voiceStatus.text = "Phone-finder alarm stopped."
+        }
 
-        val connection=card(device); title(connection,"Connected phone","Secure connection to Spi_tech")
-        pairingStatus=TextView(this).apply { textSize=13f; setTextColor(uiColor("muted")) }; connection.addView(pairingStatus)
-        pairButton=actionButton("Pair this phone") { beginPairing() }; connection.addView(pairButton)
-        deviceCommandStatus=TextView(this).apply { text="Phone status requests: waiting for pairing"; textSize=12f; setTextColor(uiColor("muted")) }; connection.addView(deviceCommandStatus)
-        connection.addView(actionButton("Check connection now") { pollForCommands() })
-        val controls=card(device); title(controls,"Phone controls","Android may ask you to confirm some actions.")
-        val cr=LinearLayout(this).apply { orientation=0 }; controls.addView(cr)
-        tile(cr,"⌁","Wi-Fi","Controls") { try { PhoneControlManager.openWifiControls(this) } catch (_:Exception) {} }
-        tile(cr,"ᛒ","Bluetooth","Controls") { try { PhoneControlManager.openBluetoothControls(this) } catch (_:Exception) {} }
-        tile(cr,"♫","Music","Phoenix") { try { PhoneControlManager.openMusic(this) } catch (_:Exception) {} }
-        controls.addView(actionButton("Mobile data settings") { try { PhoneControlManager.openMobileDataControls(this) } catch (_:Exception) {} })
-        controls.addView(actionButton("Turn Bluetooth on") { if(!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this) })
-        controls.addView(actionButton("Make a call") { try { PhoneControlManager.dial(this,null) } catch (_:Exception) {} })
-        controls.addView(actionButton("Hang up call") { voiceStatus.text=PhoneControlManager.hangUpLimitation(); speak("Android does not currently allow a normal app to hang up calls.") })
-        val lock=card(device); title(lock,"Lock-screen access","Your device security remains in control.")
-        val lockStatus=TextView(this).apply { textSize=12f; setTextColor(uiColor("muted")) }; lock.addView(lockStatus)
-        fun refreshLock() { lockStatus.text=(if(LockCredentialStore.hasCredential(this)) "PIN/password: saved securely" else "PIN/password: not configured")+"\nAccessibility: "+(if(LockCredentialStore.isAccessibilityEnabled(this)) "enabled" else "not enabled")+"\n"+LockCredentialStore.lastResult(this) }; refreshLock()
-        lock.addView(actionButton("Set PIN / password securely") { showUnlockCredentialDialog(); refreshLock() })
-        lock.addView(actionButton("Enable Abbie accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
-        lock.addView(actionButton("Unlock phone (normal Android prompt)") { PhoneControlManager.requestUnlock(this) { msg -> voiceStatus.text=msg; speak(msg); refreshLock() } })
-        lock.addView(actionButton("Clear saved unlock credential") { LockCredentialStore.clear(this); refreshLock() })
-        val monitor=card(device); title(monitor,"Device health & data","Readings supplied by Android.")
-        val battery=TextView(this).apply { textSize=13f; setTextColor(uiColor("muted")) }; monitor.addView(battery)
-        fun refreshBattery() { val b=PhoneControlManager.batterySnapshot(this); battery.text="Battery: "+(if(b.percent>=0) b.percent.toString()+"%" else "Unknown")+(if(b.charging) " · Charging" else " · Not charging")+"\nTemperature: "+(b.temperatureC?.toString() ?: "Unavailable")+" °C\nBattery health: "+b.health+"\nThermal status: "+b.thermalStatus }; refreshBattery()
-        monitor.addView(actionButton("Refresh device health") { refreshBattery() })
-        val usage=TextView(this).apply { textSize=12f; setTextColor(uiColor("muted")); text=if(PhoneControlManager.hasUsageAccess(this@MainActivity)) "Choose a period to inspect network use." else "Allow Usage Access to inspect total and per-app network use." }; monitor.addView(usage)
-        monitor.addView(actionButton("Allow app usage and data access") { PhoneControlManager.openUsageSettings(this) })
-        fun loadUsage(days:Int) { if(!PhoneControlManager.hasUsageAccess(this)) { usage.text="Usage Access is not enabled. Enable Abbie in Android settings, then return here."; return }; usage.text="Reading network statistics…"; worker.execute { val snap=try { PhoneControlManager.networkSnapshot(this,days,40) } catch (_:Exception) { null }; mainHandler.post { usage.text=if(snap==null) "Android could not return network statistics." else buildString { append(snap.periodLabel).append("\nMobile: ").append(PhoneControlManager.formatBytes(snap.mobileTotalBytes)); append("\nWi-Fi: ").append(PhoneControlManager.formatBytes(snap.wifiTotalBytes)).append("\n\nPer-app usage:\n"); snap.apps.forEach { app -> append(app.label).append(" · Mobile ").append(PhoneControlManager.formatBytes(app.mobileBytes)).append(" · Wi-Fi ").append(PhoneControlManager.formatBytes(app.wifiBytes)).append("\n") }; append("\nAndroid reports bucketed totals, not packet-level live capture.") } } } }
-        val usageRow=LinearLayout(this).apply { orientation=0 }; monitor.addView(usageRow)
-        tile(usageRow,"◷","24 hours","Usage") { loadUsage(1) }; tile(usageRow,"▦","7 days","Usage") { loadUsage(7) }; tile(usageRow,"▤","30 days","Usage") { loadUsage(30) }
+        val batteryPage = pages["battery"]!!
+        val batterySnapshot = PhoneControlManager.batterySnapshot(this)
+        val batteryPanel = accentPanel(batteryPage) {
+            addView(TextView(this@MainActivity).apply {
+                text = "BATTERY LEVEL"
+                textSize = 11f
+                letterSpacing = .12f
+                setTextColor(0xFFEDE7FF.toInt())
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = if (batterySnapshot.percent >= 0) batterySnapshot.percent.toString() + "%" else "—"
+                textSize = 52f
+                setTextColor(Color.WHITE)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, dp(3), 0, 0)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = if (batterySnapshot.charging) "⚡  Charging" else "◉  On battery"
+                textSize = 13f
+                setTextColor(0xFFF4EFFF.toInt())
+            })
+            val bar = android.widget.ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = batterySnapshot.percent.coerceAtLeast(0)
+                if (Build.VERSION.SDK_INT >= 21) {
+                    progressTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x55FFFFFF)
+                }
+            }
+            addView(bar, LinearLayout.LayoutParams(-1, dp(9)).apply { topMargin = dp(15) })
+        }
+        val batteryInfo = card(batteryPage)
+        heading(batteryInfo, "Battery details", "Live readings from Android")
+        val batteryDetails = note(batteryInfo,
+            "Temperature     " + (batterySnapshot.temperatureC?.toString() ?: "Unavailable") + " °C\n" +
+            "Battery health   " + batterySnapshot.health + "\n" +
+            "Charging state   " + (if (batterySnapshot.charging) "Charging" else "Not charging") + "\n" +
+            "Thermal status   " + batterySnapshot.thermalStatus, 13f)
+        sectionButton(batteryInfo, "↻  Refresh battery information") {
+            val fresh = PhoneControlManager.batterySnapshot(this)
+            batteryDetails.text = "Battery level    " + (if (fresh.percent >= 0) fresh.percent.toString() + "%" else "Unknown") +
+                "\nTemperature     " + (fresh.temperatureC?.toString() ?: "Unavailable") + " °C" +
+                "\nBattery health   " + fresh.health +
+                "\nCharging state   " + (if (fresh.charging) "Charging" else "Not charging") +
+                "\nThermal status   " + fresh.thermalStatus
+        }
+        val batteryTip = card(batteryPage)
+        heading(batteryTip, "Power information")
+        note(batteryTip, "Battery health and temperature are reported by your phone. Android may limit which battery details third-party apps can read.")
 
-        val themeCard=card(settings); title(themeCard,"Make Abbie yours","Choose the look you love.")
-        listOf("professional" to "Clean & bright","dark" to "Modern purple","futuristic" to "Futuristic cyan","samsung" to "One UI style").forEach { p -> themeCard.addView(actionButton((if(selectedTheme==p.first) "✓  " else "")+p.second) { selectedTheme=p.first; getPreferences(MODE_PRIVATE).edit().putString("abbie_theme",p.first).apply(); render() }) }
-        val permissions=card(settings); title(permissions,"Permissions & capabilities","Keep the permissions you choose. Abbie asks only when a feature needs access.")
-        CapabilityRegistry.snapshot(this).forEach { cap ->
-            val row=LinearLayout(this).apply { orientation=1; setPadding(0,dp(9),0,dp(9)) }
-            val state=when(cap.state) { CapabilityRegistry.State.GRANTED -> "Available"; CapabilityRegistry.State.NEEDS_PERMISSION -> "Permission needed"; CapabilityRegistry.State.SETTINGS_REQUIRED -> "Settings approval needed"; CapabilityRegistry.State.NOT_IMPLEMENTED -> "Not available yet" }
-            row.addView(TextView(this).apply { text=cap.title+" · "+state; textSize=14f; setTextColor(uiColor("text")); setTypeface(null,android.graphics.Typeface.BOLD) })
-            row.addView(TextView(this).apply { text=cap.description; textSize=12f; setTextColor(uiColor("muted")); setPadding(0,dp(3),0,dp(5)) })
-            if(cap.state!=CapabilityRegistry.State.GRANTED && cap.state!=CapabilityRegistry.State.NOT_IMPLEMENTED) row.addView(actionButton(cap.actionLabel) { openCapability(cap) })
+        val dataPage = pages["data"]!!
+        val dataIntro = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(12)) }
+        dataPage.addView(dataIntro)
+        dataIntro.addView(TextView(this).apply {
+            text = "Data management"
+            textSize = 28f
+            setTextColor(uiColor("text"))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        dataIntro.addView(TextView(this).apply {
+            text = "Monitor your mobile and Wi-Fi data"
+            textSize = 13f
+            setTextColor(uiColor("muted"))
+            setPadding(0, dp(4), 0, 0)
+        })
+        val dataHero = accentPanel(dataPage) {
+            addView(TextView(this@MainActivity).apply {
+                text = "TOTAL DATA USED"
+                textSize = 11f
+                letterSpacing = .12f
+                setTextColor(0xFFEDE7FF.toInt())
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Select a period"
+                textSize = 25f
+                setTextColor(Color.WHITE)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, dp(8), 0, dp(2))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Choose 24 hours, 7 days or 30 days below to view usage."
+                textSize = 12f
+                setTextColor(0xFFF4EFFF.toInt())
+            })
+        }
+        val dataPeriod = card(dataPage)
+        heading(dataPeriod, "Usage period", "Choose the period you want to inspect.")
+        val periodRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        dataPeriod.addView(periodRow)
+        val usageResult = TextView(this).apply {
+            text = if (PhoneControlManager.hasUsageAccess(this@MainActivity))
+                "Select a period to load your data usage." else
+                "Usage access is needed before Android can show mobile and Wi-Fi totals."
+            textSize = 13f
+            setTextColor(uiColor("muted"))
+            setLineSpacing(dp(4).toFloat(), 1f)
+        }
+        val usageCard = card(dataPage)
+        heading(usageCard, "Usage overview", "Mobile data, Wi-Fi and app-by-app usage")
+        usageCard.addView(usageResult)
+        val appUsageCard = card(dataPage)
+        heading(appUsageCard, "App data usage", "Apps are listed using Android's reported network totals.")
+        val appUsage = note(appUsageCard, "Choose a period to see which apps use the most data.", 12f)
+        fun loadUsage(days: Int) {
+            if (!PhoneControlManager.hasUsageAccess(this)) {
+                usageResult.text = "Usage Access is not enabled. Tap the button below, enable Abbie in Android settings, then return and choose a period."
+                appUsage.text = "Waiting for Usage Access."
+                return
+            }
+            usageResult.text = "Loading network usage…"
+            appUsage.text = "Reading app usage…"
+            worker.execute {
+                val snapshot = try { PhoneControlManager.networkSnapshot(this, days, 40) } catch (_: Exception) { null }
+                mainHandler.post {
+                    if (snapshot == null) {
+                        usageResult.text = "Android could not return network statistics for this period."
+                        appUsage.text = "No app usage data available."
+                    } else {
+                        val mobile = PhoneControlManager.formatBytes(snapshot.mobileTotalBytes)
+                        val wifi = PhoneControlManager.formatBytes(snapshot.wifiTotalBytes)
+                        val total = PhoneControlManager.formatBytes(snapshot.mobileTotalBytes + snapshot.wifiTotalBytes)
+                        usageResult.text = snapshot.periodLabel + "\n\nTotal used     " + total +
+                            "\nMobile data    " + mobile + "\nWi-Fi data      " + wifi
+                        val ranked = snapshot.apps.sortedByDescending { it.mobileBytes + it.wifiBytes }
+                        appUsage.text = if (ranked.isEmpty()) "No per-app usage was returned by Android." else buildString {
+                            ranked.forEachIndexed { index, app ->
+                                if (index > 0) append("\n\n")
+                                append(index + 1).append(".  ").append(app.label)
+                                append("\n     Mobile  ").append(PhoneControlManager.formatBytes(app.mobileBytes))
+                                append("     Wi-Fi  ").append(PhoneControlManager.formatBytes(app.wifiBytes))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        listOf(1 to "24 hours", 7 to "7 days", 30 to "30 days").forEach { item ->
+            val button = Button(this).apply {
+                text = item.second
+                isAllCaps = false
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                if (Build.VERSION.SDK_INT >= 21) backgroundTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
+                setOnClickListener { loadUsage(item.first) }
+            }
+            periodRow.addView(button, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                setMargins(dp(3), dp(5), dp(3), dp(5))
+            })
+        }
+        val accessCard = card(dataPage)
+        heading(accessCard, "Data access")
+        note(accessCard, "Android requires Usage Access permission to display network totals and per-app usage. The figures are system-reported and may be delayed.")
+        sectionButton(accessCard, "Allow data usage access") { PhoneControlManager.openUsageSettings(this) }
+
+        val network = pages["network"]!!
+        heading(card(network), "Network & connections", "Manage your phone's wireless connections.")
+        val wireless = card(network)
+        tileRow(wireless,
+            listOf(Triple("⌁", "Wi-Fi", "Internet"), Triple("ᛒ", "Bluetooth", "Nearby devices")),
+            listOf(
+                { try { PhoneControlManager.openWifiControls(this) } catch (_: Exception) {} },
+                { try { PhoneControlManager.openBluetoothControls(this) } catch (_: Exception) {} }
+            ))
+        sectionButton(wireless, "Open mobile data settings") {
+            try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {}
+        }
+        sectionButton(wireless, "Turn Bluetooth on") {
+            if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this)
+        }
+        val networkNote = card(network)
+        heading(networkNote, "Android controls")
+        note(networkNote, "Android may ask you to confirm wireless changes. Normal apps cannot silently switch mobile data on or off on modern Android versions.")
+
+        val phone = pages["phone"]!!
+        heading(card(phone), "Phone tools", "Useful controls for your device.")
+        val phoneTools = card(phone)
+        tileRow(phoneTools,
+            listOf(Triple("🔔", "Find phone", "Ring & vibrate"), Triple("♫", "Music", "Open player")),
+            listOf(
+                { startFindMyPhone(); voiceStatusOrStatus("Phone finder is ringing.") },
+                { try { PhoneControlManager.openMusic(this) } catch (_: Exception) {} }
+            ))
+        sectionButton(phoneTools, "Stop ringing") { stopFindMyPhone(); voiceStatusOrStatus("Phone-finder alarm stopped.") }
+        sectionButton(phoneTools, "Make a call") { try { PhoneControlManager.dial(this, null) } catch (_: Exception) {} }
+        sectionButton(phoneTools, "Hang up call") {
+            val message = PhoneControlManager.hangUpLimitation()
+            voiceStatusOrStatus(message)
+            speak("Android does not currently allow a normal app to hang up calls.")
+        }
+        val phoneNote = card(phone)
+        heading(phoneNote, "Phone control limits")
+        note(phoneNote, "Calling opens the Android dialer. Hanging up a call is restricted for ordinary apps unless Android grants a privileged phone role.")
+
+        val security = pages["security"]!!
+        heading(card(security), "Security & lock screen", "Your Android security stays in control.")
+        val lock = card(security)
+        val lockStatus = note(lock, "")
+        fun refreshLock() {
+            lockStatus.text = (if (LockCredentialStore.hasCredential(this)) "PIN/password: saved securely" else "PIN/password: not configured") +
+                "\nAccessibility: " + (if (LockCredentialStore.isAccessibilityEnabled(this)) "enabled" else "not enabled") +
+                "\n" + LockCredentialStore.lastResult(this)
+        }
+        refreshLock()
+        sectionButton(lock, "Set PIN / password securely") { showUnlockCredentialDialog(); refreshLock() }
+        sectionButton(lock, "Enable Abbie accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        sectionButton(lock, "Request normal Android unlock") {
+            PhoneControlManager.requestUnlock(this) { message -> lockStatus.text = message; speak(message); refreshLock() }
+        }
+        sectionButton(lock, "Clear saved unlock credential") { LockCredentialStore.clear(this); refreshLock() }
+        val privacy = card(security)
+        heading(privacy, "Privacy")
+        note(privacy, "Your saved unlock credential is encrypted locally with Android Keystore. It is not sent to Spi_tech. Abbie cannot bypass your PIN, password or biometrics.")
+
+        val connection = pages["connection"]!!
+        heading(card(connection), "Spi_tech connection", "Connect this phone to your assistant network.")
+        val pairing = card(connection)
+        pairingStatus = note(pairing, "Checking pairing status…")
+        pairButton = actionButton("Pair this phone") { beginPairing() }
+        pairing.addView(pairButton, LinearLayout.LayoutParams(-1, dp(48)))
+        deviceCommandStatus = note(pairing, "Phone status requests: waiting for pairing", 12f)
+        sectionButton(pairing, "Check connection now") { pollForCommands() }
+        val connectionInfo = card(connection)
+        heading(connectionInfo, "Secure device link")
+        note(connectionInfo, "Pairing creates a device identity on this phone. Spi_tech can request supported device status after pairing. Shared Abbie memory and full remote phone control are still being developed.")
+
+        val activity = pages["activity"]!!
+        heading(card(activity), "Activity & permissions", "A transparent view of Abbie's current access.")
+        val activityStatus = card(activity)
+        heading(activityStatus, "Device and app status")
+        status = note(activityStatus, "Refreshing device status…", 12f)
+        val activityFeatures = card(activity)
+        heading(activityFeatures, "Current capabilities")
+        note(activityFeatures, "Voice input is on demand; hands-free wake-word detection is not ready yet.\n\nPhone finder can ring and vibrate this phone.\n\nNetwork and app data depend on Android Usage Access.\n\nSome phone controls open Android system settings for confirmation.")
+
+        val settings = pages["settings"]!!
+        val themeCard = card(settings)
+        heading(themeCard, "Personalise Abbie", "Choose the look you love.")
+        listOf("professional" to "Clean & bright", "dark" to "Modern purple", "futuristic" to "Futuristic cyan", "samsung" to "Samsung One UI").forEach { choice ->
+            sectionButton(themeCard, (if (selectedTheme == choice.first) "✓  " else "") + choice.second) {
+                selectedTheme = choice.first
+                getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
+                render()
+            }
+        }
+        val permissions = card(settings)
+        heading(permissions, "Permissions & capabilities", "Abbie asks only when a feature needs access.")
+        CapabilityRegistry.snapshot(this).forEach { capability ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(9), 0, dp(9))
+            }
+            val state = when (capability.state) {
+                CapabilityRegistry.State.GRANTED -> "Available"
+                CapabilityRegistry.State.NEEDS_PERMISSION -> "Permission needed"
+                CapabilityRegistry.State.SETTINGS_REQUIRED -> "Settings approval needed"
+                CapabilityRegistry.State.NOT_IMPLEMENTED -> "Not available yet"
+            }
+            row.addView(TextView(this).apply {
+                text = capability.title + " · " + state
+                textSize = 14f
+                setTextColor(uiColor("text"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            row.addView(TextView(this).apply {
+                text = capability.description
+                textSize = 12f
+                setTextColor(uiColor("muted"))
+                setPadding(0, dp(3), 0, dp(5))
+            })
+            if (capability.state != CapabilityRegistry.State.GRANTED && capability.state != CapabilityRegistry.State.NOT_IMPLEMENTED) {
+                row.addView(actionButton(capability.actionLabel) { openCapability(capability) })
+            }
             permissions.addView(row)
         }
-        val about=card(settings); title(about,"About Abbie")
-        about.addView(TextView(this).apply { text="Your personal assistant companion, connected to Spi_tech. Some controls depend on Android permissions and system restrictions. Abbie will be honest when a feature is not yet available."; textSize=12f; setTextColor(uiColor("muted")) })
+        val about = card(settings)
+        heading(about, "About Abbie")
+        note(about, "Your personal assistant companion, connected to Spi_tech. Some controls depend on Android permissions and system restrictions. Abbie will be honest when a feature is not yet available.")
 
-        home.visibility=if(selectedTab=="home") View.VISIBLE else View.GONE
-        activity.visibility=if(selectedTab=="activity") View.VISIBLE else View.GONE
-        device.visibility=if(selectedTab=="device") View.VISIBLE else View.GONE
-        settings.visibility=if(selectedTab=="settings") View.VISIBLE else View.GONE
-        val shell=LinearLayout(this).apply { orientation=1; setBackgroundColor(uiColor("background")) }; shell.addView(page,LinearLayout.LayoutParams(-1,0,1f))
-        val nav=LinearLayout(this).apply { orientation=0; setPadding(dp(7),dp(7),dp(7),dp(7)); setBackgroundColor(uiColor("surface")); elevation=dp(10).toFloat() }
-        listOf("home" to "⌂\nHome","activity" to "◷\nActivity","device" to "▣\nDevice","settings" to "⚙\nSettings").forEach { p -> nav.addView(TextView(this).apply { text=p.second; textSize=11f; gravity=android.view.Gravity.CENTER; setPadding(dp(4),dp(7),dp(4),dp(7)); setTextColor(if(selectedTab==p.first) uiColor("accent") else uiColor("muted")); setTypeface(null,if(selectedTab==p.first) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL); setOnClickListener { selectedTab=p.first; getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab",selectedTab).apply(); render() } },LinearLayout.LayoutParams(0,-2,1f)) }
-        shell.addView(nav); setContentView(shell); refreshStatus()
-        val id=getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID,null); pairingStatus.text=if(id==null) "Phone pairing: not paired" else "Phone pairing: paired"; pairButton.isEnabled=id==null
+        root.addView(pages[selectedTab]!!)
+        pages[selectedTab]!!.visibility = View.VISIBLE
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(uiColor("background"))
+        }
+        shell.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
+        val navScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            setBackgroundColor(uiColor("surface"))
+        }
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(5), dp(7), dp(5), dp(7))
+        }
+        val labels = mapOf(
+            "home" to "⌂\nHome", "voice" to "🎙\nAbbie", "battery" to "🔋\nBattery",
+            "data" to "▥\nData", "network" to "⌁\nNetwork", "phone" to "▣\nPhone",
+            "security" to "🔐\nSecurity", "connection" to "☁\nSpi_tech",
+            "activity" to "◷\nActivity", "settings" to "⚙\nSettings"
+        )
+        tabs.forEach { entry ->
+            val key = entry.key
+            nav.addView(TextView(this).apply {
+                text = labels[key] ?: entry.value
+                textSize = 10f
+                gravity = android.view.Gravity.CENTER
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                minWidth = dp(66)
+                setTextColor(if (selectedTab == key) uiColor("accent") else uiColor("muted"))
+                setTypeface(null, if (selectedTab == key) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                setOnClickListener {
+                    selectedTab = key
+                    getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+                    render()
+                }
+            })
+        }
+        navScroll.addView(nav)
+        shell.addView(navScroll, LinearLayout.LayoutParams(-1, -2))
+        setContentView(shell)
+        refreshStatus()
+        val pairedId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
+        pairingStatus.text = if (pairedId == null) "Phone pairing: not paired" else "Phone pairing: paired ($pairedId)"
+        pairButton.isEnabled = pairedId == null
+    }
+
+    private fun voiceStatusOrStatus(message: String) {
+        if (::voiceStatus.isInitialized) voiceStatus.text = message
+        if (::status.isInitialized && selectedTab == "activity") status.text = message
     }
 
     private fun sectionCard(root: LinearLayout, title: String, description: String): LinearLayout {
