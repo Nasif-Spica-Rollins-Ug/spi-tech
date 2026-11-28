@@ -54,12 +54,9 @@ object CapabilityRegistry {
 
         return listOf(
             runtime("microphone", "Microphone", "Voice input and an on-device wake-word engine. Android will show microphone use.", Manifest.permission.RECORD_AUDIO),
-            runtime("location", "Location", "Location features when you request them.", Manifest.permission.ACCESS_FINE_LOCATION),
-            runtime("contacts", "Contacts", "Look up contacts only for a command that needs them.", Manifest.permission.READ_CONTACTS),
-            runtime("camera", "Camera", "Camera access for a requested camera feature.", Manifest.permission.CAMERA),
             Capability("notifications", "Notification access", "A notification-listener service must be implemented before Android can grant this access.", State.NOT_IMPLEMENTED, "Not available yet"),
-            Capability("accessibility", "Accessibility", "An accessibility service must be implemented and declared before Android can grant this access.", State.NOT_IMPLEMENTED, "Not available yet"),
-            special("usage", "App usage access", "See app-usage information for automation features.", usageAllowed, "Open settings", Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)),
+            special("accessibility", "Accessibility", "Optional: enables Abbie's explicitly requested lock-screen workflow. It does not bypass your PIN, password or biometrics.", accessibilityAccess, "Open settings", Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
+            special("usage", "App usage & data statistics", "Read Android's bucketed per-app network totals and usage information. This is not packet-level live monitoring.", usageAllowed, "Open settings", Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)),
             special("overlay", "Display over other apps", "Show Abbie's floating controls when requested.", overlayAllowed, "Open settings", Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))),
             special("battery", "Background operation", "Battery optimization may affect background availability; Android may still stop services.", batteryExempt, "Open settings", Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))),
             Capability("device_admin", "Device administrator", "Not enabled: requires a dedicated admin receiver and a clearly defined management policy.", State.NOT_IMPLEMENTED, "Not available yet"),
