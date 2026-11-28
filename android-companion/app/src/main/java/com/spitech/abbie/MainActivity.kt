@@ -34,6 +34,7 @@ import android.text.InputType
 import android.widget.ScrollView
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.view.View
 import android.view.ViewGroup
 import org.json.JSONObject
 import java.io.IOException
