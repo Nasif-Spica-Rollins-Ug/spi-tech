@@ -376,6 +376,11 @@ export async function handleMessage(sock, message) {
       }));
     }
 
+    if (!isOwner && privateText.startsWith(prefix) && /^phone\\s+help$/i.test(privateText.slice(prefix.length).trim())) {
+      await sock.sendMessage(replyJid, { text: 'Safe phone controls: !phone ring, !phone stop, !phone lock, !phone volume up/down, !phone mute/unmute, !phone status. These are rate-limited.' });
+      return;
+    }
+
     if (!isOwner && privateText.startsWith(prefix)) {
       const publicPhoneMatch = privateText.slice(prefix.length).trim()
         .match(/^phone\s+(ring|find|stop|lock|volume\s+up|volume\s+down|mute|unmute|status|battery)$/i);
@@ -473,6 +478,11 @@ export async function handleMessage(sock, message) {
           console.error('Abbie Android pairing confirmation failed:', error.message);
           await sock.sendMessage(replyJid, { text: 'I could not complete phone pairing because the secure device service is temporarily unavailable. Please try again later.' });
         }
+        return;
+      }
+
+      if (/^phone\\s+help$/i.test(ownerCommandText)) {
+        await sock.sendMessage(replyJid, { text: 'Phone controls: !phone ring/stop/lock/unlock, volume up/down, mute/unmute, status, settings, music, call <saved name>, app <name>, timer <duration>, alarm <time>, flashlight on/off, wifi, bluetooth, camera. Unlock and advanced actions are owner-only.' });
         return;
       }
 
