@@ -424,7 +424,7 @@ export async function handleMessage(sock, message) {
                 ? (data.networkType === 'mobile' ? 'mobile data' : data.networkType)
                 : 'offline';
               await sock.sendMessage(replyJid, {
-                text: `Your phone status 📱\nBattery: ${data.batteryPercent}% (${data.charging ? 'charging' : 'not charging'})\nNetwork: ${network}\\nConnection: ${data.connected ? 'connected' : 'not connected'}`
+                text: `Your phone status 📱\nBattery: ${data.batteryPercent}% (${data.charging ? 'charging' : 'not charging'})\nNetwork: ${network}\nConnection: ${data.connected ? 'connected' : 'not connected'}`
               });
               return;
             }
