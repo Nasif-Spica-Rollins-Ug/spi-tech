@@ -417,6 +417,16 @@ class MainActivity : Activity() {
             try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
+        sectionButton(voiceCard, "Allow saved-contact calls") {
+            if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
+            else speak("Contacts permission is already enabled.")
+        }
+        sectionButton(voiceCard, "Allow flashlight control") {
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+            else speak("Camera permission is already enabled.")
+        }
         sectionButton(voiceCard, "Find my phone") {
             startFindMyPhone()
             voiceStatus.text = "Phone finder is ringing."
@@ -1248,6 +1258,48 @@ class MainActivity : Activity() {
                 val reply = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(java.util.Date())
                 voiceStatus.text = reply
                 speak(reply)
+            }
+            command.contains("lock phone") || command == "lock" || command.contains("lock my phone") -> {
+                val ok = LockScreenAccessibilityService.lockNow()
+                val reply = if (ok) "Phone locked." else "Please enable Abbie's Accessibility service to lock the screen."
+                voiceStatus.text = reply
+                speak(reply)
+            }
+            command.contains("unlock phone") || command == "unlock" -> {
+                PhoneControlManager.requestUnlock(this) { reply -> voiceStatus.text = reply; speak(reply) }
+            }
+            command.contains("volume up") || command.contains("increase volume") || command.contains("turn it up") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
+                voiceStatus.text = "Volume up."
+                speak("Volume up.")
+            }
+            command.contains("volume down") || command.contains("decrease volume") || command.contains("turn it down") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
+                voiceStatus.text = "Volume down."
+                speak("Volume down.")
+            }
+            command == "mute" || command.contains("mute sound") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, android.media.AudioManager.FLAG_SHOW_UI)
+                voiceStatus.text = "Muted."
+                speak("Muted.")
+            }
+            command == "unmute" || command.contains("restore sound") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_UNMUTE, android.media.AudioManager.FLAG_SHOW_UI)
+                voiceStatus.text = "Sound restored."
+                speak("Sound restored.")
+            }
+            command.contains("open settings") || command == "settings" -> {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+                voiceStatus.text = "Opening settings."
+                speak("Opening settings.")
+            }
+            command.contains("open music") || command == "music" -> {
+                try { PhoneControlManager.openMusic(this); voiceStatus.text = "Opening music."; speak("Opening music.") }
+                catch (_: Exception) { speak("I couldn't find a music player.") }
             }
             command.contains("open camera") || command == "camera" -> {
                 val result = PhoneActionExecutor.execute(this, "open_camera")
