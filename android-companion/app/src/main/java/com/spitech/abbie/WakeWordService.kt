@@ -57,6 +57,7 @@ class WakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -155,6 +156,11 @@ class WakeWordService : Service() {
                 }
             }
             processAudio(record)
+            if (active) {
+                active = false
+                getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
+                stopSelf()
+            }
         } catch (error: Throwable) {
             updateNotification("Offline voice couldn't start: ${error.message ?: "model or microphone error"}")
             getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
@@ -393,7 +399,6 @@ class WakeWordService : Service() {
         active = false
         awaitingCommand = false
         speechOutputActive = false
-        getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
         try { audioRecord?.stop() } catch (_: Exception) {}
         try { audioThread?.join(700) } catch (_: Exception) {}
         // The audio thread owns and releases its streams in its finally block.
