@@ -386,10 +386,10 @@ export async function handleMessage(sock, message) {
         botLid: jidKind(sock.user?.lid)
       }));
       const ownerCommandText = privateText.slice(prefix.length).trim();
-      const pairingCommand = ownerCommandText.match(/^pair-device(?:\\s+(.+))?$/i);
+      const pairingCommand = ownerCommandText.match(/^pair-device(?:\s+(.+))?$/i);
       if (pairingCommand) {
         const code = pairingCommand[1] || '';
-        if (!/^\\d{8}$/.test(code)) {
+        if (!/^\d{8}$/.test(code)) {
           await sock.sendMessage(replyJid, { text: 'To pair your Android phone, open Abbie Companion, tap Pair this phone, then send !pair-device followed by the 8-digit code shown in the app.' });
           return;
         }
