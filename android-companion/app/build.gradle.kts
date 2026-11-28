@@ -9,6 +9,7 @@ dependencies {
     implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation(files("libs/sherpa-onnx-2.0.3.aar"))
+    implementation("org.apache.commons:commons-compress:1.27.1")
 }
 android {
     namespace = "com.spitech.abbie"
