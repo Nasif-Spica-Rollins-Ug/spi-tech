@@ -1065,8 +1065,9 @@ class MainActivity : Activity() {
 
     private fun startWakeListening() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_WAKE_MICROPHONE)
-            voiceStatus.text = "Allow microphone access, then tap Start hands-free listening again."
+            voiceStatus.text = "Allow microphone access, then turn on hands-free listening again."
             return
         }
         val intent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
@@ -1075,6 +1076,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopWakeListening() {
+        getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
         stopService(Intent(this, WakeWordService::class.java))
         voiceStatus.text = "Hands-free listening stopped."
     }
