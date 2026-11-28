@@ -2,6 +2,7 @@ package com.spitech.abbie
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.IntentFilter
@@ -25,8 +26,11 @@ import java.util.Locale
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.text.InputFilter
+import android.text.InputType
 import android.widget.ScrollView
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -171,10 +175,35 @@ class MainActivity : Activity() {
         }
 
         val controlsCard = sectionCard(root, "Phone controls", "Use Android-approved controls. Some switches require a system confirmation or Settings screen.")
-        controlsCard.addView(actionButton("Unlock phone") {
+        val unlockStatus = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.rgb(65, 73, 92))
+            setPadding(0, 8, 0, 8)
+        }
+        fun refreshUnlockStatus() {
+            unlockStatus.text = buildString {
+                append(if (LockCredentialStore.hasCredential(this@MainActivity)) "PIN/password: saved locally" else "PIN/password: not configured")
+                append("\nAccessibility: ")
+                append(if (LockCredentialStore.isAccessibilityEnabled(this@MainActivity)) "enabled" else "not enabled")
+                append("\n").append(LockCredentialStore.lastResult(this@MainActivity))
+            }
+        }
+        refreshUnlockStatus()
+        controlsCard.addView(unlockStatus)
+        controlsCard.addView(actionButton("Set automatic unlock PIN / password") { showUnlockCredentialDialog(); refreshUnlockStatus() })
+        controlsCard.addView(actionButton("Enable Abbie lock-screen accessibility") {
+            try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            catch (error: Exception) { voiceStatus.text = "Accessibility settings unavailable: ${error.message}" }
+        })
+        controlsCard.addView(actionButton("Clear saved unlock credential") {
+            LockCredentialStore.clear(this)
+            refreshUnlockStatus()
+        })
+        controlsCard.addView(actionButton("Unlock phone (normal Android prompt)") {
             PhoneControlManager.requestUnlock(this) { message ->
                 voiceStatus.text = message
                 speak(message)
+                refreshUnlockStatus()
             }
         })
         controlsCard.addView(actionButton("Wi-Fi settings") {
@@ -227,25 +256,47 @@ class MainActivity : Activity() {
             textSize = 13f
             setTextColor(Color.rgb(65, 73, 92))
             setPadding(0, 12, 0, 8)
-            text = if (PhoneControlManager.hasUsageAccess(this@MainActivity)) "Tap refresh to inspect app activity and available data usage." else "Allow Usage Access to inspect app activity and per-app data usage."
+            text = if (PhoneControlManager.hasUsageAccess(this@MainActivity)) "Choose a period to inspect device totals and per-app network use." else "Allow Usage Access to inspect device totals and per-app network use."
         }
         monitorCard.addView(appsInfo)
-        monitorCard.addView(actionButton("Allow app usage access") { PhoneControlManager.openUsageSettings(this) })
-        monitorCard.addView(actionButton("Refresh app activity and data") {
+        monitorCard.addView(actionButton("Allow app usage and data access") { PhoneControlManager.openUsageSettings(this) })
+        fun refreshNetworkUsage(days: Int) {
             if (!PhoneControlManager.hasUsageAccess(this)) {
-                appsInfo.text = "Usage Access is not enabled. Open its settings above, enable Abbie, then return here."
-            } else {
-                appsInfo.text = "Reading app activity and available data usage…"
-                worker.execute {
-                    val rows = try { PhoneControlManager.recentApps(this, 8) } catch (error: Exception) { emptyList() }
-                    mainHandler.post {
-                        appsInfo.text = if (rows.isEmpty()) "No app activity data is available for this period." else rows.joinToString("\n\n") {
-                            "\${it.label}\nForeground use: \${it.foregroundMinutes} min · Mobile: \${PhoneControlManager.formatBytes(it.mobileBytes)} · Wi-Fi: \${PhoneControlManager.formatBytes(it.wifiBytes)}"
+                appsInfo.text = "Usage Access is not enabled. Open settings above, enable Abbie, then return here."
+                return
+            }
+            appsInfo.text = "Reading network accounting for the selected period…"
+            worker.execute {
+                val snapshot = try { PhoneControlManager.networkSnapshot(this, days, 40) } catch (_: Exception) { null }
+                mainHandler.post {
+                    if (snapshot == null) {
+                        appsInfo.text = "Android could not return network statistics. Check Usage Access and try again."
+                    } else {
+                        appsInfo.text = buildString {
+                            append(snapshot.periodLabel).append("\n")
+                            append("Device mobile total: ").append(PhoneControlManager.formatBytes(snapshot.mobileTotalBytes)).append("\n")
+                            append("Device Wi-Fi total: ").append(PhoneControlManager.formatBytes(snapshot.wifiTotalBytes)).append("\n\n")
+                            append("Per-app usage (sent + received):\n")
+                            if (snapshot.apps.isEmpty()) append("No app network activity was reported for this period.")
+                            snapshot.apps.forEach { app ->
+                                val mobileBackground = (app.mobileBytes - app.mobileForegroundBytes).coerceAtLeast(0L)
+                                val wifiBackground = (app.wifiBytes - app.wifiForegroundBytes).coerceAtLeast(0L)
+                                append("\n").append(app.label).append(" (").append(app.packageName).append(")\n")
+                                append("Mobile: ").append(PhoneControlManager.formatBytes(app.mobileBytes))
+                                    .append(" · background/other: ").append(PhoneControlManager.formatBytes(mobileBackground)).append("\n")
+                                append("Wi-Fi: ").append(PhoneControlManager.formatBytes(app.wifiBytes))
+                                    .append(" · background/other: ").append(PhoneControlManager.formatBytes(wifiBackground)).append("\n")
+                                append("Foreground use: ").append(app.foregroundMinutes).append(" min\n")
+                            }
+                            append("\nAndroid supplies bucketed network totals, not packet-by-packet live capture. Background/other is the non-foreground bucket.")
                         }
                     }
                 }
             }
-        })
+        }
+        monitorCard.addView(actionButton("Track last 24 hours") { refreshNetworkUsage(1) })
+        monitorCard.addView(actionButton("Track last 7 days") { refreshNetworkUsage(7) })
+        monitorCard.addView(actionButton("Track last 30 days") { refreshNetworkUsage(30) })
 
         val deviceCard = sectionCard(root, "Phone connection", "Connect Abbie to Spi_tech while keeping the phone's private signing key on this device.")
         pairingStatus = TextView(this).apply {
@@ -336,6 +387,35 @@ class MainActivity : Activity() {
     private fun stopWakeListening() {
         stopService(Intent(this, WakeWordService::class.java))
         voiceStatus.text = "Hands-free listening stopped."
+    }
+
+    private fun showUnlockCredentialDialog() {
+        val input = EditText(this).apply {
+            hint = "PIN or password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            filters = arrayOf(InputFilter.LengthFilter(64))
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Save unlock credential on this phone")
+            .setMessage("Abbie encrypts this PIN/password with Android Keystore and keeps it only on this device. It is never sent to Spi_tech. Use a PIN or password, not a pattern. Enable Accessibility only if you accept its lock-screen access.")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save securely") { _, _ ->
+                val value = input.text?.toString().orEmpty()
+                if (value.length !in 4..64) {
+                    voiceStatus.text = "Enter a PIN/password between 4 and 64 characters."
+                } else {
+                    try {
+                        LockCredentialStore.save(this, value)
+                        voiceStatus.text = "Unlock credential encrypted and saved locally."
+                        speak("Your unlock credential is saved securely on this phone.")
+                    } catch (error: Exception) {
+                        voiceStatus.text = "Could not save unlock credential: ${error.message ?: "Android Keystore error"}"
+                    }
+                }
+            }
+            .show()
     }
 
     private fun startVoiceInput() {
