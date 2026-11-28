@@ -78,9 +78,9 @@ class WakeWordService : Service() {
             val kwsDir = "abbie-kws"
             val kwsModel = OnlineModelConfig(
                 transducer = OnlineTransducerModelConfig(
-                    encoder = "$kwsDir/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-                    decoder = "$kwsDir/decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-                    joiner = "$kwsDir/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"
+                    encoder = "$kwsDir/encoder.onnx",
+                    decoder = "$kwsDir/decoder.onnx",
+                    joiner = "$kwsDir/joiner.onnx"
                 ),
                 tokens = "$kwsDir/tokens.txt",
                 numThreads = 1,
@@ -104,9 +104,9 @@ class WakeWordService : Service() {
             val asrDir = "abbie-asr"
             val asrModel = OnlineModelConfig(
                 transducer = OnlineTransducerModelConfig(
-                    encoder = "$asrDir/encoder-epoch-99-avg-1.int8.onnx",
-                    decoder = "$asrDir/decoder-epoch-99-avg-1.onnx",
-                    joiner = "$asrDir/joiner-epoch-99-avg-1.int8.onnx"
+                    encoder = "$asrDir/encoder.onnx",
+                    decoder = "$asrDir/decoder.onnx",
+                    joiner = "$asrDir/joiner.onnx"
                 ),
                 tokens = "$asrDir/tokens.txt",
                 numThreads = 2,
