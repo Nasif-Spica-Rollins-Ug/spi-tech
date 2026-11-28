@@ -60,7 +60,8 @@ class WakeWordService : Service() {
         createNotificationChannel()
         tts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                ttsReady = tts?.setLanguage(Locale.ENGLISH) != TextToSpeech.LANG_MISSING_DATA
+                val languageResult = tts?.setLanguage(Locale.ENGLISH) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                ttsReady = languageResult >= TextToSpeech.LANG_AVAILABLE
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {
@@ -361,10 +362,12 @@ class WakeWordService : Service() {
         getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
         try { audioRecord?.stop() } catch (_: Exception) {}
         try { audioThread?.join(700) } catch (_: Exception) {}
-        try { kwsStream?.release() } catch (_: Exception) {}
-        try { commandStream?.release() } catch (_: Exception) {}
-        try { keywordSpotter?.release() } catch (_: Exception) {}
-        try { recognizer?.release() } catch (_: Exception) {}
+        // The audio thread owns and releases its streams in its finally block.
+        // Wait for AudioRecord.read() to unblock before releasing model handles.
+        if (audioThread?.isAlive != true) {
+            try { keywordSpotter?.release() } catch (_: Exception) {}
+            try { recognizer?.release() } catch (_: Exception) {}
+        }
         kwsStream = null
         commandStream = null
         keywordSpotter = null
