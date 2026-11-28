@@ -85,6 +85,7 @@ class MainActivity : Activity() {
     private var phoneVibrator: Vibrator? = null
     private var musicController: MediaController? = null
     private var musicResumeAttempted = false
+    @Volatile private var voiceChatInProgress = false
     private val voiceConversationHistory = mutableListOf<Pair<String, String>>()
     @Volatile private var commandPollInProgress = false
     private val commandPoll = object : Runnable { override fun run() { pollForCommands(); mainHandler.postDelayed(this, 8000) } }
@@ -1516,6 +1517,11 @@ class MainActivity : Activity() {
     }
 
     private fun requestAssistantConversation(spoken: String) {
+        if (voiceChatInProgress) {
+            voiceStatus.text = "One moment, I'm still answering your last message."
+            speak("One moment, I'm still answering your last message.")
+            return
+        }
         val deviceId = getSharedPreferences("abbie_device_gateway", MODE_PRIVATE)
             .getString(PAIRED_DEVICE_ID, null)
             ?: getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
@@ -1526,6 +1532,7 @@ class MainActivity : Activity() {
             return
         }
 
+        voiceChatInProgress = true
         voiceConversationHistory.add("user" to spoken.take(1200))
         while (voiceConversationHistory.size > 8) voiceConversationHistory.removeAt(0)
         val messages = JSONArray()
@@ -1547,6 +1554,7 @@ class MainActivity : Activity() {
                 voiceConversationHistory.add("assistant" to reply.take(2000))
                 while (voiceConversationHistory.size > 8) voiceConversationHistory.removeAt(0)
                 mainHandler.post {
+                    voiceChatInProgress = false
                     if (::voiceStatus.isInitialized) voiceStatus.text = reply
                     speak(reply)
                 }
@@ -1557,6 +1565,7 @@ class MainActivity : Activity() {
                     else -> "I couldn't reach my conversation service. Check the internet connection and try again."
                 }
                 mainHandler.post {
+                    voiceChatInProgress = false
                     if (::voiceStatus.isInitialized) voiceStatus.text = message
                     speak(message)
                 }
