@@ -378,9 +378,9 @@ export async function handleMessage(sock, message) {
 
     if (!isOwner && privateText.startsWith(prefix)) {
       const publicPhoneMatch = privateText.slice(prefix.length).trim()
-        .match(/^phone\\s+(ring|find|stop|lock|volume\\s+up|volume\\s+down|mute|unmute|status|battery)$/i);
+        .match(/^phone\s+(ring|find|stop|lock|volume\s+up|volume\s+down|mute|unmute|status|battery)$/i);
       if (publicPhoneMatch) {
-        const requested = publicPhoneMatch[1].toLowerCase().replace(/\\s+/g, ' ');
+        const requested = publicPhoneMatch[1].toLowerCase().replace(/\s+/g, ' ');
         const now = Date.now();
         const recent = (publicPhoneControlWindows.get(sender) || []).filter(time => now - time < 60000);
         if (requested !== 'stop' && recent.length >= 3) {
