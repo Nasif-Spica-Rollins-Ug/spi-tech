@@ -171,6 +171,7 @@ class MainActivity : Activity() {
                             mainHandler.post {
                                 pairingStatus.text = "Phone successfully paired. Device ID: $deviceId"
                                 pairButton.isEnabled = false
+                                mainHandler.post(commandPoll)
                             }
                             paired = true
                             pairingInProgress = false
