@@ -378,6 +378,8 @@ class MainActivity : Activity() {
             "Temperature     " + (batterySnapshot.temperatureC?.toString() ?: "Unavailable") + " °C\n" +
             "Battery health   " + batterySnapshot.health + "\n" +
             "Charging state   " + (if (batterySnapshot.charging) "Charging" else "Not charging") + "\n" +
+            "Voltage          " + (batterySnapshot.voltageMv?.let { it.toString() + " mV" } ?: "Unavailable") + "\n" +
+            "Charge power     " + (batterySnapshot.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") + "\n" +
             "Thermal status   " + batterySnapshot.thermalStatus, 13f)
         sectionButton(batteryInfo, "↻  Refresh battery information") {
             val fresh = PhoneControlManager.batterySnapshot(this)
@@ -385,6 +387,8 @@ class MainActivity : Activity() {
                 "\nTemperature     " + (fresh.temperatureC?.toString() ?: "Unavailable") + " °C" +
                 "\nBattery health   " + fresh.health +
                 "\nCharging state   " + (if (fresh.charging) "Charging" else "Not charging") +
+                "\nVoltage          " + (fresh.voltageMv?.let { it.toString() + " mV" } ?: "Unavailable") +
+                "\nCharge power     " + (fresh.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") +
                 "\nThermal status   " + fresh.thermalStatus
         }
         val batteryTip = card(batteryPage)
