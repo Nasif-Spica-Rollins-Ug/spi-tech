@@ -100,7 +100,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         selectedTab = getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
         selectedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "professional") ?: "professional"
-        getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) speechOutput?.language = Locale.getDefault()
         }
@@ -116,6 +115,7 @@ class MainActivity : Activity() {
         lastTrafficSampleAt = System.currentTimeMillis()
         mainHandler.post(liveMetricsPoll)
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
+        if (getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) startAlwaysListeningService()
         if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             pairingStatus.text = if (deviceId == null) {
@@ -405,8 +405,10 @@ class MainActivity : Activity() {
         }
         val voiceCard = card(voice)
         heading(voiceCard, "Conversation status")
-        voiceStatus = note(voiceCard, "Tap to speak. Abbie uses Android speech recognition and runs supported phone actions on-device. Offline recognition depends on an installed Android language pack.", 12f)
-        note(voiceCard, "Always-listening wake-word mode is disabled in this lightweight version to avoid large speech models, background CPU use and extra battery drain.", 12f)
+        voiceStatus = note(voiceCard, "Say “Abbie” followed by a command. Hands-free listening can continue while the screen is off and phone is locked.", 12f)
+        settingSwitch(voiceCard, "Hands-free voice activation", "Keep Abbie listening for her name in the background. Uses Android speech recognition and may use battery; offline availability depends on the phone's speech service.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) { enabled ->
+            setAlwaysListeningEnabled(enabled)
+        }
         settingSwitch(voiceCard, "Spoken notifications", "Abbie announces WhatsApp messages, battery changes and connection events. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", enabled).apply()
         }
@@ -1128,6 +1130,34 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun setAlwaysListeningEnabled(enabled: Boolean) {
+        val prefs = getPreferences(MODE_PRIVATE)
+        if (!enabled) {
+            prefs.edit().putBoolean("always_listening_enabled", false).apply()
+            stopService(Intent(this, AlwaysListeningService::class.java))
+            if (::voiceStatus.isInitialized) voiceStatus.text = "Hands-free listening is off."
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_ALWAYS_LISTENING)
+            if (::voiceStatus.isInitialized) voiceStatus.text = "Allow microphone access once to enable hands-free listening."
+            return
+        }
+        prefs.edit().putBoolean("always_listening_enabled", true).apply()
+        startAlwaysListeningService()
+    }
+
+    private fun startAlwaysListeningService() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        val service = Intent(this, AlwaysListeningService::class.java).setAction(AlwaysListeningService.ACTION_START)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
+            if (::voiceStatus.isInitialized) voiceStatus.text = "Hands-free listening is starting. Say “Abbie” followed by your command."
+        } catch (error: Exception) {
+            if (::voiceStatus.isInitialized) voiceStatus.text = "Android could not start hands-free listening: ${error.message ?: "system restriction"}"
+        }
+    }
+
     private fun startVoiceInput() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
@@ -1176,6 +1206,15 @@ class MainActivity : Activity() {
             startVoiceInput()
         } else if (requestCode == REQUEST_MICROPHONE) {
             voiceStatus.text = "Microphone permission was not granted."
+        } else if (requestCode == REQUEST_ALWAYS_LISTENING) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("always_listening_enabled", true).apply()
+                startAlwaysListeningService()
+            } else {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("always_listening_enabled", false).apply()
+                voiceStatus.text = "Microphone permission was not granted, so hands-free listening remains off."
+            }
+            render()
         } else if (requestCode == REQUEST_CAPABILITY_PERMISSION) {
             render()
         }
@@ -1704,6 +1743,7 @@ class MainActivity : Activity() {
         private const val REQUEST_MICROPHONE = 103
         private const val REQUEST_VOICE_INPUT = 104
         private const val REQUEST_CAPABILITY_PERMISSION = 106
+        private const val REQUEST_ALWAYS_LISTENING = 107
     }
 }
 

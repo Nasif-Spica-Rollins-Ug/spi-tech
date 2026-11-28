@@ -3,6 +3,7 @@ package com.spitech.abbie
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 
 /**
  * Restores explicitly enabled background features after Android finishes booting.
@@ -16,10 +17,15 @@ class AbbieBootReceiver : BroadcastReceiver() {
                 Intent.ACTION_TIME_CHANGED,
                 Intent.ACTION_TIMEZONE_CHANGED
             )) return
-        val prefs = context.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
         if (prefs.getBoolean("hourly_aura_enabled", true)) AbbieHourlyScheduler.scheduleNext(context)
         else AbbieHourlyScheduler.cancel(context)
         if (action != Intent.ACTION_BOOT_COMPLETED) return
+        if (prefs.getBoolean("always_listening_enabled", false) &&
+            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            val listening = Intent(context, AlwaysListeningService::class.java).setAction(AlwaysListeningService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(listening) else context.startService(listening)
+        }
         val deviceId = prefs.getString("paired_device_id", null)
             ?: context.getSharedPreferences("abbie_device_gateway", Context.MODE_PRIVATE).getString("paired_device_id", null)
         if (!deviceId.isNullOrBlank()) {

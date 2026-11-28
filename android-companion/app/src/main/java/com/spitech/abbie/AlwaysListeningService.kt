@@ -1,0 +1,300 @@
+package com.spitech.abbie
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Screen-off listener using Android's speech service, without bundling a large model. */
+class AlwaysListeningService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+    private var recognizer: SpeechRecognizer? = null
+    private var speechOutput: TextToSpeech? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var ringtone: Ringtone? = null
+    private var vibrator: Vibrator? = null
+    private var active = false
+    private var listening = false
+    private val restartListening = Runnable { startListening() }
+    private val renewWakeLock = object : Runnable {
+        override fun run() {
+            if (!active) return
+            try {
+                if (wakeLock?.isHeld != true) {
+                    val power = getSystemService(POWER_SERVICE) as PowerManager
+                    wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:AbbieVoice").apply {
+                        setReferenceCounted(false)
+                        acquire(10 * 60 * 1000L)
+                    }
+                } else wakeLock?.acquire(10 * 60 * 1000L)
+            } catch (_: Exception) { }
+            handler.postDelayed(this, 9 * 60 * 1000L)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        speechOutput = TextToSpeech(this) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                speechOutput?.language = Locale.getDefault()
+                speechOutput?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) { }
+                    override fun onDone(utteranceId: String?) { resumeAfterSpeech() }
+                    override fun onError(utteranceId: String?) { resumeAfterSpeech() }
+                })
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("always_listening_enabled", false).apply()
+            active = false
+            handler.removeCallbacksAndMessages(null)
+            stopForeground(true)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!active) {
+            active = true
+            startForeground(NOTIFICATION_ID, buildNotification())
+            renewWakeLock.run()
+            createRecognizer()
+            startListening()
+        }
+        return START_STICKY
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Abbie hands-free voice", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val stopIntent = Intent(this, AlwaysListeningService::class.java).setAction(ACTION_STOP)
+        val stop = PendingIntent.getService(this, 701, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Abbie is listening")
+            .setContentText("Say “Abbie” followed by a voice command. Tap Stop to pause.")
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stop)
+            .build()
+    }
+
+    private fun createRecognizer() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            scheduleListening(10000L)
+            return
+        }
+        try {
+            recognizer?.destroy()
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) { listening = true }
+                    override fun onBeginningOfSpeech() { }
+                    override fun onRmsChanged(rmsdB: Float) { }
+                    override fun onBufferReceived(buffer: ByteArray?) { }
+                    override fun onEndOfSpeech() { }
+                    override fun onError(error: Int) {
+                        listening = false
+                        if (active) scheduleListening(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1800L else 1200L)
+                    }
+                    override fun onResults(results: Bundle?) {
+                        listening = false
+                        val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        handleRecognizedPhrase(phrase)
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) { }
+                    override fun onEvent(eventType: Int, params: Bundle?) { }
+                })
+            }
+        } catch (_: Exception) {
+            recognizer = null
+            scheduleListening(5000L)
+        }
+    }
+
+    private fun startListening() {
+        if (!active || listening) return
+        if (recognizer == null) createRecognizer()
+        val engine = recognizer ?: return
+        val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        }
+        try {
+            listening = true
+            engine.startListening(request)
+        } catch (_: Exception) {
+            listening = false
+            scheduleListening(2500L)
+        }
+    }
+
+    private fun scheduleListening(delayMs: Long) {
+        if (!active) return
+        handler.removeCallbacks(restartListening)
+        handler.postDelayed(restartListening, delayMs)
+    }
+
+    private fun handleRecognizedPhrase(raw: String) {
+        val spoken = raw.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+        val command = when {
+            spoken.startsWith("hey abbie ") -> spoken.removePrefix("hey abbie ").trim()
+            spoken == "hey abbie" -> ""
+            spoken.startsWith("abbie ") -> spoken.removePrefix("abbie ").trim()
+            spoken == "abbie" -> ""
+            else -> { scheduleListening(350L); return }
+        }
+        reply(if (command.isBlank()) "I'm here. What do you need?" else executeVoiceCommand(command))
+    }
+
+    private fun executeVoiceCommand(command: String): String {
+        return try {
+            when {
+                command.contains("where is my phone") || command.contains("where s my phone") ||
+                    command.contains("find my phone") || command.contains("ring my phone") ||
+                    command.contains("locate my phone") || command == "phone" -> {
+                    startPhoneFinder()
+                    "I'm right here. Your phone is ringing."
+                }
+                command == "stop" || command.contains("stop ringing") || command.contains("i found it") || command.contains("quiet") -> {
+                    stopPhoneFinder()
+                    "Okay, I've stopped the phone finder."
+                }
+                command.contains("flashlight on") || command.contains("torch on") || command.contains("turn on the light") ->
+                    PhoneActionExecutor.execute(this, "flashlight_on").second
+                command.contains("flashlight off") || command.contains("torch off") || command.contains("turn off the light") ->
+                    PhoneActionExecutor.execute(this, "flashlight_off").second
+                command.contains("lock my phone") || command == "lock phone" || command == "lock" ->
+                    if (LockScreenAccessibilityService.lockNow()) "Phone locked." else "I need Abbie's Accessibility permission to lock the phone."
+                command.contains("battery") -> {
+                    val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                    val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+                    if (level >= 0 && scale > 0) "Battery is at ${(level * 100 / scale).coerceIn(0, 100)} percent."
+                    else "I can't read the battery level right now."
+                }
+                command == "time" || command.contains("what time") -> "It's " + SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date()) + "."
+                command == "date" || command.contains("what is the date") || command.contains("what day") ->
+                    SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date())
+                command.contains("volume up") || command.contains("increase volume") -> {
+                    (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
+                    "Volume increased."
+                }
+                command.contains("volume down") || command.contains("decrease volume") -> {
+                    (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
+                    "Volume decreased."
+                }
+                command.contains("unmute") -> {
+                    (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+                    "Media sound restored."
+                }
+                command.contains("mute") -> {
+                    (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+                    "Media muted."
+                }
+                else -> "I heard you, but that phone action isn't available hands-free yet."
+            }
+        } catch (error: Exception) {
+            "I couldn't complete that action: ${error.message ?: "Android restriction"}."
+        }
+    }
+
+    private fun startPhoneFinder() {
+        if (ringtone?.isPlaying != true) {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            ringtone = RingtoneManager.getRingtone(this, uri)?.apply {
+                streamType = AudioManager.STREAM_ALARM
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isLooping = true
+                play()
+            }
+        }
+        vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
+        if (vibrator?.hasVibrator() == true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300), 0))
+        }
+    }
+
+    private fun stopPhoneFinder() {
+        try { ringtone?.stop() } catch (_: Exception) { }
+        ringtone = null
+        try { vibrator?.cancel() } catch (_: Exception) { }
+    }
+
+    private fun reply(message: String) {
+        val engine = speechOutput
+        if (engine == null) { scheduleListening(2500L); return }
+        try {
+            val result = engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "abbie_handsfree_reply")
+            if (result == TextToSpeech.ERROR) scheduleListening(2500L)
+            handler.postDelayed({ if (active && !listening) startListening() }, 15000L)
+        } catch (_: Exception) { scheduleListening(2500L) }
+    }
+
+    private fun resumeAfterSpeech() { if (active) scheduleListening(650L) }
+
+    override fun onDestroy() {
+        active = false
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.cancel() } catch (_: Exception) { }
+        try { recognizer?.destroy() } catch (_: Exception) { }
+        recognizer = null
+        try { ringtone?.stop() } catch (_: Exception) { }
+        try { vibrator?.cancel() } catch (_: Exception) { }
+        try { wakeLock?.release() } catch (_: Exception) { }
+        wakeLock = null
+        speechOutput?.shutdown()
+        speechOutput = null
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_START = "com.spitech.abbie.action.START_ALWAYS_LISTENING"
+        const val ACTION_STOP = "com.spitech.abbie.action.STOP_ALWAYS_LISTENING"
+        private const val CHANNEL_ID = "abbie_always_listening"
+        private const val NOTIFICATION_ID = 2411
+    }
+}
