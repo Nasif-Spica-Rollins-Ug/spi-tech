@@ -462,7 +462,7 @@ class MainActivity : Activity() {
                     } else {
                         val mobile = PhoneControlManager.formatBytes(snapshot.mobileTotalBytes)
                         val wifi = PhoneControlManager.formatBytes(snapshot.wifiTotalBytes)
-                        val total = PhoneControlManager.formatBytes(snapshot.mobileTotalBytes + snapshot.wifiTotalBytes)
+                        val total = PhoneControlManager.formatBytes((snapshot.mobileTotalBytes ?: 0L) + (snapshot.wifiTotalBytes ?: 0L))
                         usageResult.text = snapshot.periodLabel + "\n\nTotal used     " + total +
                             "\nMobile data    " + mobile + "\nWi-Fi data      " + wifi
                         val ranked = snapshot.apps.sortedByDescending { it.mobileBytes + it.wifiBytes }
