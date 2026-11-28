@@ -36,6 +36,9 @@ import java.util.Locale
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.widget.Button
+import android.widget.Switch
+import android.content.res.ColorStateList
+import android.app.NotificationManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -215,6 +218,43 @@ class MainActivity : Activity() {
             parent.addView(actionButton(label, action), LinearLayout.LayoutParams(-1, dp(48)).apply {
                 bottomMargin = dp(7)
             })
+        }
+        fun settingSwitch(parent: LinearLayout, title: String, description: String, checked: Boolean, onToggle: (Boolean) -> Unit): Switch {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, dp(11), 0, dp(11))
+                isClickable = true
+                setOnClickListener { }
+            }
+            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            copy.addView(TextView(this).apply {
+                text = title
+                textSize = 14f
+                setTextColor(uiColor("text"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            copy.addView(TextView(this).apply {
+                text = description
+                textSize = 11f
+                setTextColor(uiColor("muted"))
+                setPadding(0, dp(3), dp(8), 0)
+            })
+            row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+            val control = Switch(this).apply {
+                showText = false
+                isChecked = checked
+                if (Build.VERSION.SDK_INT >= 21) {
+                    val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+                    thumbTintList = ColorStateList(states, intArrayOf(uiColor("accent"), 0xFF9AA3B2.toInt()))
+                    trackTintList = ColorStateList(states, intArrayOf((uiColor("accent") and 0x00FFFFFF) or 0x55000000, 0x559AA3B2))
+                }
+                setOnCheckedChangeListener { _, enabled -> onToggle(enabled) }
+            }
+            row.addView(control, LinearLayout.LayoutParams(dp(56), dp(42)))
+            parent.addView(row)
+            parent.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
+            return control
         }
         fun accentPanel(parent: LinearLayout, content: LinearLayout.() -> Unit): LinearLayout {
             val panel = LinearLayout(this).apply {
@@ -548,7 +588,8 @@ class MainActivity : Activity() {
         val accessCard = card(dataPage)
         heading(accessCard, "Data access")
         note(accessCard, "Android requires Usage Access permission to display network totals and per-app usage. The figures are system-reported and may be delayed.")
-        sectionButton(accessCard, "Allow data usage access") { PhoneControlManager.openUsageSettings(this) }
+        settingSwitch(accessCard, "App and network usage access", "Required for monthly charts and per-app data totals",
+            PhoneControlManager.hasUsageAccess(this)) { PhoneControlManager.openUsageSettings(this) }
 
         val network = pages["network"]!!
         heading(card(network), "Network & connections", "Live throughput, cellular radio type and nearby Bluetooth devices.")
@@ -580,15 +621,18 @@ class MainActivity : Activity() {
             }, 1000)
         }
         val wireless = card(network)
-        heading(wireless, "Wireless controls")
-        tileRow(wireless,
-            listOf(Triple("⌁", "Wi-Fi", "Internet"), Triple("ᛒ", "Bluetooth", "Devices")),
-            listOf(
-                { try { PhoneControlManager.openWifiControls(this) } catch (_: Exception) {} },
-                { try { PhoneControlManager.openBluetoothControls(this) } catch (_: Exception) {} }
-            ))
-        sectionButton(wireless, "Open mobile data settings") { try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {} }
-        sectionButton(wireless, "Turn Bluetooth on") { if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this) }
+        heading(wireless, "Wireless controls", "Compact switches show the current device state. Android may ask you to confirm changes.")
+        val wifiManager = applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+        settingSwitch(wireless, "Wi-Fi", "Open Android controls to change Wi-Fi", wifiManager.isWifiEnabled) {
+            try { PhoneControlManager.openWifiControls(this) } catch (_: Exception) {}
+        }
+        val bluetoothAdapterForSwitch = BluetoothAdapter.getDefaultAdapter()
+        settingSwitch(wireless, "Bluetooth", "Open Android controls to turn Bluetooth on or off", bluetoothAdapterForSwitch?.isEnabled == true) {
+            if (it) {
+                if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this)
+            } else PhoneControlManager.openBluetoothControls(this)
+        }
+        sectionButton(wireless, "Mobile data settings") { try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {} }
         val bluetoothCard = card(network)
         heading(bluetoothCard, "Bluetooth devices", "Paired devices are listed here. Android 10 often does not share accessory battery percentages.")
         val bluetoothList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -753,7 +797,11 @@ class MainActivity : Activity() {
             } else musicInfo.text = "No active music session."
         }
         sectionButton(musicCard, "Preview current track") { activeMusicController() }
-        sectionButton(musicCard, "Enable music access") {
+        val musicAccessGranted = try {
+            getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(
+                ComponentName(this, MusicSessionNotificationListener::class.java))
+        } catch (_: Exception) { false }
+        settingSwitch(musicCard, "Music control access", "Allow Abbie to control active music sessions", musicAccessGranted) {
             try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             catch (_: Exception) { musicInfo.text = "Settings → Notifications → Notification access → enable Abbie." }
         }
@@ -779,7 +827,10 @@ class MainActivity : Activity() {
         }
         refreshLock()
         sectionButton(lock, "Set PIN / password securely") { showUnlockCredentialDialog(); refreshLock() }
-        sectionButton(lock, "Enable Abbie accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        settingSwitch(lock, "Abbie accessibility", "Optional access for supported accessibility actions",
+            LockCredentialStore.isAccessibilityEnabled(this)) {
+            try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) {}
+        }
         sectionButton(lock, "Request normal Android unlock") {
             PhoneControlManager.requestUnlock(this) { message -> lockStatus.text = message; speak(message); refreshLock() }
         }
@@ -813,11 +864,35 @@ class MainActivity : Activity() {
         val themeCard = card(settings)
         heading(themeCard, "Personalise Abbie", "Choose the look you love.")
         listOf("professional" to "Clean & bright", "dark" to "Modern purple", "futuristic" to "Futuristic cyan", "samsung" to "Samsung One UI").forEach { choice ->
-            sectionButton(themeCard, (if (selectedTheme == choice.first) "✓  " else "") + choice.second) {
-                selectedTheme = choice.first
-                getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
-                render()
+            val selected = selectedTheme == choice.first
+            val themeRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(if (selected) uiColor("tile") else uiColor("surface"))
+                    cornerRadius = dp(13).toFloat()
+                    setStroke(dp(1), if (selected) uiColor("accent") else uiColor("border"))
+                }
+                setOnClickListener {
+                    selectedTheme = choice.first
+                    getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
+                    render()
+                }
             }
+            themeRow.addView(TextView(this).apply {
+                text = if (selected) "●" else "○"
+                textSize = 18f
+                setTextColor(uiColor("accent"))
+                setPadding(0, 0, dp(12), 0)
+            })
+            themeRow.addView(TextView(this).apply {
+                text = choice.second
+                textSize = 13f
+                setTextColor(uiColor("text"))
+                setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            themeCard.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
         val permissions = card(settings)
         heading(permissions, "Permissions & capabilities", "Abbie asks only when a feature needs access.")
@@ -844,8 +919,22 @@ class MainActivity : Activity() {
                 setTextColor(uiColor("muted"))
                 setPadding(0, dp(3), 0, dp(5))
             })
-            if (capability.state != CapabilityRegistry.State.GRANTED && capability.state != CapabilityRegistry.State.NOT_IMPLEMENTED) {
-                row.addView(actionButton(capability.actionLabel) { openCapability(capability) })
+            if (capability.state != CapabilityRegistry.State.NOT_IMPLEMENTED) {
+                val capabilitySwitch = Switch(this).apply {
+                    showText = false
+                    isChecked = capability.state == CapabilityRegistry.State.GRANTED
+                    isEnabled = capability.state != CapabilityRegistry.State.GRANTED
+                    if (Build.VERSION.SDK_INT >= 21) {
+                        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+                        thumbTintList = ColorStateList(states, intArrayOf(uiColor("accent"), 0xFF9AA3B2.toInt()))
+                        trackTintList = ColorStateList(states, intArrayOf(0x558B79E8, 0x559AA3B2))
+                    }
+                    setOnClickListener { openCapability(capability); isChecked = capability.state == CapabilityRegistry.State.GRANTED }
+                }
+                row.addView(capabilitySwitch, LinearLayout.LayoutParams(dp(56), dp(42)))
+                if (capability.state != CapabilityRegistry.State.GRANTED) {
+                    row.addView(actionButton(capability.actionLabel) { openCapability(capability) })
+                }
             }
             permissions.addView(row)
         }
