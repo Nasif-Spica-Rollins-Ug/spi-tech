@@ -11,6 +11,16 @@ import java.util.Locale
  * unlock the phone whenever the screen is locked.
  */
 class LockScreenAccessibilityService : AccessibilityService() {
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        activeService = this
+    }
+
+    override fun onDestroy() {
+        if (activeService === this) activeService = null
+        super.onDestroy()
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val keyguard = getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
@@ -102,4 +112,15 @@ class LockScreenAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() { }
+
+    companion object {
+        @Volatile private var activeService: LockScreenAccessibilityService? = null
+
+        /** Locks the screen through Android's documented Accessibility global action. */
+        fun lockNow(): Boolean {
+            if (android.os.Build.VERSION.SDK_INT < 28) return false
+            return try { activeService?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) == true }
+            catch (_: Exception) { false }
+        }
+    }
 }
