@@ -33,6 +33,7 @@ import android.media.RingtoneManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -1868,34 +1869,29 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                         .build()
                     if (manager.requestAudioFocus(request!!) != android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return@execute
                 }
-                if (AbbieVoiceEngine.isReady()) {
-                    AbbieVoiceEngine.speak(message)
+                val engine = fallbackTts ?: run {
                     request?.let { manager?.abandonAudioFocusRequest(it) }
-                } else {
-                    val engine = fallbackTts ?: run {
-                        request?.let { manager?.abandonAudioFocusRequest(it) }
-                        return@execute
-                    }
-                    engine.setAudioAttributes(attrs)
-                    val focusManager = manager
-                    val focus = request
-                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        private fun releaseFocus() {
-                            try { focus?.let { focusManager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
-                        }
-                        override fun onStart(utteranceId: String?) {}
-                        override fun onDone(utteranceId: String?) { releaseFocus() }
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) { releaseFocus() }
-                        override fun onError(utteranceId: String?, errorCode: Int) { releaseFocus() }
-                        override fun onStop(utteranceId: String?, interrupted: Boolean) { releaseFocus() }
-                    })
-                    val volume = android.os.Bundle().apply {
-                        putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
-                    }
-                    val result = engine.speak(message, TextToSpeech.QUEUE_ADD, volume, "abbie_event_" + System.currentTimeMillis())
-                    if (result == TextToSpeech.ERROR) request?.let { manager?.abandonAudioFocusRequest(it) }
+                    return@execute
                 }
+                engine.setAudioAttributes(attrs)
+                val focusManager = manager
+                val focus = request
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    private fun releaseFocus() {
+                        try { focus?.let { focusManager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
+                    }
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) { releaseFocus() }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { releaseFocus() }
+                    override fun onError(utteranceId: String?, errorCode: Int) { releaseFocus() }
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) { releaseFocus() }
+                })
+                val volume = android.os.Bundle().apply {
+                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+                }
+                val result = engine.speak(message, TextToSpeech.QUEUE_ADD, volume, "abbie_event_" + System.currentTimeMillis())
+                if (result == TextToSpeech.ERROR) request?.let { manager?.abandonAudioFocusRequest(it) }
             } catch (_: Throwable) {
                 try { request?.let { manager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
             }
