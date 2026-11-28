@@ -732,8 +732,13 @@ class MainActivity : Activity() {
         addMediaButton("⏭ Next") { it.transportControls.skipToNext() }
         sectionButton(musicCard, "Repeat all tracks") {
             val controller = activeMusicController()
-            if (controller != null && Build.VERSION.SDK_INT >= 26) controller.transportControls.setRepeatMode(PlaybackState.REPEAT_MODE_ALL)
-            else musicInfo.text = "No active player, or this player does not support repeat."
+            if (controller != null) {
+                try {
+                    controller.transportControls.sendCustomAction("android.media.action.SET_REPEAT_MODE",
+                        android.os.Bundle().apply { putInt("android.media.extra.REPEAT_MODE", 2) })
+                    musicInfo.text = "Repeat-all request sent. The music player must support this optional media action."
+                } catch (_: Exception) { musicInfo.text = "This player does not expose repeat control to Abbie." }
+            } else musicInfo.text = "No active music session."
         }
         sectionButton(musicCard, "Preview current track") { activeMusicController() }
         sectionButton(musicCard, "Enable music access") {
@@ -1090,6 +1095,14 @@ class MainActivity : Activity() {
             val sessions = manager.getActiveSessions(ComponentName(this, MusicSessionNotificationListener::class.java))
             val controller = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
             if (controller == null) {
+                if (command == "play") {
+                    try {
+                        PhoneControlManager.openMusic(this)
+                        voiceStatus.text = "Opening your music player and requesting resume of the last track…"
+                        mainHandler.postDelayed({ controlMusic("play") }, 1400)
+                        return
+                    } catch (_: Exception) { }
+                }
                 voiceStatus.text = "No active music player. Enable Abbie's notification access and start a track in your player."
                 speak("I cannot see an active music player yet.")
                 return
@@ -1098,8 +1111,8 @@ class MainActivity : Activity() {
                 "play" -> controller.transportControls.play()
                 "pause" -> controller.transportControls.pause()
                 "next" -> controller.transportControls.skipToNext()
-                "repeat" -> if (Build.VERSION.SDK_INT >= 26) controller.transportControls.setRepeatMode(PlaybackState.REPEAT_MODE_ALL)
-                    else throw IllegalStateException("Repeat mode is not supported here.")
+                "repeat" -> controller.transportControls.sendCustomAction("android.media.action.SET_REPEAT_MODE",
+                    android.os.Bundle().apply { putInt("android.media.extra.REPEAT_MODE", 2) })
                 "preview" -> {
                     val title = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Unknown track"
                     val artist = controller.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
