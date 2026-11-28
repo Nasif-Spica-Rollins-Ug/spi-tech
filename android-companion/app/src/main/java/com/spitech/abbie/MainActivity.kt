@@ -1183,6 +1183,71 @@ class MainActivity : Activity() {
         val command = spoken.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
             .removePrefix("abbie ").trim()
         when {
+            command.startsWith("call ") -> {
+                if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
+                    voiceStatus.text = "Please allow Contacts access, then repeat the call command."
+                } else {
+                    val result = PhoneActionExecutor.execute(this, "call_contact", command.removePrefix("call ").trim())
+                    voiceStatus.text = result.second
+                    speak(result.second)
+                }
+            }
+            command.startsWith("open app ") -> {
+                val result = PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open app ").trim())
+                voiceStatus.text = result.second
+                speak(result.second)
+            }
+            command.startsWith("open ") && command.removePrefix("open ").isNotBlank() &&
+                !command.contains("settings") && !command.contains("music") -> {
+                val result = PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open ").trim())
+                voiceStatus.text = result.second
+                speak(result.second)
+            }
+            command.contains("flashlight on") || command.contains("torch on") || command == "turn on the light" ||
+                command.contains("flashlight off") || command.contains("torch off") || command == "turn off the light" -> {
+                if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+                    voiceStatus.text = "Please allow Camera access, then repeat the flashlight command."
+                } else {
+                    val enabled = command.contains("on") || command.contains("turn on")
+                    val result = PhoneActionExecutor.execute(this, if (enabled) "flashlight_on" else "flashlight_off")
+                    voiceStatus.text = result.second
+                    speak(result.second)
+                }
+            }
+            command.startsWith("set alarm") || command.startsWith("alarm for") -> {
+                val result = PhoneActionExecutor.execute(this, "set_alarm", command)
+                voiceStatus.text = result.second
+                speak(result.second)
+            }
+            command.startsWith("set timer") || command.startsWith("timer for") -> {
+                val result = PhoneActionExecutor.execute(this, "set_timer", command)
+                voiceStatus.text = result.second
+                speak(result.second)
+            }
+            command.contains("battery status") || command == "battery" || command.contains("how much battery") -> {
+                val battery = PhoneControlManager.batterySnapshot(this)
+                val reply = if (battery.percent >= 0) "Battery is at " + battery.percent + " percent. " +
+                    (if (battery.charging) "I'm charging." else "I'm running on battery.") else "I can't read the battery level right now."
+                voiceStatus.text = reply
+                speak(reply)
+            }
+            command == "what time is it" || command == "time" -> {
+                val reply = "It's " + java.text.SimpleDateFormat("h:mm a", Locale.getDefault()).format(java.util.Date()) + "."
+                voiceStatus.text = reply
+                speak(reply)
+            }
+            command == "what is the date" || command == "date" || command == "what day is it" -> {
+                val reply = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(java.util.Date())
+                voiceStatus.text = reply
+                speak(reply)
+            }
+            command.contains("open camera") || command == "camera" -> {
+                val result = PhoneActionExecutor.execute(this, "open_camera")
+                voiceStatus.text = result.second
+                speak(result.second)
+            }
             command.contains("play music") || command == "music" || command == "play" -> controlMusic("play")
             command.contains("pause music") || command == "pause" -> controlMusic("pause")
             command.contains("next song") || command.contains("next track") || command == "next" -> controlMusic("next")
