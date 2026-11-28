@@ -496,6 +496,42 @@ class MainActivity : Activity() {
         val command = spoken.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
             .removePrefix("abbie ").trim()
         when {
+            command.contains("play music") || command == "music" -> {
+                try {
+                    PhoneControlManager.openMusic(this)
+                    voiceStatus.text = "Opening your music player. Choose a track if nothing is already playing."
+                    speak("Opening your music player.")
+                } catch (error: Exception) {
+                    voiceStatus.text = "I couldn't open a music player: ${error.message ?: "not available"}"
+                    speak("I couldn't find a music player.")
+                }
+            }
+            command.contains("turn on wifi") || command.contains("open wifi") || command == "wifi" -> {
+                try {
+                    PhoneControlManager.openWifiControls(this)
+                    voiceStatus.text = "Opening Android's internet controls. You may need to confirm Wi-Fi there."
+                    speak("Opening Wi-Fi controls.")
+                } catch (_: Exception) { speak("I couldn't open Wi-Fi settings.") }
+            }
+            command.contains("turn on bluetooth") || command.contains("enable bluetooth") -> {
+                if (PhoneControlManager.requestBluetoothOn(this)) {
+                    voiceStatus.text = "Android is asking you to confirm Bluetooth."
+                    speak("Please confirm Bluetooth.")
+                } else {
+                    PhoneControlManager.openBluetoothControls(this)
+                    speak("Opening Bluetooth settings.")
+                }
+            }
+            command.contains("turn off bluetooth") || command.contains("disable bluetooth") -> {
+                PhoneControlManager.openBluetoothControls(this)
+                voiceStatus.text = "Android's Bluetooth settings are open. Turn Bluetooth off there."
+                speak("Opening Bluetooth settings.")
+            }
+            command.contains("mobile data") || command.contains("cellular data") -> {
+                PhoneControlManager.openMobileDataControls(this)
+                voiceStatus.text = "Opening mobile network settings. Android controls the data switch."
+                speak("Opening mobile network settings.")
+            }
             command.contains("where is my phone") || command.contains("find my phone") || command.contains("ring my phone") || command == "phone" -> {
                 voiceStatus.text = "Phone finder is ringing this phone."
                 speak("I'm right here. Your phone is ringing.")
