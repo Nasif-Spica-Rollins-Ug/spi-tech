@@ -119,7 +119,7 @@ class LockScreenAccessibilityService : AccessibilityService() {
         /** Locks the screen through Android's documented Accessibility global action. */
         fun lockNow(): Boolean {
             if (android.os.Build.VERSION.SDK_INT < 28) return false
-            return try { activeService?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) == true }
+            return try { activeService?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) == true }
             catch (_: Exception) { false }
         }
     }
