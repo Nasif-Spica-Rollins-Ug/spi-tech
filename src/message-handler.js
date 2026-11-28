@@ -52,7 +52,7 @@ import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 import { getLiveNewsContext } from './world-news.js';
-import { confirmDevicePairing, createPhoneStatusCommand, getPhoneStatusCommandResult } from './device-gateway.js';
+import { confirmDevicePairing, createPhoneStatusCommand, getPhoneStatusCommandResult, queuePhoneActionCommand } from './device-gateway.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 
@@ -407,6 +407,39 @@ export async function handleMessage(sock, message) {
         return;
       }
 
+      const phoneActionMatch = ownerCommandText.match(/^phone\\s+(ring|find|stop|volume\\s+up|volume\\s+down|mute|unmute|settings|music)$/i);
+      if (phoneActionMatch) {
+        const requested = phoneActionMatch[1].toLowerCase().replace(/\\s+/g, ' ');
+        const action = ({
+          ring: 'ring_phone', find: 'ring_phone', stop: 'stop_ring',
+          'volume up': 'volume_up', 'volume down': 'volume_down',
+          mute: 'volume_mute', unmute: 'volume_unmute',
+          settings: 'open_settings', music: 'open_music'
+        })[requested];
+        try {
+          const commandId = await queuePhoneActionCommand(action);
+          if (!commandId) {
+            await sock.sendMessage(replyJid, { text: 'No active paired Abbie phone is registered. Open Abbie Companion and pair this phone first.' });
+            return;
+          }
+          await sock.sendMessage(replyJid, { text: 'Sending that command to Abbie’s phone…' });
+          for (let attempt = 0; attempt < 20; attempt += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            const command = await getPhoneStatusCommandResult(commandId);
+            if ((command?.status === 'completed' || command?.status === 'failed') && command.result) {
+              await sock.sendMessage(replyJid, { text: command.result.message || (command.result.success ? 'Done.' : 'Abbie could not complete that action.') });
+              return;
+            }
+            if (command?.status === 'expired') break;
+          }
+          await sock.sendMessage(replyJid, { text: 'Abbie has not reported back yet. The phone may be offline or its background service may be stopped.' });
+        } catch (error) {
+          console.error('Abbie remote phone action failed:', error.message);
+          await sock.sendMessage(replyJid, { text: 'I could not send that phone command right now. Please try again shortly.' });
+        }
+        return;
+      }
+
       if (/^(phone-status|battery|battery-status)$/i.test(ownerCommandText)) {
         try {
           const commandId = await createPhoneStatusCommand();
@@ -414,7 +447,7 @@ export async function handleMessage(sock, message) {
             await sock.sendMessage(replyJid, { text: 'No active paired phone is registered. Open Abbie Companion and pair this phone first.' });
             return;
           }
-          await sock.sendMessage(replyJid, { text: 'Checking your phone now. Keep Abbie Companion open on your phone for a few seconds…' });
+          await sock.sendMessage(replyJid, { text: 'Checking your phone now. Abbie must be paired and her remote-control service running…' });
           for (let attempt = 0; attempt < 18; attempt += 1) {
             await new Promise((resolve) => setTimeout(resolve, 2500));
             const command = await getPhoneStatusCommandResult(commandId);
@@ -430,7 +463,7 @@ export async function handleMessage(sock, message) {
             }
             if (command?.status === 'failed' || command?.status === 'expired') break;
           }
-          await sock.sendMessage(replyJid, { text: 'I could not get a response yet. Please open Abbie Companion, leave it on screen, then send !phone-status again.' });
+          await sock.sendMessage(replyJid, { text: 'I could not get a response yet. Check that Abbie Companion is paired and its remote-control notification is active, then try again.' });
         } catch (error) {
           console.error('Abbie phone status request failed:', error.message);
           await sock.sendMessage(replyJid, { text: 'I could not check your phone right now. Please try again shortly.' });

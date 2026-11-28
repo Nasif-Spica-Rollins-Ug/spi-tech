@@ -67,14 +67,18 @@ async function ensureTables(db) {
         CREATE TABLE IF NOT EXISTS public.spi_tech_device_commands (
           id text PRIMARY KEY,
           device_id text NOT NULL REFERENCES public.spi_tech_android_devices(id),
-          command text NOT NULL CHECK (command IN ('phone_status')),
+          command text NOT NULL CHECK (command IN ('phone_status','phone_action')),
           status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','claimed','completed','failed','expired')),
           result jsonb,
+          payload jsonb,
           created_at timestamptz NOT NULL DEFAULT now(),
           expires_at timestamptz NOT NULL,
           completed_at timestamptz
         )
       `);
+      await db.query(`ALTER TABLE public.spi_tech_device_commands ADD COLUMN IF NOT EXISTS payload jsonb`);
+      await db.query(`ALTER TABLE public.spi_tech_device_commands DROP CONSTRAINT IF EXISTS spi_tech_device_commands_command_check`);
+      await db.query(`ALTER TABLE public.spi_tech_device_commands ADD CONSTRAINT spi_tech_device_commands_command_check CHECK (command IN ('phone_status','phone_action'))`);
     })().catch((error) => {
       tablesReady = null;
       throw error;
@@ -155,7 +159,7 @@ export function registerDeviceGateway(app) {
           WHERE device_id = $1 AND status = 'pending' AND expires_at > now()
           ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED
         )
-        RETURNING id, command
+        RETURNING id, command, payload
       `, [auth.deviceId]);
       await db.query('UPDATE public.spi_tech_android_devices SET last_seen_at = now() WHERE id = $1', [auth.deviceId]);
       return res.json({ command: result.rows[0] || null });
@@ -170,24 +174,42 @@ export function registerDeviceGateway(app) {
       const body = JSON.stringify(req.body || {});
       const auth = await authenticateDeviceRequest(req, 'POST', '/api/device/commands/result', body);
       if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
-      const { commandId, batteryPercent, charging, connected, networkType } = req.body || {};
-      if (typeof commandId !== 'string' || !/^abbiecmd_[a-f0-9]{24}$/.test(commandId)
-        || !Number.isInteger(batteryPercent) || batteryPercent < 0 || batteryPercent > 100
-        || typeof charging !== 'boolean' || typeof connected !== 'boolean'
-        || !['wifi','mobile','none','other'].includes(networkType)) {
-        return res.status(400).json({ error: 'Invalid phone status result.' });
+      const { commandId } = req.body || {};
+      if (typeof commandId !== 'string' || !/^abbiecmd_[a-f0-9]{24}$/.test(commandId)) {
+        return res.status(400).json({ error: 'Invalid phone command result.' });
       }
       const db = database();
       await ensureTables(db);
+      const pending = await db.query(
+        'SELECT command FROM public.spi_tech_device_commands WHERE id = $1 AND device_id = $2 AND status = \'claimed\' AND expires_at > now()',
+        [commandId, auth.deviceId]
+      );
+      const commandType = pending.rows[0]?.command;
+      if (!commandType) return res.status(404).json({ error: 'Command not found or expired.' });
+      let resultData;
+      if (commandType === 'phone_status') {
+        const { batteryPercent, charging, connected, networkType } = req.body || {};
+        if (!Number.isInteger(batteryPercent) || batteryPercent < 0 || batteryPercent > 100
+          || typeof charging !== 'boolean' || typeof connected !== 'boolean'
+          || !['wifi','mobile','none','other'].includes(networkType)) {
+          return res.status(400).json({ error: 'Invalid phone status result.' });
+        }
+        resultData = { batteryPercent, charging, connected, networkType };
+      } else {
+        const { success, message } = req.body || {};
+        if (typeof success !== 'boolean' || typeof message !== 'string' || message.length > 240) {
+          return res.status(400).json({ error: 'Invalid phone action result.' });
+        }
+        resultData = { success, message };
+      }
       const result = await db.query(`
         UPDATE public.spi_tech_device_commands
-        SET status = 'completed',
+        SET status = $4,
             result = $3::jsonb,
             completed_at = now()
-        WHERE id = $1 AND device_id = $2 AND command = 'phone_status'
-          AND status = 'claimed' AND expires_at > now()
+        WHERE id = $1 AND device_id = $2 AND status = 'claimed' AND expires_at > now()
         RETURNING id
-      `, [commandId, auth.deviceId, JSON.stringify({ batteryPercent, charging, connected, networkType })]);
+      `, [commandId, auth.deviceId, JSON.stringify(resultData), commandType === 'phone_status' || resultData.success ? 'completed' : 'failed']);
       if (!result.rowCount) return res.status(404).json({ error: 'Command not found or expired.' });
       await db.query('UPDATE public.spi_tech_android_devices SET last_seen_at = now() WHERE id = $1', [auth.deviceId]);
       return res.json({ accepted: true });
@@ -238,6 +260,24 @@ export async function createPhoneStatusCommand() {
     LIMIT 1
     RETURNING id
   `, [id]);
+  return result.rowCount ? id : null;
+}
+
+export async function queuePhoneActionCommand(action) {
+  const allowed = new Set(['ring_phone','stop_ring','volume_up','volume_down','volume_mute','volume_unmute','open_settings','open_music']);
+  if (!allowed.has(action)) return null;
+  const db = database();
+  await ensureTables(db);
+  const id = 'abbiecmd_' + randomBytes(12).toString('hex');
+  const result = await db.query(`
+    INSERT INTO public.spi_tech_device_commands (id, device_id, command, payload, expires_at)
+    SELECT $1, id, 'phone_action', $2::jsonb, now() + interval '90 seconds'
+    FROM public.spi_tech_android_devices
+    WHERE revoked_at IS NULL
+    ORDER BY created_at DESC
+    LIMIT 1
+    RETURNING id
+  `, [id, JSON.stringify({ action })]);
   return result.rowCount ? id : null;
 }
 

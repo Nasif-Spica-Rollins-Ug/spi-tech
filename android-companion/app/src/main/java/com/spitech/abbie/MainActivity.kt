@@ -97,7 +97,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::status.isInitialized) render()
-        if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) mainHandler.post(commandPoll)
+        if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
         if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             pairingStatus.text = if (deviceId == null) {
@@ -1313,7 +1313,7 @@ class MainActivity : Activity() {
                             mainHandler.post {
                                 pairingStatus.text = "Phone successfully paired. Device ID: $deviceId"
                                 pairButton.isEnabled = false
-                                mainHandler.post(commandPoll)
+                                startRemoteCommandService()
                             }
                             paired = true
                             pairingInProgress = false
@@ -1347,6 +1347,12 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun startRemoteCommandService() {
+        val intent = Intent(this, RemoteCommandService::class.java).setAction(RemoteCommandService.ACTION_START)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        if (::deviceCommandStatus.isInitialized) deviceCommandStatus.text = "Remote control service requested. Check its notification."
     }
 
     private fun pollForCommands() {

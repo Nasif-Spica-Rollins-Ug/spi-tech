@@ -151,7 +151,30 @@ class WakeWordService : Service(), RecognitionListener {
                     }
                 }
             }
-            else -> speak("I'm listening, but I can only find this phone and try an unlock request so far.")
+            command.contains("volume up") || command.contains("increase volume") || command.contains("turn it up") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
+                speak("Volume up.")
+            }
+            command.contains("volume down") || command.contains("lower volume") || command.contains("turn it down") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
+                speak("Volume down.")
+            }
+            command.contains("mute") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, android.media.AudioManager.FLAG_SHOW_UI)
+                speak("Muted.")
+            }
+            command.contains("open settings") || command == "settings" -> {
+                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                speak("Opening settings.")
+            }
+            command.contains("open music") || command == "music" -> {
+                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                speak("Opening music.")
+            }
+            else -> speak("I didn't recognize that command. Try find my phone, stop, volume up or down, mute, open settings, or open music.")
         }
     }
 
