@@ -110,6 +110,28 @@ class RemoteCommandService : Service() {
 
     private fun runAction(action: String): Pair<Boolean, String> = try {
         when (action) {
+            "lock_screen" -> {
+                if (LockScreenAccessibilityService.lockNow()) true to "Phone locked."
+                else false to "Enable Abbie's Accessibility service to allow screen locking."
+            }
+            "unlock_screen" -> {
+                if (!LockCredentialStore.hasCredential(this)) false to "No unlock PIN/password is saved on this phone."
+                else if (!LockCredentialStore.isAccessibilityEnabled(this)) false to "Enable Abbie's lock-screen Accessibility service first."
+                else {
+                    LockCredentialStore.requestUnlock(this)
+                    val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
+                    try {
+                        val wakeLock = power.newWakeLock(
+                            android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                            "Abbie:RemoteUnlock"
+                        )
+                        wakeLock.acquire(5000L)
+                        true to "One-shot unlock requested. Android still validates the saved credential."
+                    } catch (_: Exception) {
+                        false to "Unlock request prepared, but Android would not wake the screen."
+                    }
+                }
+            }
             "ring_phone" -> {
                 if (ringtone?.isPlaying != true) {
                     val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
