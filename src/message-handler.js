@@ -52,7 +52,7 @@ import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 import { getLiveNewsContext } from './world-news.js';
-import { confirmDevicePairing } from './device-gateway.js';
+import { confirmDevicePairing, createPhoneStatusCommand, getPhoneStatusCommandResult } from './device-gateway.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 
@@ -403,6 +403,37 @@ export async function handleMessage(sock, message) {
         } catch (error) {
           console.error('Abbie Android pairing confirmation failed:', error.message);
           await sock.sendMessage(replyJid, { text: 'I could not complete phone pairing because the secure device service is temporarily unavailable. Please try again later.' });
+        }
+        return;
+      }
+
+      if (/^(phone-status|battery|battery-status)$/i.test(ownerCommandText)) {
+        try {
+          const commandId = await createPhoneStatusCommand();
+          if (!commandId) {
+            await sock.sendMessage(replyJid, { text: 'No active paired phone is registered. Open Abbie Companion and pair this phone first.' });
+            return;
+          }
+          await sock.sendMessage(replyJid, { text: 'Checking your phone now. Keep Abbie Companion open on your phone for a few seconds…' });
+          for (let attempt = 0; attempt < 18; attempt += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 2500));
+            const command = await getPhoneStatusCommandResult(commandId);
+            if (command?.status === 'completed' && command.result) {
+              const data = command.result;
+              const network = data.connected
+                ? (data.networkType === 'mobile' ? 'mobile data' : data.networkType)
+                : 'offline';
+              await sock.sendMessage(replyJid, {
+                text: `Your phone status 📱\\nBattery: ${data.batteryPercent}% (${data.charging ? 'charging' : 'not charging'})\\nNetwork: ${network}\\nConnection: ${data.connected ? 'connected' : 'not connected'}`
+              });
+              return;
+            }
+            if (command?.status === 'failed' || command?.status === 'expired') break;
+          }
+          await sock.sendMessage(replyJid, { text: 'I could not get a response yet. Please open Abbie Companion, leave it on screen, then send !phone-status again.' });
+        } catch (error) {
+          console.error('Abbie phone status request failed:', error.message);
+          await sock.sendMessage(replyJid, { text: 'I could not check your phone right now. Please try again shortly.' });
         }
         return;
       }
