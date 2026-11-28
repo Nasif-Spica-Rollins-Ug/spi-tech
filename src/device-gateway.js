@@ -205,7 +205,7 @@ async function authenticateDeviceRequest(req, method, path, body) {
   const timestamp = String(req.headers['x-device-timestamp'] || '');
   const nonce = String(req.headers['x-device-nonce'] || '');
   const signature = String(req.headers['x-device-signature'] || '');
-  if (!/^abbie_[a-f0-9]{24}$/.test(deviceId) || !/^\\d{13}$/.test(timestamp)
+  if (!/^abbie_[a-f0-9]{24}$/.test(deviceId) || !/^\d{13}$/.test(timestamp)
     || !/^[a-f0-9]{32}$/.test(nonce) || !/^[A-Za-z0-9+/=]+$/.test(signature)) {
     return { ok: false, status: 401, error: 'Invalid device authentication.' };
   }
@@ -217,7 +217,7 @@ async function authenticateDeviceRequest(req, method, path, body) {
   await ensureTables(db);
   const found = await db.query('SELECT public_key_pem FROM public.spi_tech_android_devices WHERE id = $1 AND revoked_at IS NULL', [deviceId]);
   if (!found.rows[0]) return { ok: false, status: 401, error: 'Device is not paired or has been revoked.' };
-  const canonical = [deviceId, timestamp, nonce, method, path, digest(body)].join('\\n');
+  const canonical = [deviceId, timestamp, nonce, method, path, digest(body)].join('\n');
   let valid = false;
   try { valid = verify('sha256', Buffer.from(canonical), found.rows[0].public_key_pem, Buffer.from(signature, 'base64')); } catch {}
   if (!valid) return { ok: false, status: 401, error: 'Device signature is invalid.' };
