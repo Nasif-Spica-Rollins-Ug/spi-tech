@@ -1,19 +1,39 @@
 package com.spitech.abbie
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.app.Activity
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var pairingStatus: TextView
+    private lateinit var pairButton: Button
+    @Volatile private var pairingInProgress = false
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -23,6 +43,20 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::status.isInitialized) refreshStatus()
+        if (::pairingStatus.isInitialized && !pairingInProgress) {
+            val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
+            pairingStatus.text = if (deviceId == null) {
+                "Phone pairing: not paired"
+            } else {
+                "Phone pairing: paired ($deviceId)"
+            }
+            pairButton.isEnabled = deviceId == null
+        }
+    }
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        super.onDestroy()
     }
 
     private fun render() {
@@ -41,6 +75,15 @@ class MainActivity : Activity() {
         })
         status = TextView(this).apply { textSize = 14f }
         root.addView(status)
+
+        pairingStatus = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 20, 0, 8)
+        }
+        root.addView(pairingStatus)
+        pairButton = actionButton("Pair this phone") { beginPairing() }
+        root.addView(pairButton)
+
         root.addView(actionButton("Grant location access") {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), REQUEST_LOCATION)
         })
@@ -63,16 +106,148 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
         root.addView(TextView(this).apply {
-            text = "Remote pairing is not enabled in this foundation build. No phone data is uploaded. Secure pairing and the approval gateway will be added before remote actions are activated."
+            text = "Pairing only registers this phone's public key. It does not grant remote access or upload contacts, messages, photos, location, or microphone data. Remote commands will remain unavailable until a later update."
             textSize = 13f
             setPadding(0, 24, 0, 0)
         })
         setContentView(root)
         refreshStatus()
+        val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
+        pairingStatus.text = if (deviceId == null) "Phone pairing: not paired" else "Phone pairing: paired ($deviceId)"
+        pairButton.isEnabled = deviceId == null
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
         Button(this).apply { text = label; setOnClickListener { action() } }
+
+    private fun beginPairing() {
+        if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) return
+        pairingInProgress = true
+        pairButton.isEnabled = false
+        pairingStatus.text = "Preparing secure pairing…"
+        worker.execute {
+            try {
+                val keyPair = getOrCreateDeviceKeyPair()
+                val publicKey = Base64.getEncoder().encodeToString(keyPair.public.encoded)
+                val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+                val started = postJson(
+                    "/api/device/pair/start",
+                    JSONObject().put("publicKey", publicKey).put("deviceName", deviceName)
+                )
+                val requestId = started.getString("requestId")
+                val code = started.getString("code")
+                mainHandler.post {
+                    pairingStatus.text = "Pairing code: $code\nSend this from your owner WhatsApp chat:\n!pair-device $code\nWaiting for confirmation…"
+                }
+                var paired = false
+                var expired = false
+                for (attempt in 0 until 60) {
+                    Thread.sleep(5000)
+                    val result = getJson("/api/device/pair/status?requestId=$requestId")
+                    when (result.optString("status")) {
+                        "paired" -> {
+                            val deviceId = result.getString("deviceId")
+                            getPreferences(MODE_PRIVATE).edit().putString(PAIRED_DEVICE_ID, deviceId).apply()
+                            mainHandler.post {
+                                pairingStatus.text = "Phone successfully paired. Device ID: $deviceId"
+                                pairButton.isEnabled = false
+                            }
+                            paired = true
+                            pairingInProgress = false
+                            break
+                        }
+                        "expired" -> {
+                            expired = true
+                            pairingInProgress = false
+                            mainHandler.post {
+                                pairingStatus.text = "Pairing code expired. Tap Pair this phone to generate a new code."
+                                pairButton.isEnabled = true
+                            }
+                            break
+                        }
+                    }
+                }
+                if (!paired && !expired && !isFinishing) {
+                    pairingInProgress = false
+                    mainHandler.post {
+                        if (!getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) {
+                            pairingStatus.text = "Still waiting. Keep the app open and confirm the code in your owner WhatsApp chat."
+                            pairButton.isEnabled = true
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                pairingInProgress = false
+                mainHandler.post {
+                    pairingStatus.text = "Pairing failed: ${error.message ?: "network or security error"}"
+                    pairButton.isEnabled = true
+                }
+            }
+        }
+    }
+
+    private fun getOrCreateDeviceKeyPair(): KeyPair {
+        val alias = DEVICE_KEY_ALIAS
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (keyStore.containsAlias(alias)) {
+            val certificate = keyStore.getCertificate(alias)
+            val privateKey = keyStore.getKey(alias, null) as java.security.PrivateKey
+            return KeyPair(certificate.publicKey, privateKey)
+        }
+        val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+        generator.initialize(
+            KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+            )
+                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .build()
+        )
+        return generator.generateKeyPair()
+    }
+
+    private fun postJson(path: String, body: JSONObject): JSONObject {
+        val connection = (URL("$GATEWAY_BASE_URL$path").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15000
+            readTimeout = 15000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            return readResponse(connection)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun getJson(path: String): JSONObject {
+        val connection = (URL("$GATEWAY_BASE_URL$path").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 15000
+            readTimeout = 15000
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            return readResponse(connection)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readResponse(connection: HttpURLConnection): JSONObject {
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) {
+            val message = try { JSONObject(response).optString("error") } catch (_: Exception) { "" }
+            throw IOException(message.ifBlank { "Server returned HTTP $code" })
+        }
+        return JSONObject(response)
+    }
 
     private fun refreshStatus() {
         fun granted(permission: String) =
@@ -87,6 +262,9 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val GATEWAY_BASE_URL = "https://spi-tech-5c59.onrender.com"
+        private const val DEVICE_KEY_ALIAS = "abbie_device_identity_v1"
+        private const val PAIRED_DEVICE_ID = "paired_device_id"
         private const val REQUEST_LOCATION = 100
         private const val REQUEST_CONTACTS = 101
         private const val REQUEST_CAMERA = 102

@@ -10,6 +10,7 @@ import { closeStore, getBotSettings, updateBotSettings } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
 import { acquireWhatsAppInstanceLock } from './whatsapp-instance-lock.js';
 import { createOutgoingMessageCache } from './outgoing-message-cache.js';
+import { registerDeviceGateway, closeDeviceGateway } from './device-gateway.js';
 
 import {
   handleMessage,
@@ -114,6 +115,8 @@ app.get('/ready', (req, res) => {
   const ready = isConnected && Boolean(sock) && !shuttingDown;
   res.status(ready ? 200 : 503).json({ service: 'Spi_tech', ready, whatsapp: isConnected ? 'connected' : 'disconnected' });
 });
+
+registerDeviceGateway(app);
 
 registerDashboardRoutes(
   app,
@@ -623,7 +626,7 @@ async function shutdown(signal) {
     }
   }
   const closeServer = new Promise((resolve) => server.close(() => resolve()));
-  const closeTasks = [closeServer, closeStore()];
+  const closeTasks = [closeServer, closeStore(), closeDeviceGateway()];
   if (globalThis.spiTechSupabasePool) {
     const pool = globalThis.spiTechSupabasePool;
     globalThis.spiTechSupabasePool = null;

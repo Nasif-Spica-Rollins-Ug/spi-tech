@@ -52,6 +52,7 @@ import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 import { getLiveNewsContext } from './world-news.js';
+import { confirmDevicePairing } from './device-gateway.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 
@@ -384,7 +385,28 @@ export async function handleMessage(sock, message) {
         botPhone: jidKind(sock.user?.id),
         botLid: jidKind(sock.user?.lid)
       }));
-      const handled = await handleOwnerCommand(sock, replyJid, privateText.slice(prefix.length), prefix);
+      const ownerCommandText = privateText.slice(prefix.length).trim();
+      const pairingCommand = ownerCommandText.match(/^pair-device(?:\s+(.+))?$/i);
+      if (pairingCommand) {
+        const code = pairingCommand[1] || '';
+        if (!/^\d{8}$/.test(code)) {
+          await sock.sendMessage(replyJid, { text: 'To pair your Android phone, open Abbie Companion, tap Pair this phone, then send !pair-device followed by the 8-digit code shown in the app.' });
+          return;
+        }
+        try {
+          const pairing = await confirmDevicePairing(code);
+          await sock.sendMessage(replyJid, {
+            text: pairing.ok
+              ? `Phone paired successfully: ${pairing.deviceName}. Secure device identity: ${pairing.deviceId}. Remote actions are not enabled yet.`
+              : 'That pairing code is invalid or has expired. Generate a fresh code in Abbie Companion and try again.'
+          });
+        } catch (error) {
+          console.error('Abbie Android pairing confirmation failed:', error.message);
+          await sock.sendMessage(replyJid, { text: 'I could not complete phone pairing because the secure device service is temporarily unavailable. Please try again later.' });
+        }
+        return;
+      }
+      const handled = await handleOwnerCommand(sock, replyJid, ownerCommandText, prefix);
       if (handled) return;
       return sock.sendMessage(replyJid, { text: `Unknown owner command. Send ${prefix}help to see the control panel.` });
     }
