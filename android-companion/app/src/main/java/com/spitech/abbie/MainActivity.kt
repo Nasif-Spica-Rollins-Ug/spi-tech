@@ -168,9 +168,10 @@ class MainActivity : Activity() {
                 setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
                 background = GradientDrawable().apply {
                     setColor(uiColor("surface"))
-                    cornerRadius = dp(23).toFloat()
+                    cornerRadius = dp(25).toFloat()
                     setStroke(dp(1), uiColor("border"))
                 }
+                elevation = dp(2).toFloat()
             }
             val params = LinearLayout.LayoutParams(-1, -2)
             params.bottomMargin = dp(14)
@@ -302,7 +303,7 @@ class MainActivity : Activity() {
         val tabs = linkedMapOf(
             "home" to "Home",
             "voice" to "Abbie",
-            "battery" to "Battery",
+            "battery" to "Device",
             "data" to "Data",
             "network" to "Network",
             "phone" to "Phone",
@@ -310,7 +311,8 @@ class MainActivity : Activity() {
             "security" to "Security",
             "connection" to "Spi_tech",
             "activity" to "Activity",
-            "settings" to "Settings"
+            "settings" to "Settings",
+            "more" to "More"
         )
         if (!tabs.containsKey(selectedTab)) selectedTab = "home"
         val pages = linkedMapOf<String, LinearLayout>()
@@ -346,9 +348,9 @@ class MainActivity : Activity() {
 
         val home = pages["home"]!!
         val hero = accentPanel(home) {
-            addView(TextView(this@MainActivity).apply {
-                text = "🦋"
-                textSize = 38f
+            addView(AuraOrbView(this@MainActivity), LinearLayout.LayoutParams(dp(116), dp(116)).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(12)
             })
             addView(TextView(this@MainActivity).apply {
                 text = "Hey there! 👋"
@@ -390,8 +392,13 @@ class MainActivity : Activity() {
 
         val voice = pages["voice"]!!
         val voiceHero = accentPanel(voice) {
+            addView(AuraOrbView(this@MainActivity), LinearLayout.LayoutParams(dp(132), dp(132)).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(8)
+            })
             addView(TextView(this@MainActivity).apply {
                 text = "Your assistant"
+                gravity = android.view.Gravity.CENTER
                 textSize = 13f
                 setTextColor(0xFFEDE7FF.toInt())
             })
@@ -923,7 +930,7 @@ class MainActivity : Activity() {
         val settings = pages["settings"]!!
         val themeCard = card(settings)
         heading(themeCard, "Personalise Abbie", "Choose the look you love.")
-        listOf("professional" to "Clean & bright", "dark" to "Modern purple", "futuristic" to "Futuristic cyan", "samsung" to "Samsung One UI").forEach { choice ->
+        listOf("professional" to "Midnight premium", "dark" to "Modern purple", "futuristic" to "Futuristic cyan", "samsung" to "Samsung One UI").forEach { choice ->
             val selected = selectedTheme == choice.first
             val themeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1011,6 +1018,23 @@ class MainActivity : Activity() {
         heading(about, "About Abbie")
         note(about, "Your personal assistant companion, connected to Spi_tech. Some controls depend on Android permissions and system restrictions. Abbie will be honest when a feature is not yet available.")
 
+        val more = pages["more"]!!
+        heading(card(more), "Explore Abbie", "All tools, settings and companion features in one place.")
+        val moreTools = card(more)
+        tileRow(moreTools,
+            listOf(Triple("▥", "Data", "Usage & apps"), Triple("⌁", "Network", "Wi-Fi & Bluetooth")),
+            listOf({ selectedTab = "data"; render() }, { selectedTab = "network"; render() }))
+        tileRow(moreTools,
+            listOf(Triple("▣", "Phone", "Calls & tools"), Triple("♫", "Files", "Music & storage")),
+            listOf({ selectedTab = "phone"; render() }, { selectedTab = "files"; render() }))
+        tileRow(moreTools,
+            listOf(Triple("◇", "Security", "Lock screen"), Triple("◷", "Activity", "Access & status")),
+            listOf({ selectedTab = "security"; render() }, { selectedTab = "activity"; render() }))
+        tileRow(moreTools,
+            listOf(Triple("⚙", "Settings", "Appearance & access"), Triple("☁", "Spi_tech", "Cloud connection")),
+            listOf({ selectedTab = "settings"; render() }, { selectedTab = "connection"; render() }))
+        note(card(more), "Some features require Android permissions or system approval. Features marked unavailable are not silently treated as working.")
+
         root.addView(pages[selectedTab]!!)
         pages[selectedTab]!!.visibility = View.VISIBLE
         val shell = LinearLayout(this).apply {
@@ -1018,29 +1042,28 @@ class MainActivity : Activity() {
             setBackgroundColor(uiColor("background"))
         }
         shell.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
-        val navScroll = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            setBackgroundColor(uiColor("surface"))
-            elevation = dp(10).toFloat()
-        }
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(dp(9), dp(8), dp(9), dp(8))
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(5), dp(7), dp(5), dp(7))
+            background = GradientDrawable().apply {
+                setColor(uiColor("surface"))
+                setStroke(dp(1), uiColor("border"))
+                cornerRadius = dp(22).toFloat()
+            }
+            elevation = dp(12).toFloat()
         }
         val labels = mapOf(
-            "home" to "⌂", "voice" to "🎙", "battery" to "🔋",
-            "data" to "▥", "network" to "⌁", "phone" to "▣", "files" to "♫",
-            "security" to "🔐", "connection" to "☁",
-            "activity" to "◷", "settings" to "⚙"
+            "home" to "⌂", "voice" to "◉", "battery" to "◈",
+            "connection" to "⌁", "more" to "•••"
         )
-        tabs.forEach { entry ->
-            val key = entry.key
+        val primaryTabs = listOf("home", "voice", "battery", "connection", "more")
+        primaryTabs.forEach { key ->
             val selected = selectedTab == key
-            nav.addView(LinearLayout(this).apply {
+            val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setPadding(dp(12), dp(7), dp(12), dp(7))
+                setPadding(dp(4), dp(7), dp(4), dp(7))
                 background = GradientDrawable().apply {
                     setColor(if (selected) uiColor("tile") else Color.TRANSPARENT)
                     cornerRadius = dp(15).toFloat()
@@ -1048,13 +1071,13 @@ class MainActivity : Activity() {
                 }
                 addView(TextView(this@MainActivity).apply {
                     text = labels[key] ?: "•"
-                    textSize = 17f
+                    textSize = 19f
                     gravity = android.view.Gravity.CENTER
                     setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
                 })
                 addView(TextView(this@MainActivity).apply {
-                    text = entry.value
-                    textSize = 9f
+                    text = tabs[key] ?: key
+                    textSize = 10f
                     gravity = android.view.Gravity.CENTER
                     setPadding(0, dp(2), 0, 0)
                     setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
@@ -1065,10 +1088,16 @@ class MainActivity : Activity() {
                     getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
                     render()
                 }
-            }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(3), 0, dp(3), 0) })
+            }
+            nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                setMargins(dp(3), 0, dp(3), 0)
+            })
         }
-        navScroll.addView(nav)
-        shell.addView(navScroll, LinearLayout.LayoutParams(-1, -2))
+        shell.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
+            leftMargin = dp(10)
+            rightMargin = dp(10)
+            bottomMargin = dp(7)
+        })
         setContentView(shell)
         refreshStatus()
         val pairedId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
@@ -1566,7 +1595,7 @@ class MainActivity : Activity() {
             "dark" -> mapOf("background" to 0xFF101827.toInt(), "surface" to 0xFF1B2638.toInt(), "text" to 0xFFF3F5FA.toInt(), "muted" to 0xFFB0B9C9.toInt(), "accent" to 0xFF8B5CF6.toInt(), "border" to 0xFF344155.toInt(), "tile" to 0xFF26344A.toInt(), "heroStart" to 0xFF5B35C9.toInt(), "heroEnd" to 0xFF146C8B.toInt())
             "futuristic" -> mapOf("background" to 0xFF070B13.toInt(), "surface" to 0xFF111C2A.toInt(), "text" to 0xFFEAF7FF.toInt(), "muted" to 0xFF9DB6C8.toInt(), "accent" to 0xFF06B6D4.toInt(), "border" to 0xFF234052.toInt(), "tile" to 0xFF132A3A.toInt(), "heroStart" to 0xFF075985.toInt(), "heroEnd" to 0xFF7C3AED.toInt())
             "samsung" -> mapOf("background" to 0xFFF1F4FA.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF7654D6.toInt(), "border" to 0xFFE1E6F0.toInt(), "tile" to 0xFFEFF2FF.toInt(), "heroStart" to 0xFF3558CB.toInt(), "heroEnd" to 0xFF7698F8.toInt())
-            else -> mapOf("background" to 0xFFF5F7FB.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF7654D6.toInt(), "border" to 0xFFE2E8F0.toInt(), "tile" to 0xFFF1F0FF.toInt(), "heroStart" to 0xFF5930D0.toInt(), "heroEnd" to 0xFF20BFE0.toInt())
+            else -> mapOf("background" to 0xFF090D18.toInt(), "surface" to 0xFF121A2A.toInt(), "text" to 0xFFF4F3FF.toInt(), "muted" to 0xFFA5ADC3.toInt(), "accent" to 0xFF9B7BFF.toInt(), "border" to 0xFF29334A.toInt(), "tile" to 0xFF1A2440.toInt(), "heroStart" to 0xFF39236F.toInt(), "heroEnd" to 0xFF0E6178.toInt())
         }
         return colors[role] ?: Color.BLACK
     }
