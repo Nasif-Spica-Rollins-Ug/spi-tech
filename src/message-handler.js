@@ -496,7 +496,7 @@ export async function handleMessage(sock, message) {
           mute: 'volume_mute', unmute: 'volume_unmute',
           settings: 'open_settings', music: 'open_music',
           'flashlight on': 'flashlight_on', 'flashlight off': 'flashlight_off',
-          wifi: 'open_wifi_settings', bluetooth: 'open_bluetooth_settings', camera: 'open_camera'
+          wifi: 'open_wifi_settings', bluetooth: 'open_bluetooth_settings', 'mobile data': 'open_mobile_data_settings', camera: 'open_camera'
         })[requested];
         if (requested.startsWith('call ')) { action = 'call_contact'; value = requested.slice(5).trim(); }
         else if (requested.startsWith('app ')) { action = 'open_app'; value = requested.slice(4).trim(); }
