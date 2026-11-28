@@ -264,7 +264,7 @@ class MainActivity : Activity() {
                 if (Build.VERSION.SDK_INT >= 21) {
                     val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
                     thumbTintList = ColorStateList(states, intArrayOf(uiColor("accent"), 0xFF9AA3B2.toInt()))
-                    trackTintList = ColorStateList(states, intArrayOf((uiColor("accent") and 0x00FFFFFF) or 0x55000000, 0x559AA3B2))
+                    trackTintList = ColorStateList(states, intArrayOf((uiColor("accent") and 0x00FFFFFF) or 0x66000000, 0x559AA3B2))
                 }
                 setOnCheckedChangeListener { _, enabled -> onToggle(enabled) }
             }
@@ -929,7 +929,7 @@ class MainActivity : Activity() {
                     if (Build.VERSION.SDK_INT >= 21) {
                         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
                         thumbTintList = ColorStateList(states, intArrayOf(uiColor("accent"), 0xFF9AA3B2.toInt()))
-                        trackTintList = ColorStateList(states, intArrayOf(0x558B79E8, 0x559AA3B2))
+                        trackTintList = ColorStateList(states, intArrayOf((uiColor("accent") and 0x00FFFFFF) or 0x66000000, 0x559AA3B2))
                     }
                     setOnClickListener {
                         if (capability.state == CapabilityRegistry.State.GRANTED) {
@@ -966,33 +966,51 @@ class MainActivity : Activity() {
         val navScroll = android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(uiColor("surface"))
+            elevation = dp(10).toFloat()
         }
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(5), dp(7), dp(5), dp(7))
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(9), dp(8), dp(9), dp(8))
         }
         val labels = mapOf(
-            "home" to "⌂\nHome", "voice" to "🎙\nAbbie", "battery" to "🔋\nBattery",
-            "data" to "▥\nData", "network" to "⌁\nNetwork", "phone" to "▣\nPhone", "files" to "♫\nFiles",
-            "security" to "🔐\nSecurity", "connection" to "☁\nSpi_tech",
-            "activity" to "◷\nActivity", "settings" to "⚙\nSettings"
+            "home" to "⌂", "voice" to "🎙", "battery" to "🔋",
+            "data" to "▥", "network" to "⌁", "phone" to "▣", "files" to "♫",
+            "security" to "🔐", "connection" to "☁",
+            "activity" to "◷", "settings" to "⚙"
         )
         tabs.forEach { entry ->
             val key = entry.key
-            nav.addView(TextView(this).apply {
-                text = labels[key] ?: entry.value
-                textSize = 10f
+            val selected = selectedTab == key
+            nav.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setPadding(dp(10), dp(7), dp(10), dp(7))
-                minWidth = dp(66)
-                setTextColor(if (selectedTab == key) uiColor("accent") else uiColor("muted"))
-                setTypeface(null, if (selectedTab == key) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                background = GradientDrawable().apply {
+                    setColor(if (selected) uiColor("tile") else Color.TRANSPARENT)
+                    cornerRadius = dp(15).toFloat()
+                    if (selected) setStroke(dp(1), uiColor("accent"))
+                }
+                addView(TextView(this@MainActivity).apply {
+                    text = labels[key] ?: "•"
+                    textSize = 17f
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = entry.value
+                    textSize = 9f
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(0, dp(2), 0, 0)
+                    setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
+                    setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                })
                 setOnClickListener {
                     selectedTab = key
                     getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
                     render()
                 }
-            })
+            }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(3), 0, dp(3), 0) })
         }
         navScroll.addView(nav)
         shell.addView(navScroll, LinearLayout.LayoutParams(-1, -2))
@@ -1305,8 +1323,8 @@ class MainActivity : Activity() {
         val colors = when (selectedTheme) {
             "dark" -> mapOf("background" to 0xFF101827.toInt(), "surface" to 0xFF1B2638.toInt(), "text" to 0xFFF3F5FA.toInt(), "muted" to 0xFFB0B9C9.toInt(), "accent" to 0xFF8B5CF6.toInt(), "border" to 0xFF344155.toInt(), "tile" to 0xFF26344A.toInt(), "heroStart" to 0xFF5B35C9.toInt(), "heroEnd" to 0xFF146C8B.toInt())
             "futuristic" -> mapOf("background" to 0xFF070B13.toInt(), "surface" to 0xFF111C2A.toInt(), "text" to 0xFFEAF7FF.toInt(), "muted" to 0xFF9DB6C8.toInt(), "accent" to 0xFF06B6D4.toInt(), "border" to 0xFF234052.toInt(), "tile" to 0xFF132A3A.toInt(), "heroStart" to 0xFF075985.toInt(), "heroEnd" to 0xFF7C3AED.toInt())
-            "samsung" -> mapOf("background" to 0xFFF1F4FA.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF4965D6.toInt(), "border" to 0xFFE1E6F0.toInt(), "tile" to 0xFFEFF2FF.toInt(), "heroStart" to 0xFF3558CB.toInt(), "heroEnd" to 0xFF7698F8.toInt())
-            else -> mapOf("background" to 0xFFF5F7FB.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF2563EB.toInt(), "border" to 0xFFE2E8F0.toInt(), "tile" to 0xFFF1F0FF.toInt(), "heroStart" to 0xFF5930D0.toInt(), "heroEnd" to 0xFF20BFE0.toInt())
+            "samsung" -> mapOf("background" to 0xFFF1F4FA.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF7654D6.toInt(), "border" to 0xFFE1E6F0.toInt(), "tile" to 0xFFEFF2FF.toInt(), "heroStart" to 0xFF3558CB.toInt(), "heroEnd" to 0xFF7698F8.toInt())
+            else -> mapOf("background" to 0xFFF5F7FB.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF7654D6.toInt(), "border" to 0xFFE2E8F0.toInt(), "tile" to 0xFFF1F0FF.toInt(), "heroStart" to 0xFF5930D0.toInt(), "heroEnd" to 0xFF20BFE0.toInt())
         }
         return colors[role] ?: Color.BLACK
     }
