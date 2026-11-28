@@ -266,7 +266,7 @@ export async function createPhoneStatusCommand() {
 export async function queuePhoneActionCommand(action, value = '') {
   const allowed = new Set(['ring_phone','stop_ring','volume_up','volume_down','volume_mute','volume_unmute','open_settings','open_music','lock_screen','unlock_screen','call_contact','flashlight_on','flashlight_off','open_app','set_alarm','set_timer','open_camera','open_wifi_settings','open_bluetooth_settings']);
   if (!allowed.has(action)) return null;
-  const safeValue = String(value || '').replace(/[\\r\\n\\0]/g, '').trim().slice(0, 120);
+  const safeValue = String(value || '').replace(/[\r\n\0]/g, '').trim().slice(0, 120);
   const db = database();
   await ensureTables(db);
   const id = 'abbiecmd_' + randomBytes(12).toString('hex');
