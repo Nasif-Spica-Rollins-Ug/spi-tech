@@ -98,8 +98,10 @@ class RemoteCommandService : Service() {
                     .put("charging", charging).put("connected", connected).put("networkType", type)
                 signedRequest("POST", "/api/device/commands/result", body, deviceId)
             } else if (kind == "phone_action") {
-                val action = command.optJSONObject("payload")?.optString("action").orEmpty()
-                val result = runAction(action)
+                val payload = command.optJSONObject("payload")
+                val action = payload?.optString("action").orEmpty()
+                val value = payload?.optString("value").orEmpty()
+                val result = runAction(action, value)
                 val body = org.json.JSONObject().put("commandId", id).put("success", result.first).put("message", result.second.take(240))
                 signedRequest("POST", "/api/device/commands/result", body, deviceId)
             }
@@ -108,7 +110,7 @@ class RemoteCommandService : Service() {
         }
     }
 
-    private fun runAction(action: String): Pair<Boolean, String> = try {
+    private fun runAction(action: String, value: String = ""): Pair<Boolean, String> = try {
         when (action) {
             "lock_screen" -> {
                 if (LockScreenAccessibilityService.lockNow()) true to "Phone locked."
@@ -171,6 +173,9 @@ class RemoteCommandService : Service() {
                 if (resolved == null) false to "No music app is available to open."
                 else { startActivity(intent); true to "Opening your music app." }
             }
+            "call_contact", "flashlight_on", "flashlight_off", "open_app", "set_alarm", "set_timer",
+            "open_camera", "open_wifi_settings", "open_bluetooth_settings" ->
+                PhoneActionExecutor.execute(this, action, value)
             else -> false to "That phone action is not supported."
         }
     } catch (error: Exception) {
