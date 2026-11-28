@@ -526,7 +526,7 @@ export async function handleMessage(sock, message) {
         return;
       }
 
-      if (/^(phone-status|battery|battery-status)$/i.test(ownerCommandText)) {
+      if (/^(phone-status|battery|battery-status|phone\\s+status)$/i.test(ownerCommandText)) {
         try {
           const commandId = await createPhoneStatusCommand();
           if (!commandId) {
