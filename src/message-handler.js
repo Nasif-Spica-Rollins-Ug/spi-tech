@@ -376,7 +376,7 @@ export async function handleMessage(sock, message) {
       }));
     }
 
-    if (!isOwner && privateText.startsWith(prefix) && /^phone\\s+help$/i.test(privateText.slice(prefix.length).trim())) {
+    if (!isOwner && privateText.startsWith(prefix) && /^phone\s+help$/i.test(privateText.slice(prefix.length).trim())) {
       await sock.sendMessage(replyJid, { text: 'Safe phone controls: !phone ring, !phone stop, !phone lock, !phone volume up/down, !phone mute/unmute, !phone status. These are rate-limited.' });
       return;
     }
@@ -481,7 +481,7 @@ export async function handleMessage(sock, message) {
         return;
       }
 
-      if (/^phone\\s+help$/i.test(ownerCommandText)) {
+      if (/^phone\s+help$/i.test(ownerCommandText)) {
         await sock.sendMessage(replyJid, { text: 'Phone controls: !phone ring/stop/lock/unlock, volume up/down, mute/unmute, status, settings, music, call <saved name>, app <name>, timer <duration>, alarm <time>, flashlight on/off, wifi, bluetooth, camera. Unlock and advanced actions are owner-only.' });
         return;
       }
