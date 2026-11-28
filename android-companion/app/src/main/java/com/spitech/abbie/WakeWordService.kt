@@ -27,6 +27,7 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.util.Locale
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
 
 /**
@@ -47,6 +48,7 @@ class WakeWordService : Service() {
     @Volatile private var active = false
     @Volatile private var awaitingCommand = false
     @Volatile private var speechOutputActive = false
+    private val speechQueue = ConcurrentLinkedQueue<String>()
 
     override fun onCreate() {
         super.onCreate()
@@ -147,7 +149,8 @@ class WakeWordService : Service() {
                 try {
                     AbbieVoiceEngine.prepare(applicationContext) { status -> updateNotification(status) }
                     updateNotification("Abbie's voice is ready · say “Hey Abbie”")
-                } catch (_: Exception) {
+                    drainSpeechQueue()
+                } catch (_: Throwable) {
                     updateNotification("Abbie voice download failed · connect internet and restart voice control")
                 }
             }
@@ -220,6 +223,35 @@ class WakeWordService : Service() {
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ").trim()
         when {
+            command.startsWith("call ") -> speak(PhoneActionExecutor.execute(this, "call_contact", command.removePrefix("call ").trim()).second)
+            command.startsWith("open app ") -> speak(PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open app ").trim()).second)
+            command.startsWith("open ") && command.removePrefix("open ").isNotBlank() &&
+                !command.contains("settings") && !command.contains("music") -> speak(PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open ").trim()).second)
+            command.contains("flashlight on") || command.contains("torch on") || command == "turn on the light" ->
+                speak(PhoneActionExecutor.execute(this, "flashlight_on").second)
+            command.contains("flashlight off") || command.contains("torch off") || command == "turn off the light" ->
+                speak(PhoneActionExecutor.execute(this, "flashlight_off").second)
+            command.startsWith("set alarm") || command.startsWith("alarm for") ->
+                speak(PhoneActionExecutor.execute(this, "set_alarm", command).second)
+            command.startsWith("set timer") || command.startsWith("timer for") ->
+                speak(PhoneActionExecutor.execute(this, "set_timer", command).second)
+            command.contains("battery status") || command == "battery" || command.contains("how much battery") -> {
+                val battery = PhoneControlManager.batterySnapshot(this)
+                val temperature = battery.temperatureC?.let { " Temperature is " + it.toInt() + " degrees." } ?: ""
+                speak(if (battery.percent >= 0) "Battery is at " + battery.percent + " percent. " +
+                    (if (battery.charging) "I'm charging." else "I'm running on battery.") + temperature
+                    else "I can't read the battery level right now.")
+            }
+            command == "what time is it" || command == "time" ->
+                speak("It's " + java.text.SimpleDateFormat("h:mm a", Locale.getDefault()).format(java.util.Date()) + ".")
+            command == "what is the date" || command == "date" || command == "what day is it" ->
+                speak(java.text.SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(java.util.Date()))
+            command.contains("open wifi") || command.contains("wifi settings") ->
+                speak(PhoneActionExecutor.execute(this, "open_wifi_settings").second)
+            command.contains("bluetooth settings") || command.contains("open bluetooth") ->
+                speak(PhoneActionExecutor.execute(this, "open_bluetooth_settings").second)
+            command.contains("open camera") || command == "camera" ->
+                speak(PhoneActionExecutor.execute(this, "open_camera").second)
             command.contains("where is my phone") || command.contains("find my phone") ||
                 command.contains("ring my phone") || command == "phone" || command.contains("where s my phone") -> {
                 startPhoneFinder()
@@ -307,15 +339,25 @@ class WakeWordService : Service() {
     }
 
     private fun speak(message: String) {
+        if (message.isBlank()) return
+        if (speechQueue.size < 8) speechQueue.offer(message)
+        drainSpeechQueue()
+    }
+
+    private fun drainSpeechQueue() {
         if (!AbbieVoiceEngine.isReady() || speechOutputActive) return
         speechOutputActive = true
         thread(name = "AbbieVoiceReply", start = true) {
             try {
-                AbbieVoiceEngine.speak(message)
-            } catch (_: Exception) {
-                updateNotification("Abbie voice playback failed")
+                while (true) {
+                    val next = speechQueue.poll() ?: break
+                    try { AbbieVoiceEngine.speak(next) } catch (_: Throwable) {
+                        updateNotification("Abbie voice playback failed")
+                    }
+                }
             } finally {
                 speechOutputActive = false
+                if (speechQueue.isNotEmpty()) drainSpeechQueue()
             }
         }
     }
@@ -365,9 +407,6 @@ class WakeWordService : Service() {
         keywordSpotter = null
         recognizer = null
         stopPhoneFinder()
-        thread(name = "AbbieVoiceRelease", start = true) {
-            AbbieVoiceEngine.release()
-        }
         super.onDestroy()
     }
 
