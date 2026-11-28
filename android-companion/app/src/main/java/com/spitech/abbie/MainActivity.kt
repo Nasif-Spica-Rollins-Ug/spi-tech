@@ -1736,7 +1736,6 @@ class MainActivity : Activity() {
 
 class MusicSessionNotificationListener : android.service.notification.NotificationListenerService() {
     private val speechExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private val modelExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var fallbackTts: TextToSpeech? = null
     private var networkManager: android.net.ConnectivityManager? = null
     private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
@@ -1836,12 +1835,6 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             registerReceiver(batteryReceiver, filter)
         } catch (_: Exception) { }
         startNetworkMonitoring()
-        if (spokenNotificationsEnabled()) modelExecutor.execute {
-            try {
-                val manager = getSystemService(android.net.ConnectivityManager::class.java)
-                if (manager.activeNetwork != null) AbbieVoiceEngine.prepare(applicationContext) { }
-            } catch (_: Throwable) { }
-        }
     }
 
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
@@ -1931,7 +1924,6 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         try { fallbackTts?.stop(); fallbackTts?.shutdown() } catch (_: Exception) { }
         fallbackTts = null
         speechExecutor.shutdown()
-        modelExecutor.shutdown()
         super.onDestroy()
     }
 }
