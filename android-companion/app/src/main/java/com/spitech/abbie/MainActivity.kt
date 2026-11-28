@@ -305,7 +305,10 @@ class MainActivity : Activity() {
                 val requestId = started.getString("requestId")
                 val code = started.getString("code")
                 mainHandler.post {
-                    pairingStatus.text = "Pairing code: $code\nSend this from your owner WhatsApp chat:\n!pair-device $code\nWaiting for confirmation…"
+                    pairingStatus.text = "Pairing code: $code
+Send this from your owner WhatsApp chat:
+!pair-device $code
+Waiting for confirmation…"
                 }
                 var paired = false
                 var expired = false
@@ -398,7 +401,8 @@ class MainActivity : Activity() {
         val timestamp = System.currentTimeMillis().toString()
         val nonce = UUID.randomUUID().toString().replace("-", "")
         val bodyHash = MessageDigest.getInstance("SHA-256").digest(bodyText.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        val canonical = listOf(deviceId, timestamp, nonce, method, path, bodyHash).joinToString("\n")
+        val canonical = listOf(deviceId, timestamp, nonce, method, path, bodyHash).joinToString("
+")
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val privateKey = keyStore.getKey(DEVICE_KEY_ALIAS, null) as java.security.PrivateKey
         val signer = Signature.getInstance("SHA256withECDSA")
@@ -491,7 +495,8 @@ class MainActivity : Activity() {
             "Camera: " + if (granted(Manifest.permission.CAMERA)) "granted" else "not granted",
             "Microphone: " + if (granted(Manifest.permission.RECORD_AUDIO)) "granted" else "not granted",
             "Android version: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
-        ).joinToString("\n")
+        ).joinToString("
+")
     }
 
     companion object {
@@ -502,6 +507,7 @@ class MainActivity : Activity() {
         private const val REQUEST_CONTACTS = 101
         private const val REQUEST_CAMERA = 102
         private const val REQUEST_MICROPHONE = 103
-        private const val REQUEST_VOICE_INPUT = 104\n        private const val REQUEST_WAKE_MICROPHONE = 105
+        private const val REQUEST_VOICE_INPUT = 104
+        private const val REQUEST_WAKE_MICROPHONE = 105
     }
 }
