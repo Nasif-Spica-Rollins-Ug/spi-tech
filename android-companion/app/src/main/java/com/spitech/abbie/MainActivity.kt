@@ -1142,13 +1142,13 @@ class MainActivity : Activity() {
         card.addView(TextView(this).apply {
             text = title
             textSize = 19f
-            setTextColor(Color.rgb(28, 35, 54))
+            setTextColor(uiColor("text"))
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         card.addView(TextView(this).apply {
             text = description
             textSize = 13f
-            setTextColor(Color.rgb(105, 112, 128))
+            setTextColor(uiColor("muted"))
             setPadding(0, 6, 0, 4)
         })
         return card
