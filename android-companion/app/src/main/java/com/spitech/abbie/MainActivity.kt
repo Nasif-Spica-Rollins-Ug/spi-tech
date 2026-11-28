@@ -1210,6 +1210,11 @@ class MainActivity : Activity() {
         val command = spoken.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
             .removePrefix("abbie ").trim()
         when {
+            command == "help" || command == "what can you do" -> {
+                val reply = "I can call saved contacts through the dialer, open apps, use the flashlight and camera, set alarms and timers, check battery, tell the time and date, control music and volume, find your phone, lock the screen, and open network settings."
+                voiceStatus.text = reply
+                speak(reply)
+            }
             command.startsWith("call ") -> {
                 if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
