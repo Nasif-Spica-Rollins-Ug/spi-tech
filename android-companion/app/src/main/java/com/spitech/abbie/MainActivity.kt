@@ -73,6 +73,7 @@ class MainActivity : Activity() {
     private var findPhoneRingtone: Ringtone? = null
     private var phoneVibrator: Vibrator? = null
     private var musicController: MediaController? = null
+    private var musicResumeAttempted = false
     @Volatile private var commandPollInProgress = false
     private val commandPoll = object : Runnable { override fun run() { pollForCommands(); mainHandler.postDelayed(this, 8000) } }
     @Volatile private var pairingInProgress = false
@@ -1106,15 +1107,19 @@ class MainActivity : Activity() {
             val sessions = manager.getActiveSessions(ComponentName(this, MusicSessionNotificationListener::class.java))
             val controller = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
             if (controller == null) {
-                if (command == "play") {
+                if (command == "play" && !musicResumeAttempted) {
                     try {
+                        musicResumeAttempted = true
                         PhoneControlManager.openMusic(this)
-                        voiceStatus.text = "Opening your music player and requesting resume of the last track…"
-                        mainHandler.postDelayed({ controlMusic("play") }, 1400)
+                        voiceStatus.text = "Opening your player and trying to resume its last track…"
+                        mainHandler.postDelayed({
+                            musicResumeAttempted = false
+                            controlMusic("play")
+                        }, 1400)
                         return
-                    } catch (_: Exception) { }
+                    } catch (_: Exception) { musicResumeAttempted = false }
                 }
-                voiceStatus.text = "No active music player. Enable Abbie's notification access and start a track in your player."
+                voiceStatus.text = "No active music session. Start a track in your player and enable Abbie's notification access."
                 speak("I cannot see an active music player yet.")
                 return
             }
@@ -1132,8 +1137,8 @@ class MainActivity : Activity() {
                     return
                 }
             }
-            voiceStatus.text = "Music command sent: " + command
-            speak(when (command) { "play" -> "Playing."; "pause" -> "Paused."; "next" -> "Next track."; else -> "Repeat all enabled." })
+            voiceStatus.text = if (command == "repeat") "Repeat-all request sent. The player must support this media command." else "Music command sent: " + command
+            speak(when (command) { "play" -> "Playing."; "pause" -> "Paused."; "next" -> "Next track."; else -> "I sent the repeat request. Your player may not support it." })
         } catch (_: SecurityException) {
             voiceStatus.text = "Enable Abbie in Android Notification Access settings to control music."
             speak("Please enable notification access for music controls.")
