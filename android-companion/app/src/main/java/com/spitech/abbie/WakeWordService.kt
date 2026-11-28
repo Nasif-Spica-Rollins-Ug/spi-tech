@@ -129,7 +129,7 @@ class WakeWordService : Service(), RecognitionListener {
                 stopPhoneFinder()
                 speak("Okay, I've stopped.")
             }
-            (command.contains("lock phone") || command.contains("lock my phone") || command == "lock" || command.contains("lock the screen")) && !command.contains("unlock") -> {
+            (command.contains("lock phone") || command.contains("lock my phone") || command.contains("lock the phone") || command == "lock" || command.contains("lock the screen")) && !command.contains("unlock") -> {
                 val locked = LockScreenAccessibilityService.lockNow()
                 if (locked) speak("Phone locked.")
                 else speak("I couldn't lock it. Please enable Abbie's Accessibility service in Android settings first.")
