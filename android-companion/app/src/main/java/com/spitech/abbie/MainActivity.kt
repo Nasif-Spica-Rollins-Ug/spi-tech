@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.ComponentName
+import android.content.BroadcastReceiver
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.MediaMetadata
@@ -631,8 +632,37 @@ class MainActivity : Activity() {
                 } else {
                     try {
                         if (adapter.isDiscovering) adapter.cancelDiscovery()
-                        adapter.startDiscovery()
-                        bluetoothList.addView(TextView(this).apply { text = "Discovery started. Android's Bluetooth settings show discovered devices."; setTextColor(uiColor("accent")) })
+                        val foundReceiver = object : BroadcastReceiver() {
+                            override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                                when (intent?.action) {
+                                    BluetoothDevice.ACTION_FOUND -> {
+                                        val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) as? BluetoothDevice ?: return
+                                        val battery = intent.getIntExtra("android.bluetooth.device.extra.BATTERY_LEVEL", -1)
+                                        bluetoothList.addView(TextView(this@MainActivity).apply {
+                                            text = "Found: " + (device.name ?: "Unnamed device") +
+                                                "\n    " + device.address +
+                                                "\n    Type: " + when (device.type) { BluetoothDevice.DEVICE_TYPE_LE -> "Bluetooth LE"; BluetoothDevice.DEVICE_TYPE_DUAL -> "Dual mode"; BluetoothDevice.DEVICE_TYPE_CLASSIC -> "Classic"; else -> "Unknown" } +
+                                                "\n    Bond: " + when (device.bondState) { BluetoothDevice.BOND_BONDED -> "Paired"; BluetoothDevice.BOND_BONDING -> "Pairing"; else -> "Not paired" } +
+                                                "\n    Battery: " + if (battery in 0..100) battery.toString() + "%" else "Not shared by this device"
+                                            textSize = 12f
+                                            setTextColor(uiColor("text"))
+                                            setPadding(dp(4), dp(7), 0, dp(7))
+                                        })
+                                    }
+                                    BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                                        bluetoothList.addView(TextView(this@MainActivity).apply { text = "Search finished."; setTextColor(uiColor("muted")) })
+                                        try { unregisterReceiver(foundReceiver) } catch (_: Exception) { }
+                                    }
+                                }
+                            }
+                        }
+                        val filter = android.content.IntentFilter().apply {
+                            addAction(BluetoothDevice.ACTION_FOUND)
+                            addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+                        }
+                        registerReceiver(foundReceiver, filter)
+                        val started = adapter.startDiscovery()
+                        bluetoothList.addView(TextView(this).apply { text = if (started) "Searching nearby Bluetooth devices…" else "Android could not start Bluetooth discovery."; setTextColor(uiColor("accent")) })
                     } catch (_: SecurityException) {
                         bluetoothList.addView(TextView(this).apply { text = "Bluetooth discovery was denied by Android."; setTextColor(uiColor("muted")) })
                     }
