@@ -617,11 +617,62 @@ class MainActivity : Activity() {
         heading(card(phone), "Phone tools", "Useful controls for your device.")
         val phoneTools = card(phone)
         tileRow(phoneTools,
-            listOf(Triple("🔔", "Find phone", "Ring & vibrate"), Triple("♫", "Music", "Open player")),
+            listOf(Triple("🔔", "Find phone", "Ring & vibrate"), Triple("♫", "Music", "Playback controls")),
             listOf(
                 { startFindMyPhone(); voiceStatusOrStatus("Phone finder is ringing.") },
-                { try { PhoneControlManager.openMusic(this) } catch (_: Exception) {} }
+                { voiceStatusOrStatus("Use Abbie's playback controls below.") }
             ))
+        val musicCard = card(phone)
+        heading(musicCard, "Music player", "Play, pause, skip, repeat and preview the active track.")
+        val musicInfo = note(musicCard, "Enable notification access, then start a track in your music app. Abbie can control players that publish a media session.", 12f)
+        fun activeMusicController(): MediaController? {
+            return try {
+                val manager = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
+                val sessions = manager.getActiveSessions(ComponentName(this, MusicSessionNotificationListener::class.java))
+                val active = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
+                musicController = active
+                val title = active?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "No active track"
+                val artist = active?.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                musicInfo.text = if (active == null) "No active music session. Start a song in a player first." else
+                    "Preview: " + title + (if (artist.isNullOrBlank()) "" else " · " + artist) +
+                    "\nPlayer: " + active.packageName + "\nStatus: " + (if (active.playbackState?.state == PlaybackState.STATE_PLAYING) "Playing" else "Paused / ready")
+                active
+            } catch (_: SecurityException) {
+                musicInfo.text = "Notification access is off. Tap Enable music access below, then allow Abbie."
+                null
+            } catch (e: Exception) {
+                musicInfo.text = "Music session unavailable: " + (e.message ?: "unknown error")
+                null
+            }
+        }
+        val musicButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        musicCard.addView(musicButtons)
+        fun addMediaButton(label: String, action: (MediaController) -> Unit) {
+            musicButtons.addView(Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 11f
+                setOnClickListener {
+                    val controller = activeMusicController()
+                    if (controller == null) musicInfo.text = "No active player session. Start music and allow notification access."
+                    else try { action(controller); mainHandler.postDelayed({ activeMusicController() }, 500) }
+                    catch (e: Exception) { musicInfo.text = "Player did not accept the command: " + (e.message ?: "unsupported") }
+                }
+            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(2), dp(5), dp(2), dp(5)) })
+        }
+        addMediaButton("▶ Play") { it.transportControls.play() }
+        addMediaButton("Ⅱ Pause") { it.transportControls.pause() }
+        addMediaButton("⏭ Next") { it.transportControls.skipToNext() }
+        sectionButton(musicCard, "Repeat all tracks") {
+            val controller = activeMusicController()
+            if (controller != null && Build.VERSION.SDK_INT >= 26) controller.transportControls.setRepeatMode(PlaybackState.REPEAT_MODE_ALL)
+            else musicInfo.text = "No active player, or this player does not support repeat."
+        }
+        sectionButton(musicCard, "Preview current track") { activeMusicController() }
+        sectionButton(musicCard, "Enable music access") {
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            catch (_: Exception) { musicInfo.text = "Settings → Notifications → Notification access → enable Abbie." }
+        }
         sectionButton(phoneTools, "Stop ringing") { stopFindMyPhone(); voiceStatusOrStatus("Phone-finder alarm stopped.") }
         sectionButton(phoneTools, "Make a call") { try { PhoneControlManager.dial(this, null) } catch (_: Exception) {} }
         sectionButton(phoneTools, "Hang up call") {
@@ -914,16 +965,11 @@ class MainActivity : Activity() {
         val command = spoken.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
             .removePrefix("abbie ").trim()
         when {
-            command.contains("play music") || command == "music" -> {
-                try {
-                    PhoneControlManager.openMusic(this)
-                    voiceStatus.text = "Opening your music player. Choose a track if nothing is already playing."
-                    speak("Opening your music player.")
-                } catch (error: Exception) {
-                    voiceStatus.text = "I couldn't open a music player: ${error.message ?: "not available"}"
-                    speak("I couldn't find a music player.")
-                }
-            }
+            command.contains("play music") || command == "music" || command == "play" -> controlMusic("play")
+            command.contains("pause music") || command == "pause" -> controlMusic("pause")
+            command.contains("next song") || command.contains("next track") || command == "next" -> controlMusic("next")
+            command.contains("repeat") -> controlMusic("repeat")
+            command.contains("preview") || command.contains("what is playing") || command.contains("current song") -> controlMusic("preview")
             command.contains("turn on wifi") || command.contains("open wifi") || command == "wifi" -> {
                 try {
                     PhoneControlManager.openWifiControls(this)
@@ -968,6 +1014,41 @@ class MainActivity : Activity() {
                 voiceStatus.text = "Heard: $spoken. This first voice version handles local phone commands; online conversation is a later stage."
                 speak("I heard you. I can handle phone commands locally so far. More voice conversation is coming next.")
             }
+        }
+    }
+
+    private fun controlMusic(command: String) {
+        try {
+            val manager = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
+            val sessions = manager.getActiveSessions(ComponentName(this, MusicSessionNotificationListener::class.java))
+            val controller = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
+            if (controller == null) {
+                voiceStatus.text = "No active music player. Enable Abbie's notification access and start a track in your player."
+                speak("I cannot see an active music player yet.")
+                return
+            }
+            when (command) {
+                "play" -> controller.transportControls.play()
+                "pause" -> controller.transportControls.pause()
+                "next" -> controller.transportControls.skipToNext()
+                "repeat" -> if (Build.VERSION.SDK_INT >= 26) controller.transportControls.setRepeatMode(PlaybackState.REPEAT_MODE_ALL)
+                    else throw IllegalStateException("Repeat mode is not supported here.")
+                "preview" -> {
+                    val title = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Unknown track"
+                    val artist = controller.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                    voiceStatus.text = "Preview: " + title + (if (artist.isNullOrBlank()) "" else " by " + artist)
+                    speak("Now playing " + title)
+                    return
+                }
+            }
+            voiceStatus.text = "Music command sent: " + command
+            speak(when (command) { "play" -> "Playing."; "pause" -> "Paused."; "next" -> "Next track."; else -> "Repeat all enabled." })
+        } catch (_: SecurityException) {
+            voiceStatus.text = "Enable Abbie in Android Notification Access settings to control music."
+            speak("Please enable notification access for music controls.")
+        } catch (e: Exception) {
+            voiceStatus.text = "Music control unavailable: " + (e.message ?: "the player may not support this command")
+            speak("That music command is not available in this player.")
         }
     }
 
