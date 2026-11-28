@@ -1310,6 +1310,7 @@ class MainActivity : Activity() {
                         "paired" -> {
                             val deviceId = result.getString("deviceId")
                             getPreferences(MODE_PRIVATE).edit().putString(PAIRED_DEVICE_ID, deviceId).apply()
+                            getSharedPreferences("abbie_device_gateway", MODE_PRIVATE).edit().putString(PAIRED_DEVICE_ID, deviceId).apply()
                             mainHandler.post {
                                 pairingStatus.text = "Phone successfully paired. Device ID: $deviceId"
                                 pairButton.isEnabled = false

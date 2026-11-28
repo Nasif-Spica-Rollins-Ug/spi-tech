@@ -161,6 +161,11 @@ class WakeWordService : Service(), RecognitionListener {
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
                 speak("Volume down.")
             }
+            command.contains("unmute") || command.contains("restore sound") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_UNMUTE, android.media.AudioManager.FLAG_SHOW_UI)
+                speak("Sound restored.")
+            }
             command.contains("mute") -> {
                 val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, android.media.AudioManager.FLAG_SHOW_UI)

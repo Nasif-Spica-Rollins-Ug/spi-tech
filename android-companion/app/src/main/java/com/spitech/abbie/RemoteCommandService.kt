@@ -67,8 +67,11 @@ class RemoteCommandService : Service() {
 
     private fun fetchAndRun() {
         if (!polling) return
-        val prefs = getSharedPreferences("MainActivity", MODE_PRIVATE)
-        val deviceId = prefs.getString("paired_device_id", null) ?: return
+        val deviceId = getSharedPreferences("abbie_device_gateway", MODE_PRIVATE)
+            .getString("paired_device_id", null)
+            ?: getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+                .getString("paired_device_id", null)
+            ?: return
         try {
             val response = signedRequest("GET", "/api/device/commands/next", null, deviceId)
             val command = response.optJSONObject("command") ?: return
