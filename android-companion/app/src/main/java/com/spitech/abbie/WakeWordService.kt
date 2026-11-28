@@ -16,6 +16,8 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import com.k2fsa.sherpa.onnx.EndpointConfig
 import com.k2fsa.sherpa.onnx.EndpointRule
 import com.k2fsa.sherpa.onnx.FeatureConfig
@@ -44,6 +46,8 @@ class WakeWordService : Service() {
     private var audioThread: Thread? = null
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
+    private var fallbackTts: TextToSpeech? = null
+    @Volatile private var fallbackTtsReady = false
 
     @Volatile private var active = false
     @Volatile private var awaitingCommand = false
@@ -53,6 +57,25 @@ class WakeWordService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        fallbackTts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                fallbackTtsReady = true
+                fallbackTts?.language = Locale.US
+                drainSpeechQueue()
+            }
+        }
+        fallbackTts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) { speechOutputActive = true }
+            override fun onDone(utteranceId: String?) {
+                speechOutputActive = false
+                drainSpeechQueue()
+            }
+            override fun onError(utteranceId: String?) {
+                speechOutputActive = false
+                updateNotification("Voice reply unavailable · commands remain active")
+                drainSpeechQueue()
+            }
+        })
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -146,15 +169,6 @@ class WakeWordService : Service() {
             audioRecord = record
             record.startRecording()
             updateNotification("Offline voice ready · say “Hey Abbie”")
-            thread(name = "AbbieVoiceSetup", start = true) {
-                try {
-                    AbbieVoiceEngine.prepare(applicationContext) { status -> updateNotification(status) }
-                    updateNotification("Abbie's voice is ready · say “Hey Abbie”")
-                    drainSpeechQueue()
-                } catch (_: Throwable) {
-                    updateNotification("Abbie voice download failed · connect internet and restart voice control")
-                }
-            }
             processAudio(record)
             if (active) {
                 active = false
@@ -361,19 +375,32 @@ class WakeWordService : Service() {
     }
 
     private fun drainSpeechQueue() {
-        if (!AbbieVoiceEngine.isReady() || speechOutputActive) return
+        if (speechOutputActive || (!AbbieVoiceEngine.isReady() && !fallbackTtsReady)) return
+        val next = speechQueue.poll() ?: return
         speechOutputActive = true
         thread(name = "AbbieVoiceReply", start = true) {
             try {
-                while (true) {
-                    val next = speechQueue.poll() ?: break
-                    try { AbbieVoiceEngine.speak(next) } catch (_: Throwable) {
-                        updateNotification("Abbie voice playback failed")
+                if (AbbieVoiceEngine.isReady()) {
+                    AbbieVoiceEngine.speak(next)
+                    speechOutputActive = false
+                    drainSpeechQueue()
+                } else {
+                    val result = fallbackTts?.speak(
+                        next,
+                        TextToSpeech.QUEUE_FLUSH,
+                        null,
+                        "abbie_command_" + System.currentTimeMillis()
+                    ) ?: TextToSpeech.ERROR
+                    if (result != TextToSpeech.SUCCESS) {
+                        speechOutputActive = false
+                        updateNotification("Voice reply unavailable · commands remain active")
+                        drainSpeechQueue()
                     }
                 }
-            } finally {
+            } catch (_: Throwable) {
                 speechOutputActive = false
-                if (speechQueue.isNotEmpty()) drainSpeechQueue()
+                updateNotification("Voice reply unavailable · commands remain active")
+                drainSpeechQueue()
             }
         }
     }
@@ -422,6 +449,8 @@ class WakeWordService : Service() {
         keywordSpotter = null
         recognizer = null
         stopPhoneFinder()
+        try { fallbackTts?.stop(); fallbackTts?.shutdown() } catch (_: Exception) {}
+        fallbackTts = null
         super.onDestroy()
     }
 
