@@ -29,6 +29,14 @@ class WakeWordService : Service(), RecognitionListener {
     private val handler = Handler(Looper.getMainLooper())
     private var active = false
     private var awaitingCommand = false
+    private var listeningSession = false
+    private var restartPending = false
+    private var consecutiveErrors = 0
+
+    private val restartTask = Runnable {
+        restartPending = false
+        if (active) beginListening()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -49,18 +57,20 @@ class WakeWordService : Service(), RecognitionListener {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            active = true
-            getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", true).apply()
-            startForeground(NOTIFICATION_ID, buildNotification())
-            beginListening()
+            if (!active) {
+                active = true
+                getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", true).apply()
+                startForeground(NOTIFICATION_ID, buildNotification())
+                beginListening()
+            }
         }
         return START_STICKY
     }
 
     private fun beginListening() {
-        if (!active) return
+        if (!active || listeningSession || restartPending) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            speak("Speech recognition is not available on this phone.")
+            updateNotification("Speech recognition is unavailable on this phone")
             stopSelf()
             return
         }
@@ -70,33 +80,67 @@ class WakeWordService : Service(), RecognitionListener {
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                // Let Android use its configured online/offline provider. Forcing offline\n                // makes recognition fail on devices without a downloaded speech model.\n                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                // Android's configured speech provider is used here. This is not
+                // guaranteed offline; a local sherpa-onnx engine is not bundled yet.
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
+            listeningSession = true
             recognizer?.startListening(request)
+            updateNotification("Listening · say “Abbie”")
         } catch (_: Exception) {
-            scheduleRestart()
+            listeningSession = false
+            releaseRecognizer()
+            scheduleRestart(2500L)
         }
     }
 
     override fun onResults(results: android.os.Bundle?) {
+        if (!active) return
         val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+        consecutiveErrors = 0
+        listeningSession = false
+        releaseRecognizer()
         processSpeech(heard)
-        scheduleRestart()
+        scheduleRestart(if (awaitingCommand) 2200L else 1400L)
     }
 
     override fun onError(error: Int) {
-        if (active) scheduleRestart()
+        if (!active) return
+        listeningSession = false
+        releaseRecognizer()
+        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+            getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
+            updateNotification("Microphone permission is required")
+            stopSelf()
+            return
+        }
+        consecutiveErrors = (consecutiveErrors + 1).coerceAtMost(6)
+        val delay = when (error) {
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 5000L
+            SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> 12000L
+            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 7000L
+            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 2500L
+            else -> (2500L * consecutiveErrors).coerceAtMost(15000L)
+        }
+        updateNotification("Speech service paused · retrying")
+        scheduleRestart(delay)
     }
 
     override fun onPartialResults(partialResults: android.os.Bundle?) {}
-    override fun onReadyForSpeech(params: android.os.Bundle?) {}
+    override fun onReadyForSpeech(params: android.os.Bundle?) { if (active) updateNotification("Listening · say “Abbie”") }
     override fun onBeginningOfSpeech() {}
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
     override fun onEndOfSpeech() {}
     override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+
+    private fun releaseRecognizer() {
+        try { recognizer?.cancel() } catch (_: Exception) {}
+        try { recognizer?.destroy() } catch (_: Exception) {}
+        recognizer = null
+    }
 
     private fun processSpeech(raw: String) {
         if (raw.isBlank()) return
@@ -210,11 +254,19 @@ class WakeWordService : Service(), RecognitionListener {
         tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "abbie_handsfree_reply")
     }
 
-    private fun scheduleRestart() {
-        if (active) handler.postDelayed({ beginListening() }, RESTART_DELAY_MS)
+    private fun scheduleRestart(delay: Long) {
+        if (!active || restartPending) return
+        restartPending = true
+        handler.removeCallbacks(restartTask)
+        handler.postDelayed(restartTask, delay)
     }
 
-    private fun buildNotification(): Notification {
+    private fun updateNotification(message: String) {
+        if (!active) return
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
+    private fun buildNotification(status: String = "Say “Abbie” to start"): Notification {
         val stopIntent = Intent(this, WakeWordService::class.java).setAction(ACTION_STOP)
         val pending = PendingIntent.getService(this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val launch = packageManager.getLaunchIntentForPackage(packageName)
@@ -222,7 +274,7 @@ class WakeWordService : Service(), RecognitionListener {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Abbie is listening")
-            .setContentText("Say “Abbie, where is my phone?” · Tap Stop to turn listening off")
+            .setContentText(status)
             .setOngoing(true)
             .setContentIntent(content)
             .addAction(android.R.drawable.ic_media_pause, "Stop listening", pending)
@@ -238,12 +290,12 @@ class WakeWordService : Service(), RecognitionListener {
 
     override fun onDestroy() {
         active = false
+        listeningSession = false
+        restartPending = false
         getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
         handler.removeCallbacksAndMessages(null)
         stopPhoneFinder()
-        recognizer?.cancel()
-        recognizer?.destroy()
-        recognizer = null
+        releaseRecognizer()
         tts?.shutdown()
         tts = null
         super.onDestroy()
@@ -256,6 +308,5 @@ class WakeWordService : Service(), RecognitionListener {
         const val ACTION_STOP = "com.spitech.abbie.action.STOP_WAKE_LISTENING"
         private const val CHANNEL_ID = "abbie_handsfree"
         private const val NOTIFICATION_ID = 2409
-        private const val RESTART_DELAY_MS = 900L
     }
 }
