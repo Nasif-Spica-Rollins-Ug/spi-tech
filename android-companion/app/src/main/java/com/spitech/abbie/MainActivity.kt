@@ -1215,7 +1215,8 @@ class MainActivity : Activity() {
                 speak(result.second)
             }
             command.startsWith("open ") && command.removePrefix("open ").isNotBlank() &&
-                !command.contains("settings") && !command.contains("music") -> {
+                !command.contains("settings") && !command.contains("music") &&
+                !command.contains("wifi") && !command.contains("bluetooth") && !command.contains("camera") -> {
                 val result = PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open ").trim())
                 voiceStatus.text = result.second
                 speak(result.second)
