@@ -207,16 +207,16 @@ class MainActivity : Activity() {
             }
         })
         controlsCard.addView(actionButton("Wi-Fi settings") {
-            try { PhoneControlManager.openWifiControls(this) } catch (error: Exception) { voiceStatus.text = "Wi-Fi settings unavailable: \${error.message}" }
+            try { PhoneControlManager.openWifiControls(this) } catch (error: Exception) { voiceStatus.text = "Wi-Fi settings unavailable: ${error.message}" }
         })
         controlsCard.addView(actionButton("Mobile data settings") {
-            try { PhoneControlManager.openMobileDataControls(this) } catch (error: Exception) { voiceStatus.text = "Mobile data settings unavailable: \${error.message}" }
+            try { PhoneControlManager.openMobileDataControls(this) } catch (error: Exception) { voiceStatus.text = "Mobile data settings unavailable: ${error.message}" }
         })
         controlsCard.addView(actionButton("Turn Bluetooth on") {
             if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this)
         })
         controlsCard.addView(actionButton("Bluetooth settings / turn off") {
-            try { PhoneControlManager.openBluetoothControls(this) } catch (error: Exception) { voiceStatus.text = "Bluetooth settings unavailable: \${error.message}" }
+            try { PhoneControlManager.openBluetoothControls(this) } catch (error: Exception) { voiceStatus.text = "Bluetooth settings unavailable: ${error.message}" }
         })
         controlsCard.addView(actionButton("Play music") {
             try { PhoneControlManager.openMusic(this) } catch (_: Exception) {
@@ -225,7 +225,7 @@ class MainActivity : Activity() {
             }
         })
         controlsCard.addView(actionButton("Make a call") {
-            try { PhoneControlManager.dial(this, null) } catch (error: Exception) { voiceStatus.text = "Dialer unavailable: \${error.message}" }
+            try { PhoneControlManager.dial(this, null) } catch (error: Exception) { voiceStatus.text = "Dialer unavailable: ${error.message}" }
         })
         controlsCard.addView(actionButton("Hang up call") {
             voiceStatus.text = PhoneControlManager.hangUpLimitation()
@@ -242,7 +242,7 @@ class MainActivity : Activity() {
         fun refreshBatteryInfo() {
             val b = PhoneControlManager.batterySnapshot(this)
             batteryInfo.text = buildString {
-                append("Battery: ").append(if (b.percent >= 0) "\${b.percent}%" else "Unknown")
+                append("Battery: ").append(if (b.percent >= 0) "${b.percent}%" else "Unknown")
                 append(if (b.charging) " · Charging" else if (b.pluggedIn) " · Plugged in" else " · Not charging")
                 append("\nTemperature: ").append(b.temperatureC?.let { "\$it °C" } ?: "Unavailable")
                 append("\nBattery health: ").append(b.health)
