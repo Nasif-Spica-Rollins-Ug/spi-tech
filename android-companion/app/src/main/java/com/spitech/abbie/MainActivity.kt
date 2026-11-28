@@ -1739,6 +1739,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
     private var lastBatteryPercent = -1
     private var lastPlugged: Boolean? = null
     private var lastFull = false
+    private var lastBatteryHealth = -1
     private var batteryHot = false
     private val lastMessageAnnouncements = LinkedHashMap<String, Long>()
 
@@ -1751,12 +1752,14 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
             val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
             val temperature = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) / 10.0
+            val health = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)
             val full = status == BatteryManager.BATTERY_STATUS_FULL
 
             if (lastBatteryPercent < 0) {
                 lastBatteryPercent = percent
                 lastPlugged = plugged
                 lastFull = full
+                lastBatteryHealth = health
                 val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
                 if (percent > 25) preferences.edit().putBoolean("battery_low_announced", false).apply()
                 if (temperature < 42.0) preferences.edit().putBoolean("battery_hot_announced", false).apply()
@@ -1782,6 +1785,13 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     "Charger unplugged. I'm back on battery, let's make this power count.")
             }
             if (full && !lastFull) announce("Full power unlocked! Battery is fully charged. One hundred percent aura.")
+            if (health != lastBatteryHealth) {
+                when (health) {
+                    BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> announce("Power warning! The battery reports over-voltage. Please unplug the charger and check the phone.")
+                    BatteryManager.BATTERY_HEALTH_DEAD -> announce("Battery health warning. Android reports a battery failure.")
+                    BatteryManager.BATTERY_HEALTH_COLD -> announce("The battery is too cold. Let the phone return to a normal temperature.")
+                }
+            }
             if (temperature >= 45.0 && !batteryHot && !preferences.getBoolean("battery_hot_announced", false)) {
                 batteryHot = true
                 announce("Heat alert! My battery temperature is high. Please stop heavy tasks and let the phone cool down.")
@@ -1794,6 +1804,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             lastBatteryPercent = percent
             lastPlugged = plugged
             lastFull = full
+            lastBatteryHealth = health
         }
     }
 
