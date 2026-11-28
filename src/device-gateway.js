@@ -1,9 +1,10 @@
-import { createHash, randomBytes, randomInt, createPublicKey } from 'node:crypto';
+import { createHash, randomBytes, randomInt, createPublicKey, verify } from 'node:crypto';
 import { Pool } from 'pg';
 
 let pool = null;
 let tablesReady = null;
 const startAttempts = new Map();
+const usedNonces = new Map();
 
 function database() {
   if (!process.env.DATABASE_URL) throw new Error('Device pairing requires the existing DATABASE_URL database.');
@@ -59,6 +60,19 @@ async function ensureTables(db) {
           created_at timestamptz NOT NULL DEFAULT now(),
           last_seen_at timestamptz,
           revoked_at timestamptz
+        )
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS public.spi_tech_device_commands (
+          id text PRIMARY KEY,
+          device_id text NOT NULL REFERENCES public.spi_tech_android_devices(id),
+          command text NOT NULL CHECK (command IN ('phone_status')),
+          status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','claimed','completed','failed','expired')),
+          result jsonb,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          expires_at timestamptz NOT NULL,
+          completed_at timestamptz
         )
       `);
     })().catch((error) => {
@@ -127,6 +141,114 @@ export function registerDeviceGateway(app) {
       return res.status(503).json({ error: 'Pairing status is temporarily unavailable.' });
     }
   });
+  app.get('/api/device/commands/next', async (req, res) => {
+    try {
+      const auth = await authenticateDeviceRequest(req, 'GET', '/api/device/commands/next', '');
+      if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+      const db = database();
+      await ensureTables(db);
+      const result = await db.query(`
+        UPDATE public.spi_tech_device_commands
+        SET status = 'claimed'
+        WHERE id = (
+          SELECT id FROM public.spi_tech_device_commands
+          WHERE device_id = $1 AND status = 'pending' AND expires_at > now()
+          ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED
+        )
+        RETURNING id, command
+      `, [auth.deviceId]);
+      await db.query('UPDATE public.spi_tech_android_devices SET last_seen_at = now() WHERE id = $1', [auth.deviceId]);
+      return res.json({ command: result.rows[0] || null });
+    } catch (error) {
+      console.error('Device command fetch failed:', error.message);
+      return res.status(503).json({ error: 'Device command service unavailable.' });
+    }
+  });
+
+  app.post('/api/device/commands/result', async (req, res) => {
+    try {
+      const body = JSON.stringify(req.body || {});
+      const auth = await authenticateDeviceRequest(req, 'POST', '/api/device/commands/result', body);
+      if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+      const { commandId, batteryPercent, charging, connected, networkType } = req.body || {};
+      if (typeof commandId !== 'string' || !/^abbiecmd_[a-f0-9]{24}$/.test(commandId)
+        || !Number.isInteger(batteryPercent) || batteryPercent < 0 || batteryPercent > 100
+        || typeof charging !== 'boolean' || typeof connected !== 'boolean'
+        || !['wifi','mobile','none','other'].includes(networkType)) {
+        return res.status(400).json({ error: 'Invalid phone status result.' });
+      }
+      const db = database();
+      await ensureTables(db);
+      const result = await db.query(`
+        UPDATE public.spi_tech_device_commands
+        SET status = 'completed',
+            result = $3::jsonb,
+            completed_at = now()
+        WHERE id = $1 AND device_id = $2 AND command = 'phone_status'
+          AND status = 'claimed' AND expires_at > now()
+        RETURNING id
+      `, [commandId, auth.deviceId, JSON.stringify({ batteryPercent, charging, connected, networkType })]);
+      if (!result.rowCount) return res.status(404).json({ error: 'Command not found or expired.' });
+      await db.query('UPDATE public.spi_tech_android_devices SET last_seen_at = now() WHERE id = $1', [auth.deviceId]);
+      return res.json({ accepted: true });
+    } catch (error) {
+      console.error('Device command result failed:', error.message);
+      return res.status(503).json({ error: 'Device result service unavailable.' });
+    }
+  });
+
+}
+
+
+async function authenticateDeviceRequest(req, method, path, body) {
+  const deviceId = String(req.headers['x-device-id'] || '');
+  const timestamp = String(req.headers['x-device-timestamp'] || '');
+  const nonce = String(req.headers['x-device-nonce'] || '');
+  const signature = String(req.headers['x-device-signature'] || '');
+  if (!/^abbie_[a-f0-9]{24}$/.test(deviceId) || !/^\d{13}$/.test(timestamp)
+    || !/^[a-f0-9]{32}$/.test(nonce) || !/^[A-Za-z0-9+/=]+$/.test(signature)) {
+    return { ok: false, status: 401, error: 'Invalid device authentication.' };
+  }
+  if (Math.abs(Date.now() - Number(timestamp)) > 60000) return { ok: false, status: 401, error: 'Device request expired.' };
+  for (const [key, time] of usedNonces) if (Date.now() - time > 120000) usedNonces.delete(key);
+  const nonceKey = deviceId + ':' + nonce;
+  if (usedNonces.has(nonceKey)) return { ok: false, status: 409, error: 'Device request already used.' };
+  const db = database();
+  await ensureTables(db);
+  const found = await db.query('SELECT public_key_pem FROM public.spi_tech_android_devices WHERE id = $1 AND revoked_at IS NULL', [deviceId]);
+  if (!found.rows[0]) return { ok: false, status: 401, error: 'Device is not paired or has been revoked.' };
+  const canonical = [deviceId, timestamp, nonce, method, path, digest(body)].join('\n');
+  let valid = false;
+  try { valid = verify('sha256', Buffer.from(canonical), found.rows[0].public_key_pem, Buffer.from(signature, 'base64')); } catch {}
+  if (!valid) return { ok: false, status: 401, error: 'Device signature is invalid.' };
+  usedNonces.set(nonceKey, Date.now());
+  return { ok: true, deviceId };
+}
+
+export async function createPhoneStatusCommand() {
+  const db = database();
+  await ensureTables(db);
+  const id = 'abbiecmd_' + randomBytes(12).toString('hex');
+  const result = await db.query(`
+    INSERT INTO public.spi_tech_device_commands (id, device_id, command, expires_at)
+    SELECT $1, id, 'phone_status', now() + interval '90 seconds'
+    FROM public.spi_tech_android_devices
+    WHERE revoked_at IS NULL
+    ORDER BY created_at DESC
+    LIMIT 1
+    RETURNING id
+  `, [id]);
+  return result.rowCount ? id : null;
+}
+
+export async function getPhoneStatusCommandResult(commandId) {
+  const db = database();
+  await ensureTables(db);
+  const result = await db.query(
+    'SELECT status, result FROM public.spi_tech_device_commands WHERE id = $1',
+    [commandId]
+  );
+  return result.rows[0] || null;
 }
 
 export async function confirmDevicePairing(code) {

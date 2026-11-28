@@ -4,6 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +26,9 @@ import java.net.URL
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.Signature
+import java.security.MessageDigest
+import java.util.UUID
 import java.security.spec.ECGenParameterSpec
 import java.util.Base64
 import java.util.concurrent.ExecutorService
@@ -31,6 +38,9 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var pairingStatus: TextView
     private lateinit var pairButton: Button
+    private lateinit var deviceCommandStatus: TextView
+    @Volatile private var commandPollInProgress = false
+    private val commandPoll = object : Runnable { override fun run() { pollForCommands(); mainHandler.postDelayed(this, 8000) } }
     @Volatile private var pairingInProgress = false
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -43,6 +53,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::status.isInitialized) refreshStatus()
+        if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) mainHandler.post(commandPoll)
         if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             pairingStatus.text = if (deviceId == null) {
@@ -54,7 +65,13 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onPause() {
+        mainHandler.removeCallbacks(commandPoll)
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        mainHandler.removeCallbacks(commandPoll)
         worker.shutdownNow()
         super.onDestroy()
     }
@@ -83,6 +100,9 @@ class MainActivity : Activity() {
         root.addView(pairingStatus)
         pairButton = actionButton("Pair this phone") { beginPairing() }
         root.addView(pairButton)
+        deviceCommandStatus = TextView(this).apply { textSize = 14f; text = "Phone status requests: waiting for pairing"; setPadding(0, 16, 0, 8) }
+        root.addView(deviceCommandStatus)
+        root.addView(actionButton("Check for Abbie commands now") { pollForCommands() })
 
         root.addView(actionButton("Grant location access") {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), REQUEST_LOCATION)
@@ -106,7 +126,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
         root.addView(TextView(this).apply {
-            text = "Pairing only registers this phone's public key. It does not grant remote access or upload contacts, messages, photos, location, or microphone data. Remote commands will remain unavailable until a later update."
+            text = "Only signed, read-only battery and network status requests are currently supported. Keep this app open to receive WhatsApp requests. No contacts, messages, photos, location, camera, or microphone data are accessed or uploaded."
             textSize = 13f
             setPadding(0, 24, 0, 0)
         })
@@ -151,6 +171,7 @@ class MainActivity : Activity() {
                             mainHandler.post {
                                 pairingStatus.text = "Phone successfully paired. Device ID: $deviceId"
                                 pairButton.isEnabled = false
+                                mainHandler.post(commandPoll)
                             }
                             paired = true
                             pairingInProgress = false
@@ -186,6 +207,70 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun pollForCommands() {
+        val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null) ?: return
+        if (commandPollInProgress || isFinishing) return
+        commandPollInProgress = true
+        worker.execute {
+            try {
+                val response = signedRequest("GET", "/api/device/commands/next", null, deviceId)
+                val command = response.optJSONObject("command")
+                if (command != null && command.optString("command") == "phone_status") {
+                    val commandId = command.getString("id")
+                    val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                    val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+                    val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else 0
+                    val batteryStatus = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                    val charging = batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING || batteryStatus == BatteryManager.BATTERY_STATUS_FULL
+                    val connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val network = connectivity.activeNetwork
+                    val caps = network?.let { connectivity.getNetworkCapabilities(it) }
+                    val connected = caps != null
+                    val networkType = when {
+                        caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
+                        caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "mobile"
+                        connected -> "other"
+                        else -> "none"
+                    }
+                    val body = JSONObject().put("commandId", commandId).put("batteryPercent", percent).put("charging", charging).put("connected", connected).put("networkType", networkType)
+                    signedRequest("POST", "/api/device/commands/result", body, deviceId)
+                    mainHandler.post { deviceCommandStatus.text = "Phone status sent securely to Spi_tech." }
+                }
+            } catch (error: Exception) {
+                mainHandler.post { deviceCommandStatus.text = "Phone status connection: " + (error.message ?: "waiting") }
+            } finally {
+                commandPollInProgress = false
+            }
+        }
+    }
+
+    private fun signedRequest(method: String, path: String, body: JSONObject?, deviceId: String): JSONObject {
+        val bodyText = body?.toString() ?: ""
+        val timestamp = System.currentTimeMillis().toString()
+        val nonce = UUID.randomUUID().toString().replace("-", "")
+        val bodyHash = MessageDigest.getInstance("SHA-256").digest(bodyText.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val canonical = listOf(deviceId, timestamp, nonce, method, path, bodyHash).joinToString("\n")
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val privateKey = keyStore.getKey(DEVICE_KEY_ALIAS, null) as java.security.PrivateKey
+        val signer = Signature.getInstance("SHA256withECDSA")
+        signer.initSign(privateKey)
+        signer.update(canonical.toByteArray(Charsets.UTF_8))
+        val signature = Base64.getEncoder().encodeToString(signer.sign())
+        val connection = (URL("$GATEWAY_BASE_URL$path").openConnection() as HttpURLConnection).apply {
+            requestMethod = method; connectTimeout = 12000; readTimeout = 12000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("X-Device-Id", deviceId)
+            setRequestProperty("X-Device-Timestamp", timestamp)
+            setRequestProperty("X-Device-Nonce", nonce)
+            setRequestProperty("X-Device-Signature", signature)
+            if (body != null) { doOutput = true; setRequestProperty("Content-Type", "application/json") }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(bodyText.toByteArray(Charsets.UTF_8)) }
+            return readResponse(connection)
+        } finally { connection.disconnect() }
+    }
     private fun getOrCreateDeviceKeyPair(): KeyPair {
         val alias = DEVICE_KEY_ALIAS
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
