@@ -913,10 +913,10 @@ class MainActivity : Activity() {
 
     private fun uiColor(role: String): Int {
         val colors = when (selectedTheme) {
-            "dark" -> mapOf("background" to 0xFF101827.toInt(), "surface" to 0xFF1B2638.toInt(), "text" to 0xFFF3F5FA.toInt(), "muted" to 0xFFB0B9C9.toInt(), "accent" to 0xFF8B5CF6.toInt(), "border" to 0xFF344155.toInt(), "tile" to 0xFF26344A.toInt())
-            "futuristic" -> mapOf("background" to 0xFF070B13.toInt(), "surface" to 0xFF111C2A.toInt(), "text" to 0xFFEAF7FF.toInt(), "muted" to 0xFF9DB6C8.toInt(), "accent" to 0xFF06B6D4.toInt(), "border" to 0xFF234052.toInt(), "tile" to 0xFF132A3A.toInt())
-            "samsung" -> mapOf("background" to 0xFFF1F4FA.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF4965D6.toInt(), "border" to 0xFFE1E6F0.toInt(), "tile" to 0xFFEFF2FF.toInt())
-            else -> mapOf("background" to 0xFFF5F7FB.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF2563EB.toInt(), "border" to 0xFFE2E8F0.toInt(), "tile" to 0xFFF1F0FF.toInt())
+            "dark" -> mapOf("background" to 0xFF101827.toInt(), "surface" to 0xFF1B2638.toInt(), "text" to 0xFFF3F5FA.toInt(), "muted" to 0xFFB0B9C9.toInt(), "accent" to 0xFF8B5CF6.toInt(), "border" to 0xFF344155.toInt(), "tile" to 0xFF26344A.toInt(), "heroStart" to 0xFF5B35C9.toInt(), "heroEnd" to 0xFF146C8B.toInt())
+            "futuristic" -> mapOf("background" to 0xFF070B13.toInt(), "surface" to 0xFF111C2A.toInt(), "text" to 0xFFEAF7FF.toInt(), "muted" to 0xFF9DB6C8.toInt(), "accent" to 0xFF06B6D4.toInt(), "border" to 0xFF234052.toInt(), "tile" to 0xFF132A3A.toInt(), "heroStart" to 0xFF075985.toInt(), "heroEnd" to 0xFF7C3AED.toInt())
+            "samsung" -> mapOf("background" to 0xFFF1F4FA.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF4965D6.toInt(), "border" to 0xFFE1E6F0.toInt(), "tile" to 0xFFEFF2FF.toInt(), "heroStart" to 0xFF3558CB.toInt(), "heroEnd" to 0xFF7698F8.toInt())
+            else -> mapOf("background" to 0xFFF5F7FB.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF2563EB.toInt(), "border" to 0xFFE2E8F0.toInt(), "tile" to 0xFFF1F0FF.toInt(), "heroStart" to 0xFF5930D0.toInt(), "heroEnd" to 0xFF20BFE0.toInt())
         }
         return colors[role] ?: Color.BLACK
     }
