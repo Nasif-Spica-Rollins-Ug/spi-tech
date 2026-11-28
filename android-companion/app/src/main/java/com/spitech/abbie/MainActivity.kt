@@ -385,6 +385,10 @@ class MainActivity : Activity() {
         val voiceCard = card(voice)
         heading(voiceCard, "Conversation status")
         voiceStatus = note(voiceCard, "Ready when you are. Hands-free wake-word support is still being developed.", 12f)
+        settingSwitch(voiceCard, "Hands-free listening", "Keep Abbie listening for her wake word. This uses microphone access and battery.", getPreferences(MODE_PRIVATE).getBoolean("wake_word_enabled", false)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", enabled).apply()
+            if (enabled) startWakeListening() else stopWakeListening()
+        }
         sectionButton(voiceCard, "Find my phone") {
             startFindMyPhone()
             voiceStatus.text = "Phone finder is ringing."
@@ -572,19 +576,37 @@ class MainActivity : Activity() {
                 }
             }
         }
-        listOf(1 to "24 hours", 7 to "7 days", 30 to "30 days").forEach { item ->
-            val button = Button(this).apply {
-                text = item.second
-                isAllCaps = false
-                textSize = 11f
-                setTextColor(Color.WHITE)
-                if (Build.VERSION.SDK_INT >= 21) backgroundTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
-                setOnClickListener { loadUsage(item.first) }
+        var selectedPeriodDays = 30
+        val periodChoices = mutableListOf<Pair<Int, TextView>>()
+        fun stylePeriodChoices() {
+            periodChoices.forEach { (days, chip) ->
+                val selected = days == selectedPeriodDays
+                chip.setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
+                chip.background = GradientDrawable().apply {
+                    setColor(if (selected) uiColor("tile") else uiColor("surface"))
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), if (selected) uiColor("accent") else uiColor("border"))
+                }
             }
-            periodRow.addView(button, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+        }
+        listOf(1 to "24 hours", 7 to "7 days", 30 to "30 days").forEach { item ->
+            val chip = TextView(this).apply {
+                text = item.second
+                textSize = 11f
+                gravity = android.view.Gravity.CENTER
+                setPadding(dp(6), dp(10), dp(6), dp(10))
+                setOnClickListener {
+                    selectedPeriodDays = item.first
+                    stylePeriodChoices()
+                    loadUsage(item.first)
+                }
+            }
+            periodChoices.add(item.first to chip)
+            periodRow.addView(chip, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
                 setMargins(dp(3), dp(5), dp(3), dp(5))
             })
         }
+        stylePeriodChoices()
         val accessCard = card(dataPage)
         heading(accessCard, "Data access")
         note(accessCard, "Android requires Usage Access permission to display network totals and per-app usage. The figures are system-reported and may be delayed.")
@@ -798,7 +820,7 @@ class MainActivity : Activity() {
         }
         sectionButton(musicCard, "Preview current track") { activeMusicController() }
         val musicAccessGranted = try {
-            getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(
+            Build.VERSION.SDK_INT >= 27 && getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(
                 ComponentName(this, MusicSessionNotificationListener::class.java))
         } catch (_: Exception) { false }
         settingSwitch(musicCard, "Music control access", "Allow Abbie to control active music sessions", musicAccessGranted) {
@@ -907,18 +929,16 @@ class MainActivity : Activity() {
                 CapabilityRegistry.State.SETTINGS_REQUIRED -> "Settings approval needed"
                 CapabilityRegistry.State.NOT_IMPLEMENTED -> "Not available yet"
             }
-            row.addView(TextView(this).apply {
+            val capabilityHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            capabilityHeader.addView(TextView(this).apply {
                 text = capability.title + " · " + state
                 textSize = 14f
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
-            })
-            row.addView(TextView(this).apply {
-                text = capability.description
-                textSize = 12f
-                setTextColor(uiColor("muted"))
-                setPadding(0, dp(3), 0, dp(5))
-            })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
             if (capability.state != CapabilityRegistry.State.NOT_IMPLEMENTED) {
                 val capabilitySwitch = Switch(this).apply {
                     showText = false
@@ -931,10 +951,17 @@ class MainActivity : Activity() {
                     }
                     setOnClickListener { openCapability(capability); isChecked = capability.state == CapabilityRegistry.State.GRANTED }
                 }
-                row.addView(capabilitySwitch, LinearLayout.LayoutParams(dp(56), dp(42)))
-                if (capability.state != CapabilityRegistry.State.GRANTED) {
-                    row.addView(actionButton(capability.actionLabel) { openCapability(capability) })
-                }
+                capabilityHeader.addView(capabilitySwitch, LinearLayout.LayoutParams(dp(56), dp(42)))
+            }
+            row.addView(capabilityHeader)
+            row.addView(TextView(this).apply {
+                text = capability.description
+                textSize = 12f
+                setTextColor(uiColor("muted"))
+                setPadding(0, dp(3), 0, dp(5))
+            })
+            if (capability.state != CapabilityRegistry.State.GRANTED && capability.state != CapabilityRegistry.State.NOT_IMPLEMENTED) {
+                row.addView(actionButton(capability.actionLabel) { openCapability(capability) })
             }
             permissions.addView(row)
         }
