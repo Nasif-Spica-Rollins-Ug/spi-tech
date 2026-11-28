@@ -114,6 +114,8 @@ class MainActivity : Activity() {
         lastTrafficSampleAt = System.currentTimeMillis()
         mainHandler.post(liveMetricsPoll)
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
+        if (getPreferences(MODE_PRIVATE).getBoolean("wake_word_enabled", false) &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startWakeListening()
         if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             pairingStatus.text = if (deviceId == null) {
@@ -410,6 +412,10 @@ class MainActivity : Activity() {
         }
         settingSwitch(voiceCard, "Spoken notifications", "Abbie announces WhatsApp messages, battery changes and connection events. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", enabled).apply()
+        }
+        sectionButton(voiceCard, "Enable notification access") {
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
         sectionButton(voiceCard, "Find my phone") {
             startFindMyPhone()
