@@ -160,26 +160,6 @@ object PhoneControlManager {
         context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    fun recentApps(context: Context, limit: Int = 8): List<AppUsage> {
-        if (!hasUsageAccess(context)) return emptyList()
-        val now = System.currentTimeMillis()
-        val start = now - TimeUnit.DAYS.toMillis(1)
-        val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val stats = usage.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, now)
-            .filter { it.totalTimeInForeground > 0 }
-            .sortedByDescending { it.totalTimeInForeground }
-            .take(limit)
-        val network = context.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
-        return stats.map { stat ->
-            val app = try { context.packageManager.getApplicationInfo(stat.packageName, 0) } catch (_: Exception) { null }
-            val label = app?.let { context.packageManager.getApplicationLabel(it).toString() } ?: stat.packageName
-            val uid = app?.uid
-            AppUsage(label, stat.packageName, TimeUnit.MILLISECONDS.toMinutes(stat.totalTimeInForeground),
-                uid?.let { uidBytes(network, ConnectivityManager.TYPE_MOBILE, it, start, now) },
-                uid?.let { uidBytes(network, ConnectivityManager.TYPE_WIFI, it, start, now) })
-        }
-    }
-
     /**
      * Reads Android's network accounting for the selected rolling period.
      * Includes apps with background-only traffic, not just apps recently opened.
@@ -257,20 +237,6 @@ object PhoneControlManager {
             wifiTotalBytes = deviceTotal(ConnectivityManager.TYPE_WIFI),
             apps = rows
         )
-    }
-
-    private fun uidBytes(manager: NetworkStatsManager, type: Int, uid: Int, start: Long, end: Long): Long? {
-        return try {
-            val stats = manager.queryDetailsForUid(type, null, start, end, uid)
-            var total = 0L
-            val bucket = NetworkStats.Bucket()
-            while (stats.hasNextBucket()) {
-                if (!stats.getNextBucket(bucket)) break
-                total += bucket.rxBytes + bucket.txBytes
-            }
-            stats.close()
-            total
-        } catch (_: Exception) { null }
     }
 
     fun formatBytes(bytes: Long?): String = when {
