@@ -56,6 +56,8 @@ class MainActivity : Activity() {
     private lateinit var pairButton: Button
     private lateinit var deviceCommandStatus: TextView
     private lateinit var voiceStatus: TextView
+    private var selectedTab: String = "home"
+    private var selectedTheme: String = "professional"
     private var speechOutput: TextToSpeech? = null
     private var findPhoneRingtone: Ringtone? = null
     private var phoneVibrator: Vibrator? = null
@@ -67,6 +69,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        selectedTab = getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
+        selectedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "professional") ?: "professional"
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) speechOutput?.language = Locale.getDefault()
         }
