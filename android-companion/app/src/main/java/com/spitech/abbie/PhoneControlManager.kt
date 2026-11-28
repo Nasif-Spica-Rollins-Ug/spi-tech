@@ -29,6 +29,8 @@ object PhoneControlManager {
         val pluggedIn: Boolean,
         val temperatureC: Double?,
         val voltageMv: Int?,
+        val currentMicroA: Int?,
+        val chargingPowerW: Double?,
         val health: String,
         val thermalStatus: String
     )
@@ -42,6 +44,8 @@ object PhoneControlManager {
         val mobileForegroundBytes: Long,
         val wifiForegroundBytes: Long
     )
+
+    data class MonthlyUsage(val label: String, val mobileBytes: Long?, val wifiBytes: Long?)
 
     data class NetworkSnapshot(
         val periodLabel: String,
@@ -158,10 +162,15 @@ object PhoneControlManager {
                 else -> "Unknown"
             }
         } else "Not exposed by this Android version"
+        val charging = state == BatteryManager.BATTERY_STATUS_CHARGING || state == BatteryManager.BATTERY_STATUS_FULL
+        val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        val current = try { batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) } catch (_: Exception) { Int.MIN_VALUE }
+        val usableCurrent = if (current == Int.MIN_VALUE || current == 0) null else current
+        val powerWatts = if (charging && usableCurrent != null && voltage > 0)
+            kotlin.math.abs(usableCurrent.toLong()) * voltage / 1_000_000_000.0 else null
         return BatterySnapshot(
-            percent, state == BatteryManager.BATTERY_STATUS_CHARGING || state == BatteryManager.BATTERY_STATUS_FULL,
-            plugged, if (temp >= 0) temp / 10.0 else null,
-            if (voltage >= 0) voltage else null, health, thermal
+            percent, charging, plugged, if (temp >= 0) temp / 10.0 else null,
+            if (voltage >= 0) voltage else null, usableCurrent, powerWatts, health, thermal
         )
     }
 
@@ -252,6 +261,70 @@ object PhoneControlManager {
             wifiTotalBytes = deviceTotal(ConnectivityManager.TYPE_WIFI),
             apps = rows
         )
+    }
+
+
+    fun monthlyNetworkUsage(context: Context, months: Int = 6): List<MonthlyUsage> {
+        val network = context.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
+        val calendar = java.util.Calendar.getInstance()
+        calendar.set(java.util.Calendar.DAY_OF_MONTH, 1)
+        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        calendar.set(java.util.Calendar.MINUTE, 0)
+        calendar.set(java.util.Calendar.SECOND, 0)
+        calendar.set(java.util.Calendar.MILLISECOND, 0)
+        val currentMonth = calendar.clone() as java.util.Calendar
+        val results = mutableListOf<MonthlyUsage>()
+        for (offset in (months - 1 downTo 0)) {
+            val startCal = currentMonth.clone() as java.util.Calendar
+            startCal.add(java.util.Calendar.MONTH, -offset)
+            val endCal = startCal.clone() as java.util.Calendar
+            endCal.add(java.util.Calendar.MONTH, 1)
+            val start = startCal.timeInMillis
+            val end = minOf(endCal.timeInMillis, System.currentTimeMillis())
+            fun total(type: Int): Long? = try {
+                if (end <= start) 0L else network.querySummaryForDevice(type, null, start, end).let { it.rxBytes + it.txBytes }
+            } catch (_: Exception) { null }
+            results.add(MonthlyUsage(java.text.SimpleDateFormat("MMM", java.util.Locale.getDefault()).format(startCal.time),
+                total(ConnectivityManager.TYPE_MOBILE), total(ConnectivityManager.TYPE_WIFI)))
+        }
+        return results
+    }
+
+    fun liveNetworkType(context: Context): String {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val active = connectivity.activeNetwork
+        val caps = connectivity.getNetworkCapabilities(active) ?: return "Offline"
+        if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return "Wi-Fi"
+        if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) return "Connected"
+        return try {
+            val telephony = context.getSystemService(Context.TELEPHONY_SERVICE) as android.telephony.TelephonyManager
+            when (telephony.dataNetworkType) {
+                android.telephony.TelephonyManager.NETWORK_TYPE_LTE,
+                android.telephony.TelephonyManager.NETWORK_TYPE_IWLAN -> "LTE / 4G"
+                android.telephony.TelephonyManager.NETWORK_TYPE_NR -> "5G"
+                android.telephony.TelephonyManager.NETWORK_TYPE_HSPAP,
+                android.telephony.TelephonyManager.NETWORK_TYPE_HSPA,
+                android.telephony.TelephonyManager.NETWORK_TYPE_HSUPA,
+                android.telephony.TelephonyManager.NETWORK_TYPE_HSDPA,
+                android.telephony.TelephonyManager.NETWORK_TYPE_UMTS,
+                android.telephony.TelephonyManager.NETWORK_TYPE_EVDO_0,
+                android.telephony.TelephonyManager.NETWORK_TYPE_EVDO_A,
+                android.telephony.TelephonyManager.NETWORK_TYPE_EVDO_B,
+                android.telephony.TelephonyManager.NETWORK_TYPE_EHRPD -> "3G"
+                android.telephony.TelephonyManager.NETWORK_TYPE_EDGE,
+                android.telephony.TelephonyManager.NETWORK_TYPE_GPRS,
+                android.telephony.TelephonyManager.NETWORK_TYPE_CDMA,
+                android.telephony.TelephonyManager.NETWORK_TYPE_1xRTT -> "2G"
+                else -> "Mobile network (type unavailable)"
+            }
+        } catch (_: SecurityException) { "Mobile network (phone permission needed)" }
+        catch (_: Exception) { "Mobile network (type unavailable)" }
+    }
+
+    fun formatSpeed(bytesPerSecond: Long): String {
+        if (bytesPerSecond < 1024) return "$bytesPerSecond B/s"
+        if (bytesPerSecond < 1024 * 1024) return "%.1f KB/s".format(bytesPerSecond / 1024.0)
+        return "%.2f MB/s".format(bytesPerSecond / (1024.0 * 1024.0))
     }
 
     fun formatBytes(bytes: Long?): String = when {
