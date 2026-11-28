@@ -232,7 +232,8 @@ class WakeWordService : Service() {
             command.startsWith("call ") -> speak(PhoneActionExecutor.execute(this, "call_contact", command.removePrefix("call ").trim()).second)
             command.startsWith("open app ") -> speak(PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open app ").trim()).second)
             command.startsWith("open ") && command.removePrefix("open ").isNotBlank() &&
-                !command.contains("settings") && !command.contains("music") -> speak(PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open ").trim()).second)
+                !command.contains("settings") && !command.contains("music") &&
+                !command.contains("wifi") && !command.contains("bluetooth") && !command.contains("camera") -> speak(PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open ").trim()).second)
             command.contains("flashlight on") || command.contains("torch on") || command == "turn on the light" ->
                 speak(PhoneActionExecutor.execute(this, "flashlight_on").second)
             command.contains("flashlight off") || command.contains("torch off") || command == "turn off the light" ->
