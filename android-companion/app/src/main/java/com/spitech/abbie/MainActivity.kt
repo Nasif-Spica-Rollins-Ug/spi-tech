@@ -1772,7 +1772,8 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     announce("Aura alert! Battery is at $percent percent. Please charge me before I run out of energy.")
                     preferences.edit().putBoolean("battery_low_announced", true).apply()
                 }
-                if (temperature >= 45.0 && !preferences.getBoolean("battery_hot_announced", false)) {
+                if ((temperature >= 45.0 || health == BatteryManager.BATTERY_HEALTH_OVERHEAT) &&
+                    !preferences.getBoolean("battery_hot_announced", false)) {
                     batteryHot = true
                     announce("Heat alert! My battery is running hot. Please give your phone a cool break.")
                     preferences.edit().putBoolean("battery_hot_announced", true).apply()
@@ -1792,9 +1793,15 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             if (full && !lastFull) announce("Full power unlocked! Battery is fully charged. One hundred percent aura.")
             if (health != lastBatteryHealth) {
                 when (health) {
+                    BatteryManager.BATTERY_HEALTH_OVERHEAT -> if (!preferences.getBoolean("battery_hot_announced", false)) {
+                        batteryHot = true
+                        announce("Heat alert! Android reports that my battery is overheating. Please let the phone cool down.")
+                        preferences.edit().putBoolean("battery_hot_announced", true).apply()
+                    }
                     BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> announce("Power warning! The battery reports over-voltage. Please unplug the charger and check the phone.")
                     BatteryManager.BATTERY_HEALTH_DEAD -> announce("Battery health warning. Android reports a battery failure.")
                     BatteryManager.BATTERY_HEALTH_COLD -> announce("The battery is too cold. Let the phone return to a normal temperature.")
+                    BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> announce("Battery health warning. Android reports an unspecified battery problem.")
                 }
             }
             if (temperature >= 45.0 && !batteryHot && !preferences.getBoolean("battery_hot_announced", false)) {
