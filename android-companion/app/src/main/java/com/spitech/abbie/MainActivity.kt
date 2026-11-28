@@ -884,7 +884,7 @@ class MainActivity : Activity() {
         sectionButton(pairing, "Check connection now") { pollForCommands() }
         val connectionInfo = card(connection)
         heading(connectionInfo, "Secure device link")
-        note(connectionInfo, "Pairing creates a device identity on this phone. Spi_tech can request supported device status after pairing. Shared Abbie memory and full remote phone control are still being developed.")
+        note(connectionInfo, "Pairing creates a secure device identity. Spi_tech can request phone status and send supported remote controls while this phone is online. Sensitive actions remain owner-only.")
 
         val activity = pages["activity"]!!
         heading(card(activity), "Activity & permissions", "A transparent view of Abbie's current access.")
@@ -893,7 +893,7 @@ class MainActivity : Activity() {
         status = note(activityStatus, "Refreshing device status…", 12f)
         val activityFeatures = card(activity)
         heading(activityFeatures, "Current capabilities")
-        note(activityFeatures, "Voice input is on demand; hands-free wake-word detection is not ready yet.\n\nPhone finder can ring and vibrate this phone.\n\nNetwork and app data depend on Android Usage Access.\n\nSome phone controls open Android system settings for confirmation.")
+        note(activityFeatures, "Offline “Hey Abbie” wake-word listening and local phone commands are available when enabled.\n\nSpoken notifications can announce WhatsApp, battery and network events when notification access is enabled.\n\nPhone finder can ring and vibrate this phone.\n\nNetwork and app data depend on Android Usage Access.\n\nSome phone controls open Android system settings for confirmation.")
 
         val settings = pages["settings"]!!
         val themeCard = card(settings)
