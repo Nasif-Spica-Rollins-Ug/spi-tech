@@ -171,6 +171,15 @@ class FileManagerActivity : Activity() {
         text(lyrics, "LYRICS", 15f, true)
         text(lyrics, "Search available lyric sources. Successful results are saved locally for offline reading.", 12f)
         action(lyrics, "Find lyrics for current track") { findLyrics() }
+        action(lyrics, "Search more lyric sites online") {
+            val title = currentTitle()
+            val artist = currentArtist()
+            if (title.isNotBlank()) {
+                val query = Uri.encode("$title $artist lyrics")
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$query"))) }
+                catch (_: Exception) { Toast.makeText(this, "No browser is available.", Toast.LENGTH_SHORT).show() }
+            } else Toast.makeText(this, "Play a track first.", Toast.LENGTH_SHORT).show()
+        }
         lyricsView = text(lyrics, "Lyrics will appear here. Offline copies stay on this phone.", 12f)
 
         val eq = card()
@@ -279,7 +288,7 @@ class FileManagerActivity : Activity() {
         loadCachedLyrics()
     }
 
-    private fun key(title: String, artist: String) = "lyrics_" + (title + "|" + artist).lowercase().hashCode()
+    private fun key(title: String, artist: String) = "lyrics_" + Uri.encode((title + "|" + artist).lowercase())
     private fun currentTitle() = controller?.mediaMetadata?.title?.toString().orEmpty()
     private fun currentArtist() = controller?.mediaMetadata?.artist?.toString().orEmpty()
     private fun loadCachedLyrics() {
@@ -424,7 +433,6 @@ class FileManagerActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
         controller?.removeListener(listener)
-        controller?.release()
         future?.let { try { MediaController.releaseFuture(it) } catch (_: Exception) {} }
         worker.shutdownNow()
         super.onDestroy()
