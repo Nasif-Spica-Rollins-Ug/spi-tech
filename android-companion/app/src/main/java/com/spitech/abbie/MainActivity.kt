@@ -27,6 +27,10 @@ import android.security.keystore.KeyProperties
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.ViewGroup
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -67,7 +71,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::status.isInitialized) refreshStatus()
+        if (::status.isInitialized) render()
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) mainHandler.post(commandPoll)
         if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
@@ -95,75 +99,150 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        val page = ScrollView(this).apply { setBackgroundColor(Color.rgb(246, 247, 251)) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 48, 40, 32)
+            setPadding(28, 34, 28, 36)
         }
+        page.addView(root)
         root.addView(TextView(this).apply {
-            text = "Abbie Companion"
-            textSize = 26f
+            text = "Abbie"
+            textSize = 32f
+            setTextColor(Color.rgb(28, 35, 54))
+            setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "Your phone stays under your control. Enable only the capabilities you want Abbie to use."
+            text = "Your personal phone assistant"
             textSize = 15f
-            setPadding(0, 16, 0, 24)
+            setTextColor(Color.rgb(100, 108, 126))
+            setPadding(0, 2, 0, 22)
         })
-        status = TextView(this).apply { textSize = 14f }
-        root.addView(status)
 
+        val voiceCard = sectionCard(root, "Voice assistant", "Talk naturally to Abbie. Wake-word activation is being rebuilt with a true on-device detector; the old repeated speech-recognition loop is not presented as ready.")
         voiceStatus = TextView(this).apply {
+            text = "Voice status: no background listening is active."
             textSize = 14f
-            text = "Voice: ready. Tap Talk to Abbie to speak."
-            setPadding(0, 16, 0, 8)
+            setTextColor(Color.rgb(65, 73, 92))
+            setPadding(0, 8, 0, 12)
         }
-        root.addView(voiceStatus)
-        root.addView(actionButton("Talk to Abbie") { startVoiceInput() })
-        root.addView(actionButton("Start hands-free listening") { startWakeListening() })
-        root.addView(actionButton("Stop hands-free listening") { stopWakeListening() })
-        root.addView(actionButton("Stop phone-finder alarm") { stopFindMyPhone() })
+        voiceCard.addView(voiceStatus)
+        voiceCard.addView(actionButton("Talk to Abbie") { startVoiceInput() })
+        voiceCard.addView(actionButton("Find this phone") {
+            startFindMyPhone()
+            voiceStatus.text = "Phone finder is active. Use Stop alarm when you find your phone."
+        })
+        voiceCard.addView(actionButton("Stop alarm") {
+            stopFindMyPhone()
+            voiceStatus.text = "Phone finder stopped."
+        })
 
+        val systemCard = sectionCard(root, "System capabilities", "Abbie checks what this Android version supports. Grant access only for features you want to use.")
+        CapabilityRegistry.snapshot(this).forEach { capability ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 12, 0, 12)
+            }
+            row.addView(TextView(this).apply {
+                text = capability.title + "  ·  " + when (capability.state) {
+                    CapabilityRegistry.State.GRANTED -> "Available"
+                    CapabilityRegistry.State.NEEDS_PERMISSION -> "Permission needed"
+                    CapabilityRegistry.State.SETTINGS_REQUIRED -> "Settings approval needed"
+                    CapabilityRegistry.State.NOT_IMPLEMENTED -> "Not available yet"
+                }
+                textSize = 15f
+                setTextColor(Color.rgb(35, 43, 62))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            row.addView(TextView(this).apply {
+                text = capability.description
+                textSize = 13f
+                setTextColor(Color.rgb(105, 112, 128))
+                setPadding(0, 4, 0, 6)
+            })
+            if (capability.state != CapabilityRegistry.State.GRANTED && capability.state != CapabilityRegistry.State.NOT_IMPLEMENTED) {
+                row.addView(actionButton(capability.actionLabel) { openCapability(capability) })
+            }
+            systemCard.addView(row)
+            systemCard.addView(TextView(this).apply {
+                text = " "
+                setBackgroundColor(Color.rgb(235, 237, 242))
+                height = 1
+            })
+        }
+
+        val deviceCard = sectionCard(root, "Phone connection", "Connect Abbie to Spi_tech while keeping the phone's private signing key on this device.")
         pairingStatus = TextView(this).apply {
             textSize = 14f
-            setPadding(0, 20, 0, 8)
+            setTextColor(Color.rgb(65, 73, 92))
+            setPadding(0, 8, 0, 8)
         }
-        root.addView(pairingStatus)
+        deviceCard.addView(pairingStatus)
         pairButton = actionButton("Pair this phone") { beginPairing() }
-        root.addView(pairButton)
-        deviceCommandStatus = TextView(this).apply { textSize = 14f; text = "Phone status requests: waiting for pairing"; setPadding(0, 16, 0, 8) }
-        root.addView(deviceCommandStatus)
-        root.addView(actionButton("Check for Abbie commands now") { pollForCommands() })
-
-        root.addView(actionButton("Grant location access") {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), REQUEST_LOCATION)
-        })
-        root.addView(actionButton("Grant contacts access") {
-            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
-        })
-        root.addView(actionButton("Grant camera access") {
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
-        })
-        root.addView(actionButton("Grant microphone access") {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
-        })
-        root.addView(actionButton("Open notification access settings") {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        })
-        root.addView(actionButton("Open accessibility settings") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        })
-        root.addView(actionButton("Open app battery settings") {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        })
-        root.addView(TextView(this).apply {
-            text = "Hands-free mode keeps Android speech recognition active in a visible foreground service. Say \"Abbie, where is my phone?\" to ring this phone. Speech recognition may use the installed provider and is not guaranteed offline; check its offline language support. A persistent notification appears while listening. Keep this app open to receive WhatsApp device requests."
+        deviceCard.addView(pairButton)
+        deviceCommandStatus = TextView(this).apply {
             textSize = 13f
-            setPadding(0, 24, 0, 0)
+            setTextColor(Color.rgb(105, 112, 128))
+            text = "Phone status requests: waiting for pairing"
+            setPadding(0, 10, 0, 4)
+        }
+        deviceCard.addView(deviceCommandStatus)
+        deviceCard.addView(actionButton("Check connection now") { pollForCommands() })
+
+        root.addView(TextView(this).apply {
+            text = "Abbie only uses capabilities you approve. Android may restrict background operation, and some system-level powers are unavailable to ordinary apps."
+            textSize = 12f
+            setTextColor(Color.rgb(115, 121, 136))
+            setPadding(4, 18, 4, 0)
         })
-        setContentView(root)
+        status = TextView(this).apply { textSize = 12f; setTextColor(Color.rgb(115, 121, 136)); setPadding(4, 0, 4, 16) }
+        root.addView(status, 2)
+        setContentView(page)
         refreshStatus()
         val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
-        pairingStatus.text = if (deviceId == null) "Phone pairing: not paired" else "Phone pairing: paired ($deviceId)"
+        pairingStatus.text = if (deviceId == null) "Phone pairing: not paired" else "Phone pairing: paired"
         pairButton.isEnabled = deviceId == null
+    }
+
+    private fun sectionCard(root: LinearLayout, title: String, description: String): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 20, 22, 20)
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = 24f
+                setStroke(1, Color.rgb(232, 235, 242))
+            }
+        }
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.bottomMargin = 18
+        root.addView(card, params)
+        card.addView(TextView(this).apply {
+            text = title
+            textSize = 19f
+            setTextColor(Color.rgb(28, 35, 54))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        card.addView(TextView(this).apply {
+            text = description
+            textSize = 13f
+            setTextColor(Color.rgb(105, 112, 128))
+            setPadding(0, 6, 0, 4)
+        })
+        return card
+    }
+
+    private fun openCapability(capability: CapabilityRegistry.Capability) {
+        val permission = capability.permission
+        if (permission != null) {
+            requestPermissions(arrayOf(permission), REQUEST_CAPABILITY_PERMISSION)
+            return
+        }
+        val intent = capability.intent ?: return
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
     }
 
     private fun startWakeListening() {
@@ -228,6 +307,8 @@ class MainActivity : Activity() {
             startVoiceInput()
         } else if (requestCode == REQUEST_MICROPHONE) {
             voiceStatus.text = "Microphone permission was not granted."
+        } else if (requestCode == REQUEST_CAPABILITY_PERMISSION) {
+            render()
         }
     }
 
@@ -504,5 +585,6 @@ class MainActivity : Activity() {
         private const val REQUEST_MICROPHONE = 103
         private const val REQUEST_VOICE_INPUT = 104
         private const val REQUEST_WAKE_MICROPHONE = 105
+        private const val REQUEST_CAPABILITY_PERMISSION = 106
     }
 }
