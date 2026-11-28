@@ -54,6 +54,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -84,6 +85,7 @@ class MainActivity : Activity() {
     private var phoneVibrator: Vibrator? = null
     private var musicController: MediaController? = null
     private var musicResumeAttempted = false
+    private val voiceConversationHistory = mutableListOf<Pair<String, String>>()
     @Volatile private var commandPollInProgress = false
     private val commandPoll = object : Runnable { override fun run() { pollForCommands(); mainHandler.postDelayed(this, 8000) } }
     @Volatile private var pairingInProgress = false
@@ -1509,9 +1511,55 @@ class MainActivity : Activity() {
                 voiceStatus.text = "Abbie heard you: $spoken"
                 speak("Hey! I'm here. What do you need?")
             }
-            else -> {
-                voiceStatus.text = "Heard: $spoken. This first voice version handles local phone commands; online conversation is a later stage."
-                speak("I heard you. I can handle phone commands locally so far. More voice conversation is coming next.")
+            else -> requestAssistantConversation(spoken)
+        }
+    }
+
+    private fun requestAssistantConversation(spoken: String) {
+        val deviceId = getSharedPreferences("abbie_device_gateway", MODE_PRIVATE)
+            .getString(PAIRED_DEVICE_ID, null)
+            ?: getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
+        if (deviceId.isNullOrBlank()) {
+            val reply = "I can chat with you online after this phone is securely paired with Spi_tech. Local phone commands still work."
+            voiceStatus.text = reply
+            speak(reply)
+            return
+        }
+
+        voiceConversationHistory.add("user" to spoken.take(1200))
+        while (voiceConversationHistory.size > 8) voiceConversationHistory.removeAt(0)
+        val messages = JSONArray()
+        voiceConversationHistory.forEach { (role, text) ->
+            messages.put(JSONObject().put("role", role).put("text", text))
+        }
+        voiceStatus.text = "Thinking…"
+        voiceTranscript.text = spoken
+        worker.execute {
+            try {
+                val response = signedRequest(
+                    "POST",
+                    "/api/device/assistant/chat",
+                    JSONObject().put("messages", messages),
+                    deviceId
+                )
+                val reply = response.optString("reply").trim()
+                if (reply.isBlank()) throw IOException("Abbie returned an empty reply.")
+                voiceConversationHistory.add("assistant" to reply.take(2000))
+                while (voiceConversationHistory.size > 8) voiceConversationHistory.removeAt(0)
+                mainHandler.post {
+                    if (::voiceStatus.isInitialized) voiceStatus.text = reply
+                    speak(reply)
+                }
+            } catch (error: Exception) {
+                val message = when {
+                    error.message?.contains("HTTP 401") == true -> "This phone's secure pairing needs to be renewed in Spi_tech."
+                    error.message?.contains("HTTP 429") == true -> "One moment, let me finish processing the last message."
+                    else -> "I couldn't reach my conversation service. Check the internet connection and try again."
+                }
+                mainHandler.post {
+                    if (::voiceStatus.isInitialized) voiceStatus.text = message
+                    speak(message)
+                }
             }
         }
     }
