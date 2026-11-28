@@ -174,7 +174,7 @@ class RemoteCommandService : Service() {
                 else { startActivity(intent); true to "Opening your music app." }
             }
             "call_contact", "flashlight_on", "flashlight_off", "open_app", "set_alarm", "set_timer",
-            "open_camera", "open_wifi_settings", "open_bluetooth_settings" ->
+            "open_camera", "open_wifi_settings", "open_bluetooth_settings", "open_mobile_data_settings" ->
                 PhoneActionExecutor.execute(this, action, value)
             else -> false to "That phone action is not supported."
         }
