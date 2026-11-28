@@ -1908,16 +1908,73 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 return
             }
             val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
-            if (percent in 0..20 && lastBatteryPercent > 20 && !preferences.getBoolean("battery_low_announced", false)) {
-                announce("Low battery, please charge me. I'm at $percent percent and my energy aura is fading.")
-                preferences.edit().putBoolean("battery_low_announced", true).apply()
+            // Battery drain reactions are milestone-based, not one announcement per percentage.
+            val drainMilestones = listOf(30, 20, 15, 10, 5)
+            drainMilestones.forEach { threshold ->
+                val key = "battery_drain_$threshold"
+                if (percent in 0..threshold && lastBatteryPercent > threshold && !preferences.getBoolean(key, false)) {
+                    val message = when (threshold) {
+                        30 -> "Energy check: thirty percent left. Let's keep an eye on the battery."
+                        20 -> "Nasif, twenty percent energy remaining. A charger would help soon."
+                        15 -> "Energy is getting low. Fifteen percent left; please plan a charge."
+                        10 -> "Critical aura warning! Only ten percent battery remains."
+                        else -> "Emergency energy! Five percent left. Please connect the charger now."
+                    }
+                    announce(message)
+                    preferences.edit().putBoolean(key, true).apply()
+                }
+                if (percent > threshold + 5) preferences.edit().putBoolean(key, false).apply()
             }
-            if (percent > 25) preferences.edit().putBoolean("battery_low_announced", false).apply()
             if (lastPlugged != null && plugged != lastPlugged) {
-                announce(if (plugged) "Power link established! Charger plugged in. My energy is coming back." else
-                    "Charger unplugged. I'm back on battery, let's make this power count.")
+                if (plugged) {
+                    val greeting = when (percent) {
+                        in 0..3 -> "WOW! That was so close, Nasif! You nearly lost me!"
+                        in 4..5 -> "Spyca! Just in time! I was running on my last bit of energy!"
+                        in 6..10 -> "Ahhh, finally! I was getting worried about my energy."
+                        in 11..15 -> "Rollins, excellent timing. Let's get some power back!"
+                        in 16..20 -> "Master, power restoration has officially begun!"
+                        in 21..30 -> "Yesss! A little energy boost. I'm feeling better already!"
+                        in 31..40 -> "Nasif, we're recovering nicely. Keep that power coming!"
+                        in 41..49 -> "Almost halfway! My aura is getting stronger."
+                        50 -> "I'm becoming unstoppable! Fifty percent aura unlocked!"
+                        in 51..60 -> "Spyca, look at that! My energy is climbing!"
+                        in 61..70 -> "Seventy percent! I'm getting seriously powerful now!"
+                        in 71..80 -> "Rollins, I'm feeling fully alive again!"
+                        in 81..90 -> "Almost there! The full-power transformation is near!"
+                        else -> "Master, I'm already highly charged. Let's finish this power-up!"
+                    }
+                    announce(greeting)
+                    preferences.edit().putInt("battery_charge_milestone", (percent / 10) * 10).apply()
+                } else {
+                    val goodbye = when (percent) {
+                        100 -> "Leaving the charger already? I'm fully powered anyway!"
+                        in 80..99 -> "Power cable disconnected. I'm ready for action!"
+                        in 50..79 -> "Okayyy, back on battery. Let's make this energy count!"
+                        in 20..49 -> "We're going mobile again. I'll manage my energy."
+                        else -> "Nasif, we're unplugging with low energy. Just keep an eye on me!"
+                    }
+                    announce(goodbye)
+                    preferences.edit().putInt("battery_charge_milestone", -1).apply()
+                }
             }
-            if (full && !lastFull) announce("Full power unlocked! Battery is fully charged. One hundred percent aura.")
+            if (plugged && percent >= 0) {
+                val milestones = listOf(10, 25, 50, 75, 90, 100)
+                val lastMilestone = preferences.getInt("battery_charge_milestone", (lastBatteryPercent / 10) * 10)
+                val reached = milestones.filter { it > lastMilestone && it <= percent }.maxOrNull()
+                if (reached != null) {
+                    val message = when (reached) {
+                        10 -> "Ten percent aura restored. We're climbing."
+                        25 -> "Quarter power restored! My energy is building."
+                        50 -> "Fifty percent! I'm becoming unstoppable."
+                        75 -> "Seventy-five percent aura. Stronger every minute!"
+                        90 -> "Ninety percent! Full power is almost here."
+                        else -> "MASTER! One hundred percent! Full aura unlocked!"
+                    }
+                    announce(message)
+                    preferences.edit().putInt("battery_charge_milestone", reached).apply()
+                }
+            }
+            if (full && !lastFull) announce("MASTER! One hundred percent! Full aura unlocked.")
             if (health != lastBatteryHealth) {
                 when (health) {
                     BatteryManager.BATTERY_HEALTH_OVERHEAT -> if (!preferences.getBoolean("battery_hot_announced", false)) {
