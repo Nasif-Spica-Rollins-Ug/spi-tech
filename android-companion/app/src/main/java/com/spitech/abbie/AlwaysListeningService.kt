@@ -42,6 +42,7 @@ class AlwaysListeningService : Service() {
     private var listening = false
     private var consecutiveServiceFailures = 0
     private var pausedForSpeechFailure = false
+    private var listeningStatus = "Speak to Abbie"
     private val restartListening = Runnable { startListening() }
     private val renewWakeLock = object : Runnable {
         override fun run() {
@@ -115,10 +116,16 @@ class AlwaysListeningService : Service() {
             Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(if (pausedForSpeechFailure) "Abbie listening is paused" else "Abbie is listening")
-            .setContentText(if (pausedForSpeechFailure) "Android speech service is unavailable. Open Abbie and toggle hands-free listening off and on." else "Say “Abbie” followed by a voice command. Tap Stop to pause.")
+            .setContentText(if (pausedForSpeechFailure) "Listening paused. Open Abbie and turn hands-free listening off and on." else listeningStatus)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "Stop listening", stop)
             .build()
+    }
+
+    private fun updateListeningStatus(message: String) {
+        listeningStatus = message
+        if (!active) return
+        try { (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, buildNotification()) } catch (_: Exception) { }
     }
 
     private fun createRecognizer() {
@@ -130,16 +137,17 @@ class AlwaysListeningService : Service() {
         try {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
                 setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) { }
-                    override fun onBeginningOfSpeech() { }
+                    override fun onReadyForSpeech(params: Bundle?) { updateListeningStatus("Speak to Abbie. I'm ready.") }
+                    override fun onBeginningOfSpeech() { updateListeningStatus("I'm listening…") }
                     override fun onRmsChanged(rmsdB: Float) { }
                     override fun onBufferReceived(buffer: ByteArray?) { }
-                    override fun onEndOfSpeech() { }
+                    override fun onEndOfSpeech() { updateListeningStatus("I heard you. Processing…") }
                     override fun onError(error: Int) {
                         listening = false
                         releaseRecognizer()
                         if (!active || pausedForSpeechFailure) return
                         if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            updateListeningStatus("I can't hear you clearly. Try speaking again.")
                             consecutiveServiceFailures = 0
                             scheduleListening(1800L)
                         } else {
@@ -151,9 +159,13 @@ class AlwaysListeningService : Service() {
                         consecutiveServiceFailures = 0
                         releaseRecognizer()
                         val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        updateListeningStatus(if (phrase.isBlank()) "I couldn't hear any words. Try again." else "I heard you. Processing…")
                         handleRecognizedPhrase(phrase)
                     }
-                    override fun onPartialResults(partialResults: Bundle?) { }
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        if (partial.isNotBlank()) updateListeningStatus("I'm listening: " + partial.take(90))
+                    }
                     override fun onEvent(eventType: Int, params: Bundle?) { }
                 })
             }
@@ -173,10 +185,12 @@ class AlwaysListeningService : Service() {
     private fun handleSpeechServiceFailure(error: Int? = null) {
         if (!active || pausedForSpeechFailure) return
         consecutiveServiceFailures++
+        updateListeningStatus("Speech recognition interrupted. Trying again…")
         listening = false
         releaseRecognizer()
         if (consecutiveServiceFailures >= MAX_SERVICE_FAILURES) {
             pausedForSpeechFailure = true
+            listeningStatus = "Listening paused. Open Abbie to restart."
             handler.removeCallbacks(restartListening)
             try {
                 (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
