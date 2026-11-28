@@ -108,6 +108,7 @@ class MainActivity : Activity() {
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) speechOutput?.language = Locale.getDefault()
         }
+        AbbieHourlyScheduler.scheduleNext(this)
         render()
     }
 
