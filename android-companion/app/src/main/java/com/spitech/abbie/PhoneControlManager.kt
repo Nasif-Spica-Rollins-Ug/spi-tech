@@ -76,7 +76,7 @@ object PhoneControlManager {
 
     fun openWifiControls(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try { context.startActivity(Intent(Settings.Panel.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            try { context.startActivity(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             catch (_: Exception) { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         } else {
             context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
