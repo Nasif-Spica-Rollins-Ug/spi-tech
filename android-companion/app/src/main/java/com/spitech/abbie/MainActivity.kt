@@ -1845,13 +1845,19 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         if ((notification.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return
         val extras = notification.extras ?: return
         val title = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        if (title.isBlank() || title.equals("WhatsApp", true) || title.equals("WhatsApp Business", true)) {
+        // MessagingStyle exposes sender metadata separately from message text.
+        // Read only the sender label; never read or speak the message body.
+        val latestSender = extras.getParcelableArray(android.app.Notification.EXTRA_MESSAGES)
+            ?.lastOrNull()?.let { it as? android.os.Bundle }
+            ?.getCharSequence("sender")?.toString()?.trim().orEmpty()
+        val speaker = latestSender.ifBlank { title }
+        if (speaker.isBlank() || speaker.equals("WhatsApp", true) || speaker.equals("WhatsApp Business", true)) {
             announceDeduplicated(sbn.key + "|" + sbn.postTime, "You have a new WhatsApp message.")
             return
         }
-        val announcement = if (title.contains("Spi_tech", true) || title.equals("Spi tech", true)) {
+        val announcement = if (speaker.contains("Spi_tech", true) || speaker.equals("Spi tech", true)) {
             "Spi_tech has sent a reply."
-        } else "New message from $title."
+        } else "New message from $speaker."
         announceDeduplicated(sbn.key + "|" + sbn.postTime, announcement)
     }
 
