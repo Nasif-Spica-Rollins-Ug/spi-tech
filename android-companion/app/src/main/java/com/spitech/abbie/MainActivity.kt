@@ -14,6 +14,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothDevice
 import android.net.TrafficStats
+import android.telephony.TelephonyManager
 import android.content.pm.PackageManager
 import android.content.IntentFilter
 import android.net.ConnectivityManager
@@ -654,7 +655,19 @@ class MainActivity : Activity() {
                 if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this)
             } else PhoneControlManager.openBluetoothControls(this)
         }
-        sectionButton(wireless, "Mobile data settings") { try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {} }
+        val mobileDataEnabled = try {
+            if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
+                (getSystemService(TELEPHONY_SERVICE) as TelephonyManager).isDataEnabled
+            else null
+        } catch (_: Exception) { null }
+        if (mobileDataEnabled != null) {
+            settingSwitch(wireless, "Mobile data", "Android system controls the actual mobile-data switch", mobileDataEnabled) {
+                try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {}
+            }
+        } else {
+            note(wireless, "Mobile data status needs Phone permission. Use Android's mobile network settings to change it.")
+            sectionButton(wireless, "Open mobile data settings") { try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {} }
+        }
         val bluetoothCard = card(network)
         heading(bluetoothCard, "Bluetooth devices", "Paired devices are listed here. Android 10 often does not share accessory battery percentages.")
         val bluetoothList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
