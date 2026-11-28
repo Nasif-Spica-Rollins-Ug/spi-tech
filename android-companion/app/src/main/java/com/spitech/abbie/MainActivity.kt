@@ -1818,19 +1818,19 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         val extras = notification.extras ?: return
         val title = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         if (title.isBlank() || title.equals("WhatsApp", true) || title.equals("WhatsApp Business", true)) {
-            announceDeduplicated(sbn.key, "You have a new WhatsApp message.")
+            announceDeduplicated(sbn.key + "|" + sbn.postTime, "You have a new WhatsApp message.")
             return
         }
         val announcement = if (title.contains("Spi_tech", true) || title.equals("Spi tech", true)) {
             "Spi_tech has sent a reply."
         } else "New message from $title."
-        announceDeduplicated(sbn.key + "|" + title, announcement)
+        announceDeduplicated(sbn.key + "|" + sbn.postTime, announcement)
     }
 
     private fun announceDeduplicated(key: String, message: String) {
         val now = System.currentTimeMillis()
         val previous = lastMessageAnnouncements[key] ?: 0L
-        if (now - previous < 8000L) return
+        if (now - previous < 1500L) return
         lastMessageAnnouncements[key] = now
         if (lastMessageAnnouncements.size > 100) {
             val iterator = lastMessageAnnouncements.entries.iterator()
