@@ -1746,6 +1746,8 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 lastPlugged = plugged
                 lastFull = full
                 val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+                if (percent > 25) preferences.edit().putBoolean("battery_low_announced", false).apply()
+                if (temperature < 42.0) preferences.edit().putBoolean("battery_hot_announced", false).apply()
                 if (percent in 0..20 && !preferences.getBoolean("battery_low_announced", false)) {
                     announce("Aura alert! Battery is at $percent percent. Please charge me before I run out of energy.")
                     preferences.edit().putBoolean("battery_low_announced", true).apply()
