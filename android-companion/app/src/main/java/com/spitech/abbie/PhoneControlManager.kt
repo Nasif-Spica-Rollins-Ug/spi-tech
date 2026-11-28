@@ -97,8 +97,23 @@ object PhoneControlManager {
     }
 
     fun openMusic(context: Context) {
-        val intent = context.packageManager.getLaunchIntentForPackage("com.google.android.music")
-            ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC)
+        // Prefer the user's requested Phoenix player by its installed app label,
+        // avoiding a hard-coded package name that varies between Phoenix releases.
+        val phoenixPackage = try {
+            context.packageManager.getInstalledApplications(0)
+                .firstOrNull { info ->
+                    context.packageManager.getApplicationLabel(info).toString()
+                        .contains("Phoenix", ignoreCase = true) &&
+                        context.packageManager.getLaunchIntentForPackage(info.packageName) != null
+                }?.packageName
+        } catch (_: Exception) { null }
+
+        val intent = phoenixPackage?.let { context.packageManager.getLaunchIntentForPackage(it) }
+            ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC).let { musicIntent ->
+                context.packageManager.resolveActivity(musicIntent, 0)?.let { musicIntent }
+            }
+            ?: throw IllegalStateException("Phoenix music player was not found. Install Phoenix or choose a music player.")
+
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
