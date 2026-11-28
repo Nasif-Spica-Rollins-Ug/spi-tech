@@ -23,7 +23,7 @@ function digest(value) {
   return createHash('sha256').update(String(value)).digest('hex');
 }
 
-function validPublicKey(encoded) {
+export function validateDevicePublicKey(encoded) {
   if (typeof encoded !== 'string' || encoded.length < 80 || encoded.length > 2048) return null;
   let bytes;
   try {
@@ -88,13 +88,14 @@ export function registerDeviceGateway(app) {
   app.post('/api/device/pair/start', async (req, res) => {
     try {
       if (!allowStart(req.ip)) return res.status(429).json({ error: 'Too many pairing attempts. Try again later.' });
-      const publicKeyPem = validPublicKey(req.body?.publicKey);
+      const publicKeyPem = validateDevicePublicKey(req.body?.publicKey);
       if (!publicKeyPem) return res.status(400).json({ error: 'A valid Android Keystore P-256 public key is required.' });
       const deviceName = String(req.body?.deviceName || 'Android phone').replace(/[\r\n\0]/g, '').trim().slice(0, 80) || 'Android phone';
       const requestId = randomBytes(32).toString('hex');
       const code = String(randomInt(10000000, 100000000));
       const db = database();
       await ensureTables(db);
+      await db.query('DELETE FROM public.spi_tech_device_pairing_requests WHERE expires_at < now() - interval \'1 day\'');
       await db.query(
         'INSERT INTO public.spi_tech_device_pairing_requests (request_hash, code_hash, public_key_pem, device_name, expires_at) VALUES ($1, $2, $3, $4, now() + interval \'5 minutes\')',
         [digest(requestId), digest(code), publicKeyPem, deviceName]
@@ -168,5 +169,6 @@ export async function closeDeviceGateway() {
   if (!pool) return;
   const active = pool;
   pool = null;
+  tablesReady = null;
   await active.end();
 }
