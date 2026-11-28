@@ -1968,25 +1968,64 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
         if (sbn == null || !spokenNotificationsEnabled()) return
         val packageName = sbn.packageName ?: return
-        if (packageName != "com.whatsapp" && packageName != "com.whatsapp.w4b") return
+        if (packageName == this.packageName) return
         val notification = sbn.notification ?: return
         if ((notification.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return
-        val extras = notification.extras ?: return
-        val title = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        // MessagingStyle exposes sender metadata separately from message text.
-        // Read only the sender label; never read or speak the message body.
-        val latestSender = extras.getParcelableArray(android.app.Notification.EXTRA_MESSAGES)
-            ?.lastOrNull()?.let { it as? android.os.Bundle }
-            ?.getCharSequence("sender")?.toString()?.trim().orEmpty()
-        val speaker = latestSender.ifBlank { title }
-        if (speaker.isBlank() || speaker.equals("WhatsApp", true) || speaker.equals("WhatsApp Business", true)) {
-            announceDeduplicated(sbn.key + "|" + sbn.postTime, "You have a new WhatsApp message.")
-            return
+        if ((notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
+
+        // Privacy by design: never inspect notification title, sender, text, MessagingStyle,
+        // inbox lines, or big-text fields. Announce only the source app and broad category.
+        val appName = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+        } catch (_: Exception) {
+            packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
         }
-        val announcement = if (speaker.contains("Spi_tech", true) || speaker.equals("Spi tech", true)) {
-            "Spi_tech has sent a reply."
-        } else "New message from $speaker."
-        announceDeduplicated(sbn.key + "|" + sbn.postTime, announcement)
+        val category = notification.category.orEmpty()
+        val urgent = category == android.app.Notification.CATEGORY_CALL ||
+            category == android.app.Notification.CATEGORY_ALARM
+        val type = when (category) {
+            android.app.Notification.CATEGORY_CALL -> "incoming call alert"
+            android.app.Notification.CATEGORY_ALARM -> "alarm alert"
+            android.app.Notification.CATEGORY_MESSAGE -> "message notification"
+            android.app.Notification.CATEGORY_EMAIL -> "email notification"
+            android.app.Notification.CATEGORY_SOCIAL -> "social notification"
+            android.app.Notification.CATEGORY_EVENT -> "event reminder"
+            android.app.Notification.CATEGORY_ERROR -> "error alert"
+            android.app.Notification.CATEGORY_PROGRESS -> "progress update"
+            android.app.Notification.CATEGORY_SYSTEM -> "system notification"
+            android.app.Notification.CATEGORY_SERVICE -> "service notification"
+            android.app.Notification.CATEGORY_TRANSPORT -> "media notification"
+            android.app.Notification.CATEGORY_STATUS -> "status update"
+            else -> "notification"
+        }
+        announceAppNotification(sbn, appName, type, urgent)
+    }
+
+    private fun announceAppNotification(
+        sbn: android.service.notification.StatusBarNotification,
+        appName: String,
+        type: String,
+        urgent: Boolean
+    ) {
+        val now = System.currentTimeMillis()
+        val eventKey = sbn.key + "|" + sbn.postTime
+        val previousEvent = lastMessageAnnouncements[eventKey]
+        if (previousEvent != null && now - previousEvent < 60_000L) return
+        lastMessageAnnouncements[eventKey] = now
+
+        // Collapse bursts from one app. Calls and alarms are never delayed by this cooldown.
+        val appKey = "app:" + sbn.packageName
+        val previousApp = lastMessageAnnouncements[appKey] ?: 0L
+        if (!urgent && now - previousApp < 8_000L) return
+        lastMessageAnnouncements[appKey] = now
+        if (lastMessageAnnouncements.size > 160) {
+            val iterator = lastMessageAnnouncements.entries.iterator()
+            while (lastMessageAnnouncements.size > 110 && iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+        announce(if (urgent) "$appName: $type." else "$appName: $type.")
     }
 
     private fun announceDeduplicated(key: String, message: String) {
