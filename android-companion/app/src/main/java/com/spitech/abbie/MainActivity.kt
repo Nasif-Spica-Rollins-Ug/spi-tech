@@ -408,6 +408,9 @@ class MainActivity : Activity() {
             getPreferences(MODE_PRIVATE).edit().putBoolean("wake_word_enabled", enabled).apply()
             if (enabled) startWakeListening() else stopWakeListening()
         }
+        settingSwitch(voiceCard, "Spoken notifications", "Abbie announces WhatsApp messages, battery changes and connection events. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", enabled).apply()
+        }
         sectionButton(voiceCard, "Find my phone") {
             startFindMyPhone()
             voiceStatus.text = "Phone finder is ringing."
@@ -1591,7 +1594,169 @@ class MainActivity : Activity() {
 }
 
 
-class MusicSessionNotificationListener : android.service.notification.NotificationListenerService()
+class MusicSessionNotificationListener : android.service.notification.NotificationListenerService() {
+    private val speechExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val modelExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var fallbackTts: TextToSpeech? = null
+    private var networkManager: android.net.ConnectivityManager? = null
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private var wasOnline: Boolean? = null
+    private var lastBatteryPercent = -1
+    private var lastPlugged: Boolean? = null
+    private var lastFull = false
+    private var batteryHot = false
+    private val lastMessageAnnouncements = LinkedHashMap<String, Long>()
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_BATTERY_CHANGED || !spokenNotificationsEnabled()) return
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+            val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
+            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            val temperature = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) / 10.0
+            val full = status == BatteryManager.BATTERY_STATUS_FULL
+
+            if (lastBatteryPercent < 0) {
+                lastBatteryPercent = percent
+                lastPlugged = plugged
+                lastFull = full
+                if (percent in 0..20) announce("Aura alert! Battery is at $percent percent. Please charge me before I run out of energy.")
+                if (temperature >= 45.0) {
+                    batteryHot = true
+                    announce("Heat alert! My battery is running hot. Please give your phone a cool break.")
+                }
+                return
+            }
+            if (percent in 0..20 && lastBatteryPercent > 20) {
+                announce("Low battery, please charge me. I'm at $percent percent and my energy aura is fading.")
+            }
+            if (percent > 25) getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).edit().putBoolean("battery_low_announced", false).apply()
+            if (lastPlugged != null && plugged != lastPlugged) {
+                announce(if (plugged) "Power link established! Charger plugged in. My energy is coming back." else
+                    "Charger unplugged. I'm back on battery, let's make this power count.")
+            }
+            if (full && !lastFull) announce("Full power unlocked! Battery is fully charged. One hundred percent aura.")
+            if (temperature >= 45.0 && !batteryHot) {
+                batteryHot = true
+                announce("Heat alert! My battery temperature is high. Please stop heavy tasks and let the phone cool down.")
+            } else if (temperature < 42.0) batteryHot = false
+            lastBatteryPercent = percent
+            lastPlugged = plugged
+            lastFull = full
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        fallbackTts = TextToSpeech(this) { result ->
+            if (result == TextToSpeech.SUCCESS) fallbackTts?.language = Locale.US
+        }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        try {
+            val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            filter.addAction(Intent.ACTION_POWER_CONNECTED)
+            filter.addAction(Intent.ACTION_POWER_DISCONNECTED)
+            registerReceiver(batteryReceiver, filter)
+        } catch (_: Exception) { }
+        startNetworkMonitoring()
+        modelExecutor.execute {
+            try {
+                val manager = getSystemService(android.net.ConnectivityManager::class.java)
+                if (manager.activeNetwork != null) AbbieVoiceEngine.prepare(applicationContext) { }
+            } catch (_: Throwable) { }
+        }
+    }
+
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
+        if (sbn == null || !spokenNotificationsEnabled()) return
+        val packageName = sbn.packageName ?: return
+        if (packageName != "com.whatsapp" && packageName != "com.whatsapp.w4b") return
+        val notification = sbn.notification ?: return
+        if ((notification.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return
+        val extras = notification.extras ?: return
+        val title = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        if (title.isBlank() || title.equals("WhatsApp", true) || title.equals("WhatsApp Business", true)) {
+            announceDeduplicated(sbn.key, "You have a new WhatsApp message.")
+            return
+        }
+        val announcement = if (title.contains("Spi_tech", true) || title.equals("Spi tech", true)) {
+            "Spi_tech has sent a reply."
+        } else "New message from $title."
+        announceDeduplicated(sbn.key + "|" + title, announcement)
+    }
+
+    private fun announceDeduplicated(key: String, message: String) {
+        val now = System.currentTimeMillis()
+        val previous = lastMessageAnnouncements[key] ?: 0L
+        if (now - previous < 8000L) return
+        lastMessageAnnouncements[key] = now
+        if (lastMessageAnnouncements.size > 100) {
+            val iterator = lastMessageAnnouncements.entries.iterator()
+            while (lastMessageAnnouncements.size > 70 && iterator.hasNext()) { iterator.next(); iterator.remove() }
+        }
+        announce(message)
+    }
+
+    private fun spokenNotificationsEnabled(): Boolean =
+        getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)
+
+    private fun announce(message: String) {
+        if (message.isBlank() || !spokenNotificationsEnabled()) return
+        speechExecutor.execute {
+            try {
+                if (AbbieVoiceEngine.isReady()) AbbieVoiceEngine.speak(message)
+                else fallbackTts?.speak(message, TextToSpeech.QUEUE_ADD, null, "abbie_event_" + System.currentTimeMillis())
+            } catch (_: Throwable) { }
+        }
+    }
+
+    private fun startNetworkMonitoring() {
+        try {
+            networkManager = getSystemService(android.net.ConnectivityManager::class.java)
+            val manager = networkManager ?: return
+            wasOnline = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false
+            val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    val previous = wasOnline
+                    wasOnline = true
+                    if (previous == false && spokenNotificationsEnabled()) announce("We're back online! Connection restored. Abbie is connected again.")
+                }
+                override fun onLost(network: android.net.Network) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        val online = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false
+                        val previous = wasOnline
+                        wasOnline = online
+                        if (!online && previous != false && spokenNotificationsEnabled()) announce("Internet connection lost. I'll keep local features ready until we're connected again.")
+                    }, 2500L)
+                }
+            }
+            networkCallback = callback
+            manager.registerDefaultNetworkCallback(callback)
+        } catch (_: Exception) { }
+    }
+
+    override fun onListenerDisconnected() {
+        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
+        networkCallback = null
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
+        try { fallbackTts?.stop(); fallbackTts?.shutdown() } catch (_: Exception) { }
+        fallbackTts = null
+        speechExecutor.shutdown()
+        modelExecutor.shutdown()
+        super.onDestroy()
+    }
+}
 
 class ArcGaugeView(
     context: android.content.Context,
