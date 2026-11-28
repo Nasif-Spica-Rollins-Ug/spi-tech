@@ -486,7 +486,7 @@ export async function handleMessage(sock, message) {
         return;
       }
 
-      const phoneActionMatch = ownerCommandText.match(/^phone\s+(ring|find|stop|lock|unlock|volume\s+up|volume\s+down|mute|unmute|settings|music|call\s+.+|app\s+.+|timer\s+.+|alarm\s+.+|flashlight\s+on|flashlight\s+off|wifi|bluetooth|camera)$/i);
+      const phoneActionMatch = ownerCommandText.match(/^phone\s+(ring|find|stop|lock|unlock|volume\s+up|volume\s+down|mute|unmute|settings|music|call\s+.+|app\s+.+|timer\s+.+|alarm\s+.+|flashlight\s+on|flashlight\s+off|wifi|bluetooth|mobile\s+data|camera)$/i);
       if (phoneActionMatch) {
         const requested = phoneActionMatch[1].toLowerCase().replace(/\s+/g, ' ');
         let value = '';
