@@ -217,10 +217,9 @@ class MainActivity : Activity() {
                 }
                 setOnClickListener { action() }
             }
-            view.addView(TextView(this).apply {
-                text = emoji
-                textSize = 25f
-                gravity = android.view.Gravity.CENTER
+            view.addView(AbbieIconView(this@MainActivity, label), LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(3)
             })
             view.addView(TextView(this).apply {
                 text = label
@@ -331,7 +330,7 @@ class MainActivity : Activity() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = "Abbie ❤️"
+            text = "Abbie"
             textSize = 29f
             setTextColor(uiColor("text"))
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -344,9 +343,10 @@ class MainActivity : Activity() {
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(TextView(this).apply {
-            text = "●"
-            textSize = 14f
-            setTextColor(0xFF16A879.toInt())
+            text = "ON DEVICE"
+            textSize = 9f
+            letterSpacing = .08f
+            setTextColor(uiColor("muted"))
         })
         root.addView(header)
 
@@ -357,7 +357,7 @@ class MainActivity : Activity() {
                 bottomMargin = dp(12)
             })
             addView(TextView(this@MainActivity).apply {
-                text = "Hey there! 👋"
+                text = "Hey there!"
                 textSize = 23f
                 setTextColor(Color.WHITE)
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -369,7 +369,7 @@ class MainActivity : Activity() {
                 setTextColor(0xFFF4EFFF.toInt())
                 setPadding(0, 0, 0, dp(14))
             })
-            addView(actionButton("🎙   TALK TO ABBIE") {
+            addView(actionButton("TALK TO ABBIE") {
                 selectedTab = "voice"
                 getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
                 render()
@@ -407,7 +407,7 @@ class MainActivity : Activity() {
                 setTextColor(0xFFEDE7FF.toInt())
             })
             addView(TextView(this@MainActivity).apply {
-                text = "Talk to Abbie 💜"
+                text = "Talk to Abbie"
                 textSize = 27f
                 setTextColor(Color.WHITE)
                 setTypeface(null, android.graphics.Typeface.BOLD)
