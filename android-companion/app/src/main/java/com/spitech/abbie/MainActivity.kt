@@ -138,7 +138,8 @@ class MainActivity : Activity() {
                     pairingStatus.text = "Pairing code: $code\nSend this from your owner WhatsApp chat:\n!pair-device $code\nWaiting for confirmation…"
                 }
                 var paired = false
-                repeat(60) {
+                var expired = false
+                for (attempt in 0 until 60) {
                     Thread.sleep(5000)
                     val result = getJson("/api/device/pair/status?requestId=$requestId")
                     when (result.optString("status")) {
@@ -150,19 +151,19 @@ class MainActivity : Activity() {
                                 pairButton.isEnabled = false
                             }
                             paired = true
-                            return@repeat
+                            break
                         }
                         "expired" -> {
+                            expired = true
                             mainHandler.post {
                                 pairingStatus.text = "Pairing code expired. Tap Pair this phone to generate a new code."
                                 pairButton.isEnabled = true
                             }
-                            return@repeat
+                            break
                         }
                     }
-                    if (paired) return@repeat
                 }
-                if (!paired && !isFinishing) {
+                if (!paired && !expired && !isFinishing) {
                     mainHandler.post {
                         if (!getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) {
                             pairingStatus.text = "Still waiting. Keep the app open and confirm the code in your owner WhatsApp chat."
