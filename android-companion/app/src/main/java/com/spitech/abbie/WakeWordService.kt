@@ -62,12 +62,12 @@ class WakeWordService : Service() {
         }
         if (!active) {
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
+                getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
                 stopSelf()
                 return START_NOT_STICKY
             }
             active = true
-            getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", true).apply()
+            getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", true).apply()
             startForeground(NOTIFICATION_ID, buildNotification("Loading offline voice models…"))
             audioThread = thread(name = "AbbieOfflineVoice", start = true) { initializeAndListen() }
         }
@@ -155,9 +155,9 @@ class WakeWordService : Service() {
                 }
             }
             processAudio(record)
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
             updateNotification("Offline voice couldn't start: ${error.message ?: "model or microphone error"}")
-            getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
+            getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
             active = false
             stopSelf()
         }
@@ -393,7 +393,7 @@ class WakeWordService : Service() {
         active = false
         awaitingCommand = false
         speechOutputActive = false
-        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
+        getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).edit().putBoolean("wake_word_enabled", false).apply()
         try { audioRecord?.stop() } catch (_: Exception) {}
         try { audioThread?.join(700) } catch (_: Exception) {}
         // The audio thread owns and releases its streams in its finally block.
