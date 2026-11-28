@@ -27,6 +27,12 @@ gradle assembleDebug
 ```
 APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Hands-free voice (first implementation)
+- Tap **Start hands-free listening** while Abbie is open and grant microphone permission. Android keeps a foreground service running with a persistent notification and a Stop action.
+- Say **“Abbie, where is my phone?”** to ring and vibrate this phone. Say **“Abbie, stop”** or use the notification's Stop action to silence/stop listening.
+- The service restarts Android speech-recognition sessions after each utterance and prefers offline recognition, but the Android speech provider may still use a network. Offline operation is not guaranteed; install an offline language pack and test with connectivity disabled.
+- This is continuous speech recognition, not a dedicated acoustic wake-word model. Recognition reliability, battery use and background survival must be tested on the actual phone. The persistent notification makes microphone use visible.
+
 ## Next stages
 1. Authenticated device heartbeat and revocation.
 2. Narrow authenticated device-command API and server-side authorization.

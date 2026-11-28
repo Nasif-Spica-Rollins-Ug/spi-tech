@@ -118,6 +118,8 @@ class MainActivity : Activity() {
         }
         root.addView(voiceStatus)
         root.addView(actionButton("Talk to Abbie") { startVoiceInput() })
+        root.addView(actionButton("Start hands-free listening") { startWakeListening() })
+        root.addView(actionButton("Stop hands-free listening") { stopWakeListening() })
         root.addView(actionButton("Stop phone-finder alarm") { stopFindMyPhone() })
 
         pairingStatus = TextView(this).apply {
@@ -153,7 +155,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
         root.addView(TextView(this).apply {
-            text = "Voice starts only when you tap Talk to Abbie. Basic phone-finder commands run on this phone; speech recognition can work offline when an offline language pack is available. Keep this app open to receive WhatsApp device requests. No voice recordings are uploaded by this local voice-command feature."
+            text = "Hands-free mode keeps Android speech recognition active in a visible foreground service. Say \"Abbie, where is my phone?\" to ring this phone. Speech recognition may use the installed provider and is not guaranteed offline; check its offline language support. A persistent notification appears while listening. Keep this app open to receive WhatsApp device requests."
             textSize = 13f
             setPadding(0, 24, 0, 0)
         })
@@ -162,6 +164,22 @@ class MainActivity : Activity() {
         val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
         pairingStatus.text = if (deviceId == null) "Phone pairing: not paired" else "Phone pairing: paired ($deviceId)"
         pairButton.isEnabled = deviceId == null
+    }
+
+    private fun startWakeListening() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_WAKE_MICROPHONE)
+            voiceStatus.text = "Allow microphone access, then tap Start hands-free listening again."
+            return
+        }
+        val intent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        voiceStatus.text = "Hands-free listening requested. Look for Abbie's listening notification."
+    }
+
+    private fun stopWakeListening() {
+        stopService(Intent(this, WakeWordService::class.java))
+        voiceStatus.text = "Hands-free listening stopped."
     }
 
     private fun startVoiceInput() {
@@ -485,5 +503,6 @@ class MainActivity : Activity() {
         private const val REQUEST_CAMERA = 102
         private const val REQUEST_MICROPHONE = 103
         private const val REQUEST_VOICE_INPUT = 104
+        private const val REQUEST_WAKE_MICROPHONE = 105
     }
 }
