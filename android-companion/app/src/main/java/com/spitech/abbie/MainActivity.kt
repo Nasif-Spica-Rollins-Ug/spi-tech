@@ -31,7 +31,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var pairingStatus: TextView
     private lateinit var pairButton: Button
-    private var pairingInProgress = false
+    @Volatile private var pairingInProgress = false
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
