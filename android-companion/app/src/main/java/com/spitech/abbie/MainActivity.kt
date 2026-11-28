@@ -10,10 +10,9 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.activity.ComponentActivity
-import androidx.core.content.ContextCompat
+import android.app.Activity
 
-class MainActivity : ComponentActivity() {
+class MainActivity : Activity() {
     private lateinit var status: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,7 +76,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshStatus() {
         fun granted(permission: String) =
-            ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+            checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         status.text = listOf(
             "Location: " + if (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)) "granted" else "not granted",
             "Contacts: " + if (granted(Manifest.permission.READ_CONTACTS)) "granted" else "not granted",
