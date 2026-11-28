@@ -407,17 +407,24 @@ export async function handleMessage(sock, message) {
         return;
       }
 
-      const phoneActionMatch = ownerCommandText.match(/^phone\s+(ring|find|stop|lock|unlock|volume\s+up|volume\s+down|mute|unmute|settings|music)$/i);
+      const phoneActionMatch = ownerCommandText.match(/^phone\s+(ring|find|stop|lock|unlock|volume\s+up|volume\s+down|mute|unmute|settings|music|call\s+.+|app\s+.+|timer\s+.+|alarm\s+.+|flashlight\s+on|flashlight\s+off|wifi|bluetooth|camera)$/i);
       if (phoneActionMatch) {
         const requested = phoneActionMatch[1].toLowerCase().replace(/\s+/g, ' ');
-        const action = ({
+        let value = '';
+        let action = ({
           ring: 'ring_phone', find: 'ring_phone', stop: 'stop_ring', lock: 'lock_screen', unlock: 'unlock_screen',
           'volume up': 'volume_up', 'volume down': 'volume_down',
           mute: 'volume_mute', unmute: 'volume_unmute',
-          settings: 'open_settings', music: 'open_music'
+          settings: 'open_settings', music: 'open_music',
+          'flashlight on': 'flashlight_on', 'flashlight off': 'flashlight_off',
+          wifi: 'open_wifi_settings', bluetooth: 'open_bluetooth_settings', camera: 'open_camera'
         })[requested];
+        if (requested.startsWith('call ')) { action = 'call_contact'; value = requested.slice(5).trim(); }
+        else if (requested.startsWith('app ')) { action = 'open_app'; value = requested.slice(4).trim(); }
+        else if (requested.startsWith('timer ')) { action = 'set_timer'; value = requested.slice(6).trim(); }
+        else if (requested.startsWith('alarm ')) { action = 'set_alarm'; value = requested.slice(6).trim(); }
         try {
-          const commandId = await queuePhoneActionCommand(action);
+          const commandId = await queuePhoneActionCommand(action, value);
           if (!commandId) {
             await sock.sendMessage(replyJid, { text: 'No active paired Abbie phone is registered. Open Abbie Companion and pair this phone first.' });
             return;
