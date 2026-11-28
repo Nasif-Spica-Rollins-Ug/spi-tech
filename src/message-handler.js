@@ -466,7 +466,7 @@ export async function handleMessage(sock, message) {
           const pairing = await confirmDevicePairing(code);
           await sock.sendMessage(replyJid, {
             text: pairing.ok
-              ? `Phone paired successfully: ${pairing.deviceName}. Secure device identity: ${pairing.deviceId}. Remote phone control is ready. Try !phone ring, !phone stop, !phone lock, !phone unlock, !phone volume up/down, !phone mute/unmute, !phone settings or !phone music.`
+              ? `Phone paired successfully: ${pairing.deviceName}. Secure device identity: ${pairing.deviceId}. Remote phone control is ready. Try !phone ring/stop/lock, volume up/down, mute/unmute, settings, music, call <saved name>, app <name>, timer <duration>, alarm <time>, flashlight on/off, wifi, bluetooth or camera.`
               : 'That pairing code is invalid or has expired. Generate a fresh code in Abbie Companion and try again.'
           });
         } catch (error) {
