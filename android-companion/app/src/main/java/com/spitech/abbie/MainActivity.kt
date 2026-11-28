@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var pairingStatus: TextView
     private lateinit var pairButton: Button
+    private var pairingInProgress = false
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -42,7 +43,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::status.isInitialized) refreshStatus()
-        if (::pairingStatus.isInitialized) {
+        if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             pairingStatus.text = if (deviceId == null) {
                 "Phone pairing: not paired"
@@ -121,6 +122,7 @@ class MainActivity : Activity() {
 
     private fun beginPairing() {
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) return
+        pairingInProgress = true
         pairButton.isEnabled = false
         pairingStatus.text = "Preparing secure pairing…"
         worker.execute {
@@ -151,10 +153,12 @@ class MainActivity : Activity() {
                                 pairButton.isEnabled = false
                             }
                             paired = true
+                            pairingInProgress = false
                             break
                         }
                         "expired" -> {
                             expired = true
+                            pairingInProgress = false
                             mainHandler.post {
                                 pairingStatus.text = "Pairing code expired. Tap Pair this phone to generate a new code."
                                 pairButton.isEnabled = true
@@ -164,6 +168,7 @@ class MainActivity : Activity() {
                     }
                 }
                 if (!paired && !expired && !isFinishing) {
+                    pairingInProgress = false
                     mainHandler.post {
                         if (!getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) {
                             pairingStatus.text = "Still waiting. Keep the app open and confirm the code in your owner WhatsApp chat."
@@ -172,6 +177,7 @@ class MainActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
+                pairingInProgress = false
                 mainHandler.post {
                     pairingStatus.text = "Pairing failed: ${error.message ?: "network or security error"}"
                     pairButton.isEnabled = true
