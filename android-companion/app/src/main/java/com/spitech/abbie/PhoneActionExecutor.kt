@@ -35,6 +35,10 @@ object PhoneActionExecutor {
                     PhoneControlManager.openBluetoothControls(context)
                     true to "Opening Bluetooth settings."
                 }
+                "open_mobile_data_settings" -> {
+                    PhoneControlManager.openMobileDataControls(context)
+                    true to "Opening mobile network settings."
+                }
                 else -> false to "That action is not supported."
             }
         } catch (error: SecurityException) {
