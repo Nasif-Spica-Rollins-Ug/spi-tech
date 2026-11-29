@@ -49,6 +49,7 @@ import android.widget.TextView
 import android.text.InputFilter
 import android.text.InputType
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
@@ -112,7 +113,10 @@ class MainActivity : Activity() {
         selectedTab = getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
         selectedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "professional") ?: "professional"
         speechOutput = TextToSpeech(this) { result ->
-            if (result == TextToSpeech.SUCCESS) speechOutput?.language = Locale.getDefault()
+            if (result == TextToSpeech.SUCCESS) {
+                speechOutput?.language = Locale.getDefault()
+                speechOutput?.setAudioAttributes(AbbieAudio.attributes())
+            }
         }
         AbbieHourlyScheduler.scheduleNext(this)
         render()
@@ -289,6 +293,42 @@ class MainActivity : Activity() {
             parent.addView(row)
             parent.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
             return control
+        }
+        fun settingSlider(parent: LinearLayout, title: String, description: String, preferenceKey: String, defaultValue: Int) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(12), 0, dp(12))
+            }
+            val label = TextView(this).apply {
+                text = "$title · ${getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 100)}%"
+                textSize = 14f
+                setTextColor(uiColor("text"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            }
+            row.addView(label)
+            row.addView(TextView(this).apply {
+                text = description
+                textSize = 11f
+                setTextColor(uiColor("muted"))
+                setPadding(0, dp(3), 0, dp(4))
+            })
+            val slider = SeekBar(this).apply {
+                max = 100
+                progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 100)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                        label.text = "$title · $value%"
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                        getPreferences(MODE_PRIVATE).edit().putInt(preferenceKey, progress).apply()
+                        AbbieAudio.applyMaximumSpeechStream(this@MainActivity)
+                    }
+                })
+            }
+            row.addView(slider, LinearLayout.LayoutParams(-1, dp(42)))
+            parent.addView(row)
+            parent.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
         }
         fun accentPanel(parent: LinearLayout, content: LinearLayout.() -> Unit): LinearLayout {
             val panel = LinearLayout(this).apply {
@@ -947,6 +987,47 @@ class MainActivity : Activity() {
         note(activityFeatures, "Offline “Hey Abbie” wake-word listening and local phone commands are available when enabled.\n\nSpoken notifications can announce WhatsApp, battery and network events when notification access is enabled.\n\nPhone finder can ring and vibrate this phone.\n\nNetwork and app data depend on Android Usage Access.\n\nSome phone controls open Android system settings for confirmation.")
 
         val settings = pages["settings"]!!
+        val soundCard = card(settings)
+        heading(soundCard, "Abbie's voice & loudness", "Set how strongly Abbie speaks. Device and OEM limits still apply.")
+        settingSlider(soundCard, "Abbie voice volume", "Voice replies, hands-free responses and greetings.", AbbieAudio.VOICE_VOLUME, 100)
+        settingSlider(soundCard, "Notification announcement volume", "Spoken app, battery and network alerts.", AbbieAudio.NOTIFICATION_VOLUME, 100)
+        sectionButton(soundCard, "Test Abbie's voice") {
+            AbbieAudio.applyMaximumSpeechStream(this)
+            speak("Hello! This is Abbie. Can you hear me clearly?")
+        }
+
+        val notificationSettings = card(settings)
+        heading(notificationSettings, "Notifications & greetings", "Choose what Abbie announces and when.")
+        settingSwitch(notificationSettings, "Spoken notifications", "Announce app names and alert types only; never read message previews.",
+            getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Calls and alarms", "Urgent call and alarm alerts.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_calls_alarms", it).apply()
+        }
+        settingSwitch(notificationSettings, "Messages and social apps", "Announce sender name when readable, plus notification type.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_messages_social", it).apply()
+        }
+        settingSwitch(notificationSettings, "Email and calendar", "Email and event reminder announcements.", getPreferences(MODE_PRIVATE).getBoolean("notify_email_events", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_email_events", it).apply()
+        }
+        settingSwitch(notificationSettings, "System and other apps", "System status, downloads and other app alerts.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_system_other", it).apply()
+        }
+        settingSwitch(notificationSettings, "Hourly aura greetings", "A fresh greeting at the start of each hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("hourly_aura_enabled", it).apply()
+            if (it) AbbieHourlyScheduler.scheduleNext(this) else AbbieHourlyScheduler.cancel(this)
+        }
+        settingSwitch(notificationSettings, "Welcome after phone reboot", "Abbie greets you once after Android finishes booting.", getPreferences(MODE_PRIVATE).getBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, it).apply()
+        }
+
+        val backgroundSettings = card(settings)
+        heading(backgroundSettings, "Background & hands-free")
+        settingSwitch(backgroundSettings, "Hands-free voice activation", "Keep listening for Abbie when enabled; uses microphone and battery.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) {
+            setAlwaysListeningEnabled(it)
+        }
+
         val themeCard = card(settings)
         heading(themeCard, "Personalise Abbie", "Choose the look you love.")
         listOf("professional" to "Midnight premium", "dark" to "Modern purple", "futuristic" to "Futuristic cyan", "samsung" to "Samsung One UI").forEach { choice ->
@@ -1649,7 +1730,12 @@ class MainActivity : Activity() {
     }
 
     private fun speak(message: String) {
-        speechOutput?.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, null, "abbie_voice_reply")
+        val engine = speechOutput ?: return
+        try {
+            AbbieAudio.applyMaximumSpeechStream(this)
+            engine.setAudioAttributes(AbbieAudio.attributes())
+            engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
+        } catch (_: Exception) { }
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
@@ -2213,8 +2299,9 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
+                AbbieAudio.applyMaximumSpeechStream(this)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
-                    request = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    request = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                         .setAudioAttributes(attrs)
                         .setWillPauseWhenDucked(false)
                         .setOnAudioFocusChangeListener { }
@@ -2239,10 +2326,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     override fun onError(utteranceId: String?, errorCode: Int) { releaseFocus() }
                     override fun onStop(utteranceId: String?, interrupted: Boolean) { releaseFocus() }
                 })
-                val volume = android.os.Bundle().apply {
-                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
-                }
-                val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_ADD, volume, "abbie_event_" + System.currentTimeMillis())
+                val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_ADD, AbbieAudio.volumeBundle(this, notification = true), "abbie_event_" + System.currentTimeMillis())
                 if (result == TextToSpeech.ERROR) request?.let { manager?.abandonAudioFocusRequest(it) }
             } catch (_: Throwable) {
                 try { request?.let { manager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
