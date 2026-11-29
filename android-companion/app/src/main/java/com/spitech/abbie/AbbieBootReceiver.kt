@@ -3,11 +3,18 @@ package com.spitech.abbie
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Restores explicitly enabled background features after Android finishes booting.
- * It does not enable microphone listening unless the user previously enabled it.
+ * Restores explicitly enabled background features after boot.
+ * The welcome greeting is independent of the hourly greeting scheduler.
  */
 class AbbieBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -17,20 +24,69 @@ class AbbieBootReceiver : BroadcastReceiver() {
                 Intent.ACTION_TIME_CHANGED,
                 Intent.ACTION_TIMEZONE_CHANGED
             )) return
-        val prefs = context.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("hourly_aura_enabled", true)) AbbieHourlyScheduler.scheduleNext(context)
-        else AbbieHourlyScheduler.cancel(context)
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(AbbieAudio.PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean("hourly_aura_enabled", true)) AbbieHourlyScheduler.scheduleNext(app)
+        else AbbieHourlyScheduler.cancel(app)
         if (action != Intent.ACTION_BOOT_COMPLETED) return
+
         if (prefs.getBoolean("always_listening_enabled", false) &&
-            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            val listening = Intent(context, AlwaysListeningService::class.java).setAction(AlwaysListeningService.ACTION_START)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(listening) else context.startService(listening)
+            app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            val listening = Intent(app, AlwaysListeningService::class.java).setAction(AlwaysListeningService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) app.startForegroundService(listening) else app.startService(listening)
         }
         val deviceId = prefs.getString("paired_device_id", null)
-            ?: context.getSharedPreferences("abbie_device_gateway", Context.MODE_PRIVATE).getString("paired_device_id", null)
+            ?: app.getSharedPreferences("abbie_device_gateway", Context.MODE_PRIVATE).getString("paired_device_id", null)
         if (!deviceId.isNullOrBlank()) {
-            val remote = Intent(context, RemoteCommandService::class.java).setAction(RemoteCommandService.ACTION_START)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(remote) else context.startService(remote)
+            val remote = Intent(app, RemoteCommandService::class.java).setAction(RemoteCommandService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) app.startForegroundService(remote) else app.startService(remote)
         }
+        if (prefs.getBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, true)) speakBootWelcome(app)
+    }
+
+    private fun speakBootWelcome(context: Context) {
+        val pending = goAsync()
+        val finished = AtomicBoolean(false)
+        var engine: TextToSpeech? = null
+        val handler = Handler(Looper.getMainLooper())
+        fun finish() {
+            if (!finished.compareAndSet(false, true)) return
+            handler.removeCallbacksAndMessages(null)
+            try { engine?.stop(); engine?.shutdown() } catch (_: Exception) { }
+            pending.finish()
+        }
+        handler.postDelayed({
+            try {
+                AbbieAudio.applyMaximumSpeechStream(context)
+                engine = TextToSpeech(context) { status ->
+                    if (finished.get()) return@TextToSpeech
+                    if (status != TextToSpeech.SUCCESS) {
+                        finish()
+                        return@TextToSpeech
+                    }
+                    try {
+                        val tts = engine ?: run { finish(); return@TextToSpeech }
+                        tts.setLanguage(Locale.getDefault())
+                        tts.setAudioAttributes(AbbieAudio.attributes())
+                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {}
+                            override fun onDone(utteranceId: String?) { finish() }
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) { finish() }
+                            override fun onError(utteranceId: String?, errorCode: Int) { finish() }
+                            override fun onStop(utteranceId: String?, interrupted: Boolean) { finish() }
+                        })
+                        val result = tts.speak(
+                            "Welcome back. Abbie is awake and ready when you are.",
+                            TextToSpeech.QUEUE_FLUSH,
+                            AbbieAudio.volumeBundle(context),
+                            "abbie_boot_welcome"
+                        )
+                        if (result == TextToSpeech.ERROR) finish()
+                    } catch (_: Throwable) { finish() }
+                }
+            } catch (_: Throwable) { finish() }
+        }, 7000L)
+        handler.postDelayed({ finish() }, 35000L)
     }
 }
