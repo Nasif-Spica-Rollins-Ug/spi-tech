@@ -101,9 +101,10 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build()
+            AbbieAudio.applyMaximumSpeechStream(context)
             val manager = audioManager
             if (manager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(attrs)
                     .setWillPauseWhenDucked(false)
                     .setOnAudioFocusChangeListener { }
@@ -131,10 +132,7 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
                         override fun onError(utteranceId: String?, errorCode: Int) { finish() }
                         override fun onStop(utteranceId: String?, interrupted: Boolean) { finish() }
                     })
-                    val volume = android.os.Bundle().apply {
-                        putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
-                    }
-                    val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, volume, "abbie_hour_$hourKey")
+                    val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(context), "abbie_hour_$hourKey")
                     if (result == TextToSpeech.ERROR) finish()
                 } catch (_: Throwable) {
                     finish()
