@@ -941,27 +941,6 @@ class MainActivity : Activity() {
             PhoneControlManager.requestUnlock(this) { message -> lockStatus.text = message; speak(message); refreshLock() }
         }
         sectionButton(lock, "Clear saved unlock credential") { LockCredentialStore.clear(this); refreshLock() }
-        val overlayCard = card(security)
-        heading(overlayCard, "Three-hand floating aura", "Hour = battery · Minute = mobile data since boot · Second = cellular signal. Drag to move; long-press to change size.")
-        val overlayStatus = note(overlayCard, if (Settings.canDrawOverlays(this)) "Overlay permission: enabled" else "Overlay permission: off — Android requires you to enable it.")
-        sectionButton(overlayCard, "Allow display over other apps") {
-            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-            catch (_: Exception) { overlayStatus.text = "Open Android Settings and enable Display over other apps for Abbie." }
-        }
-        sectionButton(overlayCard, "Start three-hand aura dashboard") {
-            if (!Settings.canDrawOverlays(this)) {
-                overlayStatus.text = "Permission is off. Enable Display over other apps first."
-                try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
-            } else {
-                val intent = Intent(this, LiveMonitorOverlayService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-                overlayStatus.text = "Three-hand aura dashboard requested."
-            }
-        }
-        sectionButton(overlayCard, "Stop aura dashboard") {
-            startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_STOP))
-            overlayStatus.text = "Aura dashboard stopped."
-        }
         val privacy = card(security)
         heading(privacy, "Privacy")
         note(privacy, "Your saved unlock credential is encrypted locally with Android Keystore. It is not sent to Spi_tech. Abbie cannot bypass your PIN, password or biometrics.")
@@ -988,6 +967,27 @@ class MainActivity : Activity() {
         note(activityFeatures, "Offline “Hey Abbie” wake-word listening and local phone commands are available when enabled.\n\nSpoken notifications can announce WhatsApp, battery and network events when notification access is enabled.\n\nPhone finder can ring and vibrate this phone.\n\nNetwork and app data depend on Android Usage Access.\n\nSome phone controls open Android system settings for confirmation.")
 
         val settings = pages["settings"]!!
+        val overlayCard = card(settings)
+        heading(overlayCard, "Three-hand floating aura", "Hour = battery · Minute = mobile data since boot · Second = cellular signal. Drag to move; long-press to change size.")
+        val overlayStatus = note(overlayCard, if (Settings.canDrawOverlays(this)) "Overlay permission: enabled" else "Overlay permission: off — Android requires you to enable it.")
+        sectionButton(overlayCard, "Allow display over other apps") {
+            try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+            catch (_: Exception) { overlayStatus.text = "Open Android Settings and enable Display over other apps for Abbie." }
+        }
+        sectionButton(overlayCard, "Start three-hand aura dashboard") {
+            if (!Settings.canDrawOverlays(this)) {
+                overlayStatus.text = "Permission is off. Enable Display over other apps first."
+                try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
+            } else {
+                val intent = Intent(this, LiveMonitorOverlayService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                overlayStatus.text = "Three-hand aura dashboard requested."
+            }
+        }
+        sectionButton(overlayCard, "Stop aura dashboard") {
+            startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_STOP))
+            overlayStatus.text = "Aura dashboard stopped."
+        }
         val soundCard = card(settings)
         heading(soundCard, "Abbie's voice & loudness", "Boost target up to 300%. Actual loudness depends on the TTS engine and speaker hardware.")
         settingSlider(soundCard, "Abbie voice boost", "0–300% speech boost request for replies, hands-free responses and greetings.", AbbieAudio.VOICE_VOLUME, 200)
