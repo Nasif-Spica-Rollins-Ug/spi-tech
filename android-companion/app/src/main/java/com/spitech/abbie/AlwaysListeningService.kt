@@ -66,6 +66,7 @@ class AlwaysListeningService : Service() {
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
+                speechOutput?.setAudioAttributes(AbbieAudio.attributes())
                 speechOutput?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) { }
                     override fun onDone(utteranceId: String?) { resumeAfterSpeech() }
@@ -324,7 +325,8 @@ class AlwaysListeningService : Service() {
         val engine = speechOutput
         if (engine == null) { scheduleListening(5000L); return }
         try {
-            val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, null, "abbie_handsfree_reply")
+            AbbieAudio.applyMaximumSpeechStream(this)
+            val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_handsfree_reply")
             if (result == TextToSpeech.ERROR) scheduleListening(5000L)
         } catch (_: Exception) { scheduleListening(5000L) }
     }
