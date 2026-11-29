@@ -6,27 +6,32 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.net.TrafficStats
 import android.provider.Settings
+import android.telephony.TelephonyManager
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
-import android.widget.TextView
 
-/** Small opt-in floating panel with live battery and network throughput. */
+/** Draggable three-hand aura dashboard: battery, mobile data and signal. */
 class LiveMonitorOverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var windowManager: WindowManager? = null
-    private var panel: TextView? = null
-    private var lastRx = TrafficStats.getTotalRxBytes()
-    private var lastTx = TrafficStats.getTotalTxBytes()
-    private var lastAt = System.currentTimeMillis()
+    private var panel: FloatingAuraClockView? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var startX = 0
+    private var startY = 0
+    private var dragged = false
+    private var downAt = 0L
+    private var lastMobileBytes = -1L
+    private val prefs by lazy { getSharedPreferences("floating_aura", MODE_PRIVATE) }
     private val refresh = object : Runnable {
         override fun run() {
             updatePanel()
@@ -38,7 +43,7 @@ class LiveMonitorOverlayService : Service() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "Abbie floating monitor", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "Abbie floating aura", NotificationManager.IMPORTANCE_LOW)
             )
         }
     }
@@ -55,32 +60,15 @@ class LiveMonitorOverlayService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         if (panel == null) showPanel()
         handler.removeCallbacks(refresh)
-        lastRx = TrafficStats.getTotalRxBytes()
-        lastTx = TrafficStats.getTotalTxBytes()
-        lastAt = System.currentTimeMillis()
         handler.post(refresh)
         return START_STICKY
     }
 
     private fun showPanel() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val view = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(16, 12, 16, 12)
-            background = GradientDrawable().apply {
-                setColor(0xEE171329.toInt())
-                cornerRadius = 22f
-                setStroke(2, 0xFF8B5CF6.toInt())
-            }
-            text = "ABBIE  ·  LIVE"
-            setOnClickListener {
-                val launch = packageManager.getLaunchIntentForPackage(packageName)
-                launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (launch != null) startActivity(launch)
-            }
-        }
+        val view = FloatingAuraClockView(this)
+        val savedSize = prefs.getInt("size_mode", 1).coerceIn(0, 2)
+        view.setSizeMode(savedSize)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val params = WindowManager.LayoutParams(
@@ -88,15 +76,64 @@ class LiveMonitorOverlayService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            android.graphics.PixelFormat.TRANSLUCENT
+            PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = 12
-            y = 110
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("x", 24)
+            y = prefs.getInt("y", 140)
+        }
+        view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    dragged = false
+                    downAt = System.currentTimeMillis()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downRawX).toInt()
+                    val dy = (event.rawY - downRawY).toInt()
+                    if (kotlin.math.abs(dx) > 5 || kotlin.math.abs(dy) > 5) dragged = true
+                    if (dragged) {
+                        params.x = (startX + dx).coerceAtLeast(0)
+                        params.y = (startY + dy).coerceAtLeast(0)
+                        try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) {}
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val held = System.currentTimeMillis() - downAt
+                    if (!dragged && held >= 550L) {
+                        val next = (view.sizeMode() + 1) % 3
+                        view.setSizeMode(next)
+                        params.width = WindowManager.LayoutParams.WRAP_CONTENT
+                        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+                        prefs.edit().putInt("size_mode", next).apply()
+                        try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) {}
+                    } else if (!dragged) {
+                        val launch = packageManager.getLaunchIntentForPackage(packageName)
+                        launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (launch != null) startActivity(launch)
+                    }
+                    if (dragged) {
+                        val screenWidth = resources.displayMetrics.widthPixels
+                        val panelWidth = view.width
+                        params.x = if (params.x + panelWidth / 2 < screenWidth / 2) 8 else (screenWidth - panelWidth - 8).coerceAtLeast(0)
+                    }
+                    prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
+                    try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) {}
+                    true
+                }
+                else -> true
+            }
         }
         try {
             windowManager?.addView(view, params)
             panel = view
+            layoutParams = params
         } catch (_: Exception) {
             stopSelf()
         }
@@ -104,20 +141,15 @@ class LiveMonitorOverlayService : Service() {
 
     private fun updatePanel() {
         val battery = PhoneControlManager.batterySnapshot(this)
-        val now = System.currentTimeMillis()
-        val rx = TrafficStats.getTotalRxBytes()
-        val tx = TrafficStats.getTotalTxBytes()
-        val elapsed = ((now - lastAt).coerceAtLeast(1L)) / 1000.0
-        val down = if (rx >= 0 && lastRx >= 0) ((rx - lastRx).coerceAtLeast(0L) / elapsed).toLong() else -1L
-        val up = if (tx >= 0 && lastTx >= 0) ((tx - lastTx).coerceAtLeast(0L) / elapsed).toLong() else -1L
-        lastRx = rx
-        lastTx = tx
-        lastAt = now
-        panel?.text = "ABBIE  ·  LIVE\n" +
-            "🔋  " + (if (battery.percent >= 0) battery.percent.toString() + "%" else "—") +
-            (if (battery.charging) "  ⚡" else "") + "\n" +
-            "↓  " + (if (down >= 0) PhoneControlManager.formatSpeed(down) else "—") +
-            "    ↑  " + (if (up >= 0) PhoneControlManager.formatSpeed(up) else "—")
+        val mobileRx = android.net.TrafficStats.getMobileRxBytes()
+        val mobileTx = android.net.TrafficStats.getMobileTxBytes()
+        val mobileTotal = if (mobileRx >= 0 && mobileTx >= 0) mobileRx + mobileTx else -1L
+        lastMobileBytes = mobileTotal
+        val signalLevel = try {
+            val telephony = getSystemService(TELEPHONY_SERVICE) as TelephonyManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) telephony.signalStrength?.level ?: -1 else -1
+        } catch (_: SecurityException) { -1 } catch (_: Exception) { -1 }
+        panel?.update(battery.percent, lastMobileBytes, signalLevel)
     }
 
     private fun buildNotification(): Notification {
@@ -127,10 +159,10 @@ class LiveMonitorOverlayService : Service() {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle("Abbie live monitor is active")
-            .setContentText("Battery and network speed update every second")
+            .setContentTitle("Abbie aura dashboard is active")
+            .setContentText("Hour: battery · Minute: mobile data · Second: signal")
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Stop monitor", stop)
+            .addAction(android.R.drawable.ic_media_pause, "Stop dashboard", stop)
             .build()
     }
 
@@ -138,6 +170,7 @@ class LiveMonitorOverlayService : Service() {
         handler.removeCallbacksAndMessages(null)
         try { panel?.let { view -> windowManager?.removeView(view) } } catch (_: Exception) {}
         panel = null
+        layoutParams = null
         windowManager = null
         stopForeground(true)
         super.onDestroy()
