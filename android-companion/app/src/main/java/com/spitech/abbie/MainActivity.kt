@@ -960,7 +960,7 @@ class MainActivity : Activity() {
         }
         sectionButton(overlayCard, "Stop aura dashboard") {
             startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_STOP))
-            overlayStatus.text = "Floating live monitor stopped."
+            overlayStatus.text = "Aura dashboard stopped."
         }
         val privacy = card(security)
         heading(privacy, "Privacy")
@@ -1085,11 +1085,6 @@ class MainActivity : Activity() {
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            // One action per capability: status plus a single action button.
-            if (capability.state != CapabilityRegistry.State.GRANTED &&
-                capability.state != CapabilityRegistry.State.NOT_IMPLEMENTED) {
-                row.addView(actionButton(capability.actionLabel) { openCapability(capability) })
-            }
             row.addView(TextView(this).apply {
                 text = capability.description
                 textSize = 12f
