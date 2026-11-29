@@ -71,7 +71,7 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         val batteryAngle = if (battery >= 0) battery.coerceIn(0, 100) / 100f * 360f - 90f else -90f
         val dataFraction = if (mobileBytes >= 0) (mobileBytes % (1024L * 1024L * 1024L)).toFloat() / (1024f * 1024f * 1024f) else 0f
         val dataAngle = dataFraction * 360f - 90f
-        val signalAngle = if (signal >= 0) signal.coerceIn(0, 4) / 4f * 360f - 90f else -90f
+        val signalAngle = if (signal >= 0) signal.coerceIn(0, 4) / 4f * 270f - 135f else -90f
 
         drawHand(canvas, cx, cy, radius * .50f, batteryAngle, 5f * scale, 0xFFFFC36B.toInt())
         drawHand(canvas, cx, cy, radius * .76f, dataAngle, 3.8f * scale, 0xFF62D7C4.toInt())
