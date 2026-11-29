@@ -113,13 +113,17 @@ class AlwaysListeningService : Service() {
         val stopIntent = Intent(this, AlwaysListeningService::class.java).setAction(ACTION_STOP)
         val stop = PendingIntent.getService(this, 701, stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 702,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(if (pausedForSpeechFailure) "Abbie listening is paused" else "Abbie is listening")
-            .setContentText(if (pausedForSpeechFailure) "Listening paused. Open Abbie and turn hands-free listening off and on." else listeningStatus)
+            .setContentText(if (pausedForSpeechFailure) "Tap to open Abbie and restart hands-free listening." else listeningStatus)
+            .setContentIntent(open)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stop)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "X  Dismiss", stop)
             .build()
     }
 
