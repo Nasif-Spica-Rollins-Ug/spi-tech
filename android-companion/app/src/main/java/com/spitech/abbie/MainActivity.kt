@@ -85,6 +85,7 @@ class MainActivity : Activity() {
     private var selectedTab: String = "home"
     private var selectedTheme: String = "professional"
     private var lastRenderedTab: String = "home"
+    private var homePortrait: AbbieLivePortraitView? = null
     private var speechOutput: TextToSpeech? = null
     private var findPhoneRingtone: Ringtone? = null
     private var phoneVibrator: Vibrator? = null
@@ -397,7 +398,9 @@ class MainActivity : Activity() {
 
         val home = pages["home"]!!
         val hero = accentPanel(home) {
-            addView(AbbieLivePortraitView(this@MainActivity), LinearLayout.LayoutParams(dp(174), dp(236)).apply {
+            val portrait = AbbieLivePortraitView(this@MainActivity)
+            homePortrait = portrait
+            addView(portrait, LinearLayout.LayoutParams(dp(174), dp(236)).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 bottomMargin = dp(14)
             })
@@ -1334,6 +1337,7 @@ class MainActivity : Activity() {
             voiceTranscript.text = "I can't hear you yet because Android speech recognition is unavailable."
             return
         }
+        homePortrait?.setMood("listening")
         resumeHandsFreeAfterVoice = getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)
         if (resumeHandsFreeAfterVoice) stopService(Intent(this, AlwaysListeningService::class.java))
         try {
@@ -1351,7 +1355,10 @@ class MainActivity : Activity() {
                     }
                     override fun onRmsChanged(rmsdB: Float) { }
                     override fun onBufferReceived(buffer: ByteArray?) { }
-                    override fun onEndOfSpeech() { voiceStatus.text = "I heard you. Processing…" }
+                    override fun onEndOfSpeech() {
+                        voiceStatus.text = "I heard you. Processing…"
+                        homePortrait?.setMood("thinking")
+                    }
                     override fun onError(error: Int) {
                         val message = when (error) {
                             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I couldn't hear you clearly. Please try again."
@@ -1361,6 +1368,7 @@ class MainActivity : Activity() {
                             else -> "Listening stopped unexpectedly. Tap Start Talking to try again."
                         }
                         voiceStatus.text = message
+                        homePortrait?.setMood("idle")
                         if (voiceTranscript.text.toString().startsWith("Listening")) voiceTranscript.text = message
                         finishVoiceCapture()
                     }
@@ -1372,6 +1380,7 @@ class MainActivity : Activity() {
                         } else {
                             voiceTranscript.text = spoken
                             voiceStatus.text = "I heard you. One moment…"
+                            homePortrait?.setMood("thinking")
                             handleVoiceCommand(spoken)
                         }
                         finishVoiceCapture()
@@ -1746,10 +1755,20 @@ class MainActivity : Activity() {
     private fun speak(message: String) {
         val engine = speechOutput ?: return
         try {
+            homePortrait?.setMood("speaking")
             AbbieAudio.applyMaximumSpeechStream(this)
             engine.setAudioAttributes(AbbieAudio.attributes())
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                private fun idle() { mainHandler.post { homePortrait?.setMood("idle") } }
+                override fun onStart(utteranceId: String?) { }
+                override fun onDone(utteranceId: String?) { idle() }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) { idle() }
+                override fun onError(utteranceId: String?, errorCode: Int) { idle() }
+                override fun onStop(utteranceId: String?, interrupted: Boolean) { idle() }
+            })
             engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
-        } catch (_: Exception) { }
+        } catch (_: Exception) { homePortrait?.setMood("idle") }
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
