@@ -2028,6 +2028,49 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
     private var lastBatteryHealth = -1
     private var batteryHot = false
     private val lastMessageAnnouncements = LinkedHashMap<String, Long>()
+    private var deviceEventsRegistered = false
+
+    private val deviceEventReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            when (action) {
+                Intent.ACTION_SCREEN_OFF -> getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+                    .edit().putLong("abbie_screen_off_at", System.currentTimeMillis()).apply()
+                Intent.ACTION_USER_PRESENT -> {
+                    val prefs = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+                    val sleptAt = prefs.getLong("abbie_screen_off_at", 0L)
+                    prefs.edit().remove("abbie_screen_off_at").apply()
+                    if (sleptAt > 0L && System.currentTimeMillis() - sleptAt >= 10L * 60L * 1000L) {
+                        announceDeduplicated("sleep_welcome", "Welcome back. You have had a good rest. Abbie is here whenever you are ready.")
+                    }
+                }
+                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                        BluetoothAdapter.STATE_TURNING_ON -> announceDeduplicated("bluetooth_state", "Bluetooth is turning on.")
+                        BluetoothAdapter.STATE_ON -> announceDeduplicated("bluetooth_state", "Bluetooth is now on.")
+                        BluetoothAdapter.STATE_TURNING_OFF -> announceDeduplicated("bluetooth_state", "Bluetooth is turning off.")
+                        BluetoothAdapter.STATE_OFF -> announceDeduplicated("bluetooth_state", "Bluetooth is now off.")
+                    }
+                }
+                BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                    val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                    val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
+                    announceDeduplicated("bluetooth_connected:" + (device?.address ?: "device"),
+                        if (name != null) "Bluetooth connected to $name." else "A Bluetooth device connected.")
+                }
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                    val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                    val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
+                    announceDeduplicated("bluetooth_disconnected:" + (device?.address ?: "device"),
+                        if (name != null) "$name disconnected from Bluetooth." else "A Bluetooth device disconnected.")
+                }
+                BluetoothAdapter.ACTION_DISCOVERY_STARTED ->
+                    announceDeduplicated("bluetooth_search", "Searching for nearby Bluetooth devices.")
+                BluetoothAdapter.ACTION_DISCOVERY_FINISHED ->
+                    announceDeduplicated("bluetooth_search", "Bluetooth device search finished.")
+            }
+        }
+    }
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
@@ -2174,6 +2217,21 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             registerReceiver(batteryReceiver, filter)
         } catch (_: Exception) { }
         startNetworkMonitoring()
+        if (!deviceEventsRegistered) {
+            val events = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+                addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+            }
+            try {
+                registerReceiver(deviceEventReceiver, events)
+                deviceEventsRegistered = true
+            } catch (_: Exception) { }
+        }
     }
 
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
@@ -2360,6 +2418,10 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
 
     override fun onListenerDisconnected() {
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        if (deviceEventsRegistered) {
+            try { unregisterReceiver(deviceEventReceiver) } catch (_: Exception) { }
+            deviceEventsRegistered = false
+        }
         try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         networkCallback = null
         super.onListenerDisconnected()
@@ -2367,6 +2429,10 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
 
     override fun onDestroy() {
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        if (deviceEventsRegistered) {
+            try { unregisterReceiver(deviceEventReceiver) } catch (_: Exception) { }
+            deviceEventsRegistered = false
+        }
         try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         try { fallbackTts?.stop(); fallbackTts?.shutdown() } catch (_: Exception) { }
         fallbackTts = null
