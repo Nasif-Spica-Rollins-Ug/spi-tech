@@ -1085,6 +1085,7 @@ class MainActivity : Activity() {
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(capabilityHeader)
             row.addView(TextView(this).apply {
                 text = capability.description
                 textSize = 12f
