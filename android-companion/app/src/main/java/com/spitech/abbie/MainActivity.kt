@@ -2241,20 +2241,24 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 iterator.remove()
             }
         }
-        val cleanAppName = sanitizeNotificationName(appName)
+        val cleanAppName = sanitizeNotificationName(appName, sbn.packageName)
         val speech = if (senderName != null) "$cleanAppName. From $senderName: $type." else "$cleanAppName: $type."
         announce(speech)
     }
 
-    private fun sanitizeNotificationName(value: CharSequence?): String {
-        val cleaned = value?.toString()
-            ?.replace(Regex("[^\\\\p{L}]+"), " ")
-            ?.trim()
-            ?.replace(Regex("\\\\s+"), " ")
-            .orEmpty()
-        return cleaned.ifBlank { "unknown" }
+    private fun sanitizeNotificationName(value: CharSequence?, fallbackPackage: String? = null): String {
+        fun readableWords(raw: String): String = raw
+            .filter { it.isLetter() || it.isWhitespace() }
+            .trim()
+            .split(' ')
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        val label = readableWords(value?.toString().orEmpty())
+        if (label.isNotBlank()) return label
+        val fallback = readableWords(fallbackPackage?.substringAfterLast('.')
+            ?.replace('_', ' ')?.replace('-', ' ') ?: "")
+        return fallback.ifBlank { "unknown" }
     }
-
     private fun announceDeduplicated(key: String, message: String) {
         val now = System.currentTimeMillis()
         val previous = lastMessageAnnouncements[key] ?: 0L
