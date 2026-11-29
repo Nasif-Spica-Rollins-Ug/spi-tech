@@ -38,8 +38,8 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f
-        val cy = height * .43f
-        val radius = minOf(width * .39f, height * .34f)
+        val cy = height * .35f
+        val radius = minOf(width * .35f, height * .27f)
         val scale = density * (if (sizeMode == 0) .86f else if (sizeMode == 2) 1.12f else 1f)
         paint.style = Paint.Style.FILL
         paint.color = 0xF0181428.toInt()
@@ -85,24 +85,24 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         paint.textSize = 10f * scale
         paint.color = 0xFFFFC36B.toInt()
-        canvas.drawText("HOUR  ·  BATTERY", cx, height * .70f, paint)
+        canvas.drawText("HOUR  ·  BATTERY", cx, height * .68f, paint)
         paint.textSize = 12f * scale
         paint.color = ColorValue.WHITE
-        canvas.drawText(if (battery >= 0) "$battery%" else "—", cx, height * .77f, paint)
+        canvas.drawText(if (battery >= 0) "$battery%" else "—", cx, height * .73f, paint)
 
         paint.textSize = 9f * scale
         paint.color = 0xFF62D7C4.toInt()
-        canvas.drawText("MINUTE  ·  MOBILE DATA", cx, height * .85f, paint)
+        canvas.drawText("MINUTE  ·  MOBILE DATA", cx, height * .80f, paint)
         paint.textSize = 11f * scale
         paint.color = ColorValue.WHITE
-        canvas.drawText(if (mobileBytes >= 0) formatBytes(mobileBytes) + " since boot" else "Unavailable", cx, height * .91f, paint)
+        canvas.drawText(if (mobileBytes >= 0) formatBytes(mobileBytes) + " since boot" else "Unavailable", cx, height * .85f, paint)
 
         paint.textSize = 9f * scale
         paint.color = 0xFFB49AFF.toInt()
-        canvas.drawText("SECOND  ·  SIGNAL", cx, height * .98f - 4f * density, paint)
+        canvas.drawText("SECOND  ·  SIGNAL", cx, height * .92f - 4f * density, paint)
         paint.textSize = 10f * scale
         paint.color = ColorValue.WHITE
-        canvas.drawText(if (signal >= 0) "${signal.coerceIn(0, 4)}/4 bars" else "Unavailable", cx, height * 1.05f - 3f * density, paint)
+        canvas.drawText(if (signal >= 0) "${signal.coerceIn(0, 4)}/4 bars" else "Unavailable", cx, height * .98f - 3f * density, paint)
     }
 
     private fun drawHand(canvas: Canvas, cx: Float, cy: Float, length: Float, angle: Float, stroke: Float, color: Int) {
