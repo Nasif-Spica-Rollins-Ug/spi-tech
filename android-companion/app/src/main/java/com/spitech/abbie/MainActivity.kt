@@ -321,7 +321,8 @@ class MainActivity : Activity() {
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                        getPreferences(MODE_PRIVATE).edit().putInt(preferenceKey, progress).apply()
+                        val selected = (seekBar?.progress ?: defaultValue).coerceIn(0, 100)
+                        getPreferences(MODE_PRIVATE).edit().putInt(preferenceKey, selected).apply()
                         AbbieAudio.applyMaximumSpeechStream(this@MainActivity)
                     }
                 })
