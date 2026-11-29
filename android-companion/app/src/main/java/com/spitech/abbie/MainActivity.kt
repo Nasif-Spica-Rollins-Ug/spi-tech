@@ -969,7 +969,7 @@ class MainActivity : Activity() {
 
         val settings = pages["settings"]!!
         val overlayCard = card(settings)
-        heading(overlayCard, "Three-hand floating aura", "Hour = battery · Minute = mobile data since boot · Second = cellular signal. Drag to move; long-press to change size.")
+        heading(overlayCard, "Circular floating aura", "Compact circular dashboard: battery, mobile data since boot and cellular signal. Drag to move; long-press or choose a size below.")
         val overlayStatus = note(overlayCard, if (Settings.canDrawOverlays(this)) "Overlay permission: enabled" else "Overlay permission: off — Android requires you to enable it.")
         sectionButton(overlayCard, "Allow display over other apps") {
             try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
@@ -985,6 +985,9 @@ class MainActivity : Activity() {
                 overlayStatus.text = "Three-hand aura dashboard requested."
             }
         }
+        sectionButton(overlayCard, "Small · 92 dp") { setFloatingAuraSize(0, overlayStatus) }
+        sectionButton(overlayCard, "Medium · 112 dp") { setFloatingAuraSize(1, overlayStatus) }
+        sectionButton(overlayCard, "Large · 132 dp") { setFloatingAuraSize(2, overlayStatus) }
         sectionButton(overlayCard, "Stop aura dashboard") {
             startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_STOP))
             overlayStatus.text = "Aura dashboard stopped."
@@ -1291,6 +1294,22 @@ class MainActivity : Activity() {
         }
         prefs.edit().putBoolean("always_listening_enabled", true).apply()
         startAlwaysListeningService()
+    }
+
+    private fun setFloatingAuraSize(mode: Int, statusView: TextView) {
+        if (!Settings.canDrawOverlays(this)) {
+            statusView.text = "Enable Display over other apps first."
+            return
+        }
+        val command = Intent(this, LiveMonitorOverlayService::class.java)
+            .setAction(LiveMonitorOverlayService.ACTION_SET_SIZE)
+            .putExtra(LiveMonitorOverlayService.EXTRA_SIZE_MODE, mode)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(command) else startService(command)
+            statusView.text = "Floating aura size updated."
+        } catch (_: Exception) {
+            statusView.text = "Could not resize the floating aura. Start the dashboard and try again."
+        }
     }
 
     private fun startAlwaysListeningService() {
