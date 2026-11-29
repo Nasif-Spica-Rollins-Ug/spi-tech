@@ -25,6 +25,7 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
 
     fun setSizeMode(mode: Int) {
         sizeMode = mode.coerceIn(0, 2)
+        requestLayout()
         invalidate()
     }
 
