@@ -300,7 +300,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(12), 0, dp(12))
             }
             val label = TextView(this).apply {
-                text = "$title · ${getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 100)}%"
+                text = "$title · ${getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 300)}%"
                 textSize = 14f
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -313,15 +313,15 @@ class MainActivity : Activity() {
                 setPadding(0, dp(3), 0, dp(4))
             })
             val slider = SeekBar(this).apply {
-                max = 100
-                progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 100)
+                max = 300
+                progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 300)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
                         label.text = "$title · $value%"
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                        val selected = (seekBar?.progress ?: defaultValue).coerceIn(0, 100)
+                        val selected = (seekBar?.progress ?: defaultValue).coerceIn(0, 300)
                         getPreferences(MODE_PRIVATE).edit().putInt(preferenceKey, selected).apply()
                         AbbieAudio.applyMaximumSpeechStream(this@MainActivity)
                     }
@@ -942,23 +942,23 @@ class MainActivity : Activity() {
         }
         sectionButton(lock, "Clear saved unlock credential") { LockCredentialStore.clear(this); refreshLock() }
         val overlayCard = card(security)
-        heading(overlayCard, "Floating live monitor", "Show battery and changing network speed over other apps.")
+        heading(overlayCard, "Three-hand floating aura", "Hour = battery · Minute = mobile data since boot · Second = cellular signal. Drag to move; long-press to change size.")
         val overlayStatus = note(overlayCard, if (Settings.canDrawOverlays(this)) "Overlay permission: enabled" else "Overlay permission: off — Android requires you to enable it.")
         sectionButton(overlayCard, "Allow display over other apps") {
             try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
             catch (_: Exception) { overlayStatus.text = "Open Android Settings and enable Display over other apps for Abbie." }
         }
-        sectionButton(overlayCard, "Start floating live monitor") {
+        sectionButton(overlayCard, "Start three-hand aura dashboard") {
             if (!Settings.canDrawOverlays(this)) {
                 overlayStatus.text = "Permission is off. Enable Display over other apps first."
                 try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
             } else {
                 val intent = Intent(this, LiveMonitorOverlayService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-                overlayStatus.text = "Floating live monitor requested."
+                overlayStatus.text = "Three-hand aura dashboard requested."
             }
         }
-        sectionButton(overlayCard, "Stop floating live monitor") {
+        sectionButton(overlayCard, "Stop aura dashboard") {
             startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_STOP))
             overlayStatus.text = "Floating live monitor stopped."
         }
@@ -989,9 +989,9 @@ class MainActivity : Activity() {
 
         val settings = pages["settings"]!!
         val soundCard = card(settings)
-        heading(soundCard, "Abbie's voice & loudness", "Set how strongly Abbie speaks. Device and OEM limits still apply.")
-        settingSlider(soundCard, "Abbie voice volume", "Voice replies, hands-free responses and greetings.", AbbieAudio.VOICE_VOLUME, 100)
-        settingSlider(soundCard, "Notification announcement volume", "Spoken app, battery and network alerts.", AbbieAudio.NOTIFICATION_VOLUME, 100)
+        heading(soundCard, "Abbie's voice & loudness", "Boost target up to 300%. Actual loudness depends on the TTS engine and speaker hardware.")
+        settingSlider(soundCard, "Abbie voice boost", "0–300% speech boost request for replies, hands-free responses and greetings.", AbbieAudio.VOICE_VOLUME, 200)
+        settingSlider(soundCard, "Notification announcement boost", "0–300% speech boost request for spoken alerts.", AbbieAudio.NOTIFICATION_VOLUME, 200)
         sectionButton(soundCard, "Test Abbie's voice") {
             AbbieAudio.applyMaximumSpeechStream(this)
             speak("Hello! This is Abbie. Can you hear me clearly?")
@@ -1085,25 +1085,11 @@ class MainActivity : Activity() {
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            if (capability.state != CapabilityRegistry.State.NOT_IMPLEMENTED) {
-                val capabilitySwitch = Switch(this).apply {
-                    showText = false
-                    isChecked = capability.state == CapabilityRegistry.State.GRANTED
-                    if (Build.VERSION.SDK_INT >= 21) {
-                        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-                        thumbTintList = ColorStateList(states, intArrayOf(uiColor("accent"), 0xFF9AA3B2.toInt()))
-                        trackTintList = ColorStateList(states, intArrayOf((uiColor("accent") and 0x00FFFFFF) or 0x66000000, 0x559AA3B2))
-                    }
-                    setOnClickListener {
-                        if (capability.state == CapabilityRegistry.State.GRANTED) {
-                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                        } else openCapability(capability)
-                        isChecked = capability.state == CapabilityRegistry.State.GRANTED
-                    }
-                }
-                capabilityHeader.addView(capabilitySwitch, LinearLayout.LayoutParams(dp(56), dp(42)))
+            // One action per capability: status plus a single action button.
+            if (capability.state != CapabilityRegistry.State.GRANTED &&
+                capability.state != CapabilityRegistry.State.NOT_IMPLEMENTED) {
+                row.addView(actionButton(capability.actionLabel) { openCapability(capability) })
             }
-            row.addView(capabilityHeader)
             row.addView(TextView(this).apply {
                 text = capability.description
                 textSize = 12f
@@ -1847,7 +1833,7 @@ class MainActivity : Activity() {
                     val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                     val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
                     val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-                    val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else 0
+                    val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 300) else 0
                     val batteryStatus = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
                     val charging = batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING || batteryStatus == BatteryManager.BATTERY_STATUS_FULL
                     val connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -2040,7 +2026,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             if (intent?.action != Intent.ACTION_BATTERY_CHANGED || !spokenNotificationsEnabled()) return
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-            val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
+            val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 300) else -1
             val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
             val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
             val temperature = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) / 10.0
