@@ -58,6 +58,14 @@ class LiveMonitorOverlayService : Service() {
             return START_NOT_STICKY
         }
         startForeground(NOTIFICATION_ID, buildNotification())
+        if (intent?.action == ACTION_SET_SIZE) {
+            val requested = intent.getIntExtra(EXTRA_SIZE_MODE, prefs.getInt("size_mode", 0)).coerceIn(0, 2)
+            prefs.edit().putInt("size_mode", requested).apply()
+            panel?.setSizeMode(requested)
+            panel?.let { view ->
+                try { layoutParams?.let { windowManager?.updateViewLayout(view, it) } } catch (_: Exception) { }
+            }
+        }
         if (panel == null) showPanel()
         handler.removeCallbacks(refresh)
         handler.post(refresh)
@@ -67,7 +75,7 @@ class LiveMonitorOverlayService : Service() {
     private fun showPanel() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val view = FloatingAuraClockView(this)
-        val savedSize = prefs.getInt("size_mode", 1).coerceIn(0, 2)
+        val savedSize = prefs.getInt("size_mode", 0).coerceIn(0, 2)
         view.setSizeMode(savedSize)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
@@ -156,13 +164,17 @@ class LiveMonitorOverlayService : Service() {
         val stop = PendingIntent.getService(this, 31,
             Intent(this, LiveMonitorOverlayService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 32,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentTitle("Abbie aura dashboard is active")
-            .setContentText("Hour: battery · Minute: mobile data · Second: signal")
+            .setContentText("Battery · mobile data · cellular signal")
+            .setContentIntent(open)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Stop dashboard", stop)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "X  Close dashboard", stop)
             .build()
     }
 
@@ -180,6 +192,8 @@ class LiveMonitorOverlayService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.spitech.abbie.action.STOP_LIVE_MONITOR"
+        const val ACTION_SET_SIZE = "com.spitech.abbie.action.SET_LIVE_MONITOR_SIZE"
+        const val EXTRA_SIZE_MODE = "size_mode"
         private const val CHANNEL = "abbie_live_monitor"
         private const val NOTIFICATION_ID = 2411
     }
