@@ -84,6 +84,7 @@ class MainActivity : Activity() {
     private var resumeHandsFreeAfterVoice = false
     private var selectedTab: String = "home"
     private var selectedTheme: String = "professional"
+    private var lastRenderedTab: String = "home"
     private var speechOutput: TextToSpeech? = null
     private var findPhoneRingtone: Ringtone? = null
     private var phoneVibrator: Vibrator? = null
@@ -396,9 +397,9 @@ class MainActivity : Activity() {
 
         val home = pages["home"]!!
         val hero = accentPanel(home) {
-            addView(AuraOrbView(this@MainActivity), LinearLayout.LayoutParams(dp(116), dp(116)).apply {
+            addView(AbbieLivePortraitView(this@MainActivity), LinearLayout.LayoutParams(dp(174), dp(236)).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(12)
+                bottomMargin = dp(14)
             })
             addView(TextView(this@MainActivity).apply {
                 text = "Hey there!"
@@ -1118,8 +1119,19 @@ class MainActivity : Activity() {
             listOf({ selectedTab = "settings"; render() }, { selectedTab = "connection"; render() }))
         note(card(more), "Some features require Android permissions or system approval. Features marked unavailable are not silently treated as working.")
 
+        val tabOrder = tabs.keys.toList()
+        val oldIndex = tabOrder.indexOf(lastRenderedTab).coerceAtLeast(0)
+        val newIndex = tabOrder.indexOf(selectedTab).coerceAtLeast(0)
+        val slideDirection = if (newIndex >= oldIndex) 1f else -1f
         root.addView(pages[selectedTab]!!)
         pages[selectedTab]!!.visibility = View.VISIBLE
+        if (lastRenderedTab != selectedTab) {
+            page.translationX = dp(28) * slideDirection
+            page.alpha = 0.82f
+            page.animate().translationX(0f).alpha(1f).setDuration(260L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
+        lastRenderedTab = selectedTab
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(uiColor("background"))
