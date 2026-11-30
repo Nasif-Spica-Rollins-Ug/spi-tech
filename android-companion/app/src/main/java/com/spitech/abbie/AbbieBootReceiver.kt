@@ -91,6 +91,7 @@ class AbbieBootReceiver : BroadcastReceiver() {
                             "Welcome back. Abbie is awake and ready when you are.",
                             "boot_welcome"
                         )
+                        AbbieAudio.applyMaximumSpeechStream(context)
                         AbbieAudio.playCue("boot_welcome")
                         val result = tts.speak(
                             greeting,
