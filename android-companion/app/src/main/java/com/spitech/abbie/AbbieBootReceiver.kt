@@ -33,13 +33,13 @@ class AbbieBootReceiver : BroadcastReceiver() {
         if (prefs.getBoolean("always_listening_enabled", false) &&
             app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             val listening = Intent(app, AlwaysListeningService::class.java).setAction(AlwaysListeningService.ACTION_START)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) app.startForegroundService(listening) else app.startService(listening)
+            app.startForegroundService(listening)
         }
         val deviceId = prefs.getString("paired_device_id", null)
             ?: app.getSharedPreferences("abbie_device_gateway", Context.MODE_PRIVATE).getString("paired_device_id", null)
         if (!deviceId.isNullOrBlank()) {
             val remote = Intent(app, RemoteCommandService::class.java).setAction(RemoteCommandService.ACTION_START)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) app.startForegroundService(remote) else app.startService(remote)
+            app.startForegroundService(remote)
         }
         if (prefs.getBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, true)) speakBootWelcome(app)
     }
