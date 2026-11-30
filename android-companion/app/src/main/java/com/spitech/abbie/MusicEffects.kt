@@ -35,7 +35,7 @@ object MusicEffects {
                     this.captureSize = captureSize
                     setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                         override fun onWaveFormDataCapture(effect: Visualizer?, data: ByteArray?, samplingRate: Int) {
-                            if (data != null) waveform = FloatArray(data.size) { index -> (data[index].toInt() and 0xFF - 128) / 128f }
+                            if (data != null) waveform = FloatArray(data.size) { index -> ((data[index].toInt() and 0xFF) - 128) / 128f }
                         }
                         override fun onFftDataCapture(effect: Visualizer?, data: ByteArray?, samplingRate: Int) { }
                     }, (Visualizer.getMaxCaptureRate() / 2).coerceAtLeast(5000), true, false)
