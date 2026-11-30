@@ -78,7 +78,7 @@ class AlwaysListeningService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("always_listening_enabled", false).apply()
+            getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE).edit().putBoolean("always_listening_enabled", false).apply()
             active = false
             handler.removeCallbacksAndMessages(null)
             stopForeground(true)
@@ -102,11 +102,9 @@ class AlwaysListeningService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Abbie hands-free voice", NotificationManager.IMPORTANCE_LOW)
-            )
-        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Abbie hands-free voice", NotificationManager.IMPORTANCE_LOW)
+        )
     }
 
     private fun buildNotification(): Notification {
@@ -116,8 +114,7 @@ class AlwaysListeningService : Service() {
         val open = PendingIntent.getActivity(this, 702,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        val builder = Notification.Builder(this, CHANNEL_ID)
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(if (pausedForSpeechFailure) "Abbie listening is paused" else "Abbie is listening")
             .setContentText(if (pausedForSpeechFailure) "Tap to open Abbie and restart hands-free listening." else listeningStatus)
@@ -314,7 +311,7 @@ class AlwaysListeningService : Service() {
             }
         }
         vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
-        if (vibrator?.hasVibrator() == true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (vibrator?.hasVibrator() == true) {
             vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300), 0))
         }
     }

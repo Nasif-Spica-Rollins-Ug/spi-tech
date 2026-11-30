@@ -2,4 +2,155 @@
 <resources>
     <string name="app_name">Abbie❤️</string>
     <string name="abbie_unlock_accessibility_description">Allows Abbie to enter your saved unlock PIN or password only after you explicitly ask it to unlock the phone.</string>
+    <string name="abbie_ui_88c2fffe" formatted="false">ENABLED</string>
+    <string name="abbie_ui_122dd385" formatted="false">DISABLED</string>
+    <string name="abbie_ui_81f38cf2" formatted="false">Abbie</string>
+    <string name="abbie_ui_a0b0678a" formatted="false">YOUR PERSONAL AI COMPANION</string>
+    <string name="abbie_ui_f1017e0b" formatted="false">✦  PERSONAL COMPANION</string>
+    <string name="abbie_ui_a9cbac3a" formatted="false">Your assistant</string>
+    <string name="abbie_ui_489e4d65" formatted="false">Talk to Abbie</string>
+    <string name="abbie_ui_81d69656" formatted="false">Tap below and speak naturally. Voice input currently uses Android speech recognition.</string>
+    <string name="abbie_ui_d15ec0f8" formatted="false">Your spoken words will appear here while you talk.</string>
+    <string name="abbie_ui_1094af25" formatted="false">Phone finder is ringing.</string>
+    <string name="abbie_ui_702adcbc" formatted="false">Phone-finder alarm stopped.</string>
+<string name="abbie_ui_1c6c9890" formatted="false">muted</string>
+<string name="abbie_ui_2f859992" formatted="false">Bluetooth is not supported.</string>
+    <string name="abbie_ui_80422de8" formatted="false">Nearby devices permission is needed to list paired Bluetooth devices.</string>
+    <string name="abbie_ui_a90178d8" formatted="false">Bluetooth is off.</string>
+    <string name="abbie_ui_8fa82f20" formatted="false">No paired devices found. Search nearby to discover devices.</string>
+    <string name="abbie_ui_87f5d5eb" formatted="false">Unnamed device</string>
+    <string name="abbie_ui_2611980d" formatted="false">Bluetooth device</string>
+    <string name="abbie_ui_d97777b2" formatted="false">Bluetooth permissions are needed to search for nearby devices.</string>
+    <string name="abbie_ui_68fe1c83" formatted="false">Turn Bluetooth on first.</string>
+    <string name="abbie_ui_f636ed11" formatted="false">Search finished.</string>
+    <string name="abbie_ui_8916b607" formatted="false">Searching nearby Bluetooth devices…</string>
+    <string name="abbie_ui_acd6942" formatted="false">Android could not start Bluetooth discovery.</string>
+    <string name="abbie_ui_13e3e9b7" formatted="false">accent</string>
+    <string name="abbie_ui_3132f659" formatted="false">Bluetooth discovery was denied by Android.</string>
+    <string name="abbie_ui_f86b4a85" formatted="false">PIN/password: saved securely</string>
+    <string name="abbie_ui_227cf099" formatted="false">PIN/password: not configured</string>
+    <string name="abbie_ui_9e797fe" formatted="false">Checking Spi_tech…</string>
+    <string name="abbie_ui_22ce1fef" formatted="false">network error</string>
+    <string name="abbie_ui_a5682881" formatted="false">Open Android Settings and enable Display over other apps for Abbie.</string>
+    <string name="abbie_ui_6e2f6e44" formatted="false">Permission is off. Enable Display over other apps first.</string>
+    <string name="abbie_ui_10f49984" formatted="false">Check for an update first.</string>
+    <string name="abbie_ui_c3c85f72" formatted="false">Pair this phone with Spi_tech first so the update check can be authenticated.</string>
+    <string name="abbie_ui_dd96c994" formatted="false">Checking the authenticated Spi_tech update manifest…</string>
+    <string name="abbie_ui_64a2c62f" formatted="false">connection unavailable</string>
+    <string name="abbie_ui_4a35b7be" formatted="false">●</string>
+    <string name="abbie_ui_4e35be0a" formatted="false">○</string>
+<string name="abbie_ui_c40bf6cc" formatted="false">A</string>
+    <string name="abbie_ui_ff7761cf" formatted="false">Phone pairing: not paired</string>
+    <string name="abbie_ui_ab255dc6" formatted="false">Enter a PIN/password between 4 and 64 characters.</string>
+    <string name="abbie_ui_ce5e2e92" formatted="false">Unlock credential encrypted and saved locally.</string>
+    <string name="abbie_ui_e1b8ea5e" formatted="false">Hands-free listening is off.</string>
+    <string name="abbie_ui_7480ad99" formatted="false">Allow microphone access once to enable hands-free listening.</string>
+    <string name="abbie_ui_2ac700b5" formatted="false">Hands-free listening is starting. Say “Abbie” followed by your command.</string>
+    <string name="abbie_ui_6cc574c4" formatted="false">Microphone permission is needed before Abbie can listen.</string>
+    <string name="abbie_ui_921cc194" formatted="false">Speech recognition isn’t available. Check your phone’s speech service.</string>
+    <string name="abbie_ui_f050127e" formatted="false">I can’t hear you yet because Android speech recognition is unavailable.</string>
+    <string name="abbie_ui_f788bff3" formatted="false">Speak to Abbie. I’m ready.</string>
+    <string name="abbie_ui_1db985f9" formatted="false">Listening is ready. Start speaking…</string>
+    <string name="abbie_ui_35de267d" formatted="false">I’m listening…</string>
+    <string name="abbie_ui_c7b03301" formatted="false">I’m listening to you…</string>
+    <string name="abbie_ui_4f685e48" formatted="false">I heard you. Processing…</string>
+    <string name="abbie_ui_7eb3d4a6" formatted="false">I couldn’t hear any words. Please try again.</string>
+    <string name="abbie_ui_3ddad116" formatted="false">No words were recognized.</string>
+    <string name="abbie_ui_ea34ec81" formatted="false">I heard you. One moment…</string>
+    <string name="abbie_ui_ea869002" formatted="false">Waiting for your voice…</string>
+    <string name="abbie_ui_937f09d8" formatted="false">Try again in a moment.</string>
+    <string name="abbie_ui_75419252" formatted="false">Voice recognition didn’t return a result. Check that your phone’s speech service is enabled and connected, then try again.</string>
+    <string name="abbie_ui_fe74b10c" formatted="false">No speech was recognized. Try again.</string>
+    <string name="abbie_ui_af234a77" formatted="false">Microphone permission was not granted.</string>
+    <string name="abbie_ui_20ef4805" formatted="false">Microphone permission was not granted, so hands-free listening remains off.</string>
+    <string name="abbie_ui_4617e78" formatted="false">Please allow Contacts access, then repeat the message command.</string>
+    <string name="abbie_ui_98b5fa41" formatted="false">Please allow Contacts access, then repeat the call command.</string>
+    <string name="abbie_ui_e64b043d" formatted="false">Please allow Camera access, then repeat the flashlight command.</string>
+    <string name="abbie_ui_28cc6d42" formatted="false">Volume up.</string>
+    <string name="abbie_ui_41edb2b9" formatted="false">Volume down.</string>
+    <string name="abbie_ui_968ec13a" formatted="false">Muted.</string>
+    <string name="abbie_ui_a4c8c858" formatted="false">Sound restored.</string>
+    <string name="abbie_ui_cdabf1e2" formatted="false">Opening settings.</string>
+<string name="abbie_ui_61cdd982" formatted="false">Opening Android’s internet controls. You may need to confirm Wi-Fi there.</string>
+    <string name="abbie_ui_80af82b3" formatted="false">Android is asking you to confirm Bluetooth.</string>
+    <string name="abbie_ui_5ab0976d" formatted="false">Android’s Bluetooth settings are open. Turn Bluetooth off there.</string>
+    <string name="abbie_ui_2805930e" formatted="false">Opening mobile network settings. Android controls the data switch.</string>
+    <string name="abbie_ui_e4b90b87" formatted="false">Phone finder is ringing this phone.</string>
+    <string name="abbie_ui_57f51930" formatted="false">One moment, I’m still answering your last message.</string>
+    <string name="abbie_ui_fa41d121" formatted="false">Thinking…</string>
+<string name="abbie_ui_e490ee3e" formatted="false">Preparing secure pairing…</string>
+    <string name="abbie_ui_32f959e4" formatted="false">Pairing code expired. Tap Pair this phone to generate a new code.</string>
+    <string name="abbie_ui_f25d6ee3" formatted="false">Still waiting. Keep the app open and confirm the code in your owner WhatsApp chat.</string>
+    <string name="abbie_ui_82e33ef8" formatted="false">Remote control service requested. Check its notification.</string>
+    <string name="abbie_ui_6534d4ab" formatted="false">Phone status sent securely to Spi_tech.</string>
+    <string name="abbie_ui_eeda06a8" formatted="false">waiting</string>
+<string name="abbie_battery_details">Battery level    %1$s\nTemperature     %2$s\nBattery health   %3$s\nCharging state   %4$s\nVoltage          %5$s\nCharge power     %6$s\nThermal status   %7$s</string>
+<string name="abbie_bluetooth_device">%1$s\n    Address: %2$s\n    Paired · Android 10 does not expose battery percentage for most accessories</string>
+    <string name="abbie_bluetooth_profile">%1$s\n    %2$s\n    Profile: %3$s\n    Battery: not reported by Android</string>
+    <string name="abbie_bluetooth_found_device">%1$s\n    %2$s\n    Type: %3$s\n    Bond: %4$s\n    Battery: %5$s</string>
+    <string name="abbie_update_available">Update available: version %1$s (installed version %2$s).</string>
+    <string name="abbie_update_up_to_date">Abbie is up to date, or no newer signed update is configured on Spi_tech.</string>
+    <string name="abbie_update_status_notes">%1$s\n\nRelease notes:\n%2$s</string>
+    <string name="abbie_update_failed">Update check failed: %1$s.</string>
+    <string name="abbie_update_downloading">Downloading and verifying version %1$s…</string>
+    <string name="abbie_capability_header">%1$s · %2$s</string>
+<string name="abbie_phone_status_connection">Phone status connection: %1$s</string>
+    <string name="abbie_live_network_status">%1$s\n\n↓ DOWNLOAD   %2$s\n↑ UPLOAD       %3$s\n\nLIVE · refreshes every second</string>
+<string name="abbie_save_credential_error">Could not save unlock credential: %1$s</string>
+    <string name="abbie_voice_start_error">Android could not start hands-free listening: %1$s</string>
+    <string name="abbie_you_said">You said: %1$s</string>
+    <string name="abbie_abbie_heard">Abbie heard you: %1$s</string>
+    <string name="abbie_phone_paired">Phone pairing: paired (%1$s)</string>
+    <string name="abbie_pairing_code">Pairing code: %1$s\nSend this from your owner WhatsApp chat:\n!pair-device %1$s\nWaiting for confirmation…</string>
+    <string name="abbie_pairing_failed">Pairing failed: %1$s</string>
+<string name="abbie_battery_unknown">Unknown</string>
+    <string name="abbie_network_unknown">Not reported</string>
+    <string name="abbie_percent_value">%1$d%%</string>
+    <string name="abbie_temperature_value">%1$.1f °C</string>
+    <string name="abbie_unavailable">Unavailable</string>
+    <string name="abbie_charging">Charging</string>
+    <string name="abbie_not_charging">Not charging</string>
+    <string name="abbie_voltage_value">%1$d mV</string>
+    <string name="abbie_charge_power_value">%1$.2f W (battery-side estimate)</string>
+    <string name="abbie_bluetooth_headset">Headset / hands-free</string>
+    <string name="abbie_bluetooth_audio_streaming">Audio streaming</string>
+    <string name="abbie_bluetooth_le_gatt">Bluetooth LE / GATT</string>
+    <string name="abbie_bluetooth_le">Bluetooth LE</string>
+    <string name="abbie_bluetooth_dual">Dual mode</string>
+    <string name="abbie_bluetooth_classic">Classic</string>
+    <string name="abbie_bluetooth_unknown">Unknown</string>
+    <string name="abbie_bluetooth_paired">Paired</string>
+    <string name="abbie_bluetooth_pairing">Pairing</string>
+    <string name="abbie_bluetooth_not_paired">Not paired</string>
+    <string name="abbie_bluetooth_battery_unknown">Not shared by this device</string>
+    <string name="abbie_voice_listen_error">Unable to start listening: %1$s</string>
+    <string name="abbie_phone_finder_error">Could not start the phone finder: %1$s</string>
+    <string name="abbie_phone_paired_successfully">Phone successfully paired. Device ID: %1$s</string>
+    <string name="abbie_slider_value">%1$s · %2$d%%</string>
+<string name="abbie_server_unavailable">Spi_tech status unavailable: %1$s</string>
+    <string name="abbie_lock_status">%1$s\nAccessibility: %2$s\n%3$s</string>
+    <string name="abbie_permission_status">%1$s: %2$s</string>
+    <string name="abbie_permission_location">Location</string>
+    <string name="abbie_permission_contacts">Contacts</string>
+    <string name="abbie_permission_camera">Camera</string>
+    <string name="abbie_permission_microphone">Microphone</string>
+    <string name="abbie_permission_granted">granted</string>
+    <string name="abbie_permission_not_granted">not granted</string>
+    <string name="abbie_accessibility_enabled">enabled</string>
+    <string name="abbie_accessibility_not_enabled">not enabled</string>
+    <string name="abbie_android_version_status">Android version: %1$s (API %2$d)</string>
+    <string name="abbie_keystore_error" formatted="false">Android Keystore error</string>
+    <string name="abbie_system_restriction" formatted="false">system restriction</string>
+    <string name="abbie_device_restriction" formatted="false">device restriction</string>
+    <string name="abbie_network_security_error" formatted="false">network or security error</string>
+    <string name="abbie_speech_service_error" formatted="false">Android speech service error</string>
+
+
+    <string name="abbie_aura_visible_status">Floating aura is visible. Tap it to return to these settings; drag it to either screen edge.</string>
+    <string name="abbie_aura_hidden_status">Aura hidden. Restore it here or from its persistent notification.</string>
+    <string name="abbie_aura_stopped_status">The floating aura is already stopped.</string>
+    <string name="abbie_aura_stopped">Floating aura stopped.</string>
+    <string name="abbie_aura_size_updated">Aura size updated.</string>
+    <string name="abbie_aura_size_failed">Could not update the running aura size.</string>
+    <string name="abbie_aura_size_saved">Saved. The next time the aura starts, it will use this size.</string>
 </resources>

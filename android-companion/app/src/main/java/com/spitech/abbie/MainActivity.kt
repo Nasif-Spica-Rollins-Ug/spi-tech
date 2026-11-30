@@ -1,16 +1,14 @@
 package com.spitech.abbie
 
+import com.spitech.abbie.ui.design.AbbieDesignSystem
+
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.content.ComponentName
 import android.content.BroadcastReceiver
-import android.media.session.MediaController
-import android.media.session.MediaSessionManager
-import android.media.MediaMetadata
-import android.media.session.PlaybackState
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothDevice
 import android.net.TrafficStats
@@ -30,8 +28,6 @@ import android.content.ActivityNotFoundException
 import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
-import android.media.Ringtone
-import android.media.RingtoneManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
@@ -84,14 +80,12 @@ class MainActivity : Activity() {
     private var selectedTheme: String = "futuristic"
     private var lastRenderedTab: String = "home"
     private var homePortrait: AbbieLivePortraitView? = null
+    private var homeScene: AbbieCinematicSceneView? = null
     private var voiceAura: AuraOrbView? = null
     private var voiceWaveform: AudioWaveformView? = null
     private var speechOutput: TextToSpeech? = null
-    private var findPhoneRingtone: Ringtone? = null
+    private var findPhoneRingtone: RingtoneLoopPlayer? = null
     private var phoneVibrator: Vibrator? = null
-    private var musicController: MediaController? = null
-    private var musicResumeAttempted = false
-    private var activeMusicSession: MediaController? = null
     @Volatile private var voiceChatInProgress = false
     private val voiceConversationHistory = mutableListOf<Pair<String, String>>()
     @Volatile private var commandPollInProgress = false
@@ -113,16 +107,33 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        selectedTab = getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
+        selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings"
+            else getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
         selectedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "futuristic") ?: "futuristic"
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
                 speechOutput?.setAudioAttributes(AbbieAudio.attributes())
+                if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
+                    getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
+                    mainHandler.postDelayed({
+                        if (!isFinishing && speechOutput?.isSpeaking != true) speak("Hey, I'm here. What would you like to do?")
+                    }, 900L)
+                }
             }
         }
         AbbieHourlyScheduler.scheduleNext(this)
         render()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) {
+            setIntent(intent)
+            selectedTab = "settings"
+            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+            render()
+        }
     }
 
     override fun onResume() {
@@ -133,7 +144,8 @@ class MainActivity : Activity() {
         lastTrafficTx = TrafficStats.getTotalTxBytes()
         lastTrafficSampleAt = System.currentTimeMillis()
         mainHandler.post(liveMetricsPoll)
-        if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
+        if (getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true) &&
+            getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
         if (getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) startAlwaysListeningService()
         if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
@@ -172,7 +184,7 @@ class MainActivity : Activity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(20), dp(18), dp(24))
+            setPadding(dp(20), dp(22), dp(20), dp(30))
         }
         page.addView(root)
 
@@ -180,12 +192,8 @@ class MainActivity : Activity() {
             val view = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
-                background = GradientDrawable().apply {
-                    setColor(uiColor("surface"))
-                    cornerRadius = dp(25).toFloat()
-                    setStroke(dp(1), uiColor("border"))
-                }
-                elevation = dp(2).toFloat()
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 24f)
+                elevation = dp(5).toFloat()
             }
             val params = LinearLayout.LayoutParams(-1, -2)
             params.bottomMargin = dp(14)
@@ -195,9 +203,10 @@ class MainActivity : Activity() {
         fun heading(parent: LinearLayout, value: String, subtitle: String? = null) {
             parent.addView(TextView(this).apply {
                 text = value
-                textSize = 19f
+                textSize = 18f
+                letterSpacing = .01f
                 setTextColor(uiColor("text"))
-                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD), android.graphics.Typeface.BOLD)
             })
             if (subtitle != null) parent.addView(TextView(this).apply {
                 text = subtitle
@@ -220,8 +229,10 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
                 setPadding(dp(8), dp(13), dp(8), dp(13))
-                background = GradientDrawable().apply {
-                    setColor(uiColor("tile"))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xD91A2340.toInt(), 0xC90D1428.toInt())
+                ).apply {
                     cornerRadius = dp(18).toFloat()
                     setStroke(dp(1), uiColor("border"))
                 }
@@ -294,7 +305,7 @@ class MainActivity : Activity() {
                 isFocusable = true
                 isClickable = true
                 fun refreshState() {
-                    text = if (enabled) "ENABLED" else "DISABLED"
+                    text = if (enabled) getString(R.string.abbie_ui_88c2fffe) else getString(R.string.abbie_ui_122dd385)
                     setTextColor(if (enabled) 0xFFBDF5E2.toInt() else uiColor("muted"))
                     background = GradientDrawable().apply {
                         setColor(if (enabled) 0x332CA985 else uiColor("tile"))
@@ -323,7 +334,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(12), 0, dp(12))
             }
             val label = TextView(this).apply {
-                text = "$title · ${getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 300)}%"
+                text = getString(R.string.abbie_slider_value, title, getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 300))
                 textSize = 14f
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -338,9 +349,12 @@ class MainActivity : Activity() {
             val slider = SeekBar(this).apply {
                 max = 300
                 progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 300)
+                progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
+                thumbTintList = android.content.res.ColorStateList.valueOf(0xFFE8F8FF.toInt())
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF35415B.toInt())
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
-                        label.text = "$title · $value%"
+                        label.text = getString(R.string.abbie_slider_value, title, value)
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
@@ -358,10 +372,8 @@ class MainActivity : Activity() {
             val panel = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(20), dp(20), dp(20), dp(20))
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(uiColor("heroStart"), uiColor("heroEnd"))
-                ).apply { cornerRadius = dp(26).toFloat() }
+                background = AbbieDesignSystem.heroSurface(this@MainActivity, selectedTheme, 26f)
+                elevation = dp(6).toFloat()
             }
             val params = LinearLayout.LayoutParams(-1, -2)
             params.bottomMargin = dp(15)
@@ -372,13 +384,10 @@ class MainActivity : Activity() {
 
         val tabs = linkedMapOf(
             "home" to "Home",
-            "voice" to "Abbie",
-            "music" to "Music",
-            "battery" to "Device",
-            "data" to "Data",
+            "voice" to "Speaking",
+            "battery" to "Dashboard",
             "network" to "Network",
             "phone" to "Phone",
-            "files" to "Files",
             "security" to "Security",
             "connection" to "Spi_tech",
             "activity" to "Activity",
@@ -398,103 +407,82 @@ class MainActivity : Activity() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = "Abbie"
+            text = getString(R.string.abbie_ui_81f38cf2)
             textSize = 29f
             setTextColor(uiColor("text"))
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         brand.addView(TextView(this).apply {
-            text = "YOUR PERSONAL SMART ASSISTANT"
+            text = getString(R.string.abbie_ui_a0b0678a)
             textSize = 9f
-            letterSpacing = .12f
+            letterSpacing = .18f
             setTextColor(uiColor("muted"))
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(TextView(this).apply {
-            text = "ON DEVICE"
+            text = getString(R.string.abbie_ui_f1017e0b)
             textSize = 9f
-            letterSpacing = .08f
-            setTextColor(uiColor("muted"))
+            letterSpacing = .10f
+            setTextColor(uiColor("accent"))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = AbbieDesignSystem.statusPill(this@MainActivity, selectedTheme)
         })
         root.addView(header)
 
         val home = pages["home"]!!
-        val portraitFrame = HolographicPortraitFrame(this@MainActivity)
-        val hero = accentPanel(home) {
-            addView(TextView(this@MainActivity).apply {
-                text = "Abbie 👑"
-                textSize = 27f
-                setTextColor(Color.WHITE)
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                gravity = android.view.Gravity.CENTER
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "Always here for you 💜"
-                textSize = 13f
-                setTextColor(0xFFE8D8FF.toInt())
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(3), 0, dp(2))
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "●  ONLINE"
-                textSize = 10f
-                letterSpacing = .12f
-                setTextColor(0xFF75F5B4.toInt())
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, 0, 0, dp(5))
-            })
-            val portrait = AbbieLivePortraitView(this@MainActivity)
-            homePortrait = portrait
-            portraitFrame.addView(portrait, android.widget.FrameLayout.LayoutParams(dp(204), dp(258), android.view.Gravity.CENTER))
-            addView(portraitFrame, LinearLayout.LayoutParams(dp(310), dp(326)).apply {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(2)
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "Your companion, always within reach"
-                textSize = 12f
-                setTextColor(0xFFF4EFFF.toInt())
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(2), 0, dp(12))
-            })
-            addView(actionButton("🎙   TALK TO ABBIE") {
-                selectedTab = "voice"
-                getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
-                render()
-                startVoiceInput()
-            }, LinearLayout.LayoutParams(-1, dp(52)))
+        val openVoiceFromHome = {
+            selectedTab = "voice"
+            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+            render()
+            startVoiceInput()
         }
+        val portraitScene = AbbieCinematicSceneView(this@MainActivity).apply {
+            setOnClickListener { openVoiceFromHome() }
+            isFocusable = true
+            contentDescription = "Abbie home scene. Tap anywhere to start voice input."
+        }
+        homeScene = portraitScene
+        val portrait = AbbieLivePortraitView(this@MainActivity)
+        homePortrait = portrait
+        portraitScene.addView(portrait, android.widget.FrameLayout.LayoutParams(dp(122), dp(152),
+            android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(126)
+        })
+        home.addView(portraitScene, LinearLayout.LayoutParams(-1, dp(520)).apply {
+            bottomMargin = dp(12)
+        })
+        home.addView(actionButton("🎙   TALK TO ABBIE") {
+            openVoiceFromHome()
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(14) })
+
         val auraCard = card(home)
-        heading(auraCard, "✧ Aura Controls", "Choose which holographic effects surround Abbie.")
+        heading(auraCard, "✧ Aura Controls", "These switches control the holograms in the Home scene.")
         val auraOptions = listOf(
             Triple("Left Hand", "Show the blue Earth hologram", "left-hand"),
             Triple("Right Hand", "Show the floating pink heart", "right-hand"),
             Triple("Heart Aura", "Show the small heart near her chest", "heart"),
-            Triple("Ring Aura", "Show the animated neon energy rings", "rings"),
-            Triple("Particles", "Show drifting light particles", "particles")
+            Triple("Ring Aura", "Show the static energy-ring interface", "rings")
         )
         auraOptions.forEach { option ->
             val key = "abbie_aura_${option.third.replace('-', '_')}"
             val enabled = getPreferences(MODE_PRIVATE).getBoolean(key, true)
+            portraitScene.setAuraEnabled(option.third, enabled)
             settingSwitch(auraCard, option.first, option.second, enabled) { value ->
                 getPreferences(MODE_PRIVATE).edit().putBoolean(key, value).apply()
-                portraitFrame.setAuraEnabled(option.third, value)
+                portraitScene.setAuraEnabled(option.third, value)
             }
         }
         heading(card(home), "Your phone at a glance", "Live device tools and companion features.")
         val shortcuts = card(home)
         tileRow(shortcuts,
-            listOf(Triple("🔋", "Battery", "Power & health"), Triple("📶", "Data", "Usage manager")),
-            listOf({ selectedTab = "battery"; render() }, { selectedTab = "data"; render() }))
+            listOf(Triple("🔋", "Battery", "Power & health"), Triple("⌁", "Network", "Wi-Fi & Bluetooth")),
+            listOf({ selectedTab = "battery"; render() }, { selectedTab = "network"; render() }))
         tileRow(shortcuts,
-            listOf(Triple("⌁", "Network", "Wi-Fi & Bluetooth"), Triple("📱", "Phone", "Phone tools")),
-            listOf({ selectedTab = "network"; render() }, { selectedTab = "phone"; render() }))
+            listOf(Triple("📱", "Phone", "Phone tools"), Triple("🔐", "Security", "Lock screen")),
+            listOf({ selectedTab = "phone"; render() }, { selectedTab = "security"; render() }))
         tileRow(shortcuts,
-            listOf(Triple("🔐", "Security", "Lock screen"), Triple("☁", "Spi_tech", "Connection")),
-            listOf({ selectedTab = "security"; render() }, { selectedTab = "connection"; render() }))
-        tileRow(shortcuts,
-            listOf(Triple("♫", "Music", "Now playing"), Triple("⚙", "Settings", "Personalise")),
-            listOf({ selectedTab = "music"; render() }, { selectedTab = "settings"; render() }))
+            listOf(Triple("☁", "Spi_tech", "Connection"), Triple("⚙", "Settings", "Personalise")),
+            listOf({ selectedTab = "connection"; render() }, { selectedTab = "settings"; render() }))
         tileRow(shortcuts,
             listOf(Triple("🎙", "Abbie", "Voice assistant"), Triple("▥", "Activity", "Phone status")),
             listOf({ selectedTab = "voice"; render() }, { selectedTab = "activity"; render() }))
@@ -517,20 +505,20 @@ class MainActivity : Activity() {
                 bottomMargin = dp(8)
             })
             addView(TextView(this@MainActivity).apply {
-                text = "Your assistant"
+                text = getString(R.string.abbie_ui_a9cbac3a)
                 gravity = android.view.Gravity.CENTER
                 textSize = 13f
                 setTextColor(0xFFEDE7FF.toInt())
             })
             addView(TextView(this@MainActivity).apply {
-                text = "Talk to Abbie"
+                text = getString(R.string.abbie_ui_489e4d65)
                 textSize = 27f
                 setTextColor(Color.WHITE)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setPadding(0, dp(6), 0, dp(6))
             })
             addView(TextView(this@MainActivity).apply {
-                text = "Tap below and speak naturally. Voice input currently uses Android speech recognition."
+                text = getString(R.string.abbie_ui_81d69656)
                 textSize = 12f
                 setTextColor(0xFFF4EFFF.toInt())
             })
@@ -542,7 +530,7 @@ class MainActivity : Activity() {
         voiceStatus = note(voiceCard, "Ready when you are. Tap Start Talking and speak naturally.", 12f)
         heading(voiceCard, "What Abbie hears")
         voiceTranscript = TextView(this).apply {
-            text = "Your spoken words will appear here while you talk."
+            text = getString(R.string.abbie_ui_d15ec0f8)
             textSize = 16f
             setTextColor(uiColor("text"))
             setPadding(dp(14), dp(16), dp(14), dp(16))
@@ -582,15 +570,9 @@ class MainActivity : Activity() {
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
         sectionButton(voiceCard, "Allow Abbie to stay active in the background") {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
-                if (power.isIgnoringBatteryOptimizations(packageName)) speak("Background battery optimisation is already disabled for Abbie.")
-                else try {
-                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-                } catch (_: Exception) {
-                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                }
-            }
+            val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
+            if (power.isIgnoringBatteryOptimizations(packageName)) speak("Background battery optimisation is already disabled for Abbie.")
+            else startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
         sectionButton(voiceCard, "Allow saved-contact calls") {
             if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
@@ -604,148 +586,11 @@ class MainActivity : Activity() {
         }
         sectionButton(voiceCard, "Find my phone") {
             startFindMyPhone()
-            voiceStatus.text = "Phone finder is ringing."
+            voiceStatus.text = getString(R.string.abbie_ui_1094af25)
         }
         sectionButton(voiceCard, "Stop phone finder") {
             stopFindMyPhone()
-            voiceStatus.text = "Phone-finder alarm stopped."
-        }
-
-        val music = pages["music"]!!
-        accentPanel(music) {
-            addView(TextView(this@MainActivity).apply {
-                text = "NOW PLAYING"
-                textSize = 10f
-                letterSpacing = .16f
-                setTextColor(0xFFEDE7FF.toInt())
-            })
-            val artwork = android.widget.ImageView(this@MainActivity).apply {
-                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                setImageResource(R.drawable.abbie_icon)
-                background = GradientDrawable().apply { cornerRadius = dp(22).toFloat() }
-                clipToOutline = true
-            }
-            addView(artwork, LinearLayout.LayoutParams(dp(220), dp(220)).apply {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                topMargin = dp(14)
-                bottomMargin = dp(16)
-            })
-            val title = TextView(this@MainActivity).apply {
-                text = "No active track"
-                textSize = 22f
-                setTextColor(Color.WHITE)
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                gravity = android.view.Gravity.CENTER
-            }
-            addView(title)
-            val artist = TextView(this@MainActivity).apply {
-                text = "Connect a music player to see its track here."
-                textSize = 13f
-                setTextColor(0xFFEDE7FF.toInt())
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(5), 0, dp(12))
-            }
-            addView(artist)
-            val seek = SeekBar(this@MainActivity).apply { max = 1; isEnabled = false }
-            addView(seek, LinearLayout.LayoutParams(-1, dp(38)))
-            val statusText = TextView(this@MainActivity).apply {
-                text = "Music controls use Android's active media session."
-                textSize = 11f
-                setTextColor(0xFFEDE7FF.toInt())
-                gravity = android.view.Gravity.CENTER
-            }
-            addView(statusText)
-            val lyricsCard = card(music)
-            heading(lyricsCard, "Lyrics")
-            val lyrics = TextView(this@MainActivity).apply {
-                text = "Lyrics appear here only when the active music app shares them through its media session."
-                textSize = 13f
-                setTextColor(uiColor("muted"))
-            }
-            lyricsCard.addView(lyrics)
-            fun refreshMusicSession() {
-                try {
-                    val manager = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
-                    val sessions = manager.getActiveSessions(ComponentName(this@MainActivity, MusicSessionNotificationListener::class.java))
-                    val controller = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
-                    activeMusicSession = controller
-                    if (controller == null) {
-                        title.text = "No active track"
-                        artist.text = "Open a music player and start a song."
-                        artwork.setImageResource(R.drawable.abbie_icon)
-                        statusText.text = "Enable Abbie's Notification Access to connect to media sessions."
-                        seek.isEnabled = false
-                        lyrics.text = "No active media session."
-                        return
-                    }
-                    val metadata = controller.metadata
-                    title.text = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() } ?: "Unknown track"
-                    artist.text = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() } ?: "Unknown artist"
-                    val art = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                        ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                    if (art != null) artwork.setImageBitmap(art) else artwork.setImageResource(R.drawable.abbie_icon)
-                    val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-                    seek.max = duration.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
-                    seek.progress = (controller.playbackState?.position ?: 0L).coerceIn(0L, seek.max.toLong()).toInt()
-                    seek.isEnabled = duration > 0L
-                    val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
-                    statusText.text = if (playing) "PLAYING" else "PAUSED / READY"
-                    lyrics.text = metadata?.getText("android.media.metadata.LYRICS")?.toString()
-                        ?.takeIf { it.isNotBlank() }?.take(4000) ?: "The current player has not supplied lyrics."
-                } catch (_: SecurityException) {
-                    activeMusicSession = null
-                    statusText.text = "Grant Abbie Notification Access to read active media sessions."
-                } catch (error: Exception) {
-                    statusText.text = "Music session unavailable: " + (error.message ?: "unknown error")
-                }
-            }
-            val controls = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(12), 0, 0)
-            }
-            controls.addView(actionButton("⏮") {
-                activeMusicSession?.transportControls?.skipToPrevious()
-                statusText.text = "Previous track requested."
-            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
-            controls.addView(actionButton("▶ / Ⅱ") {
-                val controller = activeMusicSession
-                if (controller == null) statusText.text = "No active media session. Open a music player first."
-                else if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) {
-                    controller.transportControls.pause()
-                    statusText.text = "Pause requested."
-                } else {
-                    controller.transportControls.play()
-                    statusText.text = "Play requested."
-                }
-                refreshMusicSession()
-            }, LinearLayout.LayoutParams(0, dp(48), 1.4f).apply { leftMargin = dp(5); rightMargin = dp(5) })
-            controls.addView(actionButton("⏭") {
-                activeMusicSession?.transportControls?.skipToNext()
-                statusText.text = "Next track requested."
-            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(5) })
-            addView(controls)
-            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {}
-                override fun onStartTrackingTouch(bar: SeekBar?) {}
-                override fun onStopTrackingTouch(bar: SeekBar?) {
-                    if (bar != null) activeMusicSession?.transportControls?.seekTo(bar.progress.toLong())
-                }
-            })
-            sectionButton(music, "Refresh now playing") { refreshMusicSession() }
-            sectionButton(music, "Open music app") {
-                try { PhoneControlManager.openMusic(this@MainActivity) }
-                catch (_: Exception) { statusText.text = "No music app could be opened." }
-            }
-            sectionButton(music, "Enable music controls") {
-                try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-            }
-            sectionButton(lyricsCard, "Refresh lyrics") {
-                val value = activeMusicSession?.metadata?.getText("android.media.metadata.LYRICS")?.toString()
-                lyrics.text = value?.takeIf { it.isNotBlank() }?.take(4000) ?: "The current player has not supplied lyrics."
-            }
-            refreshMusicSession()
+            voiceStatus.text = getString(R.string.abbie_ui_702adcbc)
         }
 
         val batteryPage = pages["battery"]!!
@@ -793,179 +638,16 @@ class MainActivity : Activity() {
                 fresh.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP", false)
             chargingGauge.update(fresh.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
                 fresh.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE EST.", fresh.charging)
-            batteryDetails.text = "Battery level    " + (if (fresh.percent >= 0) fresh.percent.toString() + "%" else "Unknown") +
-                "\nTemperature     " + (fresh.temperatureC?.toString() ?: "Unavailable") + " °C" +
-                "\nBattery health   " + fresh.health +
-                "\nCharging state   " + (if (fresh.charging) "Charging" else "Not charging") +
-                "\nVoltage          " + (fresh.voltageMv?.let { it.toString() + " mV" } ?: "Unavailable") +
-                "\nCharge power     " + (fresh.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") +
-                "\nThermal status   " + fresh.thermalStatus
+            val percentLabel = if (fresh.percent >= 0) getString(R.string.abbie_percent_value, fresh.percent) else getString(R.string.abbie_battery_unknown)
+            val temperatureLabel = fresh.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
+            val voltageLabel = fresh.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
+            val chargePowerLabel = fresh.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
+            val chargingLabel = if (fresh.charging) getString(R.string.abbie_charging) else getString(R.string.abbie_not_charging)
+            batteryDetails.text = getString(R.string.abbie_battery_details, percentLabel, temperatureLabel, fresh.health, chargingLabel, voltageLabel, chargePowerLabel, fresh.thermalStatus)
         }
         val batteryTip = card(batteryPage)
         heading(batteryTip, "Power information")
         note(batteryTip, "Battery health and temperature are reported by your phone. Android may limit which battery details third-party apps can read.")
-
-        val dataPage = pages["data"]!!
-        val dataIntro = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(12)) }
-        dataPage.addView(dataIntro)
-        dataIntro.addView(TextView(this).apply {
-            text = "Data management"
-            textSize = 28f
-            setTextColor(uiColor("text"))
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        })
-        dataIntro.addView(TextView(this).apply {
-            text = "Monitor your mobile and Wi-Fi data"
-            textSize = 13f
-            setTextColor(uiColor("muted"))
-            setPadding(0, dp(4), 0, 0)
-        })
-        val dataHero = accentPanel(dataPage) {
-            addView(TextView(this@MainActivity).apply {
-                text = "TOTAL DATA USED"
-                textSize = 11f
-                letterSpacing = .12f
-                setTextColor(0xFFEDE7FF.toInt())
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "Select a period"
-                textSize = 25f
-                setTextColor(Color.WHITE)
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(0, dp(8), 0, dp(2))
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "Choose 24 hours, 7 days or 30 days below to view usage."
-                textSize = 12f
-                setTextColor(0xFFF4EFFF.toInt())
-            })
-        }
-        val dataPeriod = card(dataPage)
-        heading(dataPeriod, "Usage period", "Choose the period you want to inspect.")
-        val periodRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        dataPeriod.addView(periodRow)
-        val usageResult = TextView(this).apply {
-            text = if (PhoneControlManager.hasUsageAccess(this@MainActivity))
-                "Select a period to load your data usage." else
-                "Usage access is needed before Android can show mobile and Wi-Fi totals."
-            textSize = 13f
-            setTextColor(uiColor("muted"))
-            setLineSpacing(dp(4).toFloat(), 1f)
-        }
-        val usageCard = card(dataPage)
-        heading(usageCard, "Usage overview", "Mobile data, Wi-Fi and app-by-app usage")
-        usageCard.addView(usageResult)
-        val monthlyCard = card(dataPage)
-        heading(monthlyCard, "Monthly data usage", "Calendar-month totals · mobile vs Wi-Fi")
-        val monthlyChart = MonthlyUsageChartView(this)
-        monthlyCard.addView(monthlyChart, LinearLayout.LayoutParams(-1, dp(210)))
-        val appUsageCard = card(dataPage)
-        heading(appUsageCard, "App data usage", "Installed app icons and Android-reported network totals, including background traffic.")
-        val appUsage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        appUsage.addView(TextView(this).apply { text = "Choose a period to see which apps use the most data."; textSize = 12f; setTextColor(uiColor("muted")) })
-        appUsageCard.addView(appUsage)
-        fun showAppUsageMessage(message: String) {
-            appUsage.removeAllViews()
-            appUsage.addView(TextView(this).apply { text = message; textSize = 12f; setTextColor(uiColor("muted")); setPadding(0, dp(8), 0, dp(8)) })
-        }
-        fun loadMonthlyUsage() {
-            if (!PhoneControlManager.hasUsageAccess(this)) return
-            worker.execute {
-                val monthly = try { PhoneControlManager.monthlyNetworkUsage(this, 6) } catch (_: Exception) { emptyList() }
-                mainHandler.post { monthlyChart.setData(monthly) }
-            }
-        }
-        loadMonthlyUsage()
-        fun loadUsage(days: Int) {
-            if (!PhoneControlManager.hasUsageAccess(this)) {
-                usageResult.text = "Usage Access is not enabled. Tap the button below, enable Abbie in Android settings, then return and choose a period."
-                showAppUsageMessage("Waiting for Usage Access.")
-                return
-            }
-            usageResult.text = "Loading network usage…"
-            showAppUsageMessage("Reading app usage…")
-            worker.execute {
-                val snapshot = try { PhoneControlManager.networkSnapshot(this, days, 40) } catch (_: Exception) { null }
-                mainHandler.post {
-                    if (snapshot == null) {
-                        usageResult.text = "Android could not return network statistics for this period."
-                        showAppUsageMessage("No app usage data available.")
-                    } else {
-                        val mobile = PhoneControlManager.formatBytes(snapshot.mobileTotalBytes)
-                        val wifi = PhoneControlManager.formatBytes(snapshot.wifiTotalBytes)
-                        val total = PhoneControlManager.formatBytes((snapshot.mobileTotalBytes ?: 0L) + (snapshot.wifiTotalBytes ?: 0L))
-                        usageResult.text = snapshot.periodLabel + "\n\nTotal used     " + total +
-                            "\nMobile data    " + mobile + "\nWi-Fi data      " + wifi
-                        val ranked = snapshot.apps.sortedByDescending { it.mobileBytes + it.wifiBytes }
-                        appUsage.removeAllViews()
-                        if (ranked.isEmpty()) showAppUsageMessage("No per-app usage was returned by Android.")
-                        else ranked.forEachIndexed { index, app ->
-                            val row = LinearLayout(this).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = android.view.Gravity.CENTER_VERTICAL
-                                setPadding(0, dp(8), 0, dp(8))
-                            }
-                            val icon = android.widget.ImageView(this).apply {
-                                setImageDrawable(try { packageManager.getApplicationIcon(app.packageName) } catch (_: Exception) { packageManager.defaultActivityIcon })
-                                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                            }
-                            row.addView(icon, LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(12) })
-                            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                            details.addView(TextView(this).apply {
-                                text = (index + 1).toString() + ".  " + app.label
-                                textSize = 14f
-                                setTextColor(uiColor("text"))
-                                setTypeface(null, android.graphics.Typeface.BOLD)
-                            })
-                            details.addView(TextView(this).apply {
-                                text = "Mobile  " + PhoneControlManager.formatBytes(app.mobileBytes) + "     Wi-Fi  " + PhoneControlManager.formatBytes(app.wifiBytes)
-                                textSize = 11f
-                                setTextColor(uiColor("muted"))
-                            })
-                            row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-                            appUsage.addView(row)
-                            if (index < ranked.lastIndex) appUsage.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
-                        }
-                    }
-                }
-            }
-        }
-        var selectedPeriodDays = 30
-        val periodChoices = mutableListOf<Pair<Int, TextView>>()
-        fun stylePeriodChoices() {
-            periodChoices.forEach { (days, chip) ->
-                val selected = days == selectedPeriodDays
-                chip.setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
-                chip.background = GradientDrawable().apply {
-                    setColor(if (selected) uiColor("tile") else uiColor("surface"))
-                    cornerRadius = dp(12).toFloat()
-                    setStroke(dp(1), if (selected) uiColor("accent") else uiColor("border"))
-                }
-            }
-        }
-        listOf(1 to "24 hours", 7 to "7 days", 30 to "30 days").forEach { item ->
-            val chip = TextView(this).apply {
-                text = item.second
-                textSize = 11f
-                gravity = android.view.Gravity.CENTER
-                setPadding(dp(6), dp(10), dp(6), dp(10))
-                setOnClickListener {
-                    selectedPeriodDays = item.first
-                    stylePeriodChoices()
-                    loadUsage(item.first)
-                }
-            }
-            periodChoices.add(item.first to chip)
-            periodRow.addView(chip, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                setMargins(dp(3), dp(5), dp(3), dp(5))
-            })
-        }
-        stylePeriodChoices()
-        val accessCard = card(dataPage)
-        heading(accessCard, "Data access")
-        note(accessCard, "Android requires Usage Access permission to display network totals and per-app usage. The figures are system-reported and may be delayed.")
-        settingSwitch(accessCard, "App and network usage access", "Required for monthly charts and per-app data totals",
-            PhoneControlManager.hasUsageAccess(this)) { PhoneControlManager.openUsageSettings(this) }
 
         val network = pages["network"]!!
         heading(card(network), "Network & connections", "Live throughput, cellular radio type and nearby Bluetooth devices.")
@@ -980,7 +662,7 @@ class MainActivity : Activity() {
         settingSwitch(wireless, "Wi-Fi", "Open Android controls to change Wi-Fi", wifiManager.isWifiEnabled) {
             try { PhoneControlManager.openWifiControls(this) } catch (_: Exception) {}
         }
-        val bluetoothAdapterForSwitch = BluetoothAdapter.getDefaultAdapter()
+        val bluetoothAdapterForSwitch = getSystemService(BluetoothManager::class.java)?.adapter
         settingSwitch(wireless, "Bluetooth", "Open Android controls to turn Bluetooth on or off", bluetoothAdapterForSwitch?.isEnabled == true) {
             if (it) {
                 if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this)
@@ -1005,17 +687,31 @@ class MainActivity : Activity() {
         bluetoothCard.addView(bluetoothList)
         fun refreshBluetoothDevices() {
             bluetoothList.removeAllViews()
-            val adapter = BluetoothAdapter.getDefaultAdapter()
+            val adapter = getSystemService(BluetoothManager::class.java)?.adapter
             if (adapter == null) {
-                bluetoothList.addView(TextView(this).apply { text = "Bluetooth is not supported."; setTextColor(uiColor("muted")) })
-            } else if (!adapter.isEnabled) {
-                bluetoothList.addView(TextView(this).apply { text = "Bluetooth is off."; setTextColor(uiColor("muted")) })
+                bluetoothList.addView(TextView(this).apply { text = getString(R.string.abbie_ui_2f859992); setTextColor(uiColor(getString(R.string.abbie_ui_1c6c9890))) })
             } else {
+                val hasConnectPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                    checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                if (!hasConnectPermission) {
+                    bluetoothList.addView(TextView(this).apply {
+                        text = getString(R.string.abbie_ui_80422de8)
+                        setTextColor(uiColor("muted"))
+                    })
+                    bluetoothList.addView(actionButton("Grant nearby devices access") {
+                        requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH_CONNECT)
+                    })
+                    return
+                }
+                if (!adapter.isEnabled) {
+                    bluetoothList.addView(TextView(this).apply { text = getString(R.string.abbie_ui_a90178d8); setTextColor(uiColor(getString(R.string.abbie_ui_1c6c9890))) })
+                    return
+                }
                 val paired = try { adapter.bondedDevices.orEmpty().toList().sortedBy { it.name ?: it.address } } catch (_: Exception) { emptyList() }
-                if (paired.isEmpty()) bluetoothList.addView(TextView(this).apply { text = "No paired devices found. Search nearby to discover devices."; setTextColor(uiColor("muted")) })
+                if (paired.isEmpty()) bluetoothList.addView(TextView(this).apply { text = getString(R.string.abbie_ui_8fa82f20); setTextColor(uiColor(getString(R.string.abbie_ui_1c6c9890))) })
                 paired.forEach { device ->
                     bluetoothList.addView(TextView(this).apply {
-                        text = "•  " + (device.name ?: "Unnamed device") + "\n    " + device.address + "\n    Paired · Android 10 does not expose battery percentage for most accessories"
+                        text = getString(R.string.abbie_bluetooth_device, device.name ?: getString(R.string.abbie_ui_87f5d5eb), device.address)
                         textSize = 13f
                         setTextColor(uiColor("text"))
                         setPadding(0, dp(8), 0, dp(8))
@@ -1028,12 +724,14 @@ class MainActivity : Activity() {
                                 try {
                                     proxy.connectedDevices.forEach { device ->
                                         bluetoothList.addView(TextView(this@MainActivity).apply {
-                                            text = "✓ CONNECTED · " + (device.name ?: "Bluetooth device") +
-                                                "\n    " + device.address + "\n    Profile: " + when (profileType) {
-                                                    BluetoothProfile.HEADSET -> "Headset / hands-free"
-                                                    BluetoothProfile.A2DP -> "Audio streaming"
-                                                    else -> "Bluetooth LE / GATT"
-                                                } + "\n    Battery: not reported by this Android 10 device"
+                                            text = getString(R.string.abbie_bluetooth_profile,
+                                                device.name ?: getString(R.string.abbie_ui_2611980d),
+                                                device.address,
+                                                when (profileType) {
+                                                    BluetoothProfile.HEADSET -> getString(R.string.abbie_bluetooth_headset)
+                                                    BluetoothProfile.A2DP -> getString(R.string.abbie_bluetooth_audio_streaming)
+                                                    else -> getString(R.string.abbie_bluetooth_le_gatt)
+                                                })
                                             textSize = 13f
                                             setTextColor(0xFF38A77D.toInt())
                                             setPadding(dp(4), dp(7), 0, dp(7))
@@ -1051,9 +749,28 @@ class MainActivity : Activity() {
         refreshBluetoothDevices()
         sectionButton(bluetoothCard, "Refresh paired devices") { refreshBluetoothDevices() }
         sectionButton(bluetoothCard, "Search nearby Bluetooth devices") {
-            val adapter = BluetoothAdapter.getDefaultAdapter()
-            if (adapter != null && adapter.isEnabled) {
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+            if (adapter != null) {
+                val requiredBluetoothPermissions = mutableListOf<String>()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                        requiredBluetoothPermissions.add(Manifest.permission.BLUETOOTH_CONNECT)
+                    }
+                    if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                        requiredBluetoothPermissions.add(Manifest.permission.BLUETOOTH_SCAN)
+                    }
+                }
+                if (requiredBluetoothPermissions.isNotEmpty()) {
+                    bluetoothList.addView(TextView(this).apply {
+                        text = getString(R.string.abbie_ui_d97777b2)
+                        setTextColor(uiColor("muted"))
+                    })
+                    bluetoothList.addView(actionButton("Grant Bluetooth permissions") {
+                        requestPermissions(requiredBluetoothPermissions.toTypedArray(), REQUEST_BLUETOOTH_SCAN)
+                    })
+                } else if (!adapter.isEnabled) {
+                    bluetoothList.addView(TextView(this).apply { text = getString(R.string.abbie_ui_68fe1c83); setTextColor(uiColor(getString(R.string.abbie_ui_1c6c9890))) })
+                } else if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), REQUEST_LOCATION)
                 } else {
                     try {
@@ -1066,18 +783,28 @@ class MainActivity : Activity() {
                                         val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) as? BluetoothDevice ?: return
                                         val battery = intent.getIntExtra("android.bluetooth.device.extra.BATTERY_LEVEL", -1)
                                         bluetoothList.addView(TextView(this@MainActivity).apply {
-                                            text = "Found: " + (device.name ?: "Unnamed device") +
-                                                "\n    " + device.address +
-                                                "\n    Type: " + when (device.type) { BluetoothDevice.DEVICE_TYPE_LE -> "Bluetooth LE"; BluetoothDevice.DEVICE_TYPE_DUAL -> "Dual mode"; BluetoothDevice.DEVICE_TYPE_CLASSIC -> "Classic"; else -> "Unknown" } +
-                                                "\n    Bond: " + when (device.bondState) { BluetoothDevice.BOND_BONDED -> "Paired"; BluetoothDevice.BOND_BONDING -> "Pairing"; else -> "Not paired" } +
-                                                "\n    Battery: " + if (battery in 0..100) battery.toString() + "%" else "Not shared by this device"
+                                            text = getString(R.string.abbie_bluetooth_found_device,
+                                                device.name ?: getString(R.string.abbie_ui_87f5d5eb),
+                                                device.address,
+                                                when (device.type) {
+                                                    BluetoothDevice.DEVICE_TYPE_LE -> getString(R.string.abbie_bluetooth_le)
+                                                    BluetoothDevice.DEVICE_TYPE_DUAL -> getString(R.string.abbie_bluetooth_dual)
+                                                    BluetoothDevice.DEVICE_TYPE_CLASSIC -> getString(R.string.abbie_bluetooth_classic)
+                                                    else -> getString(R.string.abbie_bluetooth_unknown)
+                                                },
+                                                when (device.bondState) {
+                                                    BluetoothDevice.BOND_BONDED -> getString(R.string.abbie_bluetooth_paired)
+                                                    BluetoothDevice.BOND_BONDING -> getString(R.string.abbie_bluetooth_pairing)
+                                                    else -> getString(R.string.abbie_bluetooth_not_paired)
+                                                },
+                                                if (battery in 0..100) getString(R.string.abbie_percent_value, battery) else getString(R.string.abbie_bluetooth_battery_unknown))
                                             textSize = 12f
                                             setTextColor(uiColor("text"))
                                             setPadding(dp(4), dp(7), 0, dp(7))
                                         })
                                     }
                                     BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
-                                        bluetoothList.addView(TextView(this@MainActivity).apply { text = "Search finished."; setTextColor(uiColor("muted")) })
+                                        bluetoothList.addView(TextView(this@MainActivity).apply { text = getString(R.string.abbie_ui_f636ed11); setTextColor(uiColor(getString(R.string.abbie_ui_1c6c9890))) })
                                         try { unregisterReceiver(foundReceiver) } catch (_: Exception) { }
                                     }
                                 }
@@ -1089,27 +816,16 @@ class MainActivity : Activity() {
                         }
                         registerReceiver(foundReceiver, filter)
                         val started = adapter.startDiscovery()
-                        bluetoothList.addView(TextView(this).apply { text = if (started) "Searching nearby Bluetooth devices…" else "Android could not start Bluetooth discovery."; setTextColor(uiColor("accent")) })
+                        bluetoothList.addView(TextView(this).apply { text = if (started) getString(R.string.abbie_ui_8916b607) else getString(R.string.abbie_ui_acd6942); setTextColor(uiColor(getString(R.string.abbie_ui_13e3e9b7))) })
                     } catch (_: SecurityException) {
-                        bluetoothList.addView(TextView(this).apply { text = "Bluetooth discovery was denied by Android."; setTextColor(uiColor("muted")) })
+                        bluetoothList.addView(TextView(this).apply { text = getString(R.string.abbie_ui_3132f659); setTextColor(uiColor(getString(R.string.abbie_ui_1c6c9890))) })
                     }
                 }
-            } else {
-                bluetoothList.addView(TextView(this).apply { text = "Turn Bluetooth on first."; setTextColor(uiColor("muted")) })
             }
         }
         val networkNote = card(network)
         heading(networkNote, "Android access limits")
         note(networkNote, "Live speed is based on device counters and can read zero when idle. Cellular type requires phone-state access. Bluetooth discovery requires location permission on Android 10; connected accessory battery levels are not universally exposed.")
-
-        val files = pages["files"]!!
-        heading(card(files), "Files & Music", "A dedicated file manager and music studio, separate from Phone tools.")
-        val filesIntro = card(files)
-        heading(filesIntro, "Your music, your way", "Browse selected folders, scan local songs, enjoy background playback, search lyrics and use genre sound profiles.")
-        sectionButton(filesIntro, "♫  Open Files & Music") {
-            startActivity(Intent(this, FileManagerActivity::class.java))
-        }
-        note(filesIntro, "Music playback runs in its own Android media service, so leaving this screen does not stop a playing track.")
 
         val phone = pages["phone"]!!
         heading(card(phone), "Phone tools", "Useful controls for your device.")
@@ -1136,9 +852,12 @@ class MainActivity : Activity() {
         val lock = card(security)
         val lockStatus = note(lock, "")
         fun refreshLock() {
-            lockStatus.text = (if (LockCredentialStore.hasCredential(this)) "PIN/password: saved securely" else "PIN/password: not configured") +
-                "\nAccessibility: " + (if (LockCredentialStore.isAccessibilityEnabled(this)) "enabled" else "not enabled") +
-                "\n" + LockCredentialStore.lastResult(this)
+            lockStatus.text = getString(
+                R.string.abbie_lock_status,
+                if (LockCredentialStore.hasCredential(this)) getString(R.string.abbie_ui_f86b4a85) else getString(R.string.abbie_ui_227cf099),
+                if (LockCredentialStore.isAccessibilityEnabled(this)) getString(R.string.abbie_accessibility_enabled) else getString(R.string.abbie_accessibility_not_enabled),
+                LockCredentialStore.lastResult(this)
+            )
         }
         refreshLock()
         sectionButton(lock, "Set PIN / password securely") { showUnlockCredentialDialog(); refreshLock() }
@@ -1169,7 +888,7 @@ class MainActivity : Activity() {
         heading(serverDashboard, "Spi_tech live dashboard", "Server health and WhatsApp connection information.")
         val serverHealth = note(serverDashboard, "Waiting for server status…", 12f)
         fun refreshServerDashboard() {
-            serverHealth.text = "Checking Spi_tech…"
+            serverHealth.text = getString(R.string.abbie_ui_9e797fe)
             worker.execute {
                 try {
                     val health = getJson("/health")
@@ -1185,7 +904,7 @@ class MainActivity : Activity() {
                         "\nLast incoming activity: " + activityAt
                     mainHandler.post { serverHealth.text = message }
                 } catch (error: Exception) {
-                    mainHandler.post { serverHealth.text = "Spi_tech status unavailable: " + (error.message ?: "network error") }
+                    mainHandler.post { serverHealth.text = getString(R.string.abbie_server_unavailable, error.message ?: getString(R.string.abbie_ui_22ce1fef)) }
                 }
             }
         }
@@ -1199,51 +918,61 @@ class MainActivity : Activity() {
         status = note(activityStatus, "Refreshing device status…", 12f)
         val activityFeatures = card(activity)
         heading(activityFeatures, "Current capabilities")
-        note(activityFeatures, "Offline “Hey Abbie” wake-word listening and local phone commands are available when enabled.\n\nSpoken notifications can announce WhatsApp, battery and network events when notification access is enabled.\n\nPhone finder can ring and vibrate this phone.\n\nNetwork and app data depend on Android Usage Access.\n\nSome phone controls open Android system settings for confirmation.")
+        note(activityFeatures, "Offline “Hey Abbie” wake-word listening and local phone commands are available when enabled.\n\nSpoken notifications can announce WhatsApp, battery and network events when notification access is enabled.\n\nPhone finder can ring and vibrate this phone.\n\nNetwork speed is estimated from device traffic counters and may be delayed.\n\nSome phone controls open Android system settings for confirmation.")
 
         val settings = pages["settings"]!!
         val overlayCard = card(settings)
-        heading(overlayCard, "Circular floating aura", "Compact circular dashboard: battery, mobile data since boot and cellular signal. Drag to move; long-press or choose a size below.")
-        val overlayStatus = note(overlayCard, if (Settings.canDrawOverlays(this)) "Overlay permission: enabled" else "Overlay permission: off — Android requires you to enable it.")
+        heading(overlayCard, "Floating aura dashboard", "Three live hands with a fixed meaning: gold = battery %, cyan = mobile data used since boot (one-GB dial), violet = cellular signal (0–4). The values are printed below the hands.")
+        val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
+        val overlayStatus = note(overlayCard, if (Settings.canDrawOverlays(this)) "Overlay permission: enabled" else "Overlay permission: off — Android must approve display over other apps.")
         sectionButton(overlayCard, "Allow display over other apps") {
             try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-            catch (_: Exception) { overlayStatus.text = "Open Android Settings and enable Display over other apps for Abbie." }
+            catch (_: Exception) { overlayStatus.text = getString(R.string.abbie_ui_a5682881) }
         }
-        sectionButton(overlayCard, "Start three-hand aura dashboard") {
+        sectionButton(overlayCard, "Show / restore floating aura") {
             if (!Settings.canDrawOverlays(this)) {
-                overlayStatus.text = "Permission is off. Enable Display over other apps first."
+                overlayStatus.text = getString(R.string.abbie_ui_6e2f6e44)
                 try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
             } else {
-                val intent = Intent(this, LiveMonitorOverlayService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-                overlayStatus.text = "Three-hand aura dashboard requested."
+                auraPrefs.edit().putBoolean(LiveMonitorOverlayService.KEY_ACTIVE, true)
+                    .putBoolean(LiveMonitorOverlayService.KEY_HIDDEN, false).apply()
+                startForegroundService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_SHOW))
+                overlayStatus.text = getString(R.string.abbie_aura_visible_status)
             }
         }
-        val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
-        settingSwitch(overlayCard, "Battery indicator hand", "Show or hide the battery hand independently.", auraPrefs.getBoolean("show_battery_hand", true)) { enabled ->
+        sectionButton(overlayCard, "Hide floating aura") {
+            if (auraPrefs.getBoolean(LiveMonitorOverlayService.KEY_ACTIVE, false)) {
+                startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_HIDE))
+                overlayStatus.text = getString(R.string.abbie_aura_hidden_status)
+            } else overlayStatus.text = getString(R.string.abbie_aura_stopped_status)
+        }
+        settingSwitch(overlayCard, "Restore aura after phone restart", "Automatically restore the dashboard after reboot when Android's overlay permission is still enabled.",
+            auraPrefs.getBoolean("launch_on_boot", false)) { enabled ->
+            auraPrefs.edit().putBoolean("launch_on_boot", enabled).apply()
+        }
+        settingSwitch(overlayCard, "Battery hand", "Gold hand · battery charge from 0 to 100 percent.", auraPrefs.getBoolean("show_battery_hand", true)) { enabled ->
             auraPrefs.edit().putBoolean("show_battery_hand", enabled).apply()
+            refreshFloatingAura()
         }
-        settingSwitch(overlayCard, "Mobile data indicator hand", "Show or hide the mobile-data hand independently.", auraPrefs.getBoolean("show_data_hand", true)) { enabled ->
+        settingSwitch(overlayCard, "Mobile-data hand", "Cyan hand · data transferred since boot; one full turn represents 1 GB.", auraPrefs.getBoolean("show_data_hand", true)) { enabled ->
             auraPrefs.edit().putBoolean("show_data_hand", enabled).apply()
+            refreshFloatingAura()
         }
-        settingSwitch(overlayCard, "Cellular signal indicator hand", "Show or hide the signal hand independently.", auraPrefs.getBoolean("show_signal_hand", true)) { enabled ->
+        settingSwitch(overlayCard, "Cellular-signal hand", "Violet hand · signal strength from zero to four bars. Android may report unavailable on some devices.", auraPrefs.getBoolean("show_signal_hand", true)) { enabled ->
             auraPrefs.edit().putBoolean("show_signal_hand", enabled).apply()
+            refreshFloatingAura()
         }
-        settingSwitch(overlayCard, "Holographic heart", "Show or hide the small neon heart accent.", auraPrefs.getBoolean("show_heart_aura", true)) { enabled ->
-            auraPrefs.edit().putBoolean("show_heart_aura", enabled).apply()
-        }
-        settingSwitch(overlayCard, "Orbit rings", "Show or hide the animated cyan and violet orbit.", auraPrefs.getBoolean("show_ring_aura", true)) { enabled ->
+        settingSwitch(overlayCard, "Orbital ring", "Show or hide the static outer ring around the three metric hands.", auraPrefs.getBoolean("show_ring_aura", true)) { enabled ->
             auraPrefs.edit().putBoolean("show_ring_aura", enabled).apply()
+            refreshFloatingAura()
         }
-        settingSwitch(overlayCard, "Floating particles", "Show or hide the subtle glowing particles.", auraPrefs.getBoolean("show_particles", true)) { enabled ->
-            auraPrefs.edit().putBoolean("show_particles", enabled).apply()
-        }
-        sectionButton(overlayCard, "Small · 92 dp") { setFloatingAuraSize(0, overlayStatus) }
-        sectionButton(overlayCard, "Medium · 112 dp") { setFloatingAuraSize(1, overlayStatus) }
-        sectionButton(overlayCard, "Large · 132 dp") { setFloatingAuraSize(2, overlayStatus) }
-        sectionButton(overlayCard, "Stop aura dashboard") {
+        note(overlayCard, "Tap the aura to open these controls. Drag it to move; it snaps to the nearest left or right edge and remembers its position. Use the three size presets below. The notification can hide, restore or stop it. If signal reads unavailable, allow Phone state under Permissions; some devices still do not expose cellular signal strength.")
+        sectionButton(overlayCard, "Small · 120 dp") { setFloatingAuraSize(0, overlayStatus) }
+        sectionButton(overlayCard, "Medium · 144 dp") { setFloatingAuraSize(1, overlayStatus) }
+        sectionButton(overlayCard, "Large · 168 dp") { setFloatingAuraSize(2, overlayStatus) }
+        sectionButton(overlayCard, "Stop floating aura") {
             startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_STOP))
-            overlayStatus.text = "Aura dashboard stopped."
+            overlayStatus.text = getString(R.string.abbie_aura_stopped)
         }
         val soundCard = card(settings)
         heading(soundCard, "Abbie's voice & loudness", "Boost target up to 300%. Actual loudness depends on the TTS engine and speaker hardware.")
@@ -1260,9 +989,9 @@ class MainActivity : Activity() {
         var availableAbbieRelease: AbbieUpdateManager.Release? = null
         val installUpdate = actionButton("DOWNLOAD & INSTALL UPDATE") {
             val release = availableAbbieRelease
-            if (release == null) updateStatus.text = "Check for an update first."
+            if (release == null) updateStatus.text = getString(R.string.abbie_ui_10f49984)
             else {
-                updateStatus.text = "Downloading and verifying version ${release.version}…"
+                updateStatus.text = getString(R.string.abbie_update_downloading, release.version)
                 AbbieUpdateManager.downloadAndInstall(this, release) { message ->
                     mainHandler.post { updateStatus.text = message }
                 }
@@ -1272,33 +1001,34 @@ class MainActivity : Activity() {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
                 ?: getSharedPreferences("abbie_device_gateway", MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             if (deviceId.isNullOrBlank()) {
-                updateStatus.text = "Pair this phone with Spi_tech first so the update check can be authenticated."
+                updateStatus.text = getString(R.string.abbie_ui_c3c85f72)
                 installUpdate.visibility = View.GONE
             } else {
-                updateStatus.text = "Checking the authenticated Spi_tech update manifest…"
+                updateStatus.text = getString(R.string.abbie_ui_dd96c994)
                 worker.execute {
                     try {
                         val manifest = signedRequest("GET", "/api/device/app-update/latest", null, deviceId)
                         val version = manifest.optString("version")
-                        val versionCode = manifest.optInt("versionCode", 0)
-                        val currentCode = packageManager.getPackageInfo(packageName, 0).versionCode
+                        val versionCode = manifest.optLong("versionCode", 0L)
+                        val currentCode = AbbieUpdateManager.versionCode(packageManager.getPackageInfo(packageName, 0))
                         val release = if (versionCode > currentCode && manifest.optString("downloadUrl").startsWith("https://") &&
                             manifest.optString("sha256").matches(Regex("[a-fA-F0-9]{64}"))) {
                             AbbieUpdateManager.Release(version, manifest.optString("notes"), manifest.optString("downloadUrl"),
                                 versionCode, manifest.optString("sha256"))
                         } else null
-                        val message = if (release != null) "Update available: version $version (installed version " + packageManager.getPackageInfo(packageName, 0).versionName + ")."
-                            else "Abbie is up to date, or no newer signed update is configured on Spi_tech."
+                        val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+                        val message = if (release != null) getString(R.string.abbie_update_available, version, installedVersion)
+                            else getString(R.string.abbie_update_up_to_date)
                         mainHandler.post {
                             availableAbbieRelease = release
-                            updateStatus.text = message + (release?.notes?.takeIf { it.isNotBlank() }?.let { "\n\nRelease notes:\n" + it } ?: "")
+                            updateStatus.text = release?.notes?.takeIf { it.isNotBlank() }?.let { getString(R.string.abbie_update_status_notes, message, it) } ?: message
                             installUpdate.visibility = if (release == null) View.GONE else View.VISIBLE
                         }
                     } catch (error: Exception) {
                         mainHandler.post {
                             availableAbbieRelease = null
                             installUpdate.visibility = View.GONE
-                            updateStatus.text = "Update check failed: " + (error.message ?: "connection unavailable") + "."
+                            updateStatus.text = getString(R.string.abbie_update_failed, error.message ?: getString(R.string.abbie_ui_64a2c62f))
                         }
                     }
                 }
@@ -1325,6 +1055,31 @@ class MainActivity : Activity() {
         settingSwitch(notificationSettings, "System and other apps", "System status, downloads and other app alerts.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_system_other", it).apply()
         }
+        settingSwitch(notificationSettings, "Welcome after 10 minutes away", "Speak a welcome when the screen is unlocked after at least ten minutes away.", getPreferences(MODE_PRIVATE).getBoolean("unlock_welcome_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("unlock_welcome_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Low-battery warnings", "Announce low-battery milestones without repeating every percentage.", getPreferences(MODE_PRIVATE).getBoolean("battery_low_alerts_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("battery_low_alerts_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Charging announcements", "Announce charging, unplugging and charge milestones.", getPreferences(MODE_PRIVATE).getBoolean("battery_charging_alerts_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("battery_charging_alerts_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Battery health and temperature warnings", "Announce Android-reported overheating, temperature and battery-health warnings.", getPreferences(MODE_PRIVATE).getBoolean("battery_health_alerts_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("battery_health_alerts_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Internet connection announcements", "Announce confirmed loss and restoration of internet connectivity.", getPreferences(MODE_PRIVATE).getBoolean("network_announcements_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("network_announcements_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Bluetooth announcements", "Announce Bluetooth state changes, device connections and completed searches.", getPreferences(MODE_PRIVATE).getBoolean("bluetooth_announcements_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("bluetooth_announcements_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Flashlight announcements", "Announce when the flashlight is switched on or off.", getPreferences(MODE_PRIVATE).getBoolean("flashlight_announcements_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("flashlight_announcements_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Greeting when Abbie opens", "Speak a short greeting when you launch Abbie; opening Settings from the floating aura does not trigger it.",
+            getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("greet_on_app_open", it).apply()
+        }
         settingSwitch(notificationSettings, "Hourly aura greetings", "A fresh greeting at the start of each hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("hourly_aura_enabled", it).apply()
             if (it) AbbieHourlyScheduler.scheduleNext(this) else AbbieHourlyScheduler.cancel(this)
@@ -1341,7 +1096,7 @@ class MainActivity : Activity() {
 
         val themeCard = card(settings)
         heading(themeCard, "Personalise Abbie", "Choose the look you love.")
-        listOf("futuristic" to "Holographic purple & cyan", "professional" to "Midnight premium", "dark" to "Modern purple", "samsung" to "Samsung One UI").forEach { choice ->
+        listOf("futuristic" to "Electric cyan · violet", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
             val selected = selectedTheme == choice.first
             val themeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1359,7 +1114,7 @@ class MainActivity : Activity() {
                 }
             }
             themeRow.addView(TextView(this).apply {
-                text = if (selected) "●" else "○"
+                text = if (selected) getString(R.string.abbie_ui_4a35b7be) else getString(R.string.abbie_ui_4e35be0a)
                 textSize = 18f
                 setTextColor(uiColor("accent"))
                 setPadding(0, 0, dp(12), 0)
@@ -1372,6 +1127,33 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             themeCard.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
+        val homeAppearance = card(settings)
+        heading(homeAppearance, "Home scene controls", "Each option changes a visible hologram on the Home screen. These controls are also available on Home.")
+        val homeAuraOptions = listOf(
+            Triple("Left-hand Earth projection", "Show or hide the blue Earth hologram.", "left_hand"),
+            Triple("Right-hand heart projection", "Show or hide the floating pink heart.", "right_hand"),
+            Triple("Chest heart accent", "Show or hide the small heart near Abbie's chest.", "heart"),
+            Triple("Energy-ring frame", "Show or hide the static energy-ring frame.", "rings")
+        )
+        homeAuraOptions.forEach { option ->
+            val effect = option.third.replace('_', '-')
+            val key = "abbie_aura_" + option.third
+            val enabled = getPreferences(MODE_PRIVATE).getBoolean(key, true)
+            settingSwitch(homeAppearance, option.first, option.second, enabled) { value ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean(key, value).apply()
+                homeScene?.setAuraEnabled(effect, value)
+            }
+        }
+
+        val remoteSettings = card(settings)
+        heading(remoteSettings, "Spi_tech remote commands", "Control whether this paired phone receives authorized commands from your Spi_tech owner account.")
+        settingSwitch(remoteSettings, "Allow remote commands", "Turn off to stop the phone's background command connection. Pairing details remain saved.",
+            getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean("remote_control_enabled", enabled).apply()
+            if (enabled && getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
+            else stopService(Intent(this, RemoteCommandService::class.java))
+        }
+
         val permissions = card(settings)
         heading(permissions, "Permissions & capabilities", "Abbie asks only when a feature needs access.")
         CapabilityRegistry.snapshot(this).forEach { capability ->
@@ -1390,7 +1172,7 @@ class MainActivity : Activity() {
                 gravity = android.view.Gravity.CENTER_VERTICAL
             }
             capabilityHeader.addView(TextView(this).apply {
-                text = capability.title + " · " + state
+                text = getString(R.string.abbie_capability_header, capability.title, state)
                 textSize = 14f
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -1415,11 +1197,8 @@ class MainActivity : Activity() {
         heading(card(more), "Explore Abbie", "All tools, settings and companion features in one place.")
         val moreTools = card(more)
         tileRow(moreTools,
-            listOf(Triple("▥", "Data", "Usage & apps"), Triple("⌁", "Network", "Wi-Fi & Bluetooth")),
-            listOf({ selectedTab = "data"; render() }, { selectedTab = "network"; render() }))
-        tileRow(moreTools,
-            listOf(Triple("▣", "Phone", "Calls & tools"), Triple("♫", "Files", "Music & storage")),
-            listOf({ selectedTab = "phone"; render() }, { selectedTab = "files"; render() }))
+            listOf(Triple("⌁", "Network", "Wi-Fi & Bluetooth"), Triple("▣", "Phone", "Calls & tools")),
+            listOf({ selectedTab = "network"; render() }, { selectedTab = "phone"; render() }))
         tileRow(moreTools,
             listOf(Triple("◇", "Security", "Lock screen"), Triple("◷", "Activity", "Access & status")),
             listOf({ selectedTab = "security"; render() }, { selectedTab = "activity"; render() }))
@@ -1441,71 +1220,138 @@ class MainActivity : Activity() {
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         }
         lastRenderedTab = selectedTab
+        val wideLayout = resources.configuration.screenWidthDp >= 600
         val shell = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = if (wideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             setBackgroundColor(uiColor("background"))
         }
-        shell.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER
-            setPadding(dp(5), dp(7), dp(5), dp(7))
-            background = GradientDrawable().apply {
-                setColor(uiColor("surface"))
-                setStroke(dp(1), uiColor("border"))
-                cornerRadius = dp(22).toFloat()
-            }
-            elevation = dp(12).toFloat()
-        }
-        val labels = mapOf(
-            "home" to "⌂", "voice" to "◉", "music" to "♫", "battery" to "▦",
-            "more" to "⊞"
+        fun isMoreDestination(): Boolean = selectedTab in setOf(
+            "more", "network", "phone", "security", "activity", "battery", "voice"
         )
-        val primaryTabs = listOf("home", "voice", "music", "battery", "more")
-        primaryTabs.forEach { key ->
-            val selected = selectedTab == key
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+        fun navigationItem(key: String, label: String, glyph: String, rail: Boolean): View {
+            val selected = when (key) {
+                "more" -> if (rail) isMoreDestination() else selectedTab in setOf(
+                    "more", "network", "phone", "security", "activity"
+                )
+                else -> selectedTab == key
+            }
+            return LinearLayout(this).apply {
+                orientation = if (rail) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setPadding(dp(4), dp(7), dp(4), dp(7))
+                setPadding(if (rail) dp(12) else dp(3), dp(10), if (rail) dp(10) else dp(3), dp(10))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) uiColor("tile") else Color.TRANSPARENT)
+                    setColor(if (selected) 0x332A8FB0 else Color.TRANSPARENT)
                     cornerRadius = dp(15).toFloat()
                     if (selected) setStroke(dp(1), uiColor("accent"))
                 }
                 addView(TextView(this@MainActivity).apply {
-                    text = labels[key] ?: "•"
-                    textSize = 19f
+                    text = glyph
+                    textSize = if (rail) 18f else 19f
                     gravity = android.view.Gravity.CENTER
                     setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
-                })
+                }, if (rail) LinearLayout.LayoutParams(dp(28), dp(28)) else LinearLayout.LayoutParams(-2, -2))
                 addView(TextView(this@MainActivity).apply {
-                    text = when (key) { "voice" -> "Speaking"; "battery" -> "Dashboard"; "more" -> "Apps"; else -> tabs[key] ?: key }
-                    textSize = 10f
+                    text = label
+                    textSize = if (rail) 12f else 10f
                     gravity = android.view.Gravity.CENTER
-                    setPadding(0, dp(2), 0, 0)
-                    setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
+                    setPadding(if (rail) dp(10) else 0, if (rail) 0 else dp(3), 0, 0)
+                    setTextColor(if (selected) uiColor("text") else uiColor("muted"))
                     setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                })
+                }, if (rail) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
                 setOnClickListener {
                     selectedTab = key
                     getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
                     render()
                 }
+                contentDescription = label
+                isFocusable = true
+                isClickable = true
             }
-            nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                setMargins(dp(3), 0, dp(3), 0)
+        }
+        if (wideLayout) {
+            val rail = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(18), dp(10), dp(18))
+                background = GradientDrawable().apply {
+                    setColor(0xE90B1020.toInt())
+                    setStroke(dp(1), 0x664C5C7D)
+                }
+            }
+            rail.addView(TextView(this).apply {
+                text = getString(R.string.abbie_ui_c40bf6cc)
+                textSize = 24f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(uiColor("accent"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, dp(8), 0, dp(24))
+            }, LinearLayout.LayoutParams(-1, -2))
+            listOf(
+                Triple("home", "Home", "⌂"),
+                Triple("connection", "Spi_tech", "⌁"),
+                Triple("settings", "Settings", "⚙"),
+                Triple("more", "More", "⊞")
+            ).forEach { item ->
+                rail.addView(navigationItem(item.first, item.second, item.third, true),
+                    LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+            }
+            shell.addView(rail, LinearLayout.LayoutParams(dp(178), -1))
+            val mainColumn = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(uiColor("background"))
+            }
+            val topNav = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
+                elevation = dp(8).toFloat()
+            }
+            listOf(
+                Triple("home", "Home", "⌂"),
+                Triple("voice", "Speaking", "◉"),
+                Triple("battery", "Dashboard", "▦"),
+                Triple("more", "Apps", "⊞")
+            ).forEach { item ->
+                topNav.addView(navigationItem(item.first, item.second, item.third, false),
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+            }
+            mainColumn.addView(topNav, LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(14)
+                rightMargin = dp(14)
+                topMargin = dp(10)
+                bottomMargin = dp(4)
+            })
+            mainColumn.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
+            shell.addView(mainColumn, LinearLayout.LayoutParams(0, -1, 1f))
+        } else {
+            shell.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
+            val nav = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(dp(6), dp(7), dp(6), dp(7))
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 22f)
+                elevation = dp(12).toFloat()
+            }
+            listOf(
+                Triple("home", "Home", "⌂"),
+                Triple("voice", "Speaking", "◉"),
+                Triple("battery", "Dashboard", "▦"),
+                Triple("more", "Apps", "⊞")
+            ).forEach { item ->
+                nav.addView(navigationItem(item.first, item.second, item.third, false),
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+            }
+            shell.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(10)
+                rightMargin = dp(10)
+                bottomMargin = dp(8)
+                topMargin = dp(4)
             })
         }
-        shell.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
-            leftMargin = dp(10)
-            rightMargin = dp(10)
-            bottomMargin = dp(7)
-        })
         setContentView(shell)
         refreshStatus()
         val pairedId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
-        pairingStatus.text = if (pairedId == null) "Phone pairing: not paired" else "Phone pairing: paired ($pairedId)"
+        pairingStatus.text = if (pairedId == null) getString(R.string.abbie_ui_ff7761cf) else getString(R.string.abbie_phone_paired, pairedId)
         pairButton.isEnabled = pairedId == null
     }
 
@@ -1517,12 +1363,10 @@ class MainActivity : Activity() {
     private fun sectionCard(root: LinearLayout, title: String, description: String): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 20, 22, 20)
-            background = GradientDrawable().apply {
-                setColor(uiColor("surface"))
-                cornerRadius = 22f
-                setStroke(1, uiColor("border"))
-            }
+            val density = resources.displayMetrics.density
+            setPadding((22 * density).toInt(), (20 * density).toInt(), (22 * density).toInt(), (20 * density).toInt())
+            background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 22f)
+            elevation = 5f * density
         }
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.bottomMargin = 18
@@ -1571,14 +1415,14 @@ class MainActivity : Activity() {
             .setPositiveButton("Save securely") { _, _ ->
                 val value = input.text?.toString().orEmpty()
                 if (value.length !in 4..64) {
-                    voiceStatus.text = "Enter a PIN/password between 4 and 64 characters."
+                    voiceStatus.text = getString(R.string.abbie_ui_ab255dc6)
                 } else {
                     try {
                         LockCredentialStore.save(this, value)
-                        voiceStatus.text = "Unlock credential encrypted and saved locally."
+                        voiceStatus.text = getString(R.string.abbie_ui_ce5e2e92)
                         speak("Your unlock credential is saved securely on this phone.")
                     } catch (error: Exception) {
-                        voiceStatus.text = "Could not save unlock credential: ${error.message ?: "Android Keystore error"}"
+                        voiceStatus.text = getString(R.string.abbie_save_credential_error, error.message ?: getString(R.string.abbie_keystore_error))
                     }
                 }
             }
@@ -1590,12 +1434,12 @@ class MainActivity : Activity() {
         if (!enabled) {
             prefs.edit().putBoolean("always_listening_enabled", false).apply()
             stopService(Intent(this, AlwaysListeningService::class.java))
-            if (::voiceStatus.isInitialized) voiceStatus.text = "Hands-free listening is off."
+            if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_ui_e1b8ea5e)
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_ALWAYS_LISTENING)
-            if (::voiceStatus.isInitialized) voiceStatus.text = "Allow microphone access once to enable hands-free listening."
+            if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_ui_7480ad99)
             return
         }
         prefs.edit().putBoolean("always_listening_enabled", true).apply()
@@ -1603,18 +1447,29 @@ class MainActivity : Activity() {
     }
 
     private fun setFloatingAuraSize(mode: Int, statusView: TextView) {
-        if (!Settings.canDrawOverlays(this)) {
-            statusView.text = "Enable Display over other apps first."
-            return
+        val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
+        auraPrefs.edit().putInt("size_mode", mode.coerceIn(0, 2)).apply()
+        if (auraPrefs.getBoolean(LiveMonitorOverlayService.KEY_ACTIVE, false)) {
+            val command = Intent(this, LiveMonitorOverlayService::class.java)
+                .setAction(LiveMonitorOverlayService.ACTION_SET_SIZE)
+                .putExtra(LiveMonitorOverlayService.EXTRA_SIZE_MODE, mode)
+            try {
+                startService(command)
+                statusView.text = getString(R.string.abbie_aura_size_updated)
+            } catch (_: Exception) {
+                statusView.text = getString(R.string.abbie_aura_size_failed)
+            }
+        } else {
+            statusView.text = getString(R.string.abbie_aura_size_saved)
         }
-        val command = Intent(this, LiveMonitorOverlayService::class.java)
-            .setAction(LiveMonitorOverlayService.ACTION_SET_SIZE)
-            .putExtra(LiveMonitorOverlayService.EXTRA_SIZE_MODE, mode)
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(command) else startService(command)
-            statusView.text = "Floating aura size updated."
-        } catch (_: Exception) {
-            statusView.text = "Could not resize the floating aura. Start the dashboard and try again."
+    }
+
+    private fun refreshFloatingAura() {
+        val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
+        if (auraPrefs.getBoolean(LiveMonitorOverlayService.KEY_ACTIVE, false)) {
+            try {
+                startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_REFRESH))
+            } catch (_: Exception) { }
         }
     }
 
@@ -1622,22 +1477,22 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         val service = Intent(this, AlwaysListeningService::class.java).setAction(AlwaysListeningService.ACTION_START)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
-            if (::voiceStatus.isInitialized) voiceStatus.text = "Hands-free listening is starting. Say “Abbie” followed by your command."
+            startForegroundService(service)
+            if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_ui_2ac700b5)
         } catch (error: Exception) {
-            if (::voiceStatus.isInitialized) voiceStatus.text = "Android could not start hands-free listening: ${error.message ?: "system restriction"}"
+            if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_voice_start_error, error.message ?: getString(R.string.abbie_system_restriction))
         }
     }
 
     private fun startVoiceInput() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
-            voiceStatus.text = "Microphone permission is needed before Abbie can listen."
+            voiceStatus.text = getString(R.string.abbie_ui_6cc574c4)
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            voiceStatus.text = "Speech recognition isn't available. Check your phone's speech service."
-            voiceTranscript.text = "I can't hear you yet because Android speech recognition is unavailable."
+            voiceStatus.text = getString(R.string.abbie_ui_921cc194)
+            voiceTranscript.text = getString(R.string.abbie_ui_f050127e)
             return
         }
         homePortrait?.setMood("listening")
@@ -1651,17 +1506,17 @@ class MainActivity : Activity() {
             voiceRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
                 setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
-                        voiceStatus.text = "Speak to Abbie. I'm ready."
-                        voiceTranscript.text = "Listening is ready. Start speaking…"
+                        voiceStatus.text = getString(R.string.abbie_ui_f788bff3)
+                        voiceTranscript.text = getString(R.string.abbie_ui_1db985f9)
                     }
                     override fun onBeginningOfSpeech() {
-                        voiceStatus.text = "I'm listening…"
-                        voiceTranscript.text = "I'm listening to you…"
+                        voiceStatus.text = getString(R.string.abbie_ui_35de267d)
+                        voiceTranscript.text = getString(R.string.abbie_ui_c7b03301)
                     }
                     override fun onRmsChanged(rmsdB: Float) { voiceWaveform?.setRmsLevel(rmsdB) }
                     override fun onBufferReceived(buffer: ByteArray?) { }
                     override fun onEndOfSpeech() {
-                        voiceStatus.text = "I heard you. Processing…"
+                        voiceStatus.text = getString(R.string.abbie_ui_4f685e48)
                         homePortrait?.setMood("thinking")
                         voiceAura?.setState("thinking")
                     }
@@ -1682,11 +1537,11 @@ class MainActivity : Activity() {
                     override fun onResults(results: Bundle?) {
                         val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                         if (spoken.isBlank()) {
-                            voiceStatus.text = "I couldn't hear any words. Please try again."
-                            voiceTranscript.text = "No words were recognized."
+                            voiceStatus.text = getString(R.string.abbie_ui_7eb3d4a6)
+                            voiceTranscript.text = getString(R.string.abbie_ui_3ddad116)
                         } else {
                             voiceTranscript.text = spoken
-                            voiceStatus.text = "I heard you. One moment…"
+                            voiceStatus.text = getString(R.string.abbie_ui_ea34ec81)
                             homePortrait?.setMood("thinking")
                             voiceAura?.setState("thinking")
                             handleVoiceCommand(spoken)
@@ -1697,7 +1552,7 @@ class MainActivity : Activity() {
                         val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                         if (partial.isNotBlank()) {
                             voiceTranscript.text = partial
-                            voiceStatus.text = "I'm listening…"
+                            voiceStatus.text = getString(R.string.abbie_ui_35de267d)
                         }
                     }
                     override fun onEvent(eventType: Int, params: Bundle?) { }
@@ -1710,12 +1565,12 @@ class MainActivity : Activity() {
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             }
-            voiceStatus.text = "Speak to Abbie. I'm ready."
-            voiceTranscript.text = "Waiting for your voice…"
+            voiceStatus.text = getString(R.string.abbie_ui_f788bff3)
+            voiceTranscript.text = getString(R.string.abbie_ui_ea869002)
             voiceRecognizer?.startListening(request)
         } catch (error: Exception) {
-            voiceStatus.text = "I couldn't start listening: ${error.message ?: "Android speech service error"}."
-            voiceTranscript.text = "Try again in a moment."
+            voiceStatus.text = getString(R.string.abbie_voice_listen_error, error.message ?: getString(R.string.abbie_speech_service_error))
+            voiceTranscript.text = getString(R.string.abbie_ui_937f09d8)
             finishVoiceCapture()
         }
     }
@@ -1734,15 +1589,15 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_VOICE_INPUT) return
         if (resultCode != RESULT_OK) {
-            voiceStatus.text = "Voice recognition didn't return a result. Check that your phone's speech service is enabled and connected, then try again."
+            voiceStatus.text = getString(R.string.abbie_ui_75419252)
             return
         }
         val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         if (spoken.isBlank()) {
-            voiceStatus.text = "No speech was recognized. Try again."
+            voiceStatus.text = getString(R.string.abbie_ui_fe74b10c)
             return
         }
-        voiceStatus.text = "You said: $spoken"
+        voiceStatus.text = getString(R.string.abbie_you_said, spoken)
         handleVoiceCommand(spoken)
     }
 
@@ -1751,17 +1606,19 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_MICROPHONE && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             startVoiceInput()
         } else if (requestCode == REQUEST_MICROPHONE) {
-            voiceStatus.text = "Microphone permission was not granted."
+            voiceStatus.text = getString(R.string.abbie_ui_af234a77)
         } else if (requestCode == REQUEST_ALWAYS_LISTENING) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                 getPreferences(MODE_PRIVATE).edit().putBoolean("always_listening_enabled", true).apply()
                 startAlwaysListeningService()
             } else {
                 getPreferences(MODE_PRIVATE).edit().putBoolean("always_listening_enabled", false).apply()
-                voiceStatus.text = "Microphone permission was not granted, so hands-free listening remains off."
+                voiceStatus.text = getString(R.string.abbie_ui_20ef4805)
             }
             render()
-        } else if (requestCode == REQUEST_CAPABILITY_PERMISSION) {
+        } else if (requestCode == REQUEST_CAPABILITY_PERMISSION ||
+            requestCode == REQUEST_BLUETOOTH_CONNECT ||
+            requestCode == REQUEST_BLUETOOTH_SCAN) {
             render()
         }
     }
@@ -1771,7 +1628,7 @@ class MainActivity : Activity() {
             .removePrefix("abbie ").trim()
         when {
             command == "help" || command == "what can you do" -> {
-                val reply = "I can call saved contacts through the dialer, open apps, use the flashlight and camera, set alarms and timers, check battery, tell the time and date, control music and volume, find your phone, lock the screen, and open network settings."
+                val reply = "I can call saved contacts through the dialer, open apps, use the flashlight and camera, set alarms and timers, check battery, tell the time and date, control media volume, find your phone, lock the screen, and open network settings."
                 voiceStatus.text = reply
                 speak(reply)
             }
@@ -1784,7 +1641,7 @@ class MainActivity : Activity() {
                     speak(reply)
                 } else if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
-                    voiceStatus.text = "Please allow Contacts access, then repeat the message command."
+                    voiceStatus.text = getString(R.string.abbie_ui_4617e78)
                 } else {
                     val result = PhoneActionExecutor.execute(this, "compose_sms", match.groupValues[1] + "||" + match.groupValues[2])
                     voiceStatus.text = result.second
@@ -1794,7 +1651,7 @@ class MainActivity : Activity() {
             command.startsWith("call ") -> {
                 if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
-                    voiceStatus.text = "Please allow Contacts access, then repeat the call command."
+                    voiceStatus.text = getString(R.string.abbie_ui_98b5fa41)
                 } else {
                     val result = PhoneActionExecutor.execute(this, "call_contact", command.removePrefix("call ").trim())
                     voiceStatus.text = result.second
@@ -1817,7 +1674,7 @@ class MainActivity : Activity() {
                 command.contains("flashlight off") || command.contains("torch off") || command == "turn off the light" -> {
                 if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
-                    voiceStatus.text = "Please allow Camera access, then repeat the flashlight command."
+                    voiceStatus.text = getString(R.string.abbie_ui_e64b043d)
                 } else {
                     val enabled = command.contains("on") || command.contains("turn on")
                     val result = PhoneActionExecutor.execute(this, if (enabled) "flashlight_on" else "flashlight_off")
@@ -1864,56 +1721,47 @@ class MainActivity : Activity() {
             command.contains("volume up") || command.contains("increase volume") || command.contains("turn it up") -> {
                 val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
-                voiceStatus.text = "Volume up."
+                voiceStatus.text = getString(R.string.abbie_ui_28cc6d42)
                 speak("Volume up.")
             }
             command.contains("volume down") || command.contains("decrease volume") || command.contains("turn it down") -> {
                 val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
-                voiceStatus.text = "Volume down."
+                voiceStatus.text = getString(R.string.abbie_ui_41edb2b9)
                 speak("Volume down.")
             }
             command == "mute" || command.contains("mute sound") -> {
                 val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, android.media.AudioManager.FLAG_SHOW_UI)
-                voiceStatus.text = "Muted."
+                voiceStatus.text = getString(R.string.abbie_ui_968ec13a)
                 speak("Muted.")
             }
             command == "unmute" || command.contains("restore sound") -> {
                 val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
                 audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_UNMUTE, android.media.AudioManager.FLAG_SHOW_UI)
-                voiceStatus.text = "Sound restored."
+                voiceStatus.text = getString(R.string.abbie_ui_a4c8c858)
                 speak("Sound restored.")
             }
             command.contains("open settings") || command == "settings" -> {
                 startActivity(Intent(Settings.ACTION_SETTINGS))
-                voiceStatus.text = "Opening settings."
+                voiceStatus.text = getString(R.string.abbie_ui_cdabf1e2)
                 speak("Opening settings.")
-            }
-            command.contains("open music") || command == "music" -> {
-                try { PhoneControlManager.openMusic(this); voiceStatus.text = "Opening music."; speak("Opening music.") }
-                catch (_: Exception) { speak("I couldn't find a music player.") }
             }
             command.contains("open camera") || command == "camera" -> {
                 val result = PhoneActionExecutor.execute(this, "open_camera")
                 voiceStatus.text = result.second
                 speak(result.second)
             }
-            command.contains("play music") || command == "music" || command == "play" -> controlMusic("play")
-            command.contains("pause music") || command == "pause" -> controlMusic("pause")
-            command.contains("next song") || command.contains("next track") || command == "next" -> controlMusic("next")
-            command.contains("repeat") -> controlMusic("repeat")
-            command.contains("preview") || command.contains("what is playing") || command.contains("current song") -> controlMusic("preview")
             command.contains("turn on wifi") || command.contains("open wifi") || command == "wifi" -> {
                 try {
                     PhoneControlManager.openWifiControls(this)
-                    voiceStatus.text = "Opening Android's internet controls. You may need to confirm Wi-Fi there."
+                    voiceStatus.text = getString(R.string.abbie_ui_61cdd982)
                     speak("Opening Wi-Fi controls.")
                 } catch (_: Exception) { speak("I couldn't open Wi-Fi settings.") }
             }
             command.contains("turn on bluetooth") || command.contains("enable bluetooth") -> {
                 if (PhoneControlManager.requestBluetoothOn(this)) {
-                    voiceStatus.text = "Android is asking you to confirm Bluetooth."
+                    voiceStatus.text = getString(R.string.abbie_ui_80af82b3)
                     speak("Please confirm Bluetooth.")
                 } else {
                     PhoneControlManager.openBluetoothControls(this)
@@ -1922,26 +1770,26 @@ class MainActivity : Activity() {
             }
             command.contains("turn off bluetooth") || command.contains("disable bluetooth") -> {
                 PhoneControlManager.openBluetoothControls(this)
-                voiceStatus.text = "Android's Bluetooth settings are open. Turn Bluetooth off there."
+                voiceStatus.text = getString(R.string.abbie_ui_5ab0976d)
                 speak("Opening Bluetooth settings.")
             }
             command.contains("mobile data") || command.contains("cellular data") -> {
                 PhoneControlManager.openMobileDataControls(this)
-                voiceStatus.text = "Opening mobile network settings. Android controls the data switch."
+                voiceStatus.text = getString(R.string.abbie_ui_2805930e)
                 speak("Opening mobile network settings.")
             }
             command.contains("where is my phone") || command.contains("find my phone") || command.contains("ring my phone") || command == "phone" -> {
-                voiceStatus.text = "Phone finder is ringing this phone."
+                voiceStatus.text = getString(R.string.abbie_ui_e4b90b87)
                 speak("I'm right here. Your phone is ringing.")
                 startFindMyPhone()
             }
             command == "stop" || command.contains("stop ringing") || command.contains("i found it") || command.contains("quiet") -> {
                 stopFindMyPhone()
-                voiceStatus.text = "Phone-finder alarm stopped."
+                voiceStatus.text = getString(R.string.abbie_ui_702adcbc)
                 speak("Okay, I've stopped.")
             }
             command.contains("hello") || command.contains("hi abbie") -> {
-                voiceStatus.text = "Abbie heard you: $spoken"
+                voiceStatus.text = getString(R.string.abbie_abbie_heard, spoken)
                 speak("Hey! I'm here. What do you need?")
             }
             else -> requestAssistantConversation(spoken)
@@ -1950,7 +1798,7 @@ class MainActivity : Activity() {
 
     private fun requestAssistantConversation(spoken: String) {
         if (voiceChatInProgress) {
-            voiceStatus.text = "One moment, I'm still answering your last message."
+            voiceStatus.text = getString(R.string.abbie_ui_57f51930)
             speak("One moment, I'm still answering your last message.")
             return
         }
@@ -1971,7 +1819,7 @@ class MainActivity : Activity() {
         voiceConversationHistory.forEach { (role, text) ->
             messages.put(JSONObject().put("role", role).put("text", text))
         }
-        voiceStatus.text = "Thinking…"
+        voiceStatus.text = getString(R.string.abbie_ui_fa41d121)
         voiceTranscript.text = spoken
         worker.execute {
             try {
@@ -2005,74 +1853,23 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun controlMusic(command: String) {
-        try {
-            val manager = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
-            val sessions = manager.getActiveSessions(ComponentName(this, MusicSessionNotificationListener::class.java))
-            val controller = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
-            if (controller == null) {
-                if (command == "play" && !musicResumeAttempted) {
-                    try {
-                        musicResumeAttempted = true
-                        PhoneControlManager.openMusic(this)
-                        voiceStatus.text = "Opening your player and trying to resume its last track…"
-                        mainHandler.postDelayed({
-                            musicResumeAttempted = false
-                            controlMusic("play")
-                        }, 1400)
-                        return
-                    } catch (_: Exception) { musicResumeAttempted = false }
-                }
-                voiceStatus.text = "No active music session. Start a track in your player and enable Abbie's notification access."
-                speak("I cannot see an active music player yet.")
-                return
-            }
-            when (command) {
-                "play" -> controller.transportControls.play()
-                "pause" -> controller.transportControls.pause()
-                "next" -> controller.transportControls.skipToNext()
-                "repeat" -> controller.transportControls.sendCustomAction("android.media.action.SET_REPEAT_MODE",
-                    android.os.Bundle().apply { putInt("android.media.extra.REPEAT_MODE", 2) })
-                "preview" -> {
-                    val title = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Unknown track"
-                    val artist = controller.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                    voiceStatus.text = "Preview: " + title + (if (artist.isNullOrBlank()) "" else " by " + artist)
-                    speak("Now playing " + title)
-                    return
-                }
-            }
-            voiceStatus.text = if (command == "repeat") "Repeat-all request sent. The player must support this media command." else "Music command sent: " + command
-            speak(when (command) { "play" -> "Playing."; "pause" -> "Paused."; "next" -> "Next track."; else -> "I sent the repeat request. Your player may not support it." })
-        } catch (_: SecurityException) {
-            voiceStatus.text = "Enable Abbie in Android Notification Access settings to control music."
-            speak("Please enable notification access for music controls.")
-        } catch (e: Exception) {
-            voiceStatus.text = "Music control unavailable: " + (e.message ?: "the player may not support this command")
-            speak("That music command is not available in this player.")
-        }
-    }
-
     private fun startFindMyPhone() {
         try {
             if (findPhoneRingtone?.isPlaying != true) {
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                findPhoneRingtone = RingtoneManager.getRingtone(this, uri)?.apply {
-                    isLooping = true
-                    play()
-                }
+                val uri = Settings.System.DEFAULT_ALARM_ALERT_URI ?: Settings.System.DEFAULT_NOTIFICATION_URI
+                findPhoneRingtone = RingtoneLoopPlayer(this).apply { play(uri) }
             }
             phoneVibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
             if (phoneVibrator?.hasVibrator() == true) {
                 phoneVibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 350), 0))
             }
         } catch (error: Exception) {
-            voiceStatus.text = "Could not start the phone finder: ${error.message ?: "device restriction"}"
+            voiceStatus.text = getString(R.string.abbie_phone_finder_error, error.message ?: getString(R.string.abbie_device_restriction))
         }
     }
 
     private fun stopFindMyPhone() {
-        try { findPhoneRingtone?.stop() } catch (_: Exception) { }
+        findPhoneRingtone?.stop()
         findPhoneRingtone = null
         try { phoneVibrator?.cancel() } catch (_: Exception) { }
     }
@@ -2101,28 +1898,24 @@ class MainActivity : Activity() {
         Button(this).apply {
             text = label
             isAllCaps = false
-            textSize = 14f
+            textSize = 13f
+            letterSpacing = .02f
+            minHeight = (48 * resources.displayMetrics.density).toInt()
             setTextColor(Color.WHITE)
-            if (Build.VERSION.SDK_INT >= 21) backgroundTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
-            setPadding(16, 8, 16, 8)
+            backgroundTintList = null
+            background = AbbieDesignSystem.actionSurface(this@MainActivity, selectedTheme)
+            setPadding(18, 10, 18, 10)
+            setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL), android.graphics.Typeface.NORMAL)
             setOnClickListener { action() }
         }
 
-    private fun uiColor(role: String): Int {
-        val colors = when (selectedTheme) {
-            "dark" -> mapOf("background" to 0xFF101827.toInt(), "surface" to 0xFF1B2638.toInt(), "text" to 0xFFF3F5FA.toInt(), "muted" to 0xFFB0B9C9.toInt(), "accent" to 0xFF58C8B2.toInt(), "border" to 0xFF344155.toInt(), "tile" to 0xFF26344A.toInt(), "heroStart" to 0xFF173B47.toInt(), "heroEnd" to 0xFF146C70.toInt())
-            "futuristic" -> mapOf("background" to 0xFF080817.toInt(), "surface" to 0xE9151730.toInt(), "text" to 0xFFF4F0FF.toInt(), "muted" to 0xFFB6B2D0.toInt(), "accent" to 0xFF55DFFF.toInt(), "border" to 0xFF6944A8.toInt(), "tile" to 0xFF211B3E.toInt(), "heroStart" to 0xFF542A9B.toInt(), "heroEnd" to 0xFF087B9A.toInt())
-            "samsung" -> mapOf("background" to 0xFFF1F4FA.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF287F73.toInt(), "border" to 0xFFE1E6F0.toInt(), "tile" to 0xFFEFF5F3.toInt(), "heroStart" to 0xFF28645F.toInt(), "heroEnd" to 0xFF3A8990.toInt())
-            else -> mapOf("background" to 0xFF080817.toInt(), "surface" to 0xE9151730.toInt(), "text" to 0xFFF4F0FF.toInt(), "muted" to 0xFFB6B2D0.toInt(), "accent" to 0xFF55DFFF.toInt(), "border" to 0xFF6944A8.toInt(), "tile" to 0xFF211B3E.toInt(), "heroStart" to 0xFF542A9B.toInt(), "heroEnd" to 0xFF087B9A.toInt())
-        }
-        return colors[role] ?: Color.BLACK
-    }
+    private fun uiColor(role: String): Int = AbbieDesignSystem.color(role, selectedTheme)
 
     private fun beginPairing() {
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) return
         pairingInProgress = true
         pairButton.isEnabled = false
-        pairingStatus.text = "Preparing secure pairing…"
+        pairingStatus.text = getString(R.string.abbie_ui_e490ee3e)
         worker.execute {
             try {
                 val keyPair = getOrCreateDeviceKeyPair()
@@ -2135,7 +1928,7 @@ class MainActivity : Activity() {
                 val requestId = started.getString("requestId")
                 val code = started.getString("code")
                 mainHandler.post {
-                    pairingStatus.text = "Pairing code: $code\nSend this from your owner WhatsApp chat:\n!pair-device $code\nWaiting for confirmation…"
+                    pairingStatus.text = getString(R.string.abbie_pairing_code, code)
                 }
                 var paired = false
                 var expired = false
@@ -2148,7 +1941,7 @@ class MainActivity : Activity() {
                             getPreferences(MODE_PRIVATE).edit().putString(PAIRED_DEVICE_ID, deviceId).apply()
                             getSharedPreferences("abbie_device_gateway", MODE_PRIVATE).edit().putString(PAIRED_DEVICE_ID, deviceId).apply()
                             mainHandler.post {
-                                pairingStatus.text = "Phone successfully paired. Device ID: $deviceId"
+                                pairingStatus.text = getString(R.string.abbie_phone_paired_successfully, deviceId)
                                 pairButton.isEnabled = false
                                 startRemoteCommandService()
                             }
@@ -2160,7 +1953,7 @@ class MainActivity : Activity() {
                             expired = true
                             pairingInProgress = false
                             mainHandler.post {
-                                pairingStatus.text = "Pairing code expired. Tap Pair this phone to generate a new code."
+                                pairingStatus.text = getString(R.string.abbie_ui_32f959e4)
                                 pairButton.isEnabled = true
                             }
                             break
@@ -2171,7 +1964,7 @@ class MainActivity : Activity() {
                     pairingInProgress = false
                     mainHandler.post {
                         if (!getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) {
-                            pairingStatus.text = "Still waiting. Keep the app open and confirm the code in your owner WhatsApp chat."
+                            pairingStatus.text = getString(R.string.abbie_ui_f25d6ee3)
                             pairButton.isEnabled = true
                         }
                     }
@@ -2179,7 +1972,7 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 pairingInProgress = false
                 mainHandler.post {
-                    pairingStatus.text = "Pairing failed: ${error.message ?: "network or security error"}"
+                    pairingStatus.text = getString(R.string.abbie_pairing_failed, error.message ?: getString(R.string.abbie_network_security_error))
                     pairButton.isEnabled = true
                 }
             }
@@ -2187,12 +1980,14 @@ class MainActivity : Activity() {
     }
 
     private fun startRemoteCommandService() {
+        if (!getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true)) return
         val intent = Intent(this, RemoteCommandService::class.java).setAction(RemoteCommandService.ACTION_START)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-        if (::deviceCommandStatus.isInitialized) deviceCommandStatus.text = "Remote control service requested. Check its notification."
+        startForegroundService(intent)
+        if (::deviceCommandStatus.isInitialized) deviceCommandStatus.text = getString(R.string.abbie_ui_82e33ef8)
     }
 
     private fun pollForCommands() {
+        if (!getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true)) return
         val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null) ?: return
         if (commandPollInProgress || isFinishing) return
         commandPollInProgress = true
@@ -2220,10 +2015,10 @@ class MainActivity : Activity() {
                     }
                     val body = JSONObject().put("commandId", commandId).put("batteryPercent", percent).put("charging", charging).put("connected", connected).put("networkType", networkType)
                     signedRequest("POST", "/api/device/commands/result", body, deviceId)
-                    mainHandler.post { deviceCommandStatus.text = "Phone status sent securely to Spi_tech." }
+                    mainHandler.post { deviceCommandStatus.text = getString(R.string.abbie_ui_6534d4ab) }
                 }
             } catch (error: Exception) {
-                mainHandler.post { deviceCommandStatus.text = "Phone status connection: " + (error.message ?: "waiting") }
+                mainHandler.post { deviceCommandStatus.text = getString(R.string.abbie_phone_status_connection, error.message ?: getString(R.string.abbie_ui_eeda06a8)) }
             } finally {
                 commandPollInProgress = false
             }
@@ -2329,14 +2124,12 @@ class MainActivity : Activity() {
                 battery.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP")
             liveChargingGauge?.update(battery.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
                 battery.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE EST.", battery.charging)
-            liveBatteryDetails?.text =
-                "Battery level    " + (if (battery.percent >= 0) "${battery.percent}%" else "Unknown") +
-                "\nTemperature     " + (battery.temperatureC?.let { "%.1f °C".format(it) } ?: "Unavailable") +
-                "\nBattery health   " + battery.health +
-                "\nCharging state   " + (if (battery.charging) "Charging" else "Not charging") +
-                "\nVoltage          " + (battery.voltageMv?.let { "${it} mV" } ?: "Unavailable") +
-                "\nCharge power     " + (battery.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") +
-                "\nThermal status   " + battery.thermalStatus
+            val percentLabel = if (battery.percent >= 0) getString(R.string.abbie_percent_value, battery.percent) else getString(R.string.abbie_battery_unknown)
+            val temperatureLabel = battery.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
+            val voltageLabel = battery.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
+            val chargePowerLabel = battery.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
+            val chargingLabel = if (battery.charging) getString(R.string.abbie_charging) else getString(R.string.abbie_not_charging)
+            liveBatteryDetails?.text = getString(R.string.abbie_battery_details, percentLabel, temperatureLabel, battery.health, chargingLabel, voltageLabel, chargePowerLabel, battery.thermalStatus)
             val now = System.currentTimeMillis()
             val rx = TrafficStats.getTotalRxBytes()
             val tx = TrafficStats.getTotalTxBytes()
@@ -2346,26 +2139,31 @@ class MainActivity : Activity() {
             lastTrafficRx = rx
             lastTrafficTx = tx
             lastTrafficSampleAt = now
-            liveSpeedText?.text = "ACTIVE NETWORK  " + PhoneControlManager.liveNetworkType(this) +
-                "\n\n↓ DOWNLOAD   " + (if (down >= 0) PhoneControlManager.formatSpeed(down) else "Not reported") +
-                "\n↑ UPLOAD       " + (if (up >= 0) PhoneControlManager.formatSpeed(up) else "Not reported") +
-                "\n\nLIVE · refreshes every second"
+            liveSpeedText?.text = getString(
+                R.string.abbie_live_network_status,
+                PhoneControlManager.liveNetworkType(this),
+                if (down >= 0) PhoneControlManager.formatSpeed(down) else getString(R.string.abbie_network_unknown),
+                if (up >= 0) PhoneControlManager.formatSpeed(up) else getString(R.string.abbie_network_unknown)
+            )
         } catch (_: Exception) { }
     }
 
     private fun refreshStatus() {
         fun granted(permission: String) =
             checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        val grantedLabel = getString(R.string.abbie_permission_granted)
+        val deniedLabel = getString(R.string.abbie_permission_not_granted)
         status.text = listOf(
-            "Location: " + if (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)) "granted" else "not granted",
-            "Contacts: " + if (granted(Manifest.permission.READ_CONTACTS)) "granted" else "not granted",
-            "Camera: " + if (granted(Manifest.permission.CAMERA)) "granted" else "not granted",
-            "Microphone: " + if (granted(Manifest.permission.RECORD_AUDIO)) "granted" else "not granted",
-            "Android version: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
+            getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_location), if (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)) grantedLabel else deniedLabel),
+            getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_contacts), if (granted(Manifest.permission.READ_CONTACTS)) grantedLabel else deniedLabel),
+            getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_camera), if (granted(Manifest.permission.CAMERA)) grantedLabel else deniedLabel),
+            getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_microphone), if (granted(Manifest.permission.RECORD_AUDIO)) grantedLabel else deniedLabel),
+            getString(R.string.abbie_android_version_status, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
         ).joinToString("\n")
     }
 
     companion object {
+        const val EXTRA_OPEN_SETTINGS = "com.spitech.abbie.extra.OPEN_SETTINGS"
         private const val GATEWAY_BASE_URL = "https://spi-tech-5c59.onrender.com"
         private const val DEVICE_KEY_ALIAS = "abbie_device_identity_v1"
         private const val PAIRED_DEVICE_ID = "paired_device_id"
@@ -2376,20 +2174,14 @@ class MainActivity : Activity() {
         private const val REQUEST_VOICE_INPUT = 104
         private const val REQUEST_CAPABILITY_PERMISSION = 106
         private const val REQUEST_ALWAYS_LISTENING = 107
+        private const val REQUEST_BLUETOOTH_CONNECT = 108
+        private const val REQUEST_BLUETOOTH_SCAN = 109
     }
 }
 
 
-class MusicSessionNotificationListener : android.service.notification.NotificationListenerService() {
+class AbbieNotificationListener : android.service.notification.NotificationListenerService() {
     private val speechExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private val dataAlertExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private val dataAlertHandler = Handler(Looper.getMainLooper())
-    private val dataAlertCheck = object : Runnable {
-        override fun run() {
-            dataAlertExecutor.execute { checkHighMobileDataUsage() }
-            dataAlertHandler.postDelayed(this, 30L * 60L * 1000L)
-        }
-    }
     private var fallbackTts: TextToSpeech? = null
     private var networkManager: android.net.ConnectivityManager? = null
     private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
@@ -2406,7 +2198,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
     private var torchCallbackRegistered = false
     private val torchCallback = object : android.hardware.camera2.CameraManager.TorchCallback() {
         override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
-            if (cameraId != torchCameraId) return
+            if (cameraId != torchCameraId || !eventSettingEnabled("flashlight_announcements_enabled")) return
             val previous = lastTorchState
             lastTorchState = enabled
             if (previous == null || previous == enabled) return
@@ -2428,7 +2220,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     val sleptAt = prefs.getLong("abbie_screen_off_at", 0L)
                     prefs.edit().remove("abbie_screen_off_at").apply()
                     val sleptMinutes = if (sleptAt > 0L) ((System.currentTimeMillis() - sleptAt) / 60_000L).toInt() else 0
-                    if (sleptMinutes >= 10) {
+                    if (sleptMinutes >= 10 && eventSettingEnabled("unlock_welcome_enabled")) {
                         val names = listOf("Nasif", "Spyca", "Rollins", "Master")
                         val name = names[(System.currentTimeMillis() / 60_000L % names.size).toInt()]
                         val lines = when (sleptMinutes) {
@@ -2442,7 +2234,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                         announceDeduplicated("sleep_welcome", message)
                     }
                 }
-                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                BluetoothAdapter.ACTION_STATE_CHANGED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
                     when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
                         BluetoothAdapter.STATE_TURNING_ON -> announceDeduplicated("bluetooth_state", "Bluetooth is turning on.")
                         BluetoothAdapter.STATE_ON -> announceDeduplicated("bluetooth_state", "Bluetooth is now on.")
@@ -2450,21 +2242,21 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                         BluetoothAdapter.STATE_OFF -> announceDeduplicated("bluetooth_state", "Bluetooth is now off.")
                     }
                 }
-                BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                BluetoothDevice.ACTION_ACL_CONNECTED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
                     val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
                     announceDeduplicated("bluetooth_connected:" + (device?.address ?: "device"),
                         if (name != null) "Bluetooth connected to $name." else "A Bluetooth device connected.")
                 }
-                BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
                     val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
                     announceDeduplicated("bluetooth_disconnected:" + (device?.address ?: "device"),
                         if (name != null) "$name disconnected from Bluetooth." else "A Bluetooth device disconnected.")
                 }
-                BluetoothAdapter.ACTION_DISCOVERY_STARTED ->
+                BluetoothAdapter.ACTION_DISCOVERY_STARTED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))
                     announceDeduplicated("bluetooth_search", "Searching for nearby Bluetooth devices.")
-                BluetoothAdapter.ACTION_DISCOVERY_FINISHED ->
+                BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))
                     announceDeduplicated("bluetooth_search", "Bluetooth device search finished.")
             }
         }
@@ -2481,20 +2273,23 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             val temperature = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) / 10.0
             val health = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)
             val full = status == BatteryManager.BATTERY_STATUS_FULL
+            val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+            val lowAlertsEnabled = preferences.getBoolean("battery_low_alerts_enabled", true)
+            val chargingAlertsEnabled = preferences.getBoolean("battery_charging_alerts_enabled", true)
+            val healthAlertsEnabled = preferences.getBoolean("battery_health_alerts_enabled", true)
 
             if (lastBatteryPercent < 0) {
                 lastBatteryPercent = percent
                 lastPlugged = plugged
                 lastFull = full
                 lastBatteryHealth = health
-                val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
                 if (percent > 25) preferences.edit().putBoolean("battery_low_announced", false).apply()
                 if (temperature < 42.0) preferences.edit().putBoolean("battery_hot_announced", false).apply()
-                if (percent in 0..20 && !preferences.getBoolean("battery_low_announced", false)) {
+                if (lowAlertsEnabled && percent in 0..20 && !preferences.getBoolean("battery_low_announced", false)) {
                     announce("Aura alert! Battery is at $percent percent. Please charge me before I run out of energy.")
                     preferences.edit().putBoolean("battery_low_announced", true).apply()
                 }
-                if ((temperature >= 45.0 || health == BatteryManager.BATTERY_HEALTH_OVERHEAT) &&
+                if (healthAlertsEnabled && (temperature >= 45.0 || health == BatteryManager.BATTERY_HEALTH_OVERHEAT) &&
                     !preferences.getBoolean("battery_hot_announced", false)) {
                     batteryHot = true
                     announce("Heat alert! My battery is running hot. Please give your phone a cool break.")
@@ -2502,12 +2297,11 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 }
                 return
             }
-            val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
             // Battery drain reactions are milestone-based, not one announcement per percentage.
             val drainMilestones = listOf(30, 20, 15, 10, 5)
             drainMilestones.forEach { threshold ->
                 val key = "battery_drain_$threshold"
-                if (percent in 0..threshold && lastBatteryPercent > threshold && !preferences.getBoolean(key, false)) {
+                if (lowAlertsEnabled && percent in 0..threshold && lastBatteryPercent > threshold && !preferences.getBoolean(key, false)) {
                     val message = when (threshold) {
                         30 -> "Energy check: thirty percent left. Let's keep an eye on the battery."
                         20 -> "Nasif, twenty percent energy remaining. A charger would help soon."
@@ -2520,7 +2314,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 }
                 if (percent > threshold + 5) preferences.edit().putBoolean(key, false).apply()
             }
-            if (lastPlugged != null && plugged != lastPlugged) {
+            if (chargingAlertsEnabled && lastPlugged != null && plugged != lastPlugged) {
                 if (plugged) {
                     val greeting = when (percent) {
                         in 0..3 -> "WOW! That was so close, Nasif! You nearly lost me!"
@@ -2552,7 +2346,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     preferences.edit().putInt("battery_charge_milestone", -1).apply()
                 }
             }
-            if (plugged && percent >= 0) {
+            if (chargingAlertsEnabled && plugged && percent >= 0) {
                 val milestones = listOf(10, 25, 50, 75, 90, 100)
                 val lastMilestone = preferences.getInt("battery_charge_milestone", (lastBatteryPercent / 10) * 10)
                 val reached = milestones.filter { it > lastMilestone && it <= percent }.maxOrNull()
@@ -2569,8 +2363,8 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     preferences.edit().putInt("battery_charge_milestone", reached).apply()
                 }
             }
-            if (full && !lastFull) announce("MASTER! One hundred percent! Full aura unlocked.")
-            if (health != lastBatteryHealth) {
+            if (chargingAlertsEnabled && full && !lastFull) announce("MASTER! One hundred percent! Full aura unlocked.")
+            if (healthAlertsEnabled && health != lastBatteryHealth) {
                 when (health) {
                     BatteryManager.BATTERY_HEALTH_OVERHEAT -> if (!preferences.getBoolean("battery_hot_announced", false)) {
                         batteryHot = true
@@ -2583,7 +2377,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> announce("Battery health warning. Android reports an unspecified battery problem.")
                 }
             }
-            if (temperature >= 45.0 && !batteryHot && !preferences.getBoolean("battery_hot_announced", false)) {
+            if (healthAlertsEnabled && temperature >= 45.0 && !batteryHot && !preferences.getBoolean("battery_hot_announced", false)) {
                 batteryHot = true
                 announce("Heat alert! My battery temperature is high. Please stop heavy tasks and let the phone cool down.")
                 preferences.edit().putBoolean("battery_hot_announced", true).apply()
@@ -2591,7 +2385,6 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 batteryHot = false
                 preferences.edit().putBoolean("battery_hot_announced", false).apply()
             }
-            if (percent in 0..10 && lastBatteryPercent > 10) announce("Critical battery! Only $percent percent left. Please plug me in now.")
             lastBatteryPercent = percent
             lastPlugged = plugged
             lastFull = full
@@ -2616,8 +2409,6 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         } catch (_: Exception) { }
         startNetworkMonitoring()
         registerTorchReactions()
-        dataAlertHandler.removeCallbacks(dataAlertCheck)
-        dataAlertHandler.postDelayed(dataAlertCheck, 2L * 60L * 1000L)
         if (!deviceEventsRegistered) {
             val events = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -2730,6 +2521,9 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         announce(message)
     }
 
+    private fun eventSettingEnabled(key: String): Boolean =
+        getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).getBoolean(key, true)
+
     private fun spokenNotificationsEnabled(): Boolean =
         getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)
 
@@ -2758,7 +2552,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
                 AbbieAudio.applyMaximumSpeechStream(this)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
+                if (manager != null) {
                     request = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                         .setAudioAttributes(attrs)
                         .setWillPauseWhenDucked(false)
@@ -2790,37 +2584,6 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 try { request?.let { manager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
             }
         }
-    }
-
-    private fun checkHighMobileDataUsage() {
-        if (!spokenNotificationsEnabled() || !PhoneControlManager.hasUsageAccess(this)) return
-        try {
-            val snapshot = PhoneControlManager.networkSnapshot(this, 1, 50)
-            val prefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
-            val now = System.currentTimeMillis()
-            val cooldown = 12L * 60L * 60L * 1000L
-            val mb = 1024L * 1024L
-            snapshot.apps.forEach { app ->
-                val total = app.mobileBytes.coerceAtLeast(0L)
-                val background = (app.mobileBytes - app.mobileForegroundBytes).coerceAtLeast(0L)
-                val backgroundAlert = background >= 100L * mb
-                val totalAlert = total >= 250L * mb
-                if (!backgroundAlert && !totalAlert) return@forEach
-                val key = "abbie_mobile_data_alert_" + app.packageName
-                if (now - prefs.getLong(key, 0L) < cooldown) return@forEach
-                val message = if (backgroundAlert) {
-                    app.label + " has used " + PhoneControlManager.formatBytes(background) +
-                        " of mobile data in the background over the last 24 hours. You may want to review its data access."
-                } else {
-                    app.label + " has used " + PhoneControlManager.formatBytes(total) +
-                        " of mobile data in the last 24 hours. I thought you should know."
-                }
-                prefs.edit().putLong(key, now).apply()
-                announce(message)
-            }
-        } catch (_: SecurityException) {
-            // Android Usage Access is optional; never treat missing access as zero usage.
-        } catch (_: Exception) { }
     }
 
     private fun registerTorchReactions() {
@@ -2859,14 +2622,14 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                 override fun onAvailable(network: android.net.Network) {
                     val previous = wasOnline
                     wasOnline = true
-                    if (previous == false && spokenNotificationsEnabled()) announce("We're back online! Connection restored. Abbie is connected again.")
+                    if (previous == false && spokenNotificationsEnabled() && eventSettingEnabled("network_announcements_enabled")) announce("We're back online! Connection restored. Abbie is connected again.")
                 }
                 override fun onLost(network: android.net.Network) {
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                         val online = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false
                         val previous = wasOnline
                         wasOnline = online
-                        if (!online && previous != false && spokenNotificationsEnabled()) announce("Internet connection lost. I'll keep local features ready until we're connected again.")
+                        if (!online && previous != false && spokenNotificationsEnabled() && eventSettingEnabled("network_announcements_enabled")) announce("Internet connection lost. I'll keep local features ready until we're connected again.")
                     }, 2500L)
                 }
             }
@@ -2884,7 +2647,6 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         networkCallback = null
         unregisterTorchReactions()
-        dataAlertHandler.removeCallbacks(dataAlertCheck)
         super.onListenerDisconnected()
     }
 
@@ -2896,8 +2658,6 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         }
         try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         unregisterTorchReactions()
-        dataAlertHandler.removeCallbacks(dataAlertCheck)
-        dataAlertExecutor.shutdownNow()
         try { fallbackTts?.stop(); fallbackTts?.shutdown() } catch (_: Exception) { }
         fallbackTts = null
         speechExecutor.shutdown()
@@ -2914,11 +2674,16 @@ class ArcGaugeView(
     private val accent: Int,
     private var charging: Boolean = false
 ) : View(context) {
+    constructor(context: android.content.Context) : this(context, "", "", null, "", android.graphics.Color.WHITE)
+    constructor(context: android.content.Context, attrs: android.util.AttributeSet?) : this(context, "", "", null, "", android.graphics.Color.WHITE)
+    constructor(context: android.content.Context, attrs: android.util.AttributeSet?, defStyleAttr: Int) : this(context, "", "", null, "", android.graphics.Color.WHITE)
+
     private var value = initialValue
     private var fraction = initialFraction
     private var subtitle = initialSubtitle
     private val density = resources.displayMetrics.density
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val arcBounds = android.graphics.RectF()
     fun update(newValue: String, newFraction: Float?, newSubtitle: String, isCharging: Boolean = charging) {
         value = newValue
         fraction = newFraction
@@ -2931,15 +2696,15 @@ class ArcGaugeView(
         val cx = width / 2f
         val cy = height * .58f
         val radius = minOf(width * .34f, height * .36f)
-        val rect = android.graphics.RectF(cx-radius, cy-radius, cx+radius, cy+radius)
+        arcBounds.set(cx-radius, cy-radius, cx+radius, cy+radius)
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = 12f * density
         paint.strokeCap = android.graphics.Paint.Cap.ROUND
         paint.color = 0x44FFFFFF
-        canvas.drawArc(rect, 135f, 270f, false, paint)
+        canvas.drawArc(arcBounds, 135f, 270f, false, paint)
         if (fraction != null) {
             paint.color = if (charging) 0xFF72E7B4.toInt() else accent
-            canvas.drawArc(rect, 135f, 270f * fraction!!.coerceIn(0f,1f), false, paint)
+            canvas.drawArc(arcBounds, 135f, 270f * fraction!!.coerceIn(0f,1f), false, paint)
         }
         paint.style = android.graphics.Paint.Style.FILL
         paint.color = 0xFFEDE7FF.toInt()
@@ -2954,52 +2719,5 @@ class ArcGaugeView(
         paint.textSize = 9f*density
         paint.typeface = android.graphics.Typeface.DEFAULT
         canvas.drawText(subtitle, cx, height-7f*density, paint)
-    }
-}
-
-class MonthlyUsageChartView(context: android.content.Context) : View(context) {
-    private var rows: List<PhoneControlManager.MonthlyUsage> = emptyList()
-    private val density = resources.displayMetrics.density
-    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    fun setData(data: List<PhoneControlManager.MonthlyUsage>) { rows = data; invalidate() }
-    override fun onDraw(canvas: android.graphics.Canvas) {
-        super.onDraw(canvas)
-        val left = 18f*density
-        val right = width - 18f*density
-        val top = 24f*density
-        val bottom = height - 34f*density
-        paint.style = android.graphics.Paint.Style.FILL
-        paint.textSize = 10f*density
-        paint.textAlign = android.graphics.Paint.Align.LEFT
-        paint.color = 0xFF9AA2B4.toInt()
-        canvas.drawText("Mobile", left, 13f*density, paint)
-        paint.color = 0xFF58C7B5.toInt()
-        canvas.drawRect(left+42f*density, 5f*density, left+52f*density, 14f*density, paint)
-        paint.color = 0xFF9AA2B4.toInt()
-        canvas.drawText("Wi-Fi", left+64f*density, 13f*density, paint)
-        paint.color = 0xFF8B79E8.toInt()
-        canvas.drawRect(left+97f*density, 5f*density, left+107f*density, 14f*density, paint)
-        if (rows.isEmpty()) {
-            paint.color = 0xFF9AA2B4.toInt()
-            paint.textAlign = android.graphics.Paint.Align.CENTER
-            canvas.drawText("Monthly history appears with Usage Access", width/2f, height/2f, paint)
-            return
-        }
-        val maxValue = rows.maxOf { (it.mobileBytes ?: 0L) + (it.wifiBytes ?: 0L) }.coerceAtLeast(1L).toFloat()
-        val slot = (right-left) / rows.size
-        val barWidth = minOf(14f*density, slot*.28f)
-        rows.forEachIndexed { index, item ->
-            val x = left + slot*index + slot/2f
-            val mobile = (item.mobileBytes ?: 0L).toFloat()/maxValue*(bottom-top)
-            val wifi = (item.wifiBytes ?: 0L).toFloat()/maxValue*(bottom-top)
-            paint.color = 0xFF58C7B5.toInt()
-            canvas.drawRoundRect(x-barWidth-2f*density, bottom-mobile, x-2f*density, bottom, 4f*density, 4f*density, paint)
-            paint.color = 0xFF8B79E8.toInt()
-            canvas.drawRoundRect(x+2f*density, bottom-wifi, x+barWidth+2f*density, bottom, 4f*density, 4f*density, paint)
-            paint.color = 0xFF9AA2B4.toInt()
-            paint.textAlign = android.graphics.Paint.Align.CENTER
-            paint.textSize = 9f*density
-            canvas.drawText(item.label, x, height-9f*density, paint)
-        }
     }
 }

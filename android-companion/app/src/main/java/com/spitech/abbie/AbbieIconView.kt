@@ -1,6 +1,7 @@
 package com.spitech.abbie
 
 import android.content.Context
+import android.util.AttributeSet
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -9,7 +10,13 @@ import android.view.View
 
 /** Small, consistent line icons for Abbie's low-memory native UI. */
 class AbbieIconView(context: Context, private val kind: String) : View(context) {
+    constructor(context: Context) : this(context, "abbie")
+    constructor(context: Context, attrs: AttributeSet?) : this(context, "abbie")
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : this(context, "abbie")
     private val density = resources.displayMetrics.density
+    private val rect = RectF()
+    private val securityPath = Path()
+    private val filesPath = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2f * density
@@ -26,9 +33,12 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
         canvas.scale(side / 32f, side / 32f)
         when (kind.lowercase()) {
             "battery" -> {
-                canvas.drawRoundRect(RectF(5f, 9f, 27f, 24f), 3f, 3f, paint)
-                canvas.drawRoundRect(RectF(27f, 13f, 30f, 20f), 1f, 1f, paint)
-                canvas.drawRoundRect(RectF(8f, 12f, 18f, 21f), 1f, 1f, paint)
+                rect.set(5f, 9f, 27f, 24f)
+                canvas.drawRoundRect(rect, 3f, 3f, paint)
+                rect.set(27f, 13f, 30f, 20f)
+                canvas.drawRoundRect(rect, 1f, 1f, paint)
+                rect.set(8f, 12f, 18f, 21f)
+                canvas.drawRoundRect(rect, 1f, 1f, paint)
             }
             "data" -> {
                 canvas.drawLine(6f, 25f, 6f, 18f, paint)
@@ -38,22 +48,24 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
                 canvas.drawLine(4f, 27f, 29f, 27f, paint)
             }
             "network" -> {
-                canvas.drawArc(RectF(4f, 5f, 28f, 29f), 225f, 90f, false, paint)
-                canvas.drawArc(RectF(9f, 10f, 23f, 24f), 225f, 90f, false, paint)
+                rect.set(4f, 5f, 28f, 29f)
+                canvas.drawArc(rect, 225f, 90f, false, paint)
+                rect.set(9f, 10f, 23f, 24f)
+                canvas.drawArc(rect, 225f, 90f, false, paint)
                 canvas.drawCircle(16f, 23f, 1.7f, paint)
             }
             "phone" -> {
-                canvas.drawRoundRect(RectF(9f, 3f, 23f, 29f), 3f, 3f, paint)
+                rect.set(9f, 3f, 23f, 29f)
+                canvas.drawRoundRect(rect, 3f, 3f, paint)
                 canvas.drawLine(13f, 7f, 19f, 7f, paint)
                 canvas.drawCircle(16f, 25f, 1f, paint)
             }
             "security" -> {
-                val p = Path().apply {
-                    moveTo(16f, 3f); lineTo(27f, 7f); lineTo(26f, 18f)
-                    cubicTo(25f, 24f, 20f, 28f, 16f, 30f)
-                    cubicTo(12f, 28f, 7f, 24f, 6f, 18f); lineTo(5f, 7f); close()
-                }
-                canvas.drawPath(p, paint)
+                securityPath.reset()
+                securityPath.moveTo(16f, 3f); securityPath.lineTo(27f, 7f); securityPath.lineTo(26f, 18f)
+                securityPath.cubicTo(25f, 24f, 20f, 28f, 16f, 30f)
+                securityPath.cubicTo(12f, 28f, 7f, 24f, 6f, 18f); securityPath.lineTo(5f, 7f); securityPath.close()
+                canvas.drawPath(securityPath, paint)
                 canvas.drawLine(11f, 16f, 14f, 19f, paint)
                 canvas.drawLine(14f, 19f, 21f, 12f, paint)
             }
@@ -79,11 +91,10 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
                 }
             }
             "files" -> {
-                val p = Path().apply {
-                    moveTo(3f, 9f); lineTo(13f, 9f); lineTo(16f, 12f); lineTo(29f, 12f)
-                    lineTo(27f, 26f); lineTo(5f, 26f); close()
-                }
-                canvas.drawPath(p, paint)
+                filesPath.reset()
+                filesPath.moveTo(3f, 9f); filesPath.lineTo(13f, 9f); filesPath.lineTo(16f, 12f); filesPath.lineTo(29f, 12f)
+                filesPath.lineTo(27f, 26f); filesPath.lineTo(5f, 26f); filesPath.close()
+                canvas.drawPath(filesPath, paint)
             }
             else -> {
                 canvas.drawCircle(16f, 16f, 10f, paint)

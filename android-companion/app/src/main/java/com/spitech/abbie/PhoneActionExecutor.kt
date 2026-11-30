@@ -60,19 +60,24 @@ object PhoneActionExecutor {
             ContactsContract.CommonDataKinds.Phone.NUMBER
         )
         val matches = mutableListOf<Pair<String, String>>()
-        context.contentResolver.query(
+        val cursor = context.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             projection,
             "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
             arrayOf("%$name%"),
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC"
-        )?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (cursor.moveToNext() && matches.size < 8) {
-                val display = cursor.getString(nameIndex).orEmpty()
-                val number = cursor.getString(numberIndex).orEmpty()
-                if (number.isNotBlank()) matches.add(display to number)
+        )
+        if (cursor != null) {
+            try {
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext() && matches.size < 8) {
+                    val display = cursor.getString(nameIndex).orEmpty()
+                    val number = cursor.getString(numberIndex).orEmpty()
+                    if (number.isNotBlank()) matches.add(display to number)
+                }
+            } finally {
+                cursor.close()
             }
         }
         val distinct = matches.distinctBy { it.second }
@@ -102,19 +107,24 @@ object PhoneActionExecutor {
             ContactsContract.CommonDataKinds.Phone.NUMBER
         )
         val matches = mutableListOf<Pair<String, String>>()
-        context.contentResolver.query(
+        val cursor = context.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             projection,
             "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
             arrayOf("%$name%"),
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC"
-        )?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (cursor.moveToNext() && matches.size < 8) {
-                val display = cursor.getString(nameIndex).orEmpty()
-                val number = cursor.getString(numberIndex).orEmpty()
-                if (number.isNotBlank()) matches.add(display to number)
+        )
+        if (cursor != null) {
+            try {
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext() && matches.size < 8) {
+                    val display = cursor.getString(nameIndex).orEmpty()
+                    val number = cursor.getString(numberIndex).orEmpty()
+                    if (number.isNotBlank()) matches.add(display to number)
+                }
+            } finally {
+                cursor.close()
             }
         }
         val distinct = matches.distinctBy { it.second }
@@ -148,11 +158,14 @@ object PhoneActionExecutor {
     private fun openApp(context: Context, requested: String): Pair<Boolean, String> {
         val name = requested.trim()
         if (name.isBlank()) return false to "Tell me which app to open."
-        val matches = context.packageManager.getInstalledApplications(0).mapNotNull { info ->
-            val label = context.packageManager.getApplicationLabel(info).toString()
-            val launch = context.packageManager.getLaunchIntentForPackage(info.packageName)
+        val packageManager = context.packageManager
+        val launcherQuery = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val matches = packageManager.queryIntentActivities(launcherQuery, 0).mapNotNull { resolved ->
+            val info = resolved.activityInfo.applicationInfo
+            val label = resolved.loadLabel(packageManager).toString()
+            val launch = packageManager.getLaunchIntentForPackage(info.packageName)
             if (launch != null && label.contains(name, ignoreCase = true)) Triple(label, info.packageName, launch) else null
-        }
+        }.distinctBy { it.second }
         val exact = matches.filter { it.first.equals(name, ignoreCase = true) }
         val selected = when {
             exact.size == 1 -> exact.first()

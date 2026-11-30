@@ -16,6 +16,10 @@ import kotlin.math.sin
 internal class HolographicPortraitFrame(context: Context) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ringBounds = RectF()
+    private val ringX = floatArrayOf(112f, 124f, 103f, 135f)
+    private val ringY = floatArrayOf(145f, 132f, 166f, 112f)
+    private val ringColors = intArrayOf(0x9959DDFB.toInt(), 0xAA9A71FF.toInt(), 0x88EF55D5.toInt(), 0x8850A9FF.toInt())
     private var phase = 0f
     private val enabled = mutableMapOf("left-hand" to true, "right-hand" to true, "heart" to true, "rings" to true, "particles" to true)
     private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -53,16 +57,19 @@ internal class HolographicPortraitFrame(context: Context) : FrameLayout(context)
         val cy = height / 2f
         if (enabled["rings"] == true) {
             val pulse = 1f + phase * .035f
-            val rings = listOf(Triple(112f,145f,0x9959DDFB.toInt()),Triple(124f,132f,0xAA9A71FF.toInt()),
-                Triple(103f,166f,0x88EF55D5.toInt()),Triple(135f,112f,0x8850A9FF.toInt()))
-            rings.forEachIndexed { index, ring ->
+            for (index in ringX.indices) {
+                val color = ringColors[index]
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = (if (index == 0) 1.8f else 1.1f) * density
-                paint.color = ring.third
-                paint.setShadowLayer(9f*density,0f,0f,ring.third)
+                paint.color = color
+                paint.setShadowLayer(9f*density,0f,0f,color)
                 canvas.save()
                 canvas.rotate(phase*18f*(if(index%2==0) 1f else -1f)+index*32f,cx,cy)
-                canvas.drawOval(RectF(cx-ring.first*density*pulse,cy-ring.second*density,cx+ring.first*density*pulse,cy+ring.second*density),paint)
+                ringBounds.set(
+                    cx-ringX[index]*density*pulse, cy-ringY[index]*density,
+                    cx+ringX[index]*density*pulse, cy+ringY[index]*density
+                )
+                canvas.drawOval(ringBounds,paint)
                 canvas.restore()
             }
             paint.clearShadowLayer()

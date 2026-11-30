@@ -1,14 +1,12 @@
 package com.spitech.abbie
 
 import android.Manifest
-import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.os.Process
+import android.net.Uri
 import android.provider.Settings
 import android.text.TextUtils
 
@@ -45,23 +43,29 @@ object CapabilityRegistry {
             ?.let { it.split(":").any { item -> item.contains(context.packageName) } } == true
         val accessibilityAccess = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?.let { it.split(":").any { item -> item.contains(context.packageName) } } == true
-        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        @Suppress("DEPRECATION")
-        val usageAllowed = appOps.checkOpNoThrow("android:get_usage_stats", Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
-        val overlayAllowed = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(context)
-        val batteryExempt = Build.VERSION.SDK_INT < 23 ||
-            (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(context.packageName)
+        val overlayAllowed = Settings.canDrawOverlays(context)
+        val batteryExempt = (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+            .isIgnoringBatteryOptimizations(context.packageName)
+        val notificationPermission = if (Build.VERSION.SDK_INT < 33) null else Manifest.permission.POST_NOTIFICATIONS
+        val notificationPermissionGranted = notificationPermission == null ||
+            context.checkSelfPermission(notificationPermission) == PackageManager.PERMISSION_GRANTED
 
         return listOf(
+            Capability(
+                "notification_display", "Display notifications",
+                "Allows the floating aura's hide, restore and stop actions to remain available in the notification shade.",
+                if (notificationPermissionGranted) State.GRANTED else State.NEEDS_PERMISSION,
+                "Allow", permission = notificationPermission
+            ),
             runtime("microphone", "Microphone", "Voice input and hands-free listening. Android will show microphone use.", Manifest.permission.RECORD_AUDIO),
+            runtime("phone_state", "Phone state", "Read cellular signal strength for the floating aura signal hand.", Manifest.permission.READ_PHONE_STATE),
             runtime("location", "Location", "Use your location for location-aware commands and services when you choose.", Manifest.permission.ACCESS_FINE_LOCATION),
             runtime("contacts", "Contacts", "Look up people in your contacts when you ask Abbie to.", Manifest.permission.READ_CONTACTS),
             runtime("camera", "Camera", "Use the camera for features you request.", Manifest.permission.CAMERA),
             special("notifications", "Notification access", "Allow Abbie to announce app names and notification types without reading message previews.", notificationAccess, "Open settings", Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
             special("accessibility", "Accessibility", "Optional: enables Abbie's explicitly requested lock-screen workflow. It does not bypass your PIN, password or biometrics.", accessibilityAccess, "Open settings", Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
-            special("usage", "App usage & data statistics", "Read Android's bucketed per-app network totals and usage information. This is not packet-level live monitoring.", usageAllowed, "Open settings", Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)),
             special("overlay", "Display over other apps", "Show Abbie's floating controls when requested.", overlayAllowed, "Open settings", Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))),
-            special("battery", "Background operation", "Battery optimization may affect background availability; Android may still stop services.", batteryExempt, "Open settings", Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))),
+            special("battery", "Background operation", "Battery optimization may affect background availability; Android may still stop services.", batteryExempt, "Open settings", Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)),
             Capability("device_admin", "Device administrator", "Not enabled: requires a dedicated admin receiver and a clearly defined management policy.", State.NOT_IMPLEMENTED, "Not available yet"),
             Capability("device_owner", "Device owner management", "Provisioning is a special device setup process; an ordinary app cannot grant itself device-owner status.", State.NOT_IMPLEMENTED, "Not available"),
             Capability("root", "Root / system privileges", "Not available to an ordinary Android app. Abbie will not bypass Android security.", State.NOT_IMPLEMENTED, "Not available")

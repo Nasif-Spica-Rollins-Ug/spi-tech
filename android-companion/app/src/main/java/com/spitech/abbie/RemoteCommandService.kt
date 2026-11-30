@@ -7,8 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.media.AudioManager
-import android.media.Ringtone
-import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -32,7 +30,7 @@ class RemoteCommandService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var polling = false
-    private var ringtone: Ringtone? = null
+    private var ringtone: RingtoneLoopPlayer? = null
     private val poll = object : Runnable {
         override fun run() {
             if (!polling) return
@@ -44,9 +42,7 @@ class RemoteCommandService : Service() {
     override fun onCreate() {
         super.onCreate()
         val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Abbie remote control", NotificationManager.IMPORTANCE_LOW))
-        }
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Abbie remote control", NotificationManager.IMPORTANCE_LOW))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -136,14 +132,13 @@ class RemoteCommandService : Service() {
             }
             "ring_phone" -> {
                 if (ringtone?.isPlaying != true) {
-                    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                    ringtone = RingtoneManager.getRingtone(this, uri)?.apply { isLooping = true; play() }
+                    val uri = Settings.System.DEFAULT_ALARM_ALERT_URI ?: Settings.System.DEFAULT_NOTIFICATION_URI
+                    ringtone = RingtoneLoopPlayer(this).apply { play(uri) }
                 }
                 true to "Your phone should be ringing now. Send !phone stop to silence it."
             }
             "stop_ring" -> {
-                try { ringtone?.stop() } catch (_: Exception) {}
+                ringtone?.stop()
                 ringtone = null
                 true to "Phone alarm stopped."
             }
@@ -166,12 +161,6 @@ class RemoteCommandService : Service() {
             "open_settings" -> {
                 startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 true to "Opening phone settings."
-            }
-            "open_music" -> {
-                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                val resolved = packageManager.resolveActivity(intent, 0)
-                if (resolved == null) false to "No music app is available to open."
-                else { startActivity(intent); true to "Opening your music app." }
             }
             "call_contact", "flashlight_on", "flashlight_off", "open_app", "set_alarm", "set_timer",
             "open_camera", "open_wifi_settings", "open_bluetooth_settings", "open_mobile_data_settings" ->
@@ -221,7 +210,7 @@ class RemoteCommandService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         val open = launch?.let { PendingIntent.getActivity(this, 11, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        val builder = Notification.Builder(this, CHANNEL_ID)
         return builder.setSmallIcon(android.R.drawable.ic_menu_send)
             .setContentTitle("Abbie remote control is active")
             .setContentText("Spi_tech can send approved commands to this phone")

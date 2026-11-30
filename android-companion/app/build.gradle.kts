@@ -5,12 +5,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-dependencies {
-    val media3Version = "1.5.1"
-    implementation("androidx.media3:media3-exoplayer:$media3Version")
-    implementation("androidx.media3:media3-session:$media3Version")
-    implementation("androidx.documentfile:documentfile:1.0.1")
-}
 val releaseStoreBase64 = System.getenv("KEYSTORE_BASE64").orEmpty()
 val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD").orEmpty()
 val releaseKeyAlias = System.getenv("KEY_ALIAS").orEmpty()
@@ -25,14 +19,14 @@ if (releaseSigningReady && !releaseStoreFile.exists()) {
 
 android {
     namespace = "com.spitech.abbie"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.spitech.abbie"
         minSdk = 26
-        targetSdk = 29
-        versionCode = 8
-        versionName = "0.8.0"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        targetSdk = 33
+        versionCode = 11
+        versionName = "0.8.3"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     signingConfigs {
         if (releaseSigningReady) {
@@ -56,7 +50,4 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    lint {
-        disable += "ExpiredTargetSdkVersion"
-    }
 }

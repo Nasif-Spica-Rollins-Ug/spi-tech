@@ -14,6 +14,7 @@ import kotlin.math.sin
  */
 internal class AudioWaveformView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val barBounds = RectF()
     private val density = resources.displayMetrics.density
     private var amplitude = 0f
     private var listening = false
@@ -49,10 +50,8 @@ internal class AudioWaveformView(context: Context) : View(context) {
             val liveHeight = maxHeight * (0.035f + amplitude * envelope * ripple)
             val h = if (listening) liveHeight else 3f * density
             val left = paddingLeft + i * (barWidth + gap)
-            canvas.drawRoundRect(
-                RectF(left, centerY - h, left + barWidth, centerY + h),
-                barWidth / 2f, barWidth / 2f, paint
-            )
+            barBounds.set(left, centerY - h, left + barWidth, centerY + h)
+            canvas.drawRoundRect(barBounds, barWidth / 2f, barWidth / 2f, paint)
         }
     }
 
