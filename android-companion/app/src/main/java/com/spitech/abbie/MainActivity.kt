@@ -340,11 +340,9 @@ class MainActivity : Activity() {
             val slider = SeekBar(this).apply {
                 max = 300
                 progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 300)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
-                    thumbTintList = android.content.res.ColorStateList.valueOf(0xFFE8F8FF.toInt())
-                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF35415B.toInt())
-                }
+                progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
+                thumbTintList = android.content.res.ColorStateList.valueOf(0xFFE8F8FF.toInt())
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF35415B.toInt())
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
                         label.text = "$title · $value%"
@@ -562,15 +560,9 @@ class MainActivity : Activity() {
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
         sectionButton(voiceCard, "Allow Abbie to stay active in the background") {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
-                if (power.isIgnoringBatteryOptimizations(packageName)) speak("Background battery optimisation is already disabled for Abbie.")
-                else try {
-                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-                } catch (_: Exception) {
-                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                }
-            }
+            val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
+            if (power.isIgnoringBatteryOptimizations(packageName)) speak("Background battery optimisation is already disabled for Abbie.")
+            else startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
         sectionButton(voiceCard, "Allow saved-contact calls") {
             if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
@@ -1251,7 +1243,7 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
             } else {
                 val intent = Intent(this, LiveMonitorOverlayService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+                startForegroundService(intent)
                 overlayStatus.text = "Three-hand aura dashboard requested."
             }
         }
@@ -1715,7 +1707,7 @@ class MainActivity : Activity() {
             .setAction(LiveMonitorOverlayService.ACTION_SET_SIZE)
             .putExtra(LiveMonitorOverlayService.EXTRA_SIZE_MODE, mode)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(command) else startService(command)
+            startForegroundService(command)
             statusView.text = "Floating aura size updated."
         } catch (_: Exception) {
             statusView.text = "Could not resize the floating aura. Start the dashboard and try again."
@@ -1726,7 +1718,7 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         val service = Intent(this, AlwaysListeningService::class.java).setAction(AlwaysListeningService.ACTION_START)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(service) else startService(service)
+            startForegroundService(service)
             if (::voiceStatus.isInitialized) voiceStatus.text = "Hands-free listening is starting. Say “Abbie” followed by your command."
         } catch (error: Exception) {
             if (::voiceStatus.isInitialized) voiceStatus.text = "Android could not start hands-free listening: ${error.message ?: "system restriction"}"
@@ -2862,7 +2854,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
                 AbbieAudio.applyMaximumSpeechStream(this)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
+                if (manager != null) {
                     request = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                         .setAudioAttributes(attrs)
                         .setWillPauseWhenDucked(false)
