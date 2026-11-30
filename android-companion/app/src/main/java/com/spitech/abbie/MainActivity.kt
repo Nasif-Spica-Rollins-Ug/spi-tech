@@ -13,6 +13,7 @@ import android.media.session.MediaSessionManager
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothDevice
 import android.net.TrafficStats
@@ -984,7 +985,7 @@ class MainActivity : Activity() {
         settingSwitch(wireless, "Wi-Fi", "Open Android controls to change Wi-Fi", wifiManager.isWifiEnabled) {
             try { PhoneControlManager.openWifiControls(this) } catch (_: Exception) {}
         }
-        val bluetoothAdapterForSwitch = BluetoothAdapter.getDefaultAdapter()
+        val bluetoothAdapterForSwitch = getSystemService(BluetoothManager::class.java)?.adapter
         settingSwitch(wireless, "Bluetooth", "Open Android controls to turn Bluetooth on or off", bluetoothAdapterForSwitch?.isEnabled == true) {
             if (it) {
                 if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this)
@@ -1009,7 +1010,7 @@ class MainActivity : Activity() {
         bluetoothCard.addView(bluetoothList)
         fun refreshBluetoothDevices() {
             bluetoothList.removeAllViews()
-            val adapter = BluetoothAdapter.getDefaultAdapter()
+            val adapter = getSystemService(BluetoothManager::class.java)?.adapter
             if (adapter == null) {
                 bluetoothList.addView(TextView(this).apply { text = "Bluetooth is not supported."; setTextColor(uiColor("muted")) })
             } else {
@@ -1069,7 +1070,7 @@ class MainActivity : Activity() {
         refreshBluetoothDevices()
         sectionButton(bluetoothCard, "Refresh paired devices") { refreshBluetoothDevices() }
         sectionButton(bluetoothCard, "Search nearby Bluetooth devices") {
-            val adapter = BluetoothAdapter.getDefaultAdapter()
+            val adapter = getSystemService(BluetoothManager::class.java)?.adapter
             if (adapter != null) {
                 val requiredBluetoothPermissions = mutableListOf<String>()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
