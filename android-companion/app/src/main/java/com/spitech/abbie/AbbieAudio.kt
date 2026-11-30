@@ -39,7 +39,7 @@ internal object AbbieAudio {
             category.contains("charger") || category.contains("charge") || category.contains("full") -> ToneGenerator.TONE_PROP_ACK
             category.contains("network") || category.contains("bluetooth") -> ToneGenerator.TONE_PROP_BEEP
             category.contains("flashlight") -> ToneGenerator.TONE_PROP_PROMPT
-            category.contains("message") || category.contains("email") || category.contains("social") -> ToneGenerator.TONE_SUP_CONFIRMATION
+            category.contains("message") || category.contains("email") || category.contains("social") -> ToneGenerator.TONE_PROP_BEEP2
             else -> ToneGenerator.TONE_PROP_BEEP2
         }
         try {
@@ -68,52 +68,62 @@ internal object AbbieAudio {
     @Synchronized
     fun temporarilyOverrideDoNotDisturb(context: Context): (() -> Unit)? {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return null
-        val enabled = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean("abbie_dnd_priority_enabled", false)
-        if (!enabled) return null
+        if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean("abbie_dnd_priority_enabled", false)) return null
+
         val manager = try {
             context.getSystemService(android.app.NotificationManager::class.java) ?: return null
         } catch (_: Exception) {
             return null
         }
-        try {
-            if (!manager.isNotificationPolicyAccessGranted) return null
-            if (dndLeaseCount == 0) {
-                val previousFilter = manager.currentInterruptionFilter
-                if (previousFilter == android.app.NotificationManager.INTERRUPTION_FILTER_ALL) return null
-                manager.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
-                dndPreviousFilter = previousFilter
-                dndManager = manager
+        val hasAccess = try {
+            manager.isNotificationPolicyAccessGranted
+        } catch (_: Exception) {
+            false
+        }
+        if (!hasAccess) return null
+
+        if (dndLeaseCount == 0) {
+            val previousFilter = try {
+                manager.currentInterruptionFilter
+            } catch (_: Exception) {
+                return null
             }
-            dndLeaseCount++
-            var released = false
-            return {
-                synchronized(this) {
-                    if (!released) {
-                        released = true
-                        dndLeaseCount = (dndLeaseCount - 1).coerceAtLeast(0)
-                        if (dndLeaseCount == 0) {
-                            val previous = dndPreviousFilter
-                            val activeManager = dndManager
-                            dndPreviousFilter = null
-                            dndManager = null
-                            try {
-                                if (previous != null && activeManager?.currentInterruptionFilter ==
-                                    android.app.NotificationManager.INTERRUPTION_FILTER_ALL) {
-                                    activeManager.setInterruptionFilter(previous)
-                                }
-                            } catch (_: SecurityException) {
-                            } catch (_: Exception) {
+            if (previousFilter == android.app.NotificationManager.INTERRUPTION_FILTER_ALL) return null
+            try {
+                manager.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
+            } catch (_: Exception) {
+                return null
+            }
+            dndPreviousFilter = previousFilter
+            dndManager = manager
+        }
+
+        dndLeaseCount++
+        var released = false
+        val restore: () -> Unit = {
+            synchronized(this) {
+                if (!released) {
+                    released = true
+                    dndLeaseCount = (dndLeaseCount - 1).coerceAtLeast(0)
+                    if (dndLeaseCount == 0) {
+                        val previous = dndPreviousFilter
+                        val activeManager = dndManager
+                        dndPreviousFilter = null
+                        dndManager = null
+                        try {
+                            if (previous != null && activeManager?.currentInterruptionFilter ==
+                                android.app.NotificationManager.INTERRUPTION_FILTER_ALL) {
+                                activeManager.setInterruptionFilter(previous)
                             }
+                        } catch (_: SecurityException) {
+                        } catch (_: Exception) {
                         }
                     }
                 }
             }
-        } catch (_: SecurityException) {
-            null
-        } catch (_: Exception) {
-            null
         }
+        return restore
     }
 
     /**
