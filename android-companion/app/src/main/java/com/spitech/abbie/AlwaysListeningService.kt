@@ -121,7 +121,7 @@ class AlwaysListeningService : Service() {
             .setContentText(if (pausedForSpeechFailure) "Tap to open Abbie and restart hands-free listening." else listeningStatus)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "X  Dismiss", stop).build())
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel), "X  Dismiss", stop).build())
             .build()
     }
 
