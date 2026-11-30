@@ -569,8 +569,13 @@ class FileManagerActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 702 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
-            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            try { contentResolver.takePersistableUriPermission(uri, flags) } catch (_: Exception) {}
+            val grantedFlags = data.flags
+            if (grantedFlags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) {
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: SecurityException) { }
+            }
+            if (grantedFlags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0) {
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: SecurityException) { }
+            }
             folderStack.clear()
             DocumentFile.fromTreeUri(this, uri)?.let { folderStack.add(it) }
             renderFolder()
