@@ -1685,7 +1685,7 @@ class MainActivity : Activity() {
                         voiceStatus.text = getString(R.string.abbie_ui_ce5e2e92)
                         speak("Your unlock credential is saved securely on this phone.")
                     } catch (error: Exception) {
-                        voiceStatus.text = "Could not save unlock credential: ${error.message ?: "Android Keystore errorgetString(R.string.abbie_ui_f80c48a8)
+                        voiceStatus.text = getString(R.string.abbie_save_credential_error, error.message ?: getString(R.string.abbie_ui_f80c48a8))
                     }
                 }
             }
@@ -1732,7 +1732,7 @@ class MainActivity : Activity() {
             startForegroundService(service)
             if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_ui_2ac700b5)
         } catch (error: Exception) {
-            if (::voiceStatus.isInitialized) voiceStatus.text = "Android could not start hands-free listening: ${error.message ?: "system restrictiongetString(R.string.abbie_ui_f80c48a8)
+            if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_voice_start_error, error.message ?: getString(R.string.abbie_ui_f80c48a8))
         }
     }
 
@@ -1821,7 +1821,7 @@ class MainActivity : Activity() {
             voiceTranscript.text = getString(R.string.abbie_ui_ea869002)
             voiceRecognizer?.startListening(request)
         } catch (error: Exception) {
-            voiceStatus.text = "I couldn't start listening: ${error.message ?: "Android speech service errorgetString(R.string.abbie_ui_1562af2)
+            voiceStatus.text = getString(R.string.abbie_voice_listen_error, error.message ?: getString(R.string.abbie_ui_1562af2))
             voiceTranscript.text = getString(R.string.abbie_ui_937f09d8)
             finishVoiceCapture()
         }
@@ -2176,7 +2176,7 @@ class MainActivity : Activity() {
                 phoneVibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 350), 0))
             }
         } catch (error: Exception) {
-            voiceStatus.text = "Could not start the phone finder: ${error.message ?: "device restrictiongetString(R.string.abbie_ui_f80c48a8)
+            voiceStatus.text = getString(R.string.abbie_phone_finder_error, error.message ?: getString(R.string.abbie_ui_f80c48a8))
         }
     }
 
@@ -2284,7 +2284,7 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 pairingInProgress = false
                 mainHandler.post {
-                    pairingStatus.text = "Pairing failed: ${error.message ?: "network or security errorgetString(R.string.abbie_ui_f80c48a8)
+                    pairingStatus.text = getString(R.string.abbie_pairing_failed, error.message ?: getString(R.string.abbie_ui_f80c48a8))
                     pairButton.isEnabled = true
                 }
             }
