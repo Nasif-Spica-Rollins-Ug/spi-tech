@@ -3,11 +3,12 @@ package com.spitech.abbie
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.os.Build
-import android.os.Bundle
+import android.media.ToneGenerator
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 
-/** Shared loudness policy for every Abbie speech path. */
+/** Shared loudness policy and event cues for every Abbie speech path. */
 internal object AbbieAudio {
     const val PREFS = "MainActivity_preferences"
     const val VOICE_VOLUME = "abbie_voice_volume"
@@ -19,19 +20,43 @@ internal object AbbieAudio {
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-    fun volumeBundle(context: Context, notification: Boolean = false): Bundle {
+    fun volumeBundle(context: Context, notification: Boolean = false): android.os.Bundle {
         val key = if (notification) NOTIFICATION_VOLUME else VOICE_VOLUME
         val percent = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getInt(key, 200).coerceIn(0, 300)
-        return Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, (percent / 100f).coerceAtMost(3f))
+            .getInt(key, 200).coerceIn(0, 500)
+        return android.os.Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, (percent / 100f).coerceAtMost(5f))
+        }
+    }
+
+    /** A short, category-specific cue precedes the spoken event. */
+    fun playCue(context: Context, category: String) {
+        val tone = when {
+            category.contains("critical") || category.contains("health") -> ToneGenerator.TONE_SUP_ERROR
+            category.contains("call") || category.contains("alarm") -> ToneGenerator.TONE_SUP_RINGTONE
+            category.contains("charger") || category.contains("charge") || category.contains("full") -> ToneGenerator.TONE_PROP_ACK
+            category.contains("network") || category.contains("bluetooth") -> ToneGenerator.TONE_PROP_BEEP
+            category.contains("flashlight") -> ToneGenerator.TONE_PROP_PROMPT
+            category.contains("message") || category.contains("email") || category.contains("social") -> ToneGenerator.TONE_SUP_CONFIRMATION
+            else -> ToneGenerator.TONE_PROP_BEEP2
+        }
+        try {
+            val stream = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                AudioManager.STREAM_ACCESSIBILITY
+            } else {
+                AudioManager.STREAM_NOTIFICATION
+            }
+            val generator = ToneGenerator(stream, 100)
+            generator.startTone(tone, 190)
+            Handler(Looper.getMainLooper()).postDelayed({ generator.release() }, 260L)
+        } catch (_: Exception) {
+            // TTS remains the primary announcement if an OEM does not expose tone playback.
         }
     }
 
     /**
-     * TTS uses the accessibility-assistance usage. Raise that stream to its
-     * device maximum; the per-feature slider remains the independent speech gain.
-     * Android/OEM policy can still limit protected call/alarm audio.
+     * Request the device's maximum accessibility stream level. Android/OEM policy and
+     * speaker hardware remain authoritative; the app's gain request cannot exceed them.
      */
     fun applyMaximumSpeechStream(context: Context) {
         try {
