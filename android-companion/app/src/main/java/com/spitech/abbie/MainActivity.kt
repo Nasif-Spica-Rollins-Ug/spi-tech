@@ -997,6 +997,32 @@ class MainActivity : Activity() {
         val connectionInfo = card(connection)
         heading(connectionInfo, "Secure device link")
         note(connectionInfo, "Pairing creates a secure device identity. Spi_tech can request phone status and send supported remote controls while this phone is online. Sensitive actions remain owner-only.")
+        val serverDashboard = card(connection)
+        heading(serverDashboard, "Spi_tech live dashboard", "Server health and WhatsApp connection information.")
+        val serverHealth = note(serverDashboard, "Waiting for server status…", 12f)
+        fun refreshServerDashboard() {
+            serverHealth.text = "Checking Spi_tech…"
+            worker.execute {
+                try {
+                    val health = getJson("/health")
+                    val uptime = health.optLong("uptimeSeconds", 0L).coerceAtLeast(0L)
+                    val days = uptime / 86400L
+                    val hours = (uptime % 86400L) / 3600L
+                    val minutes = (uptime % 3600L) / 60L
+                    val activityAt = health.optString("lastIncomingMessageAt").takeIf { it.isNotBlank() && it != "null" } ?: "No recent message recorded"
+                    val message = "Server: " + health.optString("server", "unknown") +
+                        "\nWhatsApp: " + health.optString("whatsapp", "unknown") +
+                        "\nUptime: " + (if (days > 0) "${days}d " else "") + "${hours}h ${minutes}m" +
+                        "\nRuntime errors: " + health.optInt("runtimeErrorCount", 0) +
+                        "\nLast incoming activity: " + activityAt
+                    mainHandler.post { serverHealth.text = message }
+                } catch (error: Exception) {
+                    mainHandler.post { serverHealth.text = "Spi_tech status unavailable: " + (error.message ?: "network error") }
+                }
+            }
+        }
+        sectionButton(serverDashboard, "Refresh server dashboard") { refreshServerDashboard() }
+        refreshServerDashboard()
 
         val activity = pages["activity"]!!
         heading(card(activity), "Activity & permissions", "A transparent view of Abbie's current access.")
