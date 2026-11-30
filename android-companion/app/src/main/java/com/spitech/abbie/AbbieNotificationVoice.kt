@@ -135,6 +135,11 @@ internal object AbbieHourlyComposer {
             )
         }
         val index = Math.floorMod(hour + calendar.get(Calendar.DAY_OF_YEAR), options.size)
-        return listOf(options[index], transition).filter { it.isNotBlank() }.joinToString(" ")
+        val weekendNote = if (weekend) {
+            "It's the weekend, so make a little room for rest and the things you enjoy."
+        } else {
+            "It's a weekday; take it one step at a time and keep your focus steady."
+        }
+        return listOf(options[index], weekendNote, transition).filter { it.isNotBlank() }.joinToString(" ")
     }
 }
