@@ -13,24 +13,8 @@
     <string name="abbie_ui_d15ec0f8" formatted="false">Your spoken words will appear here while you talk.</string>
     <string name="abbie_ui_1094af25" formatted="false">Phone finder is ringing.</string>
     <string name="abbie_ui_702adcbc" formatted="false">Phone-finder alarm stopped.</string>
-    <string name="abbie_ui_fbcc4f05" formatted="false">NOW PLAYING</string>
-<string name="abbie_ui_c1d7013f" formatted="false">Enable Abbie’s Notification Access to connect to media sessions.</string>
-    <string name="abbie_ui_41e3d2ca" formatted="false">No active media session.</string>
-<string name="abbie_ui_4dee67f4" formatted="false">Unknown artist</string>
-    <string name="abbie_ui_d5e1d215" formatted="false">PLAYING</string>
-    <string name="abbie_ui_81ce496d" formatted="false">PAUSED / READY</string>
-<string name="abbie_ui_f0ce2047" formatted="false">Grant Abbie Notification Access to read active media sessions.</string>
-    <string name="abbie_ui_e3e45123" formatted="false">unknown error</string>
-<string name="abbie_ui_ef51f2a5" formatted="false">Pause requested.</string>
-    <string name="abbie_ui_54855783" formatted="false">Play requested.</string>
-<string name="abbie_ui_4759b5f4" formatted="false">Data management</string>
-    <string name="abbie_ui_eeff2be3" formatted="false">Monitor your mobile and Wi-Fi data</string>
-    <string name="abbie_ui_4f68fb68" formatted="false">TOTAL DATA USED</string>
-    <string name="abbie_ui_64b2a9f" formatted="false">Select a period</string>
-<string name="abbie_ui_6377aada" formatted="false">Choose a period to see which apps use the most data.</string>
-    <string name="abbie_ui_1c6c9890" formatted="false">muted</string>
-<string name="abbie_ui_5a7035b1" formatted="false">Android could not return network statistics for this period.</string>
-    <string name="abbie_ui_2f859992" formatted="false">Bluetooth is not supported.</string>
+<string name="abbie_ui_1c6c9890" formatted="false">muted</string>
+<string name="abbie_ui_2f859992" formatted="false">Bluetooth is not supported.</string>
     <string name="abbie_ui_80422de8" formatted="false">Nearby devices permission is needed to list paired Bluetooth devices.</string>
     <string name="abbie_ui_a90178d8" formatted="false">Bluetooth is off.</string>
     <string name="abbie_ui_8fa82f20" formatted="false">No paired devices found. Search nearby to discover devices.</string>
@@ -57,8 +41,7 @@
     <string name="abbie_ui_64a2c62f" formatted="false">connection unavailable</string>
     <string name="abbie_ui_4a35b7be" formatted="false">●</string>
     <string name="abbie_ui_4e35be0a" formatted="false">○</string>
-    <string name="abbie_ui_1e3c7b68" formatted="false"> · </string>
-    <string name="abbie_ui_c40bf6cc" formatted="false">A</string>
+<string name="abbie_ui_c40bf6cc" formatted="false">A</string>
     <string name="abbie_ui_ff7761cf" formatted="false">Phone pairing: not paired</string>
     <string name="abbie_ui_ab255dc6" formatted="false">Enter a PIN/password between 4 and 64 characters.</string>
     <string name="abbie_ui_ce5e2e92" formatted="false">Unlock credential encrypted and saved locally.</string>
@@ -100,30 +83,13 @@
     <string name="abbie_ui_e4b90b87" formatted="false">Phone finder is ringing this phone.</string>
     <string name="abbie_ui_57f51930" formatted="false">One moment, I’m still answering your last message.</string>
     <string name="abbie_ui_fa41d121" formatted="false">Thinking…</string>
-<string name="abbie_ui_d99ba82a" formatted="false">repeat</string>
-    <string name="abbie_ui_b206af3e" formatted="false">Repeat-all request sent. The player must support this media command.</string>
-<string name="abbie_ui_5c44460f" formatted="false">the player may not support this command</string>
-    <string name="abbie_ui_e490ee3e" formatted="false">Preparing secure pairing…</string>
+<string name="abbie_ui_e490ee3e" formatted="false">Preparing secure pairing…</string>
     <string name="abbie_ui_32f959e4" formatted="false">Pairing code expired. Tap Pair this phone to generate a new code.</string>
     <string name="abbie_ui_f25d6ee3" formatted="false">Still waiting. Keep the app open and confirm the code in your owner WhatsApp chat.</string>
     <string name="abbie_ui_82e33ef8" formatted="false">Remote control service requested. Check its notification.</string>
     <string name="abbie_ui_6534d4ab" formatted="false">Phone status sent securely to Spi_tech.</string>
     <string name="abbie_ui_eeda06a8" formatted="false">waiting</string>
-    <string name="abbie_ui_bd465a8c" formatted="false">Playing · background playback enabled</string>
-    <string name="abbie_ui_3590fa1f" formatted="false">Paused or ready</string>
-    <string name="abbie_ui_bde64e3e" formatted="false">text</string>
-    <string name="abbie_ui_64f3831d" formatted="false">futuristic</string>
-    <string name="abbie_ui_ecad54a" formatted="false">Playback service connected.</string>
-<string name="abbie_ui_1485540a" formatted="false">storage access error</string>
-    <string name="abbie_ui_3f3f186d" formatted="false">›</string>
-    <string name="abbie_ui_b3365d09" formatted="false">▶</string>
-    <string name="abbie_ui_13f6a3e3" formatted="false">Playback is still connecting. Try again.</string>
-<string name="abbie_ui_1bcf29d8" formatted="false">source</string>
-<string name="abbie_ui_b4156a43" formatted="false">📁  </string>
-    <string name="abbie_ui_ccaa267a" formatted="false">♫  </string>
-    <string name="abbie_ui_2b7495ff" formatted="false">Unnamed</string>
 <string name="abbie_battery_details">Battery level    %1$s\nTemperature     %2$s\nBattery health   %3$s\nCharging state   %4$s\nVoltage          %5$s\nCharge power     %6$s\nThermal status   %7$s</string>
-<string name="abbie_app_rank">%1$d. %2$s</string>
 <string name="abbie_bluetooth_device">%1$s\n    Address: %2$s\n    Paired · Android 10 does not expose battery percentage for most accessories</string>
     <string name="abbie_bluetooth_profile">%1$s\n    %2$s\n    Profile: %3$s\n    Battery: not reported by Android</string>
     <string name="abbie_bluetooth_found_device">%1$s\n    %2$s\n    Type: %3$s\n    Bond: %4$s\n    Battery: %5$s</string>
@@ -135,11 +101,7 @@
     <string name="abbie_capability_header">%1$s · %2$s</string>
 <string name="abbie_phone_status_connection">Phone status connection: %1$s</string>
     <string name="abbie_live_network_status">%1$s\n\n↓ DOWNLOAD   %2$s\n↑ UPLOAD       %3$s\n\nLIVE · refreshes every second</string>
-    <string name="abbie_time_position">%1$s / %2$s</string>
-    <string name="abbie_playback_connection_failed">Playback connection failed: %1$s</string>
-<string name="abbie_preset_selected">Selected %1$s sound profile.</string>
-    <string name="abbie_folder_entry">%1$s%2$s</string>
-    <string name="abbie_save_credential_error">Could not save unlock credential: %1$s</string>
+<string name="abbie_save_credential_error">Could not save unlock credential: %1$s</string>
     <string name="abbie_voice_start_error">Android could not start hands-free listening: %1$s</string>
     <string name="abbie_you_said">You said: %1$s</string>
     <string name="abbie_abbie_heard">Abbie heard you: %1$s</string>
@@ -187,4 +149,20 @@
     <string name="abbie_device_restriction" formatted="false">device restriction</string>
     <string name="abbie_network_security_error" formatted="false">network or security error</string>
     <string name="abbie_speech_service_error" formatted="false">Android speech service error</string>
+
+    <string name="abbie_files_title">Files</string>
+    <string name="abbie_files_description">Browse folders you choose and open documents with compatible apps.</string>
+    <string name="abbie_files_choose_folder">Choose a folder</string>
+    <string name="abbie_files_choose_prompt">Choose a folder to begin browsing.</string>
+    <string name="abbie_files_folder_picker_error">Android could not open the folder picker.</string>
+    <string name="abbie_files_persist_error">Folder access could not be saved. Please choose the folder again.</string>
+    <string name="abbie_files_invalid_folder">Android did not return a readable folder.</string>
+    <string name="abbie_files_selected_folder">Selected folder</string>
+    <string name="abbie_files_access_denied">Android denied access to this folder.</string>
+    <string name="abbie_files_read_error">This folder could not be read.</string>
+    <string name="abbie_files_parent_folder">↑  Parent folder</string>
+    <string name="abbie_files_empty_folder">This folder is empty or contains no items Abbie can display.</string>
+    <string name="abbie_files_unnamed_item">Unnamed item</string>
+    <string name="abbie_files_open_error">No installed app can open this file.</string>
+
 </resources>
