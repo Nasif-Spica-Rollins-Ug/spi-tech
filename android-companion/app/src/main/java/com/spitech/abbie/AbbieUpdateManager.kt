@@ -42,7 +42,7 @@ object AbbieUpdateManager {
                     .let { parts -> (parts.getOrElse(0) { 0 } * 10000) + (parts.getOrElse(1) { 0 } * 100) + parts.getOrElse(2) { 0 } }
                 val release = Release(tag, json.optString("body").take(3000), url, code)
                 val current = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
-                val result = if (code > 0 && code <= context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt())
+                val result = if (code > 0 && code <= context.packageManager.getPackageInfo(context.packageName, 0).versionCode)
                     "Abbie is up to date (installed version $current)." else "Update available: version $tag (installed $current)."
                 callback(result, if (code > context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()) release else null)
             } catch (error: Exception) {
@@ -114,9 +114,8 @@ class AbbieUpdateInstallReceiver : android.content.BroadcastReceiver() {
         val status = intent?.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, android.content.pm.PackageInstaller.STATUS_FAILURE)
             ?: android.content.pm.PackageInstaller.STATUS_FAILURE
         if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            val confirmation = if (Build.VERSION.SDK_INT >= 33)
-                intent?.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-            else @Suppress("DEPRECATION") (intent?.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent)
+            @Suppress("DEPRECATION")
+            val confirmation = intent?.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
             confirmation?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (confirmation != null) context.startActivity(confirmation)
         } else {
