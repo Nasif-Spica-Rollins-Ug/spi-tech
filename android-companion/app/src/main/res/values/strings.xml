@@ -89,7 +89,7 @@
     <string name="abbie_bluetooth_profile">%1$s\n    %2$s\n    Profile: %3$s\n    Battery: not reported by Android</string>
     <string name="abbie_bluetooth_found_device">%1$s\n    %2$s\n    Type: %3$s\n    Bond: %4$s\n    Battery: %5$s</string>
     <string name="abbie_update_available">Update available: version %1$s (installed version %2$s).</string>
-    <string name="abbie_update_up_to_date">Abbie is up to date, or no newer signed update is configured on Spi_tech.</string>
+    <string name="abbie_update_up_to_date">Abbie is up to date.</string>
     <string name="abbie_update_status_notes">%1$s\n\nRelease notes:\n%2$s</string>
     <string name="abbie_update_failed">Update check failed: %1$s.</string>
     <string name="abbie_update_downloading">Downloading and verifying version %1$s…</string>
