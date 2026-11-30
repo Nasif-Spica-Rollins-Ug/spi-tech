@@ -23,7 +23,7 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - name: Install dependencies
-        run: npm install --no-fund
+        run: npm ci --no-fund
       - name: Audit dependencies
         run: npm audit
       - name: Check JavaScript syntax
@@ -34,12 +34,6 @@ jobs:
           node --check src/owner-commands.js
       - name: Run tests
         run: npm test
-      - name: Upload generated npm lockfile
-        uses: actions/upload-artifact@v7
-        with:
-          name: spi-tech-package-lock
-          path: package-lock.json
-          if-no-files-found: error
 
   postgres-store-concurrency:
     runs-on: ubuntu-latest
@@ -50,6 +44,7 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: spi_tech_test
+          POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256 --auth-host=scram-sha-256
         ports:
           - 5432:5432
         options: >-
@@ -71,7 +66,7 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - name: Install dependencies
-        run: npm install --no-fund
+        run: npm ci --no-fund
       - name: Audit dependencies
         run: npm audit
       - name: Verify cross-instance PostgreSQL updates
