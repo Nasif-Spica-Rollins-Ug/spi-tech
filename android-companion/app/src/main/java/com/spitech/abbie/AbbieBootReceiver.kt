@@ -3,8 +3,6 @@ package com.spitech.abbie
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -84,13 +82,14 @@ class AbbieBootReceiver : BroadcastReceiver() {
                             override fun onError(utteranceId: String?, errorCode: Int) { finish() }
                             override fun onStop(utteranceId: String?, interrupted: Boolean) { finish() }
                         })
-                        val result = val greeting = AbbieAnnouncementVoice.compose(
+                        restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(context)
+                        val greeting = AbbieAnnouncementVoice.compose(
                             context,
                             "Welcome back. Abbie is awake and ready when you are.",
                             "boot_welcome"
                         )
                         AbbieAudio.playCue(context, "boot_welcome")
-                        tts.speak(
+                        val result = tts.speak(
                             greeting,
                             TextToSpeech.QUEUE_FLUSH,
                             AbbieAudio.volumeBundle(context),
