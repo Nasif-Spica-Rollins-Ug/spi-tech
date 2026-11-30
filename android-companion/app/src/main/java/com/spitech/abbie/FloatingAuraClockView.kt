@@ -43,6 +43,11 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
 
     fun sizeMode(): Int = sizeMode
 
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (animator == null) {
