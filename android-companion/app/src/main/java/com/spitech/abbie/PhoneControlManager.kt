@@ -5,6 +5,15 @@ import android.app.KeyguardManager
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
 
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+
 /** Stable legacy radio-type values retained for older cellular networks. */
 private object LegacyNetworkType {
     const val CDMA = 4
@@ -14,14 +23,6 @@ private object LegacyNetworkType {
     const val EVDO_B = 12
     const val EHRPD = 14
 }
-import android.content.Intent
-import android.content.IntentFilter
-import android.net.ConnectivityManager
-import android.net.Uri
-import android.os.BatteryManager
-import android.os.Build
-import android.os.PowerManager
-import android.provider.Settings
 
 /**
  * Android-supported phone controls and read-only device monitoring.
