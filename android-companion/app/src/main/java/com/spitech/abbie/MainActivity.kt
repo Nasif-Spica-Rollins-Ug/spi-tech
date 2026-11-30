@@ -219,8 +219,10 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
                 setPadding(dp(8), dp(13), dp(8), dp(13))
-                background = GradientDrawable().apply {
-                    colors = intArrayOf(0xD91A2340.toInt(), 0xC90D1428.toInt())
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xD91A2340.toInt(), 0xC90D1428.toInt())
+                ).apply {
                     cornerRadius = dp(18).toFloat()
                     setStroke(dp(1), uiColor("border"))
                 }
@@ -596,16 +598,34 @@ class MainActivity : Activity() {
                 letterSpacing = .16f
                 setTextColor(0xFFEDE7FF.toInt())
             })
+            val artworkBackdrop = android.widget.ImageView(this@MainActivity).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                setImageResource(R.drawable.abbie_icon)
+                alpha = 0.42f
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRenderEffect(android.graphics.RenderEffect.createBlurEffect(24f, 24f, android.graphics.Shader.TileMode.CLAMP))
+                }
+            }
             val artwork = android.widget.ImageView(this@MainActivity).apply {
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                 setImageResource(R.drawable.abbie_icon)
-                background = GradientDrawable().apply { cornerRadius = dp(22).toFloat() }
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(24).toFloat()
+                    setStroke(dp(1), 0x99D6EFFF.toInt())
+                }
                 clipToOutline = true
+                elevation = dp(8).toFloat()
             }
-            addView(artwork, LinearLayout.LayoutParams(dp(220), dp(220)).apply {
+            val artworkFrame = android.widget.FrameLayout(this@MainActivity).apply {
+                background = GradientDrawable().apply { cornerRadius = dp(28).toFloat() }
+                clipToOutline = true
+                addView(artworkBackdrop, android.widget.FrameLayout.LayoutParams(-1, -1))
+                addView(artwork, android.widget.FrameLayout.LayoutParams(dp(220), dp(220), android.view.Gravity.CENTER))
+            }
+            addView(artworkFrame, LinearLayout.LayoutParams(dp(260), dp(260)).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
-                topMargin = dp(14)
-                bottomMargin = dp(16)
+                topMargin = dp(10)
+                bottomMargin = dp(12)
             })
             val title = TextView(this@MainActivity).apply {
                 text = "No active track"
@@ -650,6 +670,7 @@ class MainActivity : Activity() {
                         title.text = "No active track"
                         artist.text = "Open a music player and start a song."
                         artwork.setImageResource(R.drawable.abbie_icon)
+                        artworkBackdrop.setImageResource(R.drawable.abbie_icon)
                         statusText.text = "Enable Abbie's Notification Access to connect to media sessions."
                         seek.isEnabled = false
                         lyrics.text = "No active media session."
@@ -660,7 +681,13 @@ class MainActivity : Activity() {
                     artist.text = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() } ?: "Unknown artist"
                     val art = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                         ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                    if (art != null) artwork.setImageBitmap(art) else artwork.setImageResource(R.drawable.abbie_icon)
+                    if (art != null) {
+                        artwork.setImageBitmap(art)
+                        artworkBackdrop.setImageBitmap(art)
+                    } else {
+                        artwork.setImageResource(R.drawable.abbie_icon)
+                        artworkBackdrop.setImageResource(R.drawable.abbie_icon)
+                    }
                     val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
                     seek.max = duration.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
                     seek.progress = (controller.playbackState?.position ?: 0L).coerceIn(0L, seek.max.toLong()).toInt()
@@ -1534,12 +1561,10 @@ class MainActivity : Activity() {
     private fun sectionCard(root: LinearLayout, title: String, description: String): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 20, 22, 20)
-            background = GradientDrawable().apply {
-                setColor(uiColor("surface"))
-                cornerRadius = 22f
-                setStroke(1, uiColor("border"))
-            }
+            val density = resources.displayMetrics.density
+            setPadding((22 * density).toInt(), (20 * density).toInt(), (22 * density).toInt(), (20 * density).toInt())
+            background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 22f)
+            elevation = 5f * density
         }
         val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         params.bottomMargin = 18
