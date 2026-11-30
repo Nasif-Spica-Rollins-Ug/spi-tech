@@ -45,8 +45,9 @@ internal object AbbieBatteryMilestones {
         draining.indexOfFirst { if (includeCurrent) it <= percent else it < percent }
             .let { if (it < 0) draining.size else it }
 
-    fun initialChargeIndex(percent: Int): Int =
-        charging.indexOfFirst { it > percent }.let { if (it < 0) charging.size else it }
+    fun initialChargeIndex(percent: Int, includeCurrent: Boolean = false): Int =
+        charging.indexOfFirst { if (includeCurrent) it >= percent else it > percent }
+            .let { if (it < 0) charging.size else it }
 
     fun drainProgress(percent: Int, startIndex: Int): Progress {
         var index = startIndex.coerceIn(0, draining.size)
