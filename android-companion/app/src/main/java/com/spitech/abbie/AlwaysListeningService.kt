@@ -311,7 +311,7 @@ class AlwaysListeningService : Service() {
             }
         }
         vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
-        if (vibrator?.hasVibrator() == true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (vibrator?.hasVibrator() == true) {
             vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300), 0))
         }
     }
