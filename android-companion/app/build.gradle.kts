@@ -6,9 +6,6 @@ plugins {
 }
 
 dependencies {
-    val media3Version = "1.11.1"
-    implementation("androidx.media3:media3-exoplayer:$media3Version")
-    implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.documentfile:documentfile:1.1.0")
 }
 val releaseStoreBase64 = System.getenv("KEYSTORE_BASE64").orEmpty()
