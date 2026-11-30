@@ -215,7 +215,7 @@ class RemoteCommandService : Service() {
             .setContentTitle("Abbie remote control is active")
             .setContentText("Spi_tech can send approved commands to this phone")
             .setOngoing(true).setContentIntent(open)
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop remote control", stop).build()).build()
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause), "Stop remote control", stop).build()).build()
     }
 
     override fun onDestroy() {
