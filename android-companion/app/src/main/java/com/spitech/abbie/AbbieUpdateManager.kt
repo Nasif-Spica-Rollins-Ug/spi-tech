@@ -6,7 +6,6 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
-import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -15,41 +14,6 @@ import java.security.MessageDigest
 /** Checks the project's official GitHub Releases and installs only APKs signed by this app's current key. */
 object AbbieUpdateManager {
     data class Release(val version: String, val notes: String, val downloadUrl: String, val versionCode: Int, val sha256: String)
-
-    fun check(context: Context, callback: (String, Release?) -> Unit) {
-        Thread {
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL("https://api.github.com/repos/Nasif-Spica-Rollins-Ug/Spi-tech/releases/latest").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 12000
-                    readTimeout = 12000
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "Abbie-Android")
-                }
-                if (connection.responseCode !in 200..299) throw IllegalStateException("GitHub returned HTTP ${connection.responseCode}.")
-                val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                val assets = json.optJSONArray("assets") ?: throw IllegalStateException("The release has no APK asset.")
-                var apkUrl: String? = null
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name")
-                    if (name.endsWith(".apk", true)) { apkUrl = asset.optString("browser_download_url"); break }
-                }
-                val url = apkUrl?.takeIf { it.startsWith("https://github.com/") }
-                    ?: throw IllegalStateException("The latest release does not contain a trusted APK download.")
-                val tag = json.optString("tag_name").removePrefix("v")
-                val code = tag.split(".").take(3).map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
-                    .let { parts -> (parts.getOrElse(0) { 0 } * 10000) + (parts.getOrElse(1) { 0 } * 100) + parts.getOrElse(2) { 0 } }
-                val release = Release(tag, json.optString("body").take(3000), url, code)
-                val current = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
-                val result = if (code > 0 && code <= context.packageManager.getPackageInfo(context.packageName, 0).versionCode)
-                    "Abbie is up to date (installed version $current)." else "Update available: version $tag (installed $current)."
-                callback(result, if (code > context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()) release else null)
-            } catch (error: Exception) {
-                callback("Update check failed: ${error.message ?: "network error"}.", null)
-            } finally { connection?.disconnect() }
-        }.start()
-    }
 
     fun downloadAndInstall(context: Context, release: Release, callback: (String) -> Unit) {
         Thread {
