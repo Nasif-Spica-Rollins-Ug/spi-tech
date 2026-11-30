@@ -47,7 +47,7 @@ import { processIncomingMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
-import { isIdleConversationEligible } from './idle-policy.js';
+import { isIdleConversationEligible, shouldProcessGroupMessage } from './idle-policy.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
@@ -105,15 +105,11 @@ function rememberLastReply(cache, key, text) {
 }
 
 
-const IDLE_MINUTES = Math.max(
-  5,
-  Number(process.env.IDLE_CHAT_MINUTES || 5)
-);
-
-const IDLE_COOLDOWN_MINUTES = Math.max(
-  1,
-  Number(process.env.IDLE_CHAT_COOLDOWN_MINUTES || 60)
-);
+// These timings are product behavior, not deployment tuning: wait two
+// quiet minutes and never proactively re-enter the same group more than once
+// per hour.
+const IDLE_MINUTES = 2;
+const IDLE_COOLDOWN_MINUTES = 60;
 
 function unwrapMessage(message) {
   let content = message?.message || {};
@@ -711,19 +707,48 @@ export async function handleMessage(sock, message) {
   const addressedByName = botNamePattern.test(text);
   const isCommand = text.startsWith(prefix);
   const explicitlyAddressed = isMentioned || addressedByName;
+  let questionDetected = isQuestionLike(text);
+  let voiceRequested = isVoiceReplyRequest(text);
+  const quotedText = contextInfo.quotedMessage
+    ? getText({ message: contextInfo.quotedMessage }).trim()
+    : '';
+  const speaker = message.pushName || sender.split('@')[0];
+  const senderIdentity = [...identityKeys(sender)][0] || sender;
+  const isReplyToBot = identitiesMatch(identityKeys(contextInfo.participant), botKeys);
 
-  // In groups, ordinary chat and unaddressed media are never sent to AI.
-  // Keep text-only history for context, but do not answer or inspect media.
-  // The idle timer is armed only by a direct name mention.
-  if (!explicitlyAddressed && !isCommand) {
+  // Resolve direct replies before the context-only fast path. Previously the
+  // early return made direct-thread continuation unreachable for ordinary
+  // follow-up messages and prevented unaddressed questions reaching the detector.
+  if (isReplyToBot) {
+    startDirectGroupConversation(remoteJid, senderIdentity);
+  } else if (quotedText) {
+    endDirectGroupConversation(remoteJid, senderIdentity);
+  }
+  const inDirectConversation = isInDirectGroupConversation(remoteJid, senderIdentity);
+  const shouldProcess = shouldProcessGroupMessage({
+    explicitlyAddressed,
+    isCommand,
+    isReplyToBot,
+    inDirectConversation,
+    questionDetected,
+    voiceRequested
+  });
+
+  // Ordinary statements stay context-only. Every human message resets the
+  // idle window, and the timer is re-armed without interrupting a direct
+  // conversation already underway.
+  if (!shouldProcess) {
     if (text) {
       try {
         await recordGroupActivity(remoteJid, sender);
       } catch (error) {
         console.error('Spi_tech group activity tracking error:', error.message);
       }
-      rememberGroupMessage(remoteJid, text, message.pushName || sender.split('@')[0]);
+      rememberGroupMessage(remoteJid, text, speaker, quotedText
+        ? { speaker: 'another group member', text: quotedText }
+        : null);
     }
+    if (!isCommand && !inDirectConversation) scheduleIdleConversation(sock, remoteJid);
     return;
   }
 
@@ -750,6 +775,8 @@ export async function handleMessage(sock, message) {
         : `[A group member shared a voice note. Transcript: ${incomingMedia.text}]`;
     text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
   }
+  questionDetected = isQuestionLike(text) || isQuestionLike(personalLearningText);
+  voiceRequested = isVoiceReplyRequest(text) || isVoiceReplyRequest(personalLearningText);
   if (text || incomingMedia?.kind) {
     try {
       await recordGroupActivity(remoteJid, sender);
@@ -782,8 +809,6 @@ export async function handleMessage(sock, message) {
     }
     return;
   }
-
-  const isReplyToBot = identitiesMatch(identityKeys(contextInfo.participant), botKeys);
 
   if (!isCommand) {
     const ruleProposal = extractRuleSuggestion(text);
@@ -1080,24 +1105,6 @@ export async function handleMessage(sock, message) {
     return sendReplyByMode(sock, remoteJid, formatGroupActivityAnswer(stats), incomingMedia?.kind === 'audio' ? 'voice' : 'text');
   }
 
-  const quotedText = contextInfo.quotedMessage
-    ? getText({ message: contextInfo.quotedMessage }).trim()
-    : '';
-
-  const speaker = message.pushName || sender.split('@')[0];
-  const senderIdentity = [...identityKeys(sender)][0] || sender;
-
-  // A swipe-reply to Spi_tech starts a direct conversational turn. Messages
-  // from that same sender continue it until 10 minutes of silence or a clear
-  // reply to another human. Other members never inherit this turn.
-  if (isReplyToBot) {
-    startDirectGroupConversation(remoteJid, senderIdentity);
-  } else if (quotedText) {
-    endDirectGroupConversation(remoteJid, senderIdentity);
-  }
-  const inDirectConversation =
-    isInDirectGroupConversation(remoteJid, senderIdentity);
-
   rememberGroupMessage(
     remoteJid,
     text,
@@ -1111,10 +1118,8 @@ export async function handleMessage(sock, message) {
         }
       : null
   );
-  if (explicitlyAddressed && !isCommand) scheduleIdleConversation(sock, remoteJid);
+  if (!isCommand && !inDirectConversation) scheduleIdleConversation(sock, remoteJid);
 
-  const questionDetected = isQuestionLike(text);
-  const voiceRequested = isVoiceReplyRequest(personalLearningText);
   const groupReplyKey = String(remoteJid) + ':' + String(senderIdentity);
 
   if (isMentioned || addressedByName || isReplyToBot || inDirectConversation || questionDetected || voiceRequested || Boolean(incomingMedia)) {
