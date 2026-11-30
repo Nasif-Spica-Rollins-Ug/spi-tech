@@ -3,7 +3,7 @@
 A native Android companion for the existing Spi_tech / Abbie system. Initial target: Sharp A001SH running Android 10 (API 29).
 
 ## Current implementation
-- Abbie 0.8.0 appearance refresh: the existing selected portrait is presented in an static cyan, violet and magenta holographic scene with Earth and heart projections, persistent Aura Controls, and a tap-to-talk action. The existing Android navigation, voice, pairing, and device features remain in place.
+- Abbie 0.8.3 Home redesign: the existing selected portrait is presented in a static cyan, violet and magenta holographic scene with Earth and heart projections, persistent Aura Controls, and a tap-to-talk action. The existing Android navigation, voice, pairing, and device features remain in place.
 - Native Kotlin Android application, minimum Android 10.
 - Permission status screen and user-initiated permission requests for location, contacts, camera and microphone.
 - Shortcuts to Android notification-listener, accessibility and app battery settings.
