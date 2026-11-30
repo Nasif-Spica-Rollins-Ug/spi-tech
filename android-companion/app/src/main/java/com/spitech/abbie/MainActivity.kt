@@ -1,5 +1,7 @@
 package com.spitech.abbie
 
+import com.spitech.abbie.ui.design.AbbieDesignSystem
+
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
@@ -172,7 +174,7 @@ class MainActivity : Activity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(20), dp(18), dp(24))
+            setPadding(dp(20), dp(22), dp(20), dp(30))
         }
         page.addView(root)
 
@@ -180,12 +182,8 @@ class MainActivity : Activity() {
             val view = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
-                background = GradientDrawable().apply {
-                    setColor(uiColor("surface"))
-                    cornerRadius = dp(25).toFloat()
-                    setStroke(dp(1), uiColor("border"))
-                }
-                elevation = dp(2).toFloat()
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 24f)
+                elevation = dp(5).toFloat()
             }
             val params = LinearLayout.LayoutParams(-1, -2)
             params.bottomMargin = dp(14)
@@ -195,9 +193,10 @@ class MainActivity : Activity() {
         fun heading(parent: LinearLayout, value: String, subtitle: String? = null) {
             parent.addView(TextView(this).apply {
                 text = value
-                textSize = 19f
+                textSize = 18f
+                letterSpacing = .01f
                 setTextColor(uiColor("text"))
-                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD), android.graphics.Typeface.BOLD)
             })
             if (subtitle != null) parent.addView(TextView(this).apply {
                 text = subtitle
@@ -221,7 +220,7 @@ class MainActivity : Activity() {
                 gravity = android.view.Gravity.CENTER
                 setPadding(dp(8), dp(13), dp(8), dp(13))
                 background = GradientDrawable().apply {
-                    setColor(uiColor("tile"))
+                    colors = intArrayOf(0xD91A2340.toInt(), 0xC90D1428.toInt())
                     cornerRadius = dp(18).toFloat()
                     setStroke(dp(1), uiColor("border"))
                 }
@@ -338,6 +337,11 @@ class MainActivity : Activity() {
             val slider = SeekBar(this).apply {
                 max = 300
                 progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 300)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
+                    thumbTintList = android.content.res.ColorStateList.valueOf(0xFFE8F8FF.toInt())
+                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF35415B.toInt())
+                }
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
                         label.text = "$title · $value%"
@@ -358,10 +362,8 @@ class MainActivity : Activity() {
             val panel = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(20), dp(20), dp(20), dp(20))
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(uiColor("heroStart"), uiColor("heroEnd"))
-                ).apply { cornerRadius = dp(26).toFloat() }
+                background = AbbieDesignSystem.heroSurface(this@MainActivity, selectedTheme, 26f)
+                elevation = dp(6).toFloat()
             }
             val params = LinearLayout.LayoutParams(-1, -2)
             params.bottomMargin = dp(15)
@@ -372,9 +374,9 @@ class MainActivity : Activity() {
 
         val tabs = linkedMapOf(
             "home" to "Home",
-            "voice" to "Abbie",
+            "voice" to "Speaking",
             "music" to "Music",
-            "battery" to "Device",
+            "battery" to "Dashboard",
             "data" to "Data",
             "network" to "Network",
             "phone" to "Phone",
@@ -404,17 +406,19 @@ class MainActivity : Activity() {
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         brand.addView(TextView(this).apply {
-            text = "YOUR PERSONAL SMART ASSISTANT"
+            text = "YOUR PERSONAL AI COMPANION"
             textSize = 9f
-            letterSpacing = .12f
+            letterSpacing = .18f
             setTextColor(uiColor("muted"))
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(TextView(this).apply {
-            text = "ON DEVICE"
+            text = "✦  PERSONAL COMPANION"
             textSize = 9f
-            letterSpacing = .08f
-            setTextColor(uiColor("muted"))
+            letterSpacing = .10f
+            setTextColor(uiColor("accent"))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = AbbieDesignSystem.statusPill(this@MainActivity, selectedTheme)
         })
         root.addView(header)
 
@@ -1314,7 +1318,7 @@ class MainActivity : Activity() {
 
         val themeCard = card(settings)
         heading(themeCard, "Personalise Abbie", "Choose the look you love.")
-        listOf("futuristic" to "Holographic purple & cyan", "professional" to "Midnight premium", "dark" to "Modern purple", "samsung" to "Samsung One UI").forEach { choice ->
+        listOf("futuristic" to "Electric cyan · violet", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
             val selected = selectedTheme == choice.first
             val themeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1414,67 +1418,107 @@ class MainActivity : Activity() {
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         }
         lastRenderedTab = selectedTab
+        val wideLayout = resources.configuration.screenWidthDp >= 600
         val shell = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = if (wideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             setBackgroundColor(uiColor("background"))
         }
-        shell.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER
-            setPadding(dp(5), dp(7), dp(5), dp(7))
-            background = GradientDrawable().apply {
-                setColor(uiColor("surface"))
-                setStroke(dp(1), uiColor("border"))
-                cornerRadius = dp(22).toFloat()
-            }
-            elevation = dp(12).toFloat()
-        }
-        val labels = mapOf(
-            "home" to "⌂", "voice" to "◉", "music" to "♫", "battery" to "▦",
-            "more" to "⊞"
+        fun isMoreDestination(): Boolean = selectedTab in setOf(
+            "more", "data", "network", "phone", "files", "security", "activity", "battery", "voice"
         )
-        val primaryTabs = listOf("home", "voice", "music", "battery", "more")
-        primaryTabs.forEach { key ->
-            val selected = selectedTab == key
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+        fun navigationItem(key: String, label: String, glyph: String, rail: Boolean): View {
+            val selected = when (key) {
+                "more" -> isMoreDestination()
+                else -> selectedTab == key
+            }
+            return LinearLayout(this).apply {
+                orientation = if (rail) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setPadding(dp(4), dp(7), dp(4), dp(7))
+                setPadding(if (rail) dp(12) else dp(3), dp(10), if (rail) dp(10) else dp(3), dp(10))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) uiColor("tile") else Color.TRANSPARENT)
+                    setColor(if (selected) 0x332A8FB0 else Color.TRANSPARENT)
                     cornerRadius = dp(15).toFloat()
                     if (selected) setStroke(dp(1), uiColor("accent"))
                 }
                 addView(TextView(this@MainActivity).apply {
-                    text = labels[key] ?: "•"
-                    textSize = 19f
+                    text = glyph
+                    textSize = if (rail) 18f else 19f
                     gravity = android.view.Gravity.CENTER
                     setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
-                })
+                }, if (rail) LinearLayout.LayoutParams(dp(28), dp(28)) else LinearLayout.LayoutParams(-2, -2))
                 addView(TextView(this@MainActivity).apply {
-                    text = when (key) { "voice" -> "Speaking"; "battery" -> "Dashboard"; "more" -> "Apps"; else -> tabs[key] ?: key }
-                    textSize = 10f
+                    text = label
+                    textSize = if (rail) 12f else 10f
                     gravity = android.view.Gravity.CENTER
-                    setPadding(0, dp(2), 0, 0)
-                    setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
+                    setPadding(if (rail) dp(10) else 0, if (rail) 0 else dp(3), 0, 0)
+                    setTextColor(if (selected) uiColor("text") else uiColor("muted"))
                     setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                })
+                }, if (rail) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
                 setOnClickListener {
                     selectedTab = key
                     getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
                     render()
                 }
+                contentDescription = label
+                isFocusable = true
+                isClickable = true
             }
-            nav.addView(item, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                setMargins(dp(3), 0, dp(3), 0)
+        }
+        if (wideLayout) {
+            val rail = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(18), dp(10), dp(18))
+                background = GradientDrawable().apply {
+                    setColor(0xE90B1020.toInt())
+                    setStroke(dp(1), 0x664C5C7D)
+                }
+            }
+            rail.addView(TextView(this).apply {
+                text = "A"
+                textSize = 24f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(uiColor("accent"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, dp(8), 0, dp(24))
+            }, LinearLayout.LayoutParams(-1, -2))
+            listOf(
+                Triple("home", "Home", "⌂"),
+                Triple("music", "Music", "♫"),
+                Triple("connection", "Spi_tech", "⌁"),
+                Triple("settings", "Settings", "⚙"),
+                Triple("more", "More", "⊞")
+            ).forEach { item ->
+                rail.addView(navigationItem(item.first, item.second, item.third, true),
+                    LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
+            }
+            shell.addView(rail, LinearLayout.LayoutParams(dp(178), -1))
+            shell.addView(page, LinearLayout.LayoutParams(0, -1, 1f))
+        } else {
+            shell.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
+            val nav = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(dp(6), dp(7), dp(6), dp(7))
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 22f)
+                elevation = dp(12).toFloat()
+            }
+            listOf(
+                Triple("home", "Home", "⌂"),
+                Triple("voice", "Speaking", "◉"),
+                Triple("music", "Music", "♫"),
+                Triple("battery", "Dashboard", "▦"),
+                Triple("more", "Apps", "⊞")
+            ).forEach { item ->
+                nav.addView(navigationItem(item.first, item.second, item.third, false),
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+            }
+            shell.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(10)
+                rightMargin = dp(10)
+                bottomMargin = dp(8)
+                topMargin = dp(4)
             })
         }
-        shell.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
-            leftMargin = dp(10)
-            rightMargin = dp(10)
-            bottomMargin = dp(7)
-        })
         setContentView(shell)
         refreshStatus()
         val pairedId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
@@ -2074,22 +2118,18 @@ class MainActivity : Activity() {
         Button(this).apply {
             text = label
             isAllCaps = false
-            textSize = 14f
+            textSize = 13f
+            letterSpacing = .02f
+            minHeight = (48 * resources.displayMetrics.density).toInt()
             setTextColor(Color.WHITE)
-            if (Build.VERSION.SDK_INT >= 21) backgroundTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
-            setPadding(16, 8, 16, 8)
+            backgroundTintList = null
+            background = AbbieDesignSystem.actionSurface(this@MainActivity, selectedTheme)
+            setPadding(18, 10, 18, 10)
+            setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL), android.graphics.Typeface.NORMAL)
             setOnClickListener { action() }
         }
 
-    private fun uiColor(role: String): Int {
-        val colors = when (selectedTheme) {
-            "dark" -> mapOf("background" to 0xFF101827.toInt(), "surface" to 0xFF1B2638.toInt(), "text" to 0xFFF3F5FA.toInt(), "muted" to 0xFFB0B9C9.toInt(), "accent" to 0xFF58C8B2.toInt(), "border" to 0xFF344155.toInt(), "tile" to 0xFF26344A.toInt(), "heroStart" to 0xFF173B47.toInt(), "heroEnd" to 0xFF146C70.toInt())
-            "futuristic" -> mapOf("background" to 0xFF080817.toInt(), "surface" to 0xE9151730.toInt(), "text" to 0xFFF4F0FF.toInt(), "muted" to 0xFFB6B2D0.toInt(), "accent" to 0xFF55DFFF.toInt(), "border" to 0xFF6944A8.toInt(), "tile" to 0xFF211B3E.toInt(), "heroStart" to 0xFF542A9B.toInt(), "heroEnd" to 0xFF087B9A.toInt())
-            "samsung" -> mapOf("background" to 0xFFF1F4FA.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF287F73.toInt(), "border" to 0xFFE1E6F0.toInt(), "tile" to 0xFFEFF5F3.toInt(), "heroStart" to 0xFF28645F.toInt(), "heroEnd" to 0xFF3A8990.toInt())
-            else -> mapOf("background" to 0xFF080817.toInt(), "surface" to 0xE9151730.toInt(), "text" to 0xFFF4F0FF.toInt(), "muted" to 0xFFB6B2D0.toInt(), "accent" to 0xFF55DFFF.toInt(), "border" to 0xFF6944A8.toInt(), "tile" to 0xFF211B3E.toInt(), "heroStart" to 0xFF542A9B.toInt(), "heroEnd" to 0xFF087B9A.toInt())
-        }
-        return colors[role] ?: Color.BLACK
-    }
+    private fun uiColor(role: String): Int = AbbieDesignSystem.color(role, selectedTheme)
 
     private fun beginPairing() {
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) return
