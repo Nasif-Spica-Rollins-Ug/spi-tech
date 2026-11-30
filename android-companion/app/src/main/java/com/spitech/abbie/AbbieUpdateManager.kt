@@ -11,7 +11,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** Checks the project's official GitHub Releases and installs only APKs signed by this app's current key. */
+/** Downloads updates from the authenticated Spi_tech manifest and verifies checksum and signing certificate. */
 object AbbieUpdateManager {
     data class Release(val version: String, val notes: String, val downloadUrl: String, val versionCode: Int, val sha256: String)
 
@@ -29,6 +29,10 @@ object AbbieUpdateManager {
                 val apk = File(context.cacheDir, "abbie-update.apk")
                 connection.inputStream.use { input -> apk.outputStream().use { output -> input.copyTo(output) } }
                 if (apk.length() < 500_000L) throw IllegalStateException("The downloaded APK is incomplete.")
+                if (!release.downloadUrl.startsWith("https://")) throw SecurityException("Update URL must use HTTPS.")
+                val actualSha256 = sha256(apk.readBytes())
+                if (!actualSha256.equals(release.sha256, ignoreCase = true))
+                    throw SecurityException("Downloaded APK checksum does not match the trusted update manifest.")
                 verifyInstalledSignature(context, apk)
                 val installer = context.packageManager.packageInstaller
                 val params = android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL)
