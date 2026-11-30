@@ -32,6 +32,8 @@ internal object AbbieAudio {
     /** A short, category-specific cue precedes the spoken event. */
     fun playCue(context: Context, category: String) {
         val tone = when {
+            category == "charger_unplugged" -> ToneGenerator.TONE_PROP_NACK
+            category == "charger_plugged" -> ToneGenerator.TONE_PROP_ACK
             category.contains("critical") || category.contains("health") -> ToneGenerator.TONE_SUP_ERROR
             category.contains("call") || category.contains("alarm") -> ToneGenerator.TONE_SUP_RINGTONE
             category.contains("charger") || category.contains("charge") || category.contains("full") -> ToneGenerator.TONE_PROP_ACK
