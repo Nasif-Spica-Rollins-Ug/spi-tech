@@ -2,9 +2,18 @@ package com.spitech.abbie
 
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.FaceDetector
+import android.graphics.Paint
+import android.graphics.PointF
+import android.graphics.RectF
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -15,6 +24,32 @@ internal class AbbieLivePortraitView(context: Context) : ImageView(context) {
     private val density = resources.displayMetrics.density
     private var animation: AnimatorSet? = null
     private var mood = "idle"
+    private val blinkHandler = Handler(Looper.getMainLooper())
+    private var blinkAnimator: ValueAnimator? = null
+    private var blinkProgress = 0f
+    private var leftEyeX = -1f
+    private var rightEyeX = -1f
+    private var eyeY = -1f
+    private var eyeRadiusX = 0f
+    private var eyeRadiusY = 0f
+    private var eyelidColor = 0xFFD9A98F.toInt()
+    private val eyelidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val eyelidLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val blinkRunnable = object : Runnable {
+        override fun run() {
+            startBlink()
+            val delay = when (mood) {
+                "listening" -> 2600L
+                "thinking" -> 3300L
+                "speaking" -> 2100L
+                else -> 3600L
+            } + kotlin.random.Random.nextLong(0L, 1800L)
+            blinkHandler.postDelayed(this, delay)
+        }
+    }
 
     init {
         setImageResource(R.drawable.abbie_portrait)
@@ -41,14 +76,99 @@ internal class AbbieLivePortraitView(context: Context) : ImageView(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        detectEyePositions()
         restartAnimation()
+        blinkHandler.removeCallbacks(blinkRunnable)
+        blinkHandler.postDelayed(blinkRunnable, 1800L)
     }
 
     override fun onDetachedFromWindow() {
         animation?.cancel()
         animation = null
+        blinkAnimator?.cancel()
+        blinkAnimator = null
+        blinkHandler.removeCallbacksAndMessages(null)
         super.onDetachedFromWindow()
     }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        detectEyePositions()
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        if (blinkProgress <= 0f || leftEyeX < 0f || rightEyeX < 0f || eyeY < 0f) return
+        val coverHeight = eyeRadiusY * 2f * blinkProgress
+        val halfWidth = eyeRadiusX
+        for (x in floatArrayOf(leftEyeX, rightEyeX)) {
+            val rect = RectF(x - halfWidth, eyeY - coverHeight / 2f, x + halfWidth, eyeY + coverHeight / 2f)
+            eyelidPaint.color = eyelidColor
+            canvas.drawRoundRect(rect, coverHeight / 2f, coverHeight / 2f, eyelidPaint)
+            eyelidLinePaint.color = darken(eyelidColor)
+            eyelidLinePaint.strokeWidth = (0.8f * density).coerceAtLeast(1f)
+            canvas.drawLine(x - halfWidth * .72f, eyeY, x + halfWidth * .72f, eyeY, eyelidLinePaint)
+        }
+    }
+
+    private fun detectEyePositions() {
+        val bitmap = (drawable as? BitmapDrawable)?.bitmap ?: return
+        if (width <= 0 || height <= 0 || bitmap.width < 2 || bitmap.height < 2) return
+        Thread {
+            try {
+                val rgb = bitmap.copy(Bitmap.Config.RGB_565, false) ?: return@Thread
+                val faces = arrayOfNulls<FaceDetector.Face>(1)
+                val count = FaceDetector(rgb.width, rgb.height, 1).findFaces(rgb, faces)
+                val face = if (count > 0) faces[0] else null
+                if (face != null && face.confidence() >= FaceDetector.Face.CONFIDENCE_THRESHOLD) {
+                    val midpoint = PointF()
+                    face.getMidPoint(midpoint)
+                    val eyeDistance = face.eyesDistance()
+                    if (eyeDistance > 1f) {
+                        val scale = maxOf(width.toFloat() / rgb.width, height.toFloat() / rgb.height)
+                        val cropX = (rgb.width * scale - width) / 2f
+                        val cropY = (rgb.height * scale - height) / 2f
+                        val left = (midpoint.x - eyeDistance / 2f) * scale - cropX
+                        val right = (midpoint.x + eyeDistance / 2f) * scale - cropX
+                        val y = midpoint.y * scale - cropY
+                        val sampleX = midpoint.x.toInt().coerceIn(0, rgb.width - 1)
+                        val sampleY = (midpoint.y - eyeDistance * .28f).toInt().coerceIn(0, rgb.height - 1)
+                        val skin = rgb.getPixel(sampleX, sampleY)
+                        val radiusX = eyeDistance * .23f * scale
+                        val radiusY = eyeDistance * .13f * scale
+                        post {
+                            leftEyeX = left
+                            rightEyeX = right
+                            eyeY = y
+                            eyeRadiusX = radiusX
+                            eyeRadiusY = radiusY
+                            eyelidColor = skin
+                            invalidate()
+                        }
+                    }
+                }
+                rgb.recycle()
+            } catch (_: Exception) { }
+        }.start()
+    }
+
+    private fun startBlink() {
+        if (leftEyeX < 0f || rightEyeX < 0f || eyeY < 0f || blinkAnimator?.isRunning == true) return
+        blinkAnimator = ValueAnimator.ofFloat(0f, 1f, 0f).apply {
+            duration = 145L
+            addUpdateListener {
+                blinkProgress = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun darken(color: Int): Int = Color.rgb(
+        (Color.red(color) * .78f).toInt(),
+        (Color.green(color) * .78f).toInt(),
+        (Color.blue(color) * .78f).toInt()
+    )
 
     private fun restartAnimation() {
         animation?.cancel()
