@@ -6,7 +6,8 @@ import {
   articleFingerprint,
   isImportantUgandaStory,
   normalizeArticles,
-  providerRetryDelay
+  providerRetryDelay,
+  removeNewsLinks
 } from './world-news.js';
 
 test('detects Uganda current-news and trend questions', () => {
@@ -54,4 +55,16 @@ test('news provider retry delay backs off exponentially and caps at two hours', 
   assert.equal(providerRetryDelay(3), 60 * 60 * 1000);
   assert.equal(providerRetryDelay(4), 2 * 60 * 60 * 1000);
   assert.equal(providerRetryDelay(8), 2 * 60 * 60 * 1000);
+});
+
+test('news message link removal strips raw URLs and Markdown links but keeps publisher labels', () => {
+  const input = 'Read [the full report](https://example.com/story) from Reuters: https://reuters.com/story?id=1';
+  const output = removeNewsLinks(input);
+  assert.equal(output, 'Read the full report from Reuters:');
+  assert.equal(/https?:\\/\\//i.test(output), false);
+});
+
+test('news message link removal handles HTML anchors and leaves ordinary text unchanged', () => {
+  assert.equal(removeNewsLinks('Source: <a href="https://example.com">BBC News</a>'), 'Source: BBC News');
+  assert.equal(removeNewsLinks('Publisher: Daily Monitor'), 'Publisher: Daily Monitor');
 });
