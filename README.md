@@ -1,23 +1,6 @@
-# Spi_tech — WhatsApp Group AI starter v0.1
+# Spi_tech — WhatsApp AI assistant
 
-This is a **starter project**, not a finished or guaranteed 24/7 service. It connects to WhatsApp using the unofficial Baileys WhatsApp Web library.
-
-## Included in this first coding step
-
-- Group-only message handling
-- Link and simple spam detection
-- Warnings and warning counts
-- Admin-only `!warn`, `!kick`, and `!ban` commands
-- Optional automatic removal after a configurable warning threshold (OFF by default)
-- Spi_tech's adaptive personality and `!ask` command
-- Short-lived conversation context in RAM (not persisted to disk)
-- Basic emotional-cue detection to guide tone (not diagnosis or certainty)
-- Admin controls for group tone (`!tone`) and clearing learned vocabulary (`!clearstyle`)
-- Aggregate group-language learning (word counts only; raw message text is not stored)
-- Optional AI-provider adapter, left unconfigured until you choose a provider
-- HTTP health endpoint for hosting
-
-Not included yet: polls/quizzes, translation, scam-classification model, scheduled summaries, richer long-term memory, admin dashboard, appeals, and per-group settings UI. These should be added in later stages.
+SPI-Tech is an actively developed WhatsApp assistant built with Node.js, Express, and the Baileys WhatsApp Web library. The repository now includes AI conversation handling, moderation, persistent group memory and settings, owner controls, health/readiness endpoints, PostgreSQL-backed WhatsApp authentication, and an Android companion. See the feature sections below for configuration details.
 
 ## Important safety and reliability notes
 
@@ -25,7 +8,7 @@ Not included yet: polls/quizzes, translation, scam-classification model, schedul
 2. The bot must be a group admin to delete messages or remove members. Start with a test group.
 3. Automatic removal of repeat offenders is OFF by default. Test warnings first.
 4. This starter does not save raw group messages. It stores warning counts/timestamps and aggregate word frequencies. Tell group members what the assistant does and get appropriate consent.
-5. Render's free web service may sleep and its filesystem may be temporary. If `auth_info/` is lost, you may need to pair again. This is not a dependable always-on production setup.
+5. Render's free web service may sleep or restart, and no free hosting arrangement guarantees 24/7 availability. This deployment includes `/health` for process monitoring and `/ready` for WhatsApp readiness. Keep the existing PostgreSQL-backed auth and store configuration intact so restarts do not require unnecessary re-pairing. See [the reliability runbook](docs/RELIABILITY.md).
 6. Never upload `.env`, `auth_info/`, or API keys to GitHub.
 
 ## Run locally
@@ -43,10 +26,11 @@ Scan the QR shown in the logs using WhatsApp > Linked devices. On a phone-only w
 ## Pairing and deployment
 
 - Set `PAIRING_NUMBER` only if you later enable a pairing-code flow; QR pairing is the current default in this starter.
-- Push the project to a **private** GitHub repository.
-- Create a Render Web Service from that repository.
-- Set the environment variables from `.env.example` in Render.
-- Do not expect the free service to preserve the WhatsApp session across restarts without persistent storage.
+- The existing deployment uses Render with `/health` as its process health-check path; retain this setting.
+- Configure UptimeRobot to monitor the deployed `/health` URL. Optionally add `/ready` as a separate WhatsApp-connection monitor.
+- Keep the existing PostgreSQL `DATABASE_URL` and WhatsApp auth table available. Do not delete authentication rows as a routine restart/recovery step.
+- Keep all credentials in Render environment settings, never in GitHub source files.
+- Read [the reliability runbook](docs/RELIABILITY.md) before changing hosting, health checks, or authentication storage.
 
 ## Commands
 
