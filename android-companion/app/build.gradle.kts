@@ -9,6 +9,18 @@ dependencies {
     implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.documentfile:documentfile:1.0.1")
 }
+val releaseStoreBase64 = System.getenv("KEYSTORE_BASE64").orEmpty()
+val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD").orEmpty()
+val releaseKeyAlias = System.getenv("KEY_ALIAS").orEmpty()
+val releaseKeyPassword = System.getenv("KEY_PASSWORD").orEmpty().ifBlank { releaseStorePassword }
+val releaseSigningReady = releaseStoreBase64.isNotBlank() && releaseStorePassword.isNotBlank() &&
+    releaseKeyAlias.isNotBlank() && releaseKeyPassword.isNotBlank()
+val releaseStoreFile = layout.buildDirectory.file("secure/abbie-release.jks").get().asFile
+if (releaseSigningReady && !releaseStoreFile.exists()) {
+    releaseStoreFile.parentFile.mkdirs()
+    releaseStoreFile.writeBytes(java.util.Base64.getDecoder().decode(releaseStoreBase64))
+}
+
 android {
     namespace = "com.spitech.abbie"
     compileSdk = 35
@@ -20,8 +32,19 @@ android {
         versionName = "0.4.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
+    signingConfigs {
+        if (releaseSigningReady) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseSigningReady) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
