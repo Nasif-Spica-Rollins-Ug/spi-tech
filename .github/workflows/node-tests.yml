@@ -12,12 +12,28 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --throw-deprecation
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [20, 22]
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: ${{ matrix.node-version }}
+          package-manager-cache: false
+      - name: Activate pinned Yarn
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
       - name: Install dependencies
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: yarn install --frozen-lockfile --non-interactive --no-progress
+      - name: Audit dependencies
+        run: yarn audit --level high
       - name: Run tests
-        run: npm test
+        run: yarn test

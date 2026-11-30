@@ -5,7 +5,8 @@ import {
   shouldSearchLiveNews,
   articleFingerprint,
   isImportantUgandaStory,
-  normalizeArticles
+  normalizeArticles,
+  providerRetryDelay
 } from './world-news.js';
 
 test('detects Uganda current-news and trend questions', () => {
@@ -45,4 +46,12 @@ test('parses compact GDELT timestamps as real dates', () => {
   ], 10, now);
   assert.equal(articles.length, 1);
   assert.equal(articles[0].date, '2026-11-26T11:00:00.000Z');
+});
+
+test('news provider retry delay backs off exponentially and caps at two hours', () => {
+  assert.equal(providerRetryDelay(1), 15 * 60 * 1000);
+  assert.equal(providerRetryDelay(2), 30 * 60 * 1000);
+  assert.equal(providerRetryDelay(3), 60 * 60 * 1000);
+  assert.equal(providerRetryDelay(4), 2 * 60 * 60 * 1000);
+  assert.equal(providerRetryDelay(8), 2 * 60 * 60 * 1000);
 });

@@ -5,7 +5,33 @@ const GOOGLE_NEWS_RSS = 'https://news.google.com/rss/search';
 const REQUEST_GAP_MS = 5000;
 const CACHE_TTL_MS = 3 * 60 * 1000;
 const cache = new Map();
+const providerFailures = new Map();
+const PROVIDER_RETRY_BASE_MS = 15 * 60 * 1000;
+const PROVIDER_RETRY_MAX_MS = 2 * 60 * 60 * 1000;
 let lastRequestAt = 0;
+
+export function providerRetryDelay(failureCount) {
+  const count = Math.max(1, Math.floor(Number(failureCount) || 1));
+  return Math.min(PROVIDER_RETRY_MAX_MS, PROVIDER_RETRY_BASE_MS * (2 ** (count - 1)));
+}
+
+async function runNewsProvider(provider) {
+  const previous = providerFailures.get(provider.name);
+  const now = Date.now();
+  if (previous && previous.retryAt > now) {
+    return { status: 'cooldown', retryInMs: previous.retryAt - now, failures: previous.failures };
+  }
+  try {
+    const value = await provider.run();
+    providerFailures.delete(provider.name);
+    return { status: 'fulfilled', value };
+  } catch (reason) {
+    const failures = (previous?.failures || 0) + 1;
+    const retryInMs = providerRetryDelay(failures);
+    providerFailures.set(provider.name, { failures, retryAt: Date.now() + retryInMs });
+    return { status: 'rejected', reason, retryInMs, failures };
+  }
+}
 
 const FOOTBALL_COMPETITION_TERMS = /\b(?:football|soccer|uefa|fifa|premier league|champions league|europa league|conference league|la liga|bundesliga|serie a|ligue 1|fa cup|carabao cup|efl cup|afcon|caf champions league|club world cup)\b/i;
 const FOOTBALL_CLUB_TERMS = /\b(?:ajax|dinamo zagreb|bayer leverkusen|leverkusen|thun|arsenal|chelsea|liverpool|manchester city|manchester united|man city|man utd|barcelona|real madrid|bayern munich|bayern|borussia dortmund|dortmund|paris saint germain|\bpsg\b|juventus|inter milan|ac milan|napoli|roma|tottenham|newcastle united|atletico madrid|benfica|porto|sporting lisbon|celtic|rangers|galatasaray|fenerbahce|besiktas|rb leipzig|eintracht frankfurt|atalanta|fiorentina|sevilla|valencia|villarreal|monaco|marseille|lyon|psv|feyenoord|club brugge|anderlecht|young boys|basel|red bull salzburg|shakhtar donetsk|dynamo kyiv|dinamo kiev)\b/i;
@@ -145,14 +171,16 @@ function extractArticleText(html) {
   return paragraphs.join('\n').slice(0, 9000);
 }
 
-async function enrichArticle(item) {
+async function enrichArticle(item, failures) {
   if (item.description && item.description.length > 300) return item;
   try {
     const { text: html, url } = await fetchText(item.url, 10000);
     const body = extractArticleText(html);
     return { ...item, url, description: body || item.description || '' };
   } catch (error) {
-    console.warn('Spi_tech could not read article body:', item.source, error.message);
+    const status = String(error.message || '').match(/HTTP (\d{3})/)?.[1] || error.name || 'Unknown';
+    failures.push({ source: item.source, status });
+    // Article text is optional. Keep the validated headline and publisher link.
     return item;
   }
 }
@@ -177,27 +205,51 @@ export async function getUgandaNews({ timespan = '24h', limit = 8, enrich = true
     { name: 'GDELT', run: () => fetchGdelt('Uganda', timespan, Math.min(20, limit * 2)) },
     { name: 'Google News RSS', run: () => fetchGoogleNews('Uganda', Math.min(20, limit * 2)) }
   ];
-  const settled = await Promise.allSettled(providers.map((provider) => provider.run()));
+  const results = await Promise.all(providers.map(runNewsProvider));
   const combined = [];
-  settled.forEach((result, index) => {
+  const failures = [];
+  const cooldowns = [];
+  results.forEach((result, index) => {
     const provider = providers[index].name;
-    if (result.status === 'rejected') {
-      const reason = result.reason;
-      console.warn('Spi_tech news provider failed:', {
-        provider,
-        error: reason?.name || 'Error',
-        message: String(reason?.message || reason || 'Unknown error').slice(0, 240)
-      });
+    if (result.status === 'fulfilled') {
+      console.info('Spi_tech news provider result:', { provider, articleCount: result.value.length });
+      combined.push(...result.value);
       return;
     }
-    console.info('Spi_tech news provider result:', { provider, articleCount: result.value.length });
-    combined.push(...result.value);
+    if (result.status === 'rejected') {
+      failures.push({
+        provider,
+        failureType: result.reason?.name || 'Error',
+        detail: String(result.reason?.message || result.reason || 'Unknown failure').slice(0, 240),
+        retryInMs: result.retryInMs
+      });
+    } else if (result.status === 'cooldown') {
+      cooldowns.push({ provider, retryInMs: result.retryInMs, failures: result.failures });
+    }
   });
-  if (!combined.length) throw new Error('Uganda news sources are temporarily unavailable.');
+  if (!combined.length) {
+    const details = [...failures, ...cooldowns].map((item) => {
+      const reason = item.detail || `cooldown; retry in ${Math.ceil(item.retryInMs / 1000)} seconds`;
+      return `${item.provider}: ${reason}`;
+    }).join('; ');
+    throw new Error(`Uganda news sources are temporarily unavailable. ${details}`);
+  }
+  // A provider outage is degraded-but-handled when another source supplied
+  // usable articles. Record it as information and back off before retrying.
+  failures.forEach((failure) => console.info('Spi_tech news provider temporarily unavailable; fallback source used:', failure));
   const articles = normalizeArticles(combined, limit);
   console.info('Spi_tech fresh news articles after validation:', { articleCount: articles.length, received: combined.length });
   if (!enrich) return articles;
-  return Promise.all(articles.map(enrichArticle));
+  const enrichmentFailures = [];
+  const enriched = await Promise.all(articles.map((item) => enrichArticle(item, enrichmentFailures)));
+  if (enrichmentFailures.length) {
+    console.info('Spi_tech retained publisher headlines where article text was unavailable:', {
+      count: enrichmentFailures.length,
+      sources: [...new Set(enrichmentFailures.map((item) => item.source))],
+      statuses: [...new Set(enrichmentFailures.map((item) => item.status))]
+    });
+  }
+  return enriched;
 }
 
 export async function getLiveNewsContext(userText) {

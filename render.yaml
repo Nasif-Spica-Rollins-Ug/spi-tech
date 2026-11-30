@@ -3,9 +3,9 @@ services:
     name: whatsapp-group-ai
     runtime: node
     plan: free
-    buildCommand: npm install
+    buildCommand: yarn install --frozen-lockfile && yarn audit --level high
     startCommand: npm start
     healthCheckPath: /health
     envVars:
       - key: NODE_VERSION
-        value: 20
+        value: 22.23.5

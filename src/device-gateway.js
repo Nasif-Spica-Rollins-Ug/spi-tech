@@ -6,7 +6,7 @@ import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
 let pool = null;
 let tablesReady = null;
 const startAttempts = new Map();
-const usedNonces = new Map();
+let lastNonceCleanupAt = 0;
 const assistantChatLastRequest = new Map();
 
 function database() {
@@ -66,6 +66,14 @@ async function ensureTables(db) {
         )
       `);
 
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS public.spi_tech_device_nonces (
+          device_id text NOT NULL REFERENCES public.spi_tech_android_devices(id) ON DELETE CASCADE,
+          nonce text NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (device_id, nonce)
+        )
+      `);
       await db.query(`
         CREATE TABLE IF NOT EXISTS public.spi_tech_device_commands (
           id text PRIMARY KEY,
@@ -302,9 +310,6 @@ async function authenticateDeviceRequest(req, method, path, body) {
     return { ok: false, status: 401, error: 'Invalid device authentication.' };
   }
   if (Math.abs(Date.now() - Number(timestamp)) > 60000) return { ok: false, status: 401, error: 'Device request expired.' };
-  for (const [key, time] of usedNonces) if (Date.now() - time > 120000) usedNonces.delete(key);
-  const nonceKey = deviceId + ':' + nonce;
-  if (usedNonces.has(nonceKey)) return { ok: false, status: 409, error: 'Device request already used.' };
   const db = database();
   await ensureTables(db);
   const found = await db.query('SELECT public_key_pem FROM public.spi_tech_android_devices WHERE id = $1 AND revoked_at IS NULL', [deviceId]);
@@ -313,7 +318,25 @@ async function authenticateDeviceRequest(req, method, path, body) {
   let valid = false;
   try { valid = verify('sha256', Buffer.from(canonical), found.rows[0].public_key_pem, Buffer.from(signature, 'base64')); } catch {}
   if (!valid) return { ok: false, status: 401, error: 'Device signature is invalid.' };
-  usedNonces.set(nonceKey, Date.now());
+
+  // Persist nonce consumption in PostgreSQL so replay protection survives a
+  // Render restart and remains atomic if requests overlap.
+  const claimed = await db.query(
+    'INSERT INTO public.spi_tech_device_nonces (device_id, nonce) VALUES ($1, $2) ON CONFLICT (device_id, nonce) DO NOTHING RETURNING nonce',
+    [deviceId, nonce]
+  );
+  if (!claimed.rowCount) return { ok: false, status: 409, error: 'Device request already used.' };
+
+  // Bound nonce-table growth without adding a delete query to every request.
+  if (Date.now() - lastNonceCleanupAt > 60 * 1000) {
+    lastNonceCleanupAt = Date.now();
+    try {
+      await db.query("DELETE FROM public.spi_tech_device_nonces WHERE created_at < now() - interval '2 minutes'");
+    } catch (error) {
+      // Cleanup is maintenance only; the unique nonce claim remains enforced.
+      console.warn('Device nonce cleanup failed:', error.message);
+    }
+  }
   return { ok: true, deviceId };
 }
 

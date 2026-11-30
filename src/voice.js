@@ -18,7 +18,7 @@ const AZURE_SPEECH_LOCALE = 'en-KE';
 let cachedVoiceId = process.env.GEMINI_TTS_VOICE_ID || null;
 let voiceCreationPromise = null;
 
-export async function synthesizeWithFallback({ gemini, azure }) {
+export async function synthesizeWithFallback({ gemini, azure, logger = console }) {
   const errors = [];
 
   if (typeof gemini === 'function') {
@@ -27,7 +27,7 @@ export async function synthesizeWithFallback({ gemini, azure }) {
     } catch {
       errors.push('Gemini');
       if (typeof azure === 'function') {
-        console.warn('Spi_tech Gemini voice generation failed; trying the Azure Speech backup.');
+        logger.info('Spi_tech Gemini voice generation failed; using the Azure Speech backup.');
       }
     }
   }
