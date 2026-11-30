@@ -25,7 +25,7 @@ class MusicPlaybackService : MediaSessionService() {
             repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
             setWakeMode(C.WAKE_MODE_LOCAL)
         }
-        MusicEffects.attach(sessionId)
+        MusicEffects.attach(sessionId, this)
         mediaSession = MediaSession.Builder(this, player).build()
     }
 
