@@ -33,6 +33,7 @@ internal class AbbieLivePortraitView(context: Context) : ImageView(context) {
     private var eyeRadiusX = 0f
     private var eyeRadiusY = 0f
     private var eyelidColor = 0xFFD9A98F.toInt()
+    private val eyelidRect = RectF()
     private val eyelidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val eyelidLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -102,9 +103,9 @@ internal class AbbieLivePortraitView(context: Context) : ImageView(context) {
         val coverHeight = eyeRadiusY * 2f * blinkProgress
         val halfWidth = eyeRadiusX
         for (x in floatArrayOf(leftEyeX, rightEyeX)) {
-            val rect = RectF(x - halfWidth, eyeY - coverHeight / 2f, x + halfWidth, eyeY + coverHeight / 2f)
+            eyelidRect.set(x - halfWidth, eyeY - coverHeight / 2f, x + halfWidth, eyeY + coverHeight / 2f)
             eyelidPaint.color = eyelidColor
-            canvas.drawRoundRect(rect, coverHeight / 2f, coverHeight / 2f, eyelidPaint)
+            canvas.drawRoundRect(eyelidRect, coverHeight / 2f, coverHeight / 2f, eyelidPaint)
             eyelidLinePaint.color = darken(eyelidColor)
             eyelidLinePaint.strokeWidth = (0.8f * density).coerceAtLeast(1f)
             canvas.drawLine(x - halfWidth * .72f, eyeY, x + halfWidth * .72f, eyeY, eyelidLinePaint)
