@@ -106,6 +106,26 @@ function allowStart(ip) {
 }
 
 export function registerDeviceGateway(app) {
+  app.get('/api/device/app-update/latest', async (req, res) => {
+    try {
+      const auth = await authenticateDeviceRequest(req, 'GET', '/api/device/app-update/latest', '');
+      if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+      const version = String(process.env.ABBIE_UPDATE_VERSION || '').trim().slice(0, 40);
+      const versionCode = Number.parseInt(process.env.ABBIE_UPDATE_VERSION_CODE || '0', 10);
+      const downloadUrl = String(process.env.ABBIE_UPDATE_APK_URL || '').trim();
+      const sha256 = String(process.env.ABBIE_UPDATE_SHA256 || '').trim().toLowerCase();
+      const notes = String(process.env.ABBIE_UPDATE_NOTES || '').trim().slice(0, 3000);
+      if (!version || !Number.isSafeInteger(versionCode) || versionCode < 1 ||
+          !downloadUrl.startsWith('https://') || !/^[a-f0-9]{64}$/.test(sha256)) {
+        return res.status(404).json({ error: 'No verified Abbie update is currently published.' });
+      }
+      return res.json({ version, versionCode, downloadUrl, sha256, notes });
+    } catch (error) {
+      console.error('Abbie update manifest failed:', error.message);
+      return res.status(503).json({ error: 'Abbie update service is temporarily unavailable.' });
+    }
+  });
+
   app.post('/api/device/pair/start', async (req, res) => {
     try {
       if (!allowStart(req.ip)) return res.status(429).json({ error: 'Too many pairing attempts. Try again later.' });
