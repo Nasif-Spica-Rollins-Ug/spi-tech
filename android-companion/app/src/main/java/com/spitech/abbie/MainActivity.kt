@@ -1025,6 +1025,16 @@ class MainActivity : Activity() {
                 overlayStatus.text = "Three-hand aura dashboard requested."
             }
         }
+        val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
+        settingSwitch(overlayCard, "Battery indicator hand", "Show or hide the battery hand independently.", auraPrefs.getBoolean("show_battery_hand", true)) { enabled ->
+            auraPrefs.edit().putBoolean("show_battery_hand", enabled).apply()
+        }
+        settingSwitch(overlayCard, "Mobile data indicator hand", "Show or hide the mobile-data hand independently.", auraPrefs.getBoolean("show_data_hand", true)) { enabled ->
+            auraPrefs.edit().putBoolean("show_data_hand", enabled).apply()
+        }
+        settingSwitch(overlayCard, "Cellular signal indicator hand", "Show or hide the signal hand independently.", auraPrefs.getBoolean("show_signal_hand", true)) { enabled ->
+            auraPrefs.edit().putBoolean("show_signal_hand", enabled).apply()
+        }
         sectionButton(overlayCard, "Small · 92 dp") { setFloatingAuraSize(0, overlayStatus) }
         sectionButton(overlayCard, "Medium · 112 dp") { setFloatingAuraSize(1, overlayStatus) }
         sectionButton(overlayCard, "Large · 132 dp") { setFloatingAuraSize(2, overlayStatus) }
