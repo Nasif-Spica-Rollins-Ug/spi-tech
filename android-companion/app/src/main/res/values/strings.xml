@@ -14,37 +14,22 @@
     <string name="abbie_ui_1094af25" formatted="false">Phone finder is ringing.</string>
     <string name="abbie_ui_702adcbc" formatted="false">Phone-finder alarm stopped.</string>
     <string name="abbie_ui_fbcc4f05" formatted="false">NOW PLAYING</string>
-    <string name="abbie_ui_a0d11cdf" formatted="false">No active track</string>
-    <string name="abbie_ui_647cf211" formatted="false">Connect a music player to see its track here.</string>
-    <string name="abbie_ui_e8740068" formatted="false">Music controls use Android’s active media session.</string>
-    <string name="abbie_ui_cadfe506" formatted="false">Lyrics appear here only when the active music app shares them through its media session.</string>
-    <string name="abbie_ui_a3cd5759" formatted="false">Open a music player and start a song.</string>
-    <string name="abbie_ui_c1d7013f" formatted="false">Enable Abbie’s Notification Access to connect to media sessions.</string>
+<string name="abbie_ui_c1d7013f" formatted="false">Enable Abbie’s Notification Access to connect to media sessions.</string>
     <string name="abbie_ui_41e3d2ca" formatted="false">No active media session.</string>
-    <string name="abbie_ui_fb943d5a" formatted="false">Unknown track</string>
-    <string name="abbie_ui_4dee67f4" formatted="false">Unknown artist</string>
+<string name="abbie_ui_4dee67f4" formatted="false">Unknown artist</string>
     <string name="abbie_ui_d5e1d215" formatted="false">PLAYING</string>
     <string name="abbie_ui_81ce496d" formatted="false">PAUSED / READY</string>
-    <string name="abbie_ui_fc644cd1" formatted="false">android.media.metadata.LYRICS</string>
-    <string name="abbie_ui_f0ce2047" formatted="false">Grant Abbie Notification Access to read active media sessions.</string>
+<string name="abbie_ui_f0ce2047" formatted="false">Grant Abbie Notification Access to read active media sessions.</string>
     <string name="abbie_ui_e3e45123" formatted="false">unknown error</string>
-    <string name="abbie_ui_3ead8dcf" formatted="false">Previous track requested.</string>
-    <string name="abbie_ui_a037c919" formatted="false">No active media session. Open a music player first.</string>
-    <string name="abbie_ui_ef51f2a5" formatted="false">Pause requested.</string>
+<string name="abbie_ui_ef51f2a5" formatted="false">Pause requested.</string>
     <string name="abbie_ui_54855783" formatted="false">Play requested.</string>
-    <string name="abbie_ui_7b48a50f" formatted="false">Next track requested.</string>
-    <string name="abbie_ui_84a31cad" formatted="false">No music app could be opened.</string>
-    <string name="abbie_ui_cfbb0031" formatted="false">The current player has not supplied lyrics.</string>
-    <string name="abbie_ui_4759b5f4" formatted="false">Data management</string>
+<string name="abbie_ui_4759b5f4" formatted="false">Data management</string>
     <string name="abbie_ui_eeff2be3" formatted="false">Monitor your mobile and Wi-Fi data</string>
     <string name="abbie_ui_4f68fb68" formatted="false">TOTAL DATA USED</string>
     <string name="abbie_ui_64b2a9f" formatted="false">Select a period</string>
-    <string name="abbie_ui_428ade0a" formatted="false">Choose 24 hours, 7 days or 30 days below to view usage.</string>
-    <string name="abbie_ui_6377aada" formatted="false">Choose a period to see which apps use the most data.</string>
+<string name="abbie_ui_6377aada" formatted="false">Choose a period to see which apps use the most data.</string>
     <string name="abbie_ui_1c6c9890" formatted="false">muted</string>
-    <string name="abbie_ui_841bba19" formatted="false">Usage Access is not enabled. Tap the button below, enable Abbie in Android settings, then return and choose a period.</string>
-    <string name="abbie_ui_64945ba8" formatted="false">Loading network usage…</string>
-    <string name="abbie_ui_5a7035b1" formatted="false">Android could not return network statistics for this period.</string>
+<string name="abbie_ui_5a7035b1" formatted="false">Android could not return network statistics for this period.</string>
     <string name="abbie_ui_2f859992" formatted="false">Bluetooth is not supported.</string>
     <string name="abbie_ui_80422de8" formatted="false">Nearby devices permission is needed to list paired Bluetooth devices.</string>
     <string name="abbie_ui_a90178d8" formatted="false">Bluetooth is off.</string>
@@ -108,20 +93,16 @@
     <string name="abbie_ui_968ec13a" formatted="false">Muted.</string>
     <string name="abbie_ui_a4c8c858" formatted="false">Sound restored.</string>
     <string name="abbie_ui_cdabf1e2" formatted="false">Opening settings.</string>
-    <string name="abbie_ui_9ae353fe" formatted="false">Opening music.</string>
-    <string name="abbie_ui_61cdd982" formatted="false">Opening Android’s internet controls. You may need to confirm Wi-Fi there.</string>
+<string name="abbie_ui_61cdd982" formatted="false">Opening Android’s internet controls. You may need to confirm Wi-Fi there.</string>
     <string name="abbie_ui_80af82b3" formatted="false">Android is asking you to confirm Bluetooth.</string>
     <string name="abbie_ui_5ab0976d" formatted="false">Android’s Bluetooth settings are open. Turn Bluetooth off there.</string>
     <string name="abbie_ui_2805930e" formatted="false">Opening mobile network settings. Android controls the data switch.</string>
     <string name="abbie_ui_e4b90b87" formatted="false">Phone finder is ringing this phone.</string>
     <string name="abbie_ui_57f51930" formatted="false">One moment, I’m still answering your last message.</string>
     <string name="abbie_ui_fa41d121" formatted="false">Thinking…</string>
-    <string name="abbie_ui_43bad884" formatted="false">Opening your player and trying to resume its last track…</string>
-    <string name="abbie_ui_a8235328" formatted="false">No active music session. Start a track in your player and enable Abbie’s notification access.</string>
-    <string name="abbie_ui_d99ba82a" formatted="false">repeat</string>
+<string name="abbie_ui_d99ba82a" formatted="false">repeat</string>
     <string name="abbie_ui_b206af3e" formatted="false">Repeat-all request sent. The player must support this media command.</string>
-    <string name="abbie_ui_b37aa858" formatted="false">Enable Abbie in Android Notification Access settings to control music.</string>
-    <string name="abbie_ui_5c44460f" formatted="false">the player may not support this command</string>
+<string name="abbie_ui_5c44460f" formatted="false">the player may not support this command</string>
     <string name="abbie_ui_e490ee3e" formatted="false">Preparing secure pairing…</string>
     <string name="abbie_ui_32f959e4" formatted="false">Pairing code expired. Tap Pair this phone to generate a new code.</string>
     <string name="abbie_ui_f25d6ee3" formatted="false">Still waiting. Keep the app open and confirm the code in your owner WhatsApp chat.</string>
@@ -133,27 +114,17 @@
     <string name="abbie_ui_bde64e3e" formatted="false">text</string>
     <string name="abbie_ui_64f3831d" formatted="false">futuristic</string>
     <string name="abbie_ui_ecad54a" formatted="false">Playback service connected.</string>
-    <string name="abbie_ui_27b2b2fd" formatted="false">Scanning music…</string>
-    <string name="abbie_ui_1485540a" formatted="false">storage access error</string>
+<string name="abbie_ui_1485540a" formatted="false">storage access error</string>
     <string name="abbie_ui_3f3f186d" formatted="false">›</string>
     <string name="abbie_ui_b3365d09" formatted="false">▶</string>
     <string name="abbie_ui_13f6a3e3" formatted="false">Playback is still connecting. Try again.</string>
-    <string name="abbie_ui_cdc3c220" formatted="false">Choose a song</string>
-    <string name="abbie_ui_7661b205" formatted="false">Your music will appear below</string>
-    <string name="abbie_ui_28948630" formatted="false">No offline copy for this track yet.</string>
-    <string name="abbie_ui_1bcf29d8" formatted="false">source</string>
-    <string name="abbie_ui_fca8b77c" formatted="false">Saved lyrics could not be opened.</string>
-    <string name="abbie_ui_7149c5" formatted="false">Searching LRCLIB, then Lyrics.ovh…</string>
-    <string name="abbie_ui_5059b31f" formatted="false">No match found. Try checking the song title and artist, or search the web for another source.</string>
-    <string name="abbie_ui_b4156a43" formatted="false">📁  </string>
+<string name="abbie_ui_1bcf29d8" formatted="false">source</string>
+<string name="abbie_ui_b4156a43" formatted="false">📁  </string>
     <string name="abbie_ui_ccaa267a" formatted="false">♫  </string>
     <string name="abbie_ui_2b7495ff" formatted="false">Unnamed</string>
-    <string name="abbie_ui_da7553ba" formatted="false">Music access not granted. You can still choose a folder manually.</string>
-    <string name="abbie_battery_details">Battery level    %1$s\nTemperature     %2$s\nBattery health   %3$s\nCharging state   %4$s\nVoltage          %5$s\nCharge power     %6$s\nThermal status   %7$s</string>
-    <string name="abbie_usage_summary">%1$s\n\nTotal used     %2$s\nMobile data    %3$s\nWi-Fi data      %4$s</string>
-    <string name="abbie_app_rank">%1$d. %2$s</string>
-    <string name="abbie_app_network_usage">Mobile %1$s   ·   Wi-Fi %2$s</string>
-    <string name="abbie_bluetooth_device">%1$s\n    Address: %2$s\n    Paired · Android 10 does not expose battery percentage for most accessories</string>
+<string name="abbie_battery_details">Battery level    %1$s\nTemperature     %2$s\nBattery health   %3$s\nCharging state   %4$s\nVoltage          %5$s\nCharge power     %6$s\nThermal status   %7$s</string>
+<string name="abbie_app_rank">%1$d. %2$s</string>
+<string name="abbie_bluetooth_device">%1$s\n    Address: %2$s\n    Paired · Android 10 does not expose battery percentage for most accessories</string>
     <string name="abbie_bluetooth_profile">%1$s\n    %2$s\n    Profile: %3$s\n    Battery: not reported by Android</string>
     <string name="abbie_bluetooth_found_device">%1$s\n    %2$s\n    Type: %3$s\n    Bond: %4$s\n    Battery: %5$s</string>
     <string name="abbie_update_available">Update available: version %1$s (installed version %2$s).</string>
@@ -162,17 +133,11 @@
     <string name="abbie_update_failed">Update check failed: %1$s.</string>
     <string name="abbie_update_downloading">Downloading and verifying version %1$s…</string>
     <string name="abbie_capability_header">%1$s · %2$s</string>
-    <string name="abbie_music_preview_artist">%1$s by %2$s</string>
-    <string name="abbie_music_command_sent">Music command sent: %1$s</string>
-    <string name="abbie_music_control_error">Music control unavailable: %1$s</string>
-    <string name="abbie_phone_status_connection">Phone status connection: %1$s</string>
+<string name="abbie_phone_status_connection">Phone status connection: %1$s</string>
     <string name="abbie_live_network_status">%1$s\n\n↓ DOWNLOAD   %2$s\n↑ UPLOAD       %3$s\n\nLIVE · refreshes every second</string>
     <string name="abbie_time_position">%1$s / %2$s</string>
     <string name="abbie_playback_connection_failed">Playback connection failed: %1$s</string>
-    <string name="abbie_music_scan_failed">Music scan failed: %1$s</string>
-    <string name="abbie_track_artist_duration">%1$s · %2$s</string>
-    <string name="abbie_lyrics_saved">✓ Saved offline · %1$s\n\n%2$s</string>
-    <string name="abbie_preset_selected">Selected %1$s sound profile.</string>
+<string name="abbie_preset_selected">Selected %1$s sound profile.</string>
     <string name="abbie_folder_entry">%1$s%2$s</string>
     <string name="abbie_save_credential_error">Could not save unlock credential: %1$s</string>
     <string name="abbie_voice_start_error">Android could not start hands-free listening: %1$s</string>
@@ -181,8 +146,7 @@
     <string name="abbie_phone_paired">Phone pairing: paired (%1$s)</string>
     <string name="abbie_pairing_code">Pairing code: %1$s\nSend this from your owner WhatsApp chat:\n!pair-device %1$s\nWaiting for confirmation…</string>
     <string name="abbie_pairing_failed">Pairing failed: %1$s</string>
-    <string name="abbie_music_session_error">Music session unavailable: %1$s</string>
-    <string name="abbie_battery_unknown">Unknown</string>
+<string name="abbie_battery_unknown">Unknown</string>
     <string name="abbie_network_unknown">Not reported</string>
     <string name="abbie_percent_value">%1$d%%</string>
     <string name="abbie_temperature_value">%1$.1f °C</string>
@@ -206,9 +170,7 @@
     <string name="abbie_phone_finder_error">Could not start the phone finder: %1$s</string>
     <string name="abbie_phone_paired_successfully">Phone successfully paired. Device ID: %1$s</string>
     <string name="abbie_slider_value">%1$s · %2$d%%</string>
-    <string name="abbie_music_playlist_label">♫  %1$s</string>
-    <string name="abbie_music_playlist_heading">PLAYLIST · %1$s  ·  long-press a song to remove it</string>
-    <string name="abbie_server_unavailable">Spi_tech status unavailable: %1$s</string>
+<string name="abbie_server_unavailable">Spi_tech status unavailable: %1$s</string>
     <string name="abbie_lock_status">%1$s\nAccessibility: %2$s\n%3$s</string>
     <string name="abbie_permission_status">%1$s: %2$s</string>
     <string name="abbie_permission_location">Location</string>
@@ -225,16 +187,4 @@
     <string name="abbie_device_restriction" formatted="false">device restriction</string>
     <string name="abbie_network_security_error" formatted="false">network or security error</string>
     <string name="abbie_speech_service_error" formatted="false">Android speech service error</string>
-    <plurals name="abbie_tracks_found">
-        <item quantity="one">Found %1$d track.</item>
-        <item quantity="other">Found %1$d tracks.</item>
-    </plurals>
-    <plurals name="abbie_music_song_count">
-        <item quantity="one">%1$d track</item>
-        <item quantity="other">%1$d tracks</item>
-    </plurals>
-    <plurals name="abbie_music_saved_track_count">
-        <item quantity="one">%1$d saved track</item>
-        <item quantity="other">%1$d saved tracks</item>
-    </plurals>
 </resources>
