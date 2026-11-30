@@ -16,6 +16,8 @@ let serverB;
 let moduleB;
 let deviceId;
 let requestId;
+let baseUrlA;
+let baseUrlB;
 
 async function listen(moduleRef) {
   const app = express();
@@ -48,8 +50,8 @@ async function poll(baseUrl, headers) {
 }
 
 try {
-  ({ server: serverA, baseUrl: varBaseA } = await listen(moduleA));
-  const pairingResponse = await fetch(`${varBaseA}/api/device/pair/start`, {
+  ({ server: serverA, baseUrl: baseUrlA } = await listen(moduleA));
+  const pairingResponse = await fetch(`${baseUrlA}/api/device/pair/start`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ publicKey: publicKeyEncoded, deviceName: 'CI replay test device' })
@@ -74,8 +76,8 @@ try {
   await moduleA.closeDeviceGateway();
 
   moduleB = await import('../src/device-gateway.js?instance=device-b');
-  ({ server: serverB, baseUrl: varBaseB } = await listen(moduleB));
-  const afterRestart = await poll(varBaseB, replayHeaders);
+  ({ server: serverB, baseUrl: baseUrlB } = await listen(moduleB));
+  const afterRestart = await poll(baseUrlB, replayHeaders);
   assert.equal(afterRestart.status, 409, 'the replay record must survive a process restart');
 
   const freshNonce = randomBytes(16).toString('hex');
