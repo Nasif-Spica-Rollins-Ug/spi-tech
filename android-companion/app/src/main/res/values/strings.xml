@@ -150,19 +150,5 @@
     <string name="abbie_network_security_error" formatted="false">network or security error</string>
     <string name="abbie_speech_service_error" formatted="false">Android speech service error</string>
 
-    <string name="abbie_files_title">Files</string>
-    <string name="abbie_files_description">Browse folders you choose and open documents with compatible apps.</string>
-    <string name="abbie_files_choose_folder">Choose a folder</string>
-    <string name="abbie_files_choose_prompt">Choose a folder to begin browsing.</string>
-    <string name="abbie_files_folder_picker_error">Android could not open the folder picker.</string>
-    <string name="abbie_files_persist_error">Folder access could not be saved. Please choose the folder again.</string>
-    <string name="abbie_files_invalid_folder">Android did not return a readable folder.</string>
-    <string name="abbie_files_selected_folder">Selected folder</string>
-    <string name="abbie_files_access_denied">Android denied access to this folder.</string>
-    <string name="abbie_files_read_error">This folder could not be read.</string>
-    <string name="abbie_files_parent_folder">↑  Parent folder</string>
-    <string name="abbie_files_empty_folder">This folder is empty or contains no items Abbie can display.</string>
-    <string name="abbie_files_unnamed_item">Unnamed item</string>
-    <string name="abbie_files_open_error">No installed app can open this file.</string>
 
 </resources>
