@@ -2179,7 +2179,7 @@ class MainActivity : Activity() {
                 phoneVibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 350), 0))
             }
         } catch (error: Exception) {
-            voiceStatus.text = getString(R.string.abbie_phone_finder_error, error.message ?: getString(R.string.abbie_ui_f80c48a8))
+            voiceStatus.text = getString(R.string.abbie_phone_finder_error, error.message ?: getString(R.string.abbie_device_restriction))
         }
     }
 
@@ -2287,7 +2287,7 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 pairingInProgress = false
                 mainHandler.post {
-                    pairingStatus.text = getString(R.string.abbie_pairing_failed, error.message ?: getString(R.string.abbie_ui_f80c48a8))
+                    pairingStatus.text = getString(R.string.abbie_pairing_failed, error.message ?: getString(R.string.abbie_network_security_error))
                     pairButton.isEnabled = true
                 }
             }
