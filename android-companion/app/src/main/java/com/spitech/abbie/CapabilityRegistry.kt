@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import android.text.TextUtils
@@ -48,9 +47,9 @@ object CapabilityRegistry {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         @Suppress("DEPRECATION")
         val usageAllowed = appOps.checkOpNoThrow("android:get_usage_stats", Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
-        val overlayAllowed = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(context)
-        val batteryExempt = Build.VERSION.SDK_INT < 23 ||
-            (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(context.packageName)
+        val overlayAllowed = Settings.canDrawOverlays(context)
+        val batteryExempt = (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+            .isIgnoringBatteryOptimizations(context.packageName)
 
         return listOf(
             runtime("microphone", "Microphone", "Voice input and hands-free listening. Android will show microphone use.", Manifest.permission.RECORD_AUDIO),
@@ -61,7 +60,7 @@ object CapabilityRegistry {
             special("accessibility", "Accessibility", "Optional: enables Abbie's explicitly requested lock-screen workflow. It does not bypass your PIN, password or biometrics.", accessibilityAccess, "Open settings", Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
             special("usage", "App usage & data statistics", "Read Android's bucketed per-app network totals and usage information. This is not packet-level live monitoring.", usageAllowed, "Open settings", Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)),
             special("overlay", "Display over other apps", "Show Abbie's floating controls when requested.", overlayAllowed, "Open settings", Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))),
-            special("battery", "Background operation", "Battery optimization may affect background availability; Android may still stop services.", batteryExempt, "Open settings", Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))),
+            special("battery", "Background operation", "Battery optimization may affect background availability; Android may still stop services.", batteryExempt, "Open settings", Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)),
             Capability("device_admin", "Device administrator", "Not enabled: requires a dedicated admin receiver and a clearly defined management policy.", State.NOT_IMPLEMENTED, "Not available yet"),
             Capability("device_owner", "Device owner management", "Provisioning is a special device setup process; an ordinary app cannot grant itself device-owner status.", State.NOT_IMPLEMENTED, "Not available"),
             Capability("root", "Root / system privileges", "Not available to an ordinary Android app. Abbie will not bypass Android security.", State.NOT_IMPLEMENTED, "Not available")
