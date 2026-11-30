@@ -162,12 +162,6 @@ class RemoteCommandService : Service() {
                 startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 true to "Opening phone settings."
             }
-            "open_music" -> {
-                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                val resolved = packageManager.resolveActivity(intent, 0)
-                if (resolved == null) false to "No music app is available to open."
-                else { startActivity(intent); true to "Opening your music app." }
-            }
             "call_contact", "flashlight_on", "flashlight_off", "open_app", "set_alarm", "set_timer",
             "open_camera", "open_wifi_settings", "open_bluetooth_settings", "open_mobile_data_settings" ->
                 PhoneActionExecutor.execute(this, action, value)
