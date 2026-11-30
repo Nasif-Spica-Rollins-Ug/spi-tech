@@ -1070,8 +1070,27 @@ class MainActivity : Activity() {
         sectionButton(bluetoothCard, "Refresh paired devices") { refreshBluetoothDevices() }
         sectionButton(bluetoothCard, "Search nearby Bluetooth devices") {
             val adapter = BluetoothAdapter.getDefaultAdapter()
-            if (adapter != null && adapter.isEnabled) {
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            if (adapter != null) {
+                val requiredBluetoothPermissions = mutableListOf<String>()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                        requiredBluetoothPermissions.add(Manifest.permission.BLUETOOTH_CONNECT)
+                    }
+                    if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                        requiredBluetoothPermissions.add(Manifest.permission.BLUETOOTH_SCAN)
+                    }
+                }
+                if (requiredBluetoothPermissions.isNotEmpty()) {
+                    bluetoothList.addView(TextView(this).apply {
+                        text = "Bluetooth permissions are needed to search for nearby devices."
+                        setTextColor(uiColor("muted"))
+                    })
+                    bluetoothList.addView(actionButton("Grant Bluetooth permissions") {
+                        requestPermissions(requiredBluetoothPermissions.toTypedArray(), REQUEST_BLUETOOTH_SCAN)
+                    })
+                } else if (!adapter.isEnabled) {
+                    bluetoothList.addView(TextView(this).apply { text = "Turn Bluetooth on first."; setTextColor(uiColor("muted")) })
+                } else if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), REQUEST_LOCATION)
                 } else {
                     try {
@@ -1112,8 +1131,6 @@ class MainActivity : Activity() {
                         bluetoothList.addView(TextView(this).apply { text = "Bluetooth discovery was denied by Android."; setTextColor(uiColor("muted")) })
                     }
                 }
-            } else {
-                bluetoothList.addView(TextView(this).apply { text = "Turn Bluetooth on first."; setTextColor(uiColor("muted")) })
             }
         }
         val networkNote = card(network)
@@ -1846,7 +1863,8 @@ class MainActivity : Activity() {
             }
             render()
         } else if (requestCode == REQUEST_CAPABILITY_PERMISSION ||
-            requestCode == REQUEST_BLUETOOTH_CONNECT) {
+            requestCode == REQUEST_BLUETOOTH_CONNECT ||
+            requestCode == REQUEST_BLUETOOTH_SCAN) {
             render()
         }
     }
@@ -2458,6 +2476,7 @@ class MainActivity : Activity() {
         private const val REQUEST_CAPABILITY_PERMISSION = 106
         private const val REQUEST_ALWAYS_LISTENING = 107
         private const val REQUEST_BLUETOOTH_CONNECT = 108
+        private const val REQUEST_BLUETOOTH_SCAN = 109
     }
 }
 
