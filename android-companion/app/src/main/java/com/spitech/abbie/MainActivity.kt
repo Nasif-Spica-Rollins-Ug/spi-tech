@@ -901,7 +901,7 @@ class MainActivity : Activity() {
         status = note(activityStatus, "Refreshing device status…", 12f)
         val activityFeatures = card(activity)
         heading(activityFeatures, "Current capabilities")
-        note(activityFeatures, "Offline “Hey Abbie” wake-word listening and local phone commands are available when enabled.\n\nSpoken notifications can announce WhatsApp, battery and network events when notification access is enabled.\n\nPhone finder can ring and vibrate this phone.\n\nNetwork and app data depend on Android Usage Access.\n\nSome phone controls open Android system settings for confirmation.")
+        note(activityFeatures, "Offline “Hey Abbie” wake-word listening and local phone commands are available when enabled.\n\nSpoken notifications can announce WhatsApp, battery and network events when notification access is enabled.\n\nPhone finder can ring and vibrate this phone.\n\nNetwork speed is estimated from device traffic counters and may be delayed.\n\nSome phone controls open Android system settings for confirmation.")
 
         val settings = pages["settings"]!!
         val overlayCard = card(settings)
