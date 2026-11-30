@@ -41,8 +41,9 @@ internal object AbbieBatteryMilestones {
 
     data class Progress(val reached: List<Int>, val nextIndex: Int)
 
-    fun initialDrainIndex(percent: Int): Int =
-        draining.indexOfFirst { it <= percent }.let { if (it < 0) draining.size else it }
+    fun initialDrainIndex(percent: Int, includeCurrent: Boolean = false): Int =
+        draining.indexOfFirst { if (includeCurrent) it <= percent else it < percent }
+            .let { if (it < 0) draining.size else it }
 
     fun initialChargeIndex(percent: Int): Int =
         charging.indexOfFirst { it > percent }.let { if (it < 0) charging.size else it }
