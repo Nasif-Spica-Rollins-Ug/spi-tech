@@ -40,7 +40,9 @@ object AbbieHourlyScheduler {
             set(Calendar.MILLISECOND, 0)
             add(Calendar.HOUR_OF_DAY, 1)
         }.timeInMillis
-        alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextHour, pending)
+        // Hourly greetings are helpful but not time-critical; use an inexact idle-friendly alarm
+        // so Abbie does not need the special exact-alarm access reserved for alarms and clocks.
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextHour, pending)
     }
 
     fun cancel(context: Context) {
