@@ -105,15 +105,11 @@ function rememberLastReply(cache, key, text) {
 }
 
 
-const IDLE_MINUTES = Math.max(
-  2,
-  Number(process.env.IDLE_CHAT_MINUTES || 2)
-);
-
-const IDLE_COOLDOWN_MINUTES = Math.max(
-  60,
-  Number(process.env.IDLE_CHAT_COOLDOWN_MINUTES || 60)
-);
+// These timings are product behavior, not deployment tuning: wait two
+// quiet minutes and never proactively re-enter the same group more than once
+// per hour.
+const IDLE_MINUTES = 2;
+const IDLE_COOLDOWN_MINUTES = 60;
 
 function unwrapMessage(message) {
   let content = message?.message || {};
