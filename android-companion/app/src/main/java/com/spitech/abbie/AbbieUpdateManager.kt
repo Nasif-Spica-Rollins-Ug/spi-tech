@@ -13,7 +13,7 @@ import java.security.MessageDigest
 
 /** Downloads updates from the authenticated Spi_tech manifest and verifies checksum and signing certificate. */
 object AbbieUpdateManager {
-    data class Release(val version: String, val notes: String, val downloadUrl: String, val versionCode: Int, val sha256: String)
+    data class Release(val version: String, val notes: String, val downloadUrl: String, val versionCode: Long, val sha256: String)
 
     fun downloadAndInstall(context: Context, release: Release, callback: (String) -> Unit) {
         Thread {
@@ -21,7 +21,7 @@ object AbbieUpdateManager {
             try {
                 if (!release.downloadUrl.startsWith("https://")) throw SecurityException("Update URL must use HTTPS.")
                 val installedVersion = versionCode(context.packageManager.getPackageInfo(context.packageName, 0))
-                if (release.versionCode.toLong() <= installedVersion)
+                if (release.versionCode <= installedVersion)
                     throw IllegalStateException("No newer Abbie version is available.")
                 connection = (URL(release.downloadUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000
