@@ -2,6 +2,7 @@ name: Android companion
 on:
   push:
     branches: [main]
+    tags: ["abbie-v*"]
     paths:
       - "android-companion/**"
       - ".github/workflows/android-companion.yml"
@@ -22,12 +23,40 @@ jobs:
       - name: Assemble lightweight debug APK
         working-directory: android-companion
         run: gradle assembleDebug
-      - name: Report APK size
+      - name: Report debug APK size
         run: du -h android-companion/app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload final debug APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
           name: abbie-companion-debug-apk
           path: android-companion/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Build signed release when signing secrets are configured
+        working-directory: android-companion
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            gradle assembleRelease
+          else
+            echo "Release signing secrets are incomplete; skipping signed release APK."
+          fi
+      - name: Upload signed release APK
+        if: hashFiles('android-companion/app/build/outputs/apk/release/app-release.apk') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: abbie-companion-release-apk
+          path: android-companion/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish signed GitHub Release
+        if: startsWith(github.ref, 'refs/tags/abbie-v') && hashFiles('android-companion/app/build/outputs/apk/release/app-release.apk') != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Abbie ${{ github.ref_name }}
+          generate_release_notes: true
+          files: android-companion/app/build/outputs/apk/release/app-release.apk
