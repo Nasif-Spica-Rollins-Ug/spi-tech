@@ -44,9 +44,15 @@ test('moderation escalates from identification to three warnings, 24-hour remova
   }
 });
 
-test('insult detector catches clear insults without flagging ordinary Luganda chat', () => {
+test('insult detector catches directed abuse without flagging ordinary language or frustration', () => {
   assert.equal(detectInsult('Ur a furkin person'), true);
   assert.equal(detectInsult('You are an idiot'), true);
+  assert.equal(detectInsult('Fuck you'), true);
+  assert.equal(detectInsult('Go to hell'), true);
+  assert.equal(detectInsult('That was a stupid mistake'), false);
+  assert.equal(detectInsult('This is dumb'), false);
+  assert.equal(detectInsult('Fuck this weather'), false);
+  assert.equal(detectInsult('I am an idiot'), false);
   assert.equal(detectInsult('Naye'), false);
   assert.equal(detectInsult('Omuto leave alone'), false);
 });
