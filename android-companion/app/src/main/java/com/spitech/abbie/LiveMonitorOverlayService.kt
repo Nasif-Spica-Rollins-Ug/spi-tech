@@ -250,8 +250,8 @@ class LiveMonitorOverlayService : Service() {
             .setContentText("Battery · mobile data since boot · cellular signal")
             .setContentIntent(openSettings)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_menu_view, toggleLabel, toggle)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_view, toggleLabel, toggle).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop).build())
             .build()
     }
 
@@ -276,7 +276,7 @@ class LiveMonitorOverlayService : Service() {
         handler.removeCallbacksAndMessages(null)
         removePanel()
         windowManager = null
-        stopForeground(true)
+        stopForeground(android.app.Service.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
