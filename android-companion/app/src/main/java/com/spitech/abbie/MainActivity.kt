@@ -1487,7 +1487,9 @@ class MainActivity : Activity() {
         )
         fun navigationItem(key: String, label: String, glyph: String, rail: Boolean): View {
             val selected = when (key) {
-                "more" -> isMoreDestination()
+                "more" -> if (rail) isMoreDestination() else selectedTab in setOf(
+                    "more", "data", "network", "phone", "files", "security", "activity"
+                )
                 else -> selectedTab == key
             }
             return LinearLayout(this).apply {
