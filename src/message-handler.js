@@ -824,6 +824,8 @@ export async function handleMessage(sock, message) {
         text:
           `Commands:\n` +
           `${prefix}help\n` +
+          `${prefix}wake (wake Spi_tech for the whole group)\n` +
+          `${prefix}sleep (put Spi_tech to sleep for the whole group)\n` +
           `${prefix}ask your question\n` +
           `${prefix}warnings @member\n` +
           `${prefix}warn @member [reason] (admin)\n` +
