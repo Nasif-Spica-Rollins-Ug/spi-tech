@@ -7,8 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.media.AudioManager
-import android.media.Ringtone
-import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -32,7 +30,7 @@ class RemoteCommandService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var polling = false
-    private var ringtone: Ringtone? = null
+    private var ringtone: RingtoneLoopPlayer? = null
     private val poll = object : Runnable {
         override fun run() {
             if (!polling) return
@@ -136,12 +134,12 @@ class RemoteCommandService : Service() {
                 if (ringtone?.isPlaying != true) {
                     val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                         ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                    ringtone = RingtoneManager.getRingtone(this, uri)?.apply { isLooping = true; play() }
+                    ringtone = RingtoneLoopPlayer(this).apply { play(uri) }
                 }
                 true to "Your phone should be ringing now. Send !phone stop to silence it."
             }
             "stop_ring" -> {
-                try { ringtone?.stop() } catch (_: Exception) {}
+                ringtone?.stop()
                 ringtone = null
                 true to "Phone alarm stopped."
             }
