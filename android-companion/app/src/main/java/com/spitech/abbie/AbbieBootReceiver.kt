@@ -54,10 +54,12 @@ class AbbieBootReceiver : BroadcastReceiver() {
         val pending = goAsync()
         val finished = AtomicBoolean(false)
         var engine: TextToSpeech? = null
+        var restoreDnd: (() -> Unit)? = null
         val handler = Handler(Looper.getMainLooper())
         fun finish() {
             if (!finished.compareAndSet(false, true)) return
             handler.removeCallbacksAndMessages(null)
+            try { restoreDnd?.invoke() } catch (_: Exception) { }
             try { engine?.stop(); engine?.shutdown() } catch (_: Exception) { }
             pending.finish()
         }
