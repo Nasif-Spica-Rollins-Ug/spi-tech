@@ -4,6 +4,16 @@ import android.app.Activity
 import android.app.KeyguardManager
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
+
+/** Stable legacy radio-type values retained for older cellular networks. */
+private object LegacyNetworkType {
+    const val CDMA = 4
+    const val EVDO_0 = 5
+    const val EVDO_A = 6
+    const val ONE_X_RTT = 7
+    const val EVDO_B = 12
+    const val EHRPD = 14
+}
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
@@ -135,14 +145,14 @@ object PhoneControlManager {
                 android.telephony.TelephonyManager.NETWORK_TYPE_HSUPA,
                 android.telephony.TelephonyManager.NETWORK_TYPE_HSDPA,
                 android.telephony.TelephonyManager.NETWORK_TYPE_UMTS,
-                android.telephony.TelephonyManager.NETWORK_TYPE_EVDO_0,
-                android.telephony.TelephonyManager.NETWORK_TYPE_EVDO_A,
-                android.telephony.TelephonyManager.NETWORK_TYPE_EVDO_B,
-                android.telephony.TelephonyManager.NETWORK_TYPE_EHRPD -> "3G"
+                LegacyNetworkType.EVDO_0,
+                LegacyNetworkType.EVDO_A,
+                LegacyNetworkType.EVDO_B,
+                LegacyNetworkType.EHRPD -> "3G"
                 android.telephony.TelephonyManager.NETWORK_TYPE_EDGE,
                 android.telephony.TelephonyManager.NETWORK_TYPE_GPRS,
-                android.telephony.TelephonyManager.NETWORK_TYPE_CDMA,
-                android.telephony.TelephonyManager.NETWORK_TYPE_1xRTT -> "2G"
+                LegacyNetworkType.CDMA,
+                LegacyNetworkType.ONE_X_RTT -> "2G"
                 else -> "Mobile network (type unavailable)"
             }
         } catch (_: SecurityException) { "Mobile network (phone permission needed)" }
