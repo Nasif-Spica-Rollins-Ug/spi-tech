@@ -44,7 +44,7 @@ import { processIncomingMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
-import { classifyGroupConversationControl, isGroupConversationWakeRequest } from './group-conversation-policy.js';
+import { classifyGroupConversationControl } from './group-conversation-policy.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
@@ -674,6 +674,10 @@ export async function handleMessage(sock, message) {
   if (explicitWake && conversationSleeping) {
     await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: false }));
     conversationSleeping = false;
+  }
+  if (groupConversationControl === 'wake' && /^!wake(?:\\s|$)/i.test(text)) {
+    await sock.sendMessage(remoteJid, { text: 'I’m awake. What’s up?' });
+    return;
   }
 
   // The sleep switch is group-wide and persistent. While asleep, ordinary
