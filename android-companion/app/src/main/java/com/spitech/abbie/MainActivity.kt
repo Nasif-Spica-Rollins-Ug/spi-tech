@@ -984,12 +984,12 @@ class MainActivity : Activity() {
         }
 
         val updateCard = card(settings)
-        heading(updateCard, "Abbie app updates", "Check the authenticated Spi_tech release manifest. Downloads are verified by SHA-256 and this app's signing certificate; Android still asks you to confirm installation.")
+        heading(updateCard, "Abbie app updates", "Check GitHub for signed Abbie releases. The update is downloaded into temporary cache, verified, and removed after Android receives it. Android 10 may ask you to allow Abbie to install updates.")
         val updateStatus = note(updateCard, "Update status has not been checked yet.", 12f)
         var availableAbbieRelease: AbbieUpdateManager.Release? = null
-        val installUpdate = actionButton("DOWNLOAD & INSTALL UPDATE") {
+        val installUpdate = actionButton("INSTALL UPDATE") {
             val release = availableAbbieRelease
-            if (release == null) updateStatus.text = getString(R.string.abbie_ui_10f49984)
+            if (release == null) updateStatus.text = "Check for updates first."
             else {
                 updateStatus.text = getString(R.string.abbie_update_downloading, release.version)
                 AbbieUpdateManager.downloadAndInstall(this, release) { message ->
@@ -998,44 +998,72 @@ class MainActivity : Activity() {
             }
         }.apply { visibility = View.GONE }
         sectionButton(updateCard, "Check for Abbie updates") {
-            val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
-                ?: getSharedPreferences("abbie_device_gateway", MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
-            if (deviceId.isNullOrBlank()) {
-                updateStatus.text = getString(R.string.abbie_ui_c3c85f72)
-                installUpdate.visibility = View.GONE
-            } else {
-                updateStatus.text = getString(R.string.abbie_ui_dd96c994)
-                worker.execute {
-                    try {
-                        val manifest = signedRequest("GET", "/api/device/app-update/latest", null, deviceId)
-                        val version = manifest.optString("version")
-                        val versionCode = manifest.optLong("versionCode", 0L)
-                        val currentCode = AbbieUpdateManager.versionCode(packageManager.getPackageInfo(packageName, 0))
-                        val release = if (versionCode > currentCode && manifest.optString("downloadUrl").startsWith("https://") &&
-                            manifest.optString("sha256").matches(Regex("[a-fA-F0-9]{64}"))) {
-                            AbbieUpdateManager.Release(version, manifest.optString("notes"), manifest.optString("downloadUrl"),
-                                versionCode, manifest.optString("sha256"))
-                        } else null
-                        val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-                        val message = if (release != null) getString(R.string.abbie_update_available, version, installedVersion)
-                            else getString(R.string.abbie_update_up_to_date)
-                        mainHandler.post {
-                            availableAbbieRelease = release
-                            updateStatus.text = release?.notes?.takeIf { it.isNotBlank() }?.let { getString(R.string.abbie_update_status_notes, message, it) } ?: message
-                            installUpdate.visibility = if (release == null) View.GONE else View.VISIBLE
-                        }
-                    } catch (error: Exception) {
-                        mainHandler.post {
-                            availableAbbieRelease = null
-                            installUpdate.visibility = View.GONE
-                            updateStatus.text = getString(R.string.abbie_update_failed, error.message ?: getString(R.string.abbie_ui_64a2c62f))
+            updateStatus.text = "Checking the official Spi_tech release feed…"
+            installUpdate.visibility = View.GONE
+            worker.execute {
+                var connection: HttpURLConnection? = null
+                try {
+                    val apiUrl = URL("https://api.github.com/repos/Nasif-Spica-Rollins-Ug/spi-tech/releases/latest")
+                    connection = (apiUrl.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 12000
+                        readTimeout = 20000
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                        setRequestProperty("User-Agent", "Abbie-Android")
+                    }
+                    if (connection.responseCode !in 200..299) throw IllegalStateException("Release check failed (HTTP ${connection.responseCode}).")
+                    val releaseInfo = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    val assets = releaseInfo.optJSONArray("assets") ?: JSONArray()
+                    var manifestUrl: String? = null
+                    for (index in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(index) ?: continue
+                        if (asset.optString("name") == "abbie-update.json") {
+                            manifestUrl = asset.optString("browser_download_url")
+                            break
                         }
                     }
-                }
+                    val safeManifestUrl = manifestUrl?.takeIf { it.startsWith("https://github.com/") }
+                        ?: throw IllegalStateException("The latest release has no valid Abbie update manifest.")
+                    val manifestConnection = (URL(safeManifestUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 12000
+                        readTimeout = 20000
+                        setRequestProperty("User-Agent", "Abbie-Android")
+                    }
+                    val manifest = try {
+                        if (manifestConnection.responseCode !in 200..299)
+                            throw IllegalStateException("Update manifest download failed (HTTP ${manifestConnection.responseCode}).")
+                        JSONObject(manifestConnection.inputStream.bufferedReader().use { it.readText() })
+                    } finally { manifestConnection.disconnect() }
+                    val version = manifest.optString("version")
+                    val versionCode = manifest.optLong("versionCode", 0L)
+                    val downloadUrl = manifest.optString("downloadUrl")
+                    val checksum = manifest.optString("sha256")
+                    val currentCode = AbbieUpdateManager.versionCode(packageManager.getPackageInfo(packageName, 0))
+                    val release = if (versionCode > currentCode && downloadUrl.startsWith("https://github.com/") &&
+                        checksum.matches(Regex("[a-fA-F0-9]{64}"))) {
+                        AbbieUpdateManager.Release(version, manifest.optString("notes"), downloadUrl, versionCode, checksum)
+                    } else null
+                    val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+                    val message = if (release != null) getString(R.string.abbie_update_available, version, installedVersion)
+                        else getString(R.string.abbie_update_up_to_date)
+                    mainHandler.post {
+                        availableAbbieRelease = release
+                        updateStatus.text = release?.notes?.takeIf { it.isNotBlank() }
+                            ?.let { getString(R.string.abbie_update_status_notes, message, it) } ?: message
+                        installUpdate.visibility = if (release == null) View.GONE else View.VISIBLE
+                    }
+                } catch (error: Exception) {
+                    mainHandler.post {
+                        availableAbbieRelease = null
+                        installUpdate.visibility = View.GONE
+                        updateStatus.text = getString(R.string.abbie_update_failed,
+                            error.message ?: getString(R.string.abbie_ui_64a2c62f))
+                    }
+                } finally { connection?.disconnect() }
             }
         }
         updateCard.addView(installUpdate, LinearLayout.LayoutParams(-1, dp(48)))
-        note(updateCard, "The owner must publish the APK URL, SHA-256, version and notes in the Spi_tech Render environment. APKs must use this app's signing key. Android requires your confirmation to install.")
+        note(updateCard, "Updates use the official public release feed and retain the installed signing certificate. No pairing is required. Android always controls the final installation confirmation.")
 
         val notificationSettings = card(settings)
         heading(notificationSettings, "Notifications & greetings", "Choose what Abbie announces and when.")
