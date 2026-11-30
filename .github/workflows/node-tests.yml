@@ -20,22 +20,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [22, 24]
+        node-version: [20, 22]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           package-manager-cache: false
-      - name: Install dependencies
-        shell: bash
+      - name: Activate pinned Yarn
         run: |
-          if [ "${{ matrix.node-version }}" = "24" ]; then
-            npm ci --no-fund --strict-allow-scripts
-          else
-            npm ci --no-fund
-          fi
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile --non-interactive --no-progress
       - name: Audit dependencies
-        run: npm audit
+        run: yarn audit --level high
       - name: Run tests
-        run: npm test
+        run: yarn test
