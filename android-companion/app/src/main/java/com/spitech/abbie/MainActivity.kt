@@ -982,10 +982,10 @@ class MainActivity : Activity() {
             auraPrefs.edit().putBoolean("show_ring_aura", enabled).apply()
             refreshFloatingAura()
         }
-        note(overlaySettings, "The floating panel is draggable, snaps to screen edges and remembers its position. Choose one of the three fixed size presets.")
-        sectionButton(overlaySettings, "Small · 120 dp") { setFloatingAuraSize(0, overlayStatus) }
-        sectionButton(overlaySettings, "Medium · 144 dp") { setFloatingAuraSize(1, overlayStatus) }
-        sectionButton(overlaySettings, "Large · 168 dp") { setFloatingAuraSize(2, overlayStatus) }
+        val overlaySettingsStatus = note(overlaySettings, "The floating panel is draggable, snaps to screen edges and remembers its position. Choose one of the three fixed size presets.")
+        sectionButton(overlaySettings, "Small · 120 dp") { setFloatingAuraSize(0, overlaySettingsStatus) }
+        sectionButton(overlaySettings, "Medium · 144 dp") { setFloatingAuraSize(1, overlaySettingsStatus) }
+        sectionButton(overlaySettings, "Large · 168 dp") { setFloatingAuraSize(2, overlaySettingsStatus) }
 
         val soundCard = card(settings)
         heading(soundCard, "Voice & sound", "Personalise Abbie’s speech and event sound intensity. Android and speaker hardware remain the final output limits.")
@@ -2330,14 +2330,12 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     prefs.edit().remove("abbie_screen_off_at").apply()
                     val sleptMinutes = if (sleptAt > 0L) ((System.currentTimeMillis() - sleptAt) / 60_000L).toInt() else 0
                     if (sleptMinutes >= 10 && eventSettingEnabled("unlock_welcome_enabled")) {
-                        val names = listOf("Nasif", "Spyca", "Rollins", "Master")
-                        val name = names[(System.currentTimeMillis() / 60_000L % names.size).toInt()]
                         val lines = when (sleptMinutes) {
-                            in 10..14 -> listOf("Welcome back, $name. That was a little breather. I'm right here.", "Hey $name, nice to have you back. What shall we do?")
-                            in 15..19 -> listOf("Hey $name, good to see you again. Ready when you are.", "There you are, $name. I've been keeping things ready.")
-                            in 20..29 -> listOf("There you are, $name. Hope that break helped. Let's get going.", "Welcome back, $name. Feeling refreshed? I'm here.")
-                            in 30..59 -> listOf("Welcome back, $name. You've been away for a while. I've kept things ready.", "Hey $name, that was a proper break. Good to see you.")
-                            else -> listOf("Master $name, welcome back. It's been quite a rest. Abbie is here with you.", "Welcome back, $name. Long rest! Let's ease back into things.")
+                            in 10..14 -> listOf("That was a little breather. I'm right here.", "Nice to have you back. What shall we do?")
+                            in 15..19 -> listOf("Good to see you again. Ready when you are.", "There you are. I've kept things ready.")
+                            in 20..29 -> listOf("Hope that break helped. Let's get going.", "Feeling refreshed? I'm here.")
+                            in 30..59 -> listOf("You've been away for a while. I've kept things ready.", "That was a proper break. Good to see you.")
+                            else -> listOf("It's been quite a rest. Abbie is here with you.", "Long rest! Let's ease back into things.")
                         }
                         val message = lines[Math.floorMod(System.nanoTime(), lines.size.toLong()).toInt()]
                         announceDeduplicated("sleep_welcome", message)
