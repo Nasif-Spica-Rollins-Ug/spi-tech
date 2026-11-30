@@ -1,5 +1,7 @@
 package com.spitech.abbie
 
+import com.spitech.abbie.ui.design.AbbieDesignSystem
+
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
@@ -89,29 +91,31 @@ class FileManagerActivity : Activity() {
         val v = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = GradientDrawable().apply { setColor(Color.rgb(21, 31, 42)); cornerRadius = dp(21).toFloat(); setStroke(dp(1), Color.rgb(52, 75, 83)) }
+            background = AbbieDesignSystem.glassSurface(this@FileManagerActivity, "futuristic", 22f)
+            elevation = dp(5).toFloat()
         }
         parent.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(13) })
         return v
     }
     private fun text(parent: LinearLayout, value: String, size: Float = 13f, bold: Boolean = false): TextView {
         return TextView(this).apply {
-            text = value; textSize = size; setTextColor(Color.rgb(238, 237, 250))
+            text = value; textSize = size; setTextColor(AbbieDesignSystem.color("text", "futuristic"))
             if (bold) setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(3), 0, dp(7)); parent.addView(this)
         }
     }
     private fun action(parent: LinearLayout, value: String, click: () -> Unit) {
         parent.addView(Button(this).apply {
-            text = value; isAllCaps = false; setTextColor(Color.WHITE)
-            if (android.os.Build.VERSION.SDK_INT >= 21)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(34, 104, 94))
+            text = value; isAllCaps = false; setTextColor(AbbieDesignSystem.color("text", "futuristic"))
+            backgroundTintList = null
+            background = AbbieDesignSystem.actionSurface(this@FileManagerActivity, "futuristic")
+            minHeight = dp(46)
             setOnClickListener { click() }
         }, LinearLayout.LayoutParams(-1, dp(45)).apply { topMargin = dp(5) })
     }
 
     private fun buildUi() {
-        val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(17, 18, 31)); isFillViewport = true }
+        val scroll = ScrollView(this).apply { setBackgroundColor(AbbieDesignSystem.color("background", "futuristic")); isFillViewport = true }
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), dp(26)) }
         scroll.addView(root); setContentView(scroll)
         text(root, "Files & Music  ♫", 27f, true)
@@ -122,7 +126,11 @@ class FileManagerActivity : Activity() {
         text(now, "NOW PLAYING", 10f, true)
         cover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1D665F.toInt(), 0xFF147A7A.toInt())).apply { cornerRadius = dp(20).toFloat() }
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF39245E.toInt(), 0xFF07566A.toInt())).apply {
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), AbbieDesignSystem.color("accent", "futuristic"))
+            }
+            elevation = dp(8).toFloat()
             setImageResource(android.R.drawable.ic_media_play)
             setPadding(dp(48), dp(48), dp(48), dp(48))
         }
@@ -131,7 +139,14 @@ class FileManagerActivity : Activity() {
         now.addView(musicVisualizer, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(2); bottomMargin = dp(8) })
         titleView = text(now, "Choose a song", 20f, true).apply { gravity = Gravity.CENTER }
         artistView = text(now, "Your music will appear below", 12f).apply { gravity = Gravity.CENTER }
-        seek = SeekBar(this); now.addView(seek, LinearLayout.LayoutParams(-1, dp(38)))
+        seek = SeekBar(this).apply {
+            if (android.os.Build.VERSION.SDK_INT >= 21) {
+                progressTintList = android.content.res.ColorStateList.valueOf(AbbieDesignSystem.color("accent", "futuristic"))
+                thumbTintList = android.content.res.ColorStateList.valueOf(0xFFEAF8FF.toInt())
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF35415B.toInt())
+            }
+        }
+        now.addView(seek, LinearLayout.LayoutParams(-1, dp(38)))
         clockView = text(now, "0:00 / 0:00", 10f).apply { gravity = Gravity.CENTER }
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) {}
@@ -142,8 +157,8 @@ class FileManagerActivity : Activity() {
         listOf("⏮", "▶", "Ⅱ", "⏭").forEachIndexed { i, label ->
             controls.addView(Button(this).apply {
                 text = label; isAllCaps = false; textSize = 15f; setTextColor(Color.WHITE)
-                if (android.os.Build.VERSION.SDK_INT >= 21)
-                    backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(34, 104, 94))
+                backgroundTintList = null
+                background = AbbieDesignSystem.actionSurface(this@FileManagerActivity, "futuristic")
                 setOnClickListener {
                     when (i) { 0 -> controller?.seekToPreviousMediaItem(); 1 -> controller?.play(); 2 -> controller?.pause(); 3 -> controller?.seekToNextMediaItem() }
                 }
@@ -154,8 +169,9 @@ class FileManagerActivity : Activity() {
         listOf("Lyrics", "Equalizer", "Shuffle").forEachIndexed { i, label ->
             tools.addView(Button(this).apply {
                 text = label; isAllCaps = false; textSize = 11f; setTextColor(Color.WHITE)
-                if (android.os.Build.VERSION.SDK_INT >= 21)
-                    backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(39, 81, 83))
+                backgroundTintList = null
+                background = AbbieDesignSystem.glassSurface(this@FileManagerActivity, "futuristic", 13f)
+                setTextColor(AbbieDesignSystem.color("accent", "futuristic"))
                 setOnClickListener { when (i) { 0 -> findLyrics(); 1 -> choosePreset(); 2 -> controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } } }
             }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(2), dp(7), dp(2), 0) })
         }
@@ -170,8 +186,11 @@ class FileManagerActivity : Activity() {
         val library = card()
         text(library, "MUSIC LIBRARY", 15f, true)
         search = EditText(this).apply {
-            hint = "Search songs or artists"; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
-            setBackgroundColor(Color.rgb(49, 49, 69))
+            hint = "Search songs or artists"; setSingleLine(true)
+            setTextColor(AbbieDesignSystem.color("text", "futuristic"))
+            setHintTextColor(AbbieDesignSystem.color("muted", "futuristic"))
+            background = AbbieDesignSystem.glassSurface(this@FileManagerActivity, "futuristic", 14f)
+            setPadding(dp(12), 0, dp(12), 0)
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, before: Int, count: Int) { renderTracks(s.toString()) }
@@ -183,8 +202,9 @@ class FileManagerActivity : Activity() {
         listOf("Songs", "Artists", "Albums", "Playlists").forEach { mode ->
             categoryRow.addView(Button(this).apply {
                 text = mode; isAllCaps = false; textSize = 10f; setTextColor(Color.WHITE)
-                if (android.os.Build.VERSION.SDK_INT >= 21)
-                    backgroundTintList = android.content.res.ColorStateList.valueOf(if (mode == libraryMode) Color.rgb(34, 104, 94) else Color.rgb(45, 57, 69))
+                backgroundTintList = null
+                background = if (mode == libraryMode) AbbieDesignSystem.actionSurface(this@FileManagerActivity, "futuristic")
+                    else AbbieDesignSystem.glassSurface(this@FileManagerActivity, "futuristic", 13f)
                 setOnClickListener { libraryMode = mode; selectedPlaylistName = null; renderTracks(search.text.toString()) }
             }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(2), dp(5), dp(2), dp(5)) })
         }
@@ -347,11 +367,11 @@ class FileManagerActivity : Activity() {
         if (::categoryRow.isInitialized) {
             for (i in 0 until categoryRow.childCount) {
                 val button = categoryRow.getChildAt(i) as? Button ?: continue
-                if (android.os.Build.VERSION.SDK_INT >= 21) {
-                    val selected = button.text.toString() == libraryMode
-                    button.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                        if (selected) Color.rgb(34, 104, 94) else Color.rgb(45, 57, 69))
-                }
+                val selected = button.text.toString() == libraryMode
+                button.backgroundTintList = null
+                button.background = if (selected) AbbieDesignSystem.actionSurface(this@FileManagerActivity, "futuristic")
+                    else AbbieDesignSystem.glassSurface(this@FileManagerActivity, "futuristic", 13f)
+                button.setTextColor(if (selected) Color.WHITE else AbbieDesignSystem.color("muted", "futuristic"))
             }
         }
         if (libraryMode == "Artists" || libraryMode == "Albums") {
@@ -363,12 +383,12 @@ class FileManagerActivity : Activity() {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(4), dp(10)) }
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 info.addView(TextView(this).apply { text = name; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) })
-                info.addView(TextView(this).apply { text = "${songs.size} tracks"; textSize = 10f; setTextColor(Color.LTGRAY) })
+                info.addView(TextView(this).apply { text = "${songs.size} tracks"; textSize = 10f; setTextColor(AbbieDesignSystem.color("muted", "futuristic")) })
                 row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(TextView(this).apply { text = "›"; textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
                 row.setOnClickListener { libraryMode = "Songs"; search.setText(name); renderTracks(name) }
                 listView.addView(row)
-                listView.addView(View(this).apply { setBackgroundColor(Color.rgb(55, 65, 72)) }, LinearLayout.LayoutParams(-1, dp(1)))
+                listView.addView(View(this).apply { setBackgroundColor(0x665B6F9D.toInt()) }, LinearLayout.LayoutParams(-1, dp(1)))
             }
             return
         }
