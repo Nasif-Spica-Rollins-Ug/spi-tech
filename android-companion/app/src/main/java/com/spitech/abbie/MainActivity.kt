@@ -1056,12 +1056,38 @@ class MainActivity : Activity() {
             }
         }.apply { visibility = View.GONE }
         sectionButton(updateCard, "Check for Abbie updates") {
-            updateStatus.text = "Checking the official release source…"
-            AbbieUpdateManager.check(this) { message, release ->
-                mainHandler.post {
-                    availableAbbieRelease = release
-                    updateStatus.text = message + (release?.notes?.takeIf { it.isNotBlank() }?.let { "\n\nRelease notes:\n" + it } ?: "")
-                    installUpdate.visibility = if (release == null) View.GONE else View.VISIBLE
+            val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
+                ?: getSharedPreferences("abbie_device_gateway", MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
+            if (deviceId.isNullOrBlank()) {
+                updateStatus.text = "Pair this phone with Spi_tech first so the update check can be authenticated."
+                installUpdate.visibility = View.GONE
+            } else {
+                updateStatus.text = "Checking the authenticated Spi_tech update manifest…"
+                worker.execute {
+                    try {
+                        val manifest = signedRequest("GET", "/api/device/app-update/latest", null, deviceId)
+                        val version = manifest.optString("version")
+                        val versionCode = manifest.optInt("versionCode", 0)
+                        val currentCode = packageManager.getPackageInfo(packageName, 0).versionCode
+                        val release = if (versionCode > currentCode && manifest.optString("downloadUrl").startsWith("https://") &&
+                            manifest.optString("sha256").matches(Regex("[a-fA-F0-9]{64}"))) {
+                            AbbieUpdateManager.Release(version, manifest.optString("notes"), manifest.optString("downloadUrl"),
+                                versionCode, manifest.optString("sha256"))
+                        } else null
+                        val message = if (release != null) "Update available: version $version (installed version " + packageManager.getPackageInfo(packageName, 0).versionName + ")."
+                            else "Abbie is up to date, or no newer signed update is configured on Spi_tech."
+                        mainHandler.post {
+                            availableAbbieRelease = release
+                            updateStatus.text = message + (release?.notes?.takeIf { it.isNotBlank() }?.let { "\n\nRelease notes:\n" + it } ?: "")
+                            installUpdate.visibility = if (release == null) View.GONE else View.VISIBLE
+                        }
+                    } catch (error: Exception) {
+                        mainHandler.post {
+                            availableAbbieRelease = null
+                            installUpdate.visibility = View.GONE
+                            updateStatus.text = "Update check failed: " + (error.message ?: "connection unavailable") + "."
+                        }
+                    }
                 }
             }
         }
