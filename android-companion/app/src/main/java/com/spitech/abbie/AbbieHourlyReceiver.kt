@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.speech.tts.TextToSpeech
@@ -93,7 +92,7 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
             val attrs = AbbieAudio.attributes()
             AbbieAudio.applyMaximumSpeechStream(context)
             restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(context)
-            AbbieAudio.playCue(context, "hourly_greeting")
+            AbbieAudio.playCue("hourly_greeting")
             val manager = audioManager
             if (manager != null) {
                 focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
