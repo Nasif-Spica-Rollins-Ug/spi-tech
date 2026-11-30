@@ -7,7 +7,7 @@ on:
       - "android-companion/**"
       - ".github/workflows/android-companion.yml"
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: abbie-android-${{ github.ref }}
   cancel-in-progress: true
@@ -57,9 +57,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish signed GitHub Release
-        if: startsWith(github.ref, 'refs/tags/abbie-v') && hashFiles('android-companion/app/build/outputs/apk/release/app-release.apk') != ''
+        if: github.ref == 'refs/heads/main' && hashFiles('android-companion/app/build/outputs/apk/release/app-release.apk') != ''
         uses: softprops/action-gh-release@v2
         with:
-          name: Abbie ${{ github.ref_name }}
+          name: Abbie 0.5.0
+          tag_name: abbie-v0.5.0
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: android-companion/app/build/outputs/apk/release/app-release.apk
+          overwrite_files: true
