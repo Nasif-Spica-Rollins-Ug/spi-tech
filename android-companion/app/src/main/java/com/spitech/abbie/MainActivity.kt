@@ -1223,7 +1223,7 @@ class MainActivity : Activity() {
                         "\nLast incoming activity: " + activityAt
                     mainHandler.post { serverHealth.text = message }
                 } catch (error: Exception) {
-                    mainHandler.post { serverHealth.text = getString(R.string.abbie_ui_780d8dd8) + (error.message ?: getString(R.string.abbie_ui_22ce1fef)) }
+                    mainHandler.post { serverHealth.text = getString(R.string.abbie_server_unavailable, error.message ?: getString(R.string.abbie_ui_22ce1fef)) }
                 }
             }
         }
