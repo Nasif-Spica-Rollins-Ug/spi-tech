@@ -1038,12 +1038,24 @@ class MainActivity : Activity() {
                     val versionCode = manifest.optLong("versionCode", 0L)
                     val downloadUrl = manifest.optString("downloadUrl")
                     val checksum = manifest.optString("sha256")
-                    val currentCode = AbbieUpdateManager.versionCode(packageManager.getPackageInfo(packageName, 0))
-                    val release = if (versionCode > currentCode && downloadUrl.startsWith("https://github.com/") &&
+                    val installedInfo = packageManager.getPackageInfo(packageName, 0)
+                    val currentCode = AbbieUpdateManager.versionCode(installedInfo)
+                    val installedVersion = installedInfo.versionName.orEmpty()
+                    check(version.isNotBlank() && versionCode > 0L) {
+                        "The published update manifest has missing version information."
+                    }
+                    check(downloadUrl.startsWith("https://github.com/") &&
                         checksum.matches(Regex("[a-fA-F0-9]{64}"))) {
+                        "The published update manifest has an invalid download URL or checksum."
+                    }
+                    if (versionCode <= currentCode && version != installedVersion) {
+                        throw IllegalStateException(
+                            "Release $version (Android code $versionCode) is not newer than installed $installedVersion (code $currentCode)."
+                        )
+                    }
+                    val release = if (versionCode > currentCode) {
                         AbbieUpdateManager.Release(version, manifest.optString("notes"), downloadUrl, versionCode, checksum)
                     } else null
-                    val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
                     val message = if (release != null) getString(R.string.abbie_update_available, version, installedVersion)
                         else getString(R.string.abbie_update_up_to_date)
                     mainHandler.post {
