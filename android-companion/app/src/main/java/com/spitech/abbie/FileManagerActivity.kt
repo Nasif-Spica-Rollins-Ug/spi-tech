@@ -46,6 +46,7 @@ class FileManagerActivity : Activity() {
     private lateinit var titleView: TextView
     private lateinit var artistView: TextView
     private lateinit var cover: ImageView
+    private lateinit var musicVisualizer: MusicVisualizerView
     private lateinit var seek: SeekBar
     private lateinit var clockView: TextView
     private lateinit var lyricsView: TextView
@@ -65,6 +66,7 @@ class FileManagerActivity : Activity() {
                     clockView.text = time(p.currentPosition) + " / " + time(d)
                 }
             }
+            if (::musicVisualizer.isInitialized) musicVisualizer.invalidate()
             handler.postDelayed(this, 500)
         }
     }
@@ -125,6 +127,8 @@ class FileManagerActivity : Activity() {
             setPadding(dp(48), dp(48), dp(48), dp(48))
         }
         now.addView(cover, LinearLayout.LayoutParams(dp(218), dp(218)).apply { gravity = Gravity.CENTER; topMargin = dp(8); bottomMargin = dp(12) })
+        musicVisualizer = MusicVisualizerView(this)
+        now.addView(musicVisualizer, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(2); bottomMargin = dp(8) })
         titleView = text(now, "Choose a song", 20f, true).apply { gravity = Gravity.CENTER }
         artistView = text(now, "Your music will appear below", 12f).apply { gravity = Gravity.CENTER }
         seek = SeekBar(this); now.addView(seek, LinearLayout.LayoutParams(-1, dp(38)))
