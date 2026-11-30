@@ -6,6 +6,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import androidx.core.content.IntentCompat
 import android.content.BroadcastReceiver
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
@@ -785,7 +786,7 @@ class MainActivity : Activity() {
                             override fun onReceive(context: android.content.Context?, intent: Intent?) {
                                 when (intent?.action) {
                                     BluetoothDevice.ACTION_FOUND -> {
-                                        val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) as? BluetoothDevice ?: return
+                                        val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
                                         val battery = intent.getIntExtra("android.bluetooth.device.extra.BATTERY_LEVEL", -1)
                                         bluetoothList.addView(TextView(this@MainActivity).apply {
                                             text = getString(R.string.abbie_bluetooth_found_device,
@@ -1936,7 +1937,7 @@ class MainActivity : Activity() {
                 val uri = Settings.System.DEFAULT_ALARM_ALERT_URI ?: Settings.System.DEFAULT_NOTIFICATION_URI
                 findPhoneRingtone = RingtoneLoopPlayer(this).apply { play(uri) }
             }
-            phoneVibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
+            phoneVibrator = getSystemService(Vibrator::class.java)
             if (phoneVibrator?.hasVibrator() == true) {
                 phoneVibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 350), 0))
             }
@@ -1970,7 +1971,9 @@ class MainActivity : Activity() {
                 override fun onDone(utteranceId: String?) { idle() }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) { idle() }
+                @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?, errorCode: Int) { idle() }
+                @Deprecated("Deprecated in Java")
                 override fun onStop(utteranceId: String?, interrupted: Boolean) { idle() }
             })
             val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
@@ -2349,7 +2352,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     }
                 }
                 BluetoothDevice.ACTION_ACL_CONNECTED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
-                    val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                    val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
                     val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
                     announceDeduplicated("bluetooth_connected:" + (device?.address ?: "device"),
                         if (name != null) "Bluetooth connected to $name." else "A Bluetooth device connected.")
@@ -2702,7 +2705,9 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     override fun onDone(utteranceId: String?) { release() }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) { release() }
+                    @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?, errorCode: Int) { release() }
+                    @Deprecated("Deprecated in Java")
                     override fun onStop(utteranceId: String?, interrupted: Boolean) { release() }
                 })
                 val result = engine.speak(
