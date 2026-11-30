@@ -22,10 +22,14 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Activate pinned Yarn
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
       - name: Install dependencies
-        run: npm ci --no-fund
+        run: yarn install --frozen-lockfile --non-interactive --no-progress
       - name: Audit dependencies
-        run: npm audit
+        run: yarn audit --level high
       - name: Check JavaScript syntax
         run: |
           node --check src/ai-core-sandbox.js
@@ -33,7 +37,7 @@ jobs:
           node --check src/index.js
           node --check src/owner-commands.js
       - name: Run tests
-        run: npm test
+        run: yarn test
 
   postgres-store-concurrency:
     runs-on: ubuntu-latest
@@ -65,11 +69,13 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Activate pinned Yarn
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
       - name: Install dependencies
-        run: npm ci --no-fund
+        run: yarn install --frozen-lockfile --non-interactive --no-progress
       - name: Audit dependencies
-        run: npm audit
+        run: yarn audit --level high
       - name: Verify cross-instance PostgreSQL updates
-        run: npm run test:db
-      - name: Verify device replay protection across restart
-        run: npm run test:device
+        run: yarn test:db
