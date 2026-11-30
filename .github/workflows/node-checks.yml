@@ -79,3 +79,5 @@ jobs:
         run: yarn audit --level high
       - name: Verify cross-instance PostgreSQL updates
         run: yarn test:db
+      - name: Verify device replay protection across restart
+        run: yarn test:device
