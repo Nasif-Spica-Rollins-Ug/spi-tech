@@ -184,11 +184,11 @@
     <string name="abbie_ui_ccaa267a" formatted="false">♫  </string>
     <string name="abbie_ui_2b7495ff" formatted="false">Unnamed</string>
     <string name="abbie_ui_da7553ba" formatted="false">Music access not granted. You can still choose a folder manually.</string>
-    <string name="abbie_battery_details">Battery level    %1$s\nTemperature     %2$s °C\nBattery health   %3$s\nCharging state   %4$s\nVoltage          %5$s\nCharge power     %6$s\nThermal status   %7$s</string>
+    <string name="abbie_battery_details">Battery level    %1$s\nTemperature     %2$s\nBattery health   %3$s\nCharging state   %4$s\nVoltage          %5$s\nCharge power     %6$s\nThermal status   %7$s</string>
     <string name="abbie_usage_summary">%1$s\n\nTotal used     %2$s\nMobile data    %3$s\nWi-Fi data      %4$s</string>
     <string name="abbie_app_rank">%1$d. %2$s</string>
     <string name="abbie_app_network_usage">Mobile %1$s   ·   Wi-Fi %2$s</string>
-    <string name="abbie_bluetooth_device">%1$s\n    Address: %2$s\n    Paired device</string>
+    <string name="abbie_bluetooth_device">%1$s\n    Address: %2$s\n    Paired · Android 10 does not expose battery percentage for most accessories</string>
     <string name="abbie_bluetooth_profile">%1$s\n    %2$s\n    Profile: %3$s\n    Battery: not reported by Android</string>
     <string name="abbie_bluetooth_found_device">%1$s\n    %2$s\n    Type: %3$s\n    Bond: %4$s\n    Battery: %5$s</string>
     <string name="abbie_update_available">Update available: version %1$s (installed version %2$s).</string>
