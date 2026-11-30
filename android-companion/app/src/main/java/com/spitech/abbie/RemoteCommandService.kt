@@ -49,7 +49,7 @@ class RemoteCommandService : Service() {
         if (intent?.action == ACTION_STOP) {
             polling = false
             handler.removeCallbacks(poll)
-            stopForeground(true)
+            stopForeground(android.app.Service.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -215,7 +215,7 @@ class RemoteCommandService : Service() {
             .setContentTitle("Abbie remote control is active")
             .setContentText("Spi_tech can send approved commands to this phone")
             .setOngoing(true).setContentIntent(open)
-            .addAction(android.R.drawable.ic_media_pause, "Stop remote control", stop).build()
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop remote control", stop).build()).build()
     }
 
     override fun onDestroy() {
