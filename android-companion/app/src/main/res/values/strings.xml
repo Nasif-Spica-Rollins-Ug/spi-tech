@@ -16,10 +16,10 @@
     <string name="abbie_ui_fbcc4f05" formatted="false">NOW PLAYING</string>
     <string name="abbie_ui_a0d11cdf" formatted="false">No active track</string>
     <string name="abbie_ui_647cf211" formatted="false">Connect a music player to see its track here.</string>
-    <string name="abbie_ui_e8740068" formatted="false">Music controls use Android\'s active media session.</string>
+    <string name="abbie_ui_e8740068" formatted="false">Music controls use Android&apos;s active media session.</string>
     <string name="abbie_ui_cadfe506" formatted="false">Lyrics appear here only when the active music app shares them through its media session.</string>
     <string name="abbie_ui_a3cd5759" formatted="false">Open a music player and start a song.</string>
-    <string name="abbie_ui_c1d7013f" formatted="false">Enable Abbie\'s Notification Access to connect to media sessions.</string>
+    <string name="abbie_ui_c1d7013f" formatted="false">Enable Abbie&apos;s Notification Access to connect to media sessions.</string>
     <string name="abbie_ui_41e3d2ca" formatted="false">No active media session.</string>
     <string name="abbie_ui_fb943d5a" formatted="false">Unknown track</string>
     <string name="abbie_ui_4dee67f4" formatted="false">Unknown artist</string>
@@ -103,20 +103,20 @@
     <string name="abbie_ui_b44b08ba" formatted="false">Could not resize the floating aura. Start the dashboard and try again.</string>
     <string name="abbie_ui_2ac700b5" formatted="false">Hands-free listening is starting. Say “Abbie” followed by your command.</string>
     <string name="abbie_ui_6cc574c4" formatted="false">Microphone permission is needed before Abbie can listen.</string>
-    <string name="abbie_ui_921cc194" formatted="false">Speech recognition isn\'t available. Check your phone\'s speech service.</string>
-    <string name="abbie_ui_f050127e" formatted="false">I can\'t hear you yet because Android speech recognition is unavailable.</string>
-    <string name="abbie_ui_f788bff3" formatted="false">Speak to Abbie. I\'m ready.</string>
+    <string name="abbie_ui_921cc194" formatted="false">Speech recognition isn&apos;t available. Check your phone&apos;s speech service.</string>
+    <string name="abbie_ui_f050127e" formatted="false">I can&apos;t hear you yet because Android speech recognition is unavailable.</string>
+    <string name="abbie_ui_f788bff3" formatted="false">Speak to Abbie. I&apos;m ready.</string>
     <string name="abbie_ui_1db985f9" formatted="false">Listening is ready. Start speaking…</string>
-    <string name="abbie_ui_35de267d" formatted="false">I\'m listening…</string>
-    <string name="abbie_ui_c7b03301" formatted="false">I\'m listening to you…</string>
+    <string name="abbie_ui_35de267d" formatted="false">I&apos;m listening…</string>
+    <string name="abbie_ui_c7b03301" formatted="false">I&apos;m listening to you…</string>
     <string name="abbie_ui_4f685e48" formatted="false">I heard you. Processing…</string>
-    <string name="abbie_ui_7eb3d4a6" formatted="false">I couldn\'t hear any words. Please try again.</string>
+    <string name="abbie_ui_7eb3d4a6" formatted="false">I couldn&apos;t hear any words. Please try again.</string>
     <string name="abbie_ui_3ddad116" formatted="false">No words were recognized.</string>
     <string name="abbie_ui_ea34ec81" formatted="false">I heard you. One moment…</string>
     <string name="abbie_ui_ea869002" formatted="false">Waiting for your voice…</string>
     <string name="abbie_ui_1562af2" formatted="false">}.</string>
     <string name="abbie_ui_937f09d8" formatted="false">Try again in a moment.</string>
-    <string name="abbie_ui_75419252" formatted="false">Voice recognition didn\'t return a result. Check that your phone\'s speech service is enabled and connected, then try again.</string>
+    <string name="abbie_ui_75419252" formatted="false">Voice recognition didn&apos;t return a result. Check that your phone&apos;s speech service is enabled and connected, then try again.</string>
     <string name="abbie_ui_fe74b10c" formatted="false">No speech was recognized. Try again.</string>
     <string name="abbie_ui_af234a77" formatted="false">Microphone permission was not granted.</string>
     <string name="abbie_ui_20ef4805" formatted="false">Microphone permission was not granted, so hands-free listening remains off.</string>
@@ -129,15 +129,15 @@
     <string name="abbie_ui_a4c8c858" formatted="false">Sound restored.</string>
     <string name="abbie_ui_cdabf1e2" formatted="false">Opening settings.</string>
     <string name="abbie_ui_9ae353fe" formatted="false">Opening music.</string>
-    <string name="abbie_ui_61cdd982" formatted="false">Opening Android\'s internet controls. You may need to confirm Wi-Fi there.</string>
+    <string name="abbie_ui_61cdd982" formatted="false">Opening Android&apos;s internet controls. You may need to confirm Wi-Fi there.</string>
     <string name="abbie_ui_80af82b3" formatted="false">Android is asking you to confirm Bluetooth.</string>
-    <string name="abbie_ui_5ab0976d" formatted="false">Android\'s Bluetooth settings are open. Turn Bluetooth off there.</string>
+    <string name="abbie_ui_5ab0976d" formatted="false">Android&apos;s Bluetooth settings are open. Turn Bluetooth off there.</string>
     <string name="abbie_ui_2805930e" formatted="false">Opening mobile network settings. Android controls the data switch.</string>
     <string name="abbie_ui_e4b90b87" formatted="false">Phone finder is ringing this phone.</string>
-    <string name="abbie_ui_57f51930" formatted="false">One moment, I\'m still answering your last message.</string>
+    <string name="abbie_ui_57f51930" formatted="false">One moment, I&apos;m still answering your last message.</string>
     <string name="abbie_ui_fa41d121" formatted="false">Thinking…</string>
     <string name="abbie_ui_43bad884" formatted="false">Opening your player and trying to resume its last track…</string>
-    <string name="abbie_ui_a8235328" formatted="false">No active music session. Start a track in your player and enable Abbie\'s notification access.</string>
+    <string name="abbie_ui_a8235328" formatted="false">No active music session. Start a track in your player and enable Abbie&apos;s notification access.</string>
     <string name="abbie_ui_ebcffb5" formatted="false">Preview: </string>
     <string name="abbie_ui_47554eae" formatted="false"> by </string>
     <string name="abbie_ui_d99ba82a" formatted="false">repeat</string>
