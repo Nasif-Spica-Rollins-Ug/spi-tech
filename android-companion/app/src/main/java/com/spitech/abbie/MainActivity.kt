@@ -91,6 +91,7 @@ class MainActivity : Activity() {
     private var phoneVibrator: Vibrator? = null
     private var musicController: MediaController? = null
     private var musicResumeAttempted = false
+    private var activeMusicSession: MediaController? = null
     @Volatile private var voiceChatInProgress = false
     private val voiceConversationHistory = mutableListOf<Pair<String, String>>()
     @Volatile private var commandPollInProgress = false
@@ -372,6 +373,7 @@ class MainActivity : Activity() {
         val tabs = linkedMapOf(
             "home" to "Home",
             "voice" to "Abbie",
+            "music" to "Music",
             "battery" to "Device",
             "data" to "Data",
             "network" to "Network",
@@ -420,9 +422,11 @@ class MainActivity : Activity() {
         val hero = accentPanel(home) {
             val portrait = AbbieLivePortraitView(this@MainActivity)
             homePortrait = portrait
-            addView(portrait, LinearLayout.LayoutParams(dp(174), dp(236)).apply {
+            val portraitFrame = HolographicPortraitFrame(this@MainActivity)
+            portraitFrame.addView(portrait, android.widget.FrameLayout.LayoutParams(dp(174), dp(220), android.view.Gravity.CENTER))
+            addView(portraitFrame, LinearLayout.LayoutParams(dp(270), dp(264)).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(14)
+                bottomMargin = dp(8)
             })
             addView(TextView(this@MainActivity).apply {
                 text = "Hey there!"
@@ -456,8 +460,11 @@ class MainActivity : Activity() {
             listOf(Triple("🔐", "Security", "Lock screen"), Triple("☁", "Spi_tech", "Connection")),
             listOf({ selectedTab = "security"; render() }, { selectedTab = "connection"; render() }))
         tileRow(shortcuts,
-            listOf(Triple("🎙", "Abbie", "Voice assistant"), Triple("⚙", "Settings", "Personalise")),
-            listOf({ selectedTab = "voice"; render() }, { selectedTab = "settings"; render() }))
+            listOf(Triple("♫", "Music", "Now playing"), Triple("⚙", "Settings", "Personalise")),
+            listOf({ selectedTab = "music"; render() }, { selectedTab = "settings"; render() }))
+        tileRow(shortcuts,
+            listOf(Triple("🎙", "Abbie", "Voice assistant"), Triple("▥", "Activity", "Phone status")),
+            listOf({ selectedTab = "voice"; render() }, { selectedTab = "activity"; render() }))
         val homeAbout = card(home)
         heading(homeAbout, "Made to work with you")
         note(homeAbout, "Your voice-first companion for everyday help and phone controls, with a connection to Spi_tech. You stay in control of permissions and device access.")
@@ -569,6 +576,143 @@ class MainActivity : Activity() {
         sectionButton(voiceCard, "Stop phone finder") {
             stopFindMyPhone()
             voiceStatus.text = "Phone-finder alarm stopped."
+        }
+
+        val music = pages["music"]!!
+        accentPanel(music) {
+            addView(TextView(this@MainActivity).apply {
+                text = "NOW PLAYING"
+                textSize = 10f
+                letterSpacing = .16f
+                setTextColor(0xFFEDE7FF.toInt())
+            })
+            val artwork = android.widget.ImageView(this@MainActivity).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                setImageResource(R.drawable.abbie_icon)
+                background = GradientDrawable().apply { cornerRadius = dp(22).toFloat() }
+                clipToOutline = true
+            }
+            addView(artwork, LinearLayout.LayoutParams(dp(220), dp(220)).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                topMargin = dp(14)
+                bottomMargin = dp(16)
+            })
+            val title = TextView(this@MainActivity).apply {
+                text = "No active track"
+                textSize = 22f
+                setTextColor(Color.WHITE)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = android.view.Gravity.CENTER
+            }
+            addView(title)
+            val artist = TextView(this@MainActivity).apply {
+                text = "Connect a music player to see its track here."
+                textSize = 13f
+                setTextColor(0xFFEDE7FF.toInt())
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, dp(5), 0, dp(12))
+            }
+            addView(artist)
+            val seek = SeekBar(this@MainActivity).apply { max = 1; isEnabled = false }
+            addView(seek, LinearLayout.LayoutParams(-1, dp(38)))
+            val statusText = TextView(this@MainActivity).apply {
+                text = "Music controls use Android's active media session."
+                textSize = 11f
+                setTextColor(0xFFEDE7FF.toInt())
+                gravity = android.view.Gravity.CENTER
+            }
+            addView(statusText)
+            val lyricsCard = card(music)
+            heading(lyricsCard, "Lyrics")
+            val lyrics = TextView(this@MainActivity).apply {
+                text = "Lyrics appear here only when the active music app shares them through its media session."
+                textSize = 13f
+                setTextColor(uiColor("muted"))
+            }
+            lyricsCard.addView(lyrics)
+            fun refreshMusicSession() {
+                try {
+                    val manager = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
+                    val sessions = manager.getActiveSessions(ComponentName(this@MainActivity, MusicSessionNotificationListener::class.java))
+                    val controller = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull()
+                    activeMusicSession = controller
+                    if (controller == null) {
+                        title.text = "No active track"
+                        artist.text = "Open a music player and start a song."
+                        artwork.setImageResource(R.drawable.abbie_icon)
+                        statusText.text = "Enable Abbie's Notification Access to connect to media sessions."
+                        seek.isEnabled = false
+                        lyrics.text = "No active media session."
+                        return
+                    }
+                    val metadata = controller.metadata
+                    title.text = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() } ?: "Unknown track"
+                    artist.text = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() } ?: "Unknown artist"
+                    val art = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                        ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                    if (art != null) artwork.setImageBitmap(art) else artwork.setImageResource(R.drawable.abbie_icon)
+                    val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+                    seek.max = duration.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+                    seek.progress = (controller.playbackState?.position ?: 0L).coerceIn(0L, seek.max.toLong()).toInt()
+                    seek.isEnabled = duration > 0L
+                    val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+                    statusText.text = if (playing) "PLAYING" else "PAUSED / READY"
+                    lyrics.text = metadata?.getText("android.media.metadata.LYRICS")?.toString()
+                        ?.takeIf { it.isNotBlank() }?.take(4000) ?: "The current player has not supplied lyrics."
+                } catch (_: SecurityException) {
+                    activeMusicSession = null
+                    statusText.text = "Grant Abbie Notification Access to read active media sessions."
+                } catch (error: Exception) {
+                    statusText.text = "Music session unavailable: " + (error.message ?: "unknown error")
+                }
+            }
+            val controls = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, dp(12), 0, 0)
+            }
+            controls.addView(actionButton("⏮") {
+                activeMusicSession?.transportControls?.skipToPrevious()
+                statusText.text = "Previous track requested."
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(5) })
+            controls.addView(actionButton("▶ / Ⅱ") {
+                val controller = activeMusicSession
+                if (controller == null) statusText.text = "No active media session. Open a music player first."
+                else if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) {
+                    controller.transportControls.pause()
+                    statusText.text = "Pause requested."
+                } else {
+                    controller.transportControls.play()
+                    statusText.text = "Play requested."
+                }
+                refreshMusicSession()
+            }, LinearLayout.LayoutParams(0, dp(48), 1.4f).apply { leftMargin = dp(5); rightMargin = dp(5) })
+            controls.addView(actionButton("⏭") {
+                activeMusicSession?.transportControls?.skipToNext()
+                statusText.text = "Next track requested."
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(5) })
+            addView(controls)
+            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {}
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {
+                    if (bar != null) activeMusicSession?.transportControls?.seekTo(bar.progress.toLong())
+                }
+            })
+            sectionButton(music, "Refresh now playing") { refreshMusicSession() }
+            sectionButton(music, "Open music app") {
+                try { PhoneControlManager.openMusic(this@MainActivity) }
+                catch (_: Exception) { statusText.text = "No music app could be opened." }
+            }
+            sectionButton(music, "Enable music controls") {
+                try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }
+            sectionButton(lyricsCard, "Refresh lyrics") {
+                val value = activeMusicSession?.metadata?.getText("android.media.metadata.LYRICS")?.toString()
+                lyrics.text = value?.takeIf { it.isNotBlank() }?.take(4000) ?: "The current player has not supplied lyrics."
+            }
+            refreshMusicSession()
         }
 
         val batteryPage = pages["battery"]!!
@@ -1281,10 +1425,10 @@ class MainActivity : Activity() {
             elevation = dp(12).toFloat()
         }
         val labels = mapOf(
-            "home" to "⌂", "voice" to "◉", "battery" to "◈",
+            "home" to "⌂", "voice" to "◉", "music" to "♫", "battery" to "◈",
             "connection" to "⌁", "more" to "•••"
         )
-        val primaryTabs = listOf("home", "voice", "battery", "connection", "more")
+        val primaryTabs = listOf("home", "voice", "music", "battery", "connection", "more")
         primaryTabs.forEach { key ->
             val selected = selectedTab == key
             val item = LinearLayout(this).apply {
