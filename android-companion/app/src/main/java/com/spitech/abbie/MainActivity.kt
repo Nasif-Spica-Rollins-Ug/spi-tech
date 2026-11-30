@@ -1563,7 +1563,8 @@ class MainActivity : Activity() {
                 speak(reply)
             }
             command.startsWith("text ") || command.startsWith("sms ") -> {
-                val match = Regex("^(?:text|sms) (?:message )?to (.+?) saying (.+)$").find(command)
+                val originalRequest = spoken.trim().replace(Regex("(?i)^abbie\\s+"), "")
+                val match = Regex("^(?:text|sms) (?:message )?to (.+?) saying (.+)$", RegexOption.IGNORE_CASE).find(originalRequest)
                 if (match == null) {
                     val reply = "Say: text Nasif saying I'll be there soon."
                     voiceStatus.text = reply
