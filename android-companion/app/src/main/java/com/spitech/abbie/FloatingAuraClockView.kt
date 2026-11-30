@@ -42,7 +42,12 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         val batteryText = if (battery >= 0) "$battery%" else "unavailable"
         val dataText = if (mobileBytes >= 0) formatBytes(mobileBytes) else "unavailable"
         val signalText = if (signal >= 0) "${signal.coerceIn(0, 4)} of 4 bars" else "unavailable"
-        contentDescription = "Abbie floating aura dashboard. Battery: $batteryText. Mobile data since boot: $dataText; the cyan hand shows progress through each one gigabyte. Cellular signal: $signalText. Tap to open aura settings. Drag to move and snap to a screen edge."
+        val visibleHands = listOf(
+            "battery" to prefs.getBoolean("show_battery_hand", true),
+            "mobile data" to prefs.getBoolean("show_data_hand", true),
+            "cellular signal" to prefs.getBoolean("show_signal_hand", true)
+        ).filter { it.second }.joinToString(", ") { it.first }
+        contentDescription = "Abbie floating aura dashboard. Visible hands: $visibleHands. Battery: $batteryText. Mobile data since boot: $dataText; the cyan hand shows progress through each one gigabyte. Cellular signal: $signalText. Tap to open aura settings. Drag to move and snap to a screen edge."
         invalidate()
     }
 
@@ -129,13 +134,16 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
             (mobileBytes % BYTES_PER_GIGABYTE).toFloat() / BYTES_PER_GIGABYTE.toFloat()
         } else 0f
         val signalAngle = if (signal >= 0) signal.coerceIn(0, 4) / 4f * 270f - 135f else -90f
-        if (prefs.getBoolean("show_battery_hand", true)) {
+        val showBattery = prefs.getBoolean("show_battery_hand", true)
+        val showData = prefs.getBoolean("show_data_hand", true)
+        val showSignal = prefs.getBoolean("show_signal_hand", true)
+        if (showBattery && battery >= 0) {
             drawHand(canvas, cx, cy, dial * .48f, batteryAngle, 3.1f * density, COLOR_BATTERY)
         }
-        if (prefs.getBoolean("show_data_hand", true)) {
+        if (showData && mobileBytes >= 0) {
             drawHand(canvas, cx, cy, dial * .72f, dataFraction * 360f - 90f, 2.5f * density, COLOR_DATA)
         }
-        if (prefs.getBoolean("show_signal_hand", true)) {
+        if (showSignal && signal >= 0) {
             drawHand(canvas, cx, cy, dial, signalAngle, 1.8f * density, COLOR_SIGNAL)
         }
 
@@ -153,21 +161,23 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         paint.color = 0xFFF2F2FF.toInt()
         canvas.drawText("ABBIE", cx, cy - outer * .57f, paint)
 
-        val legendY = cy + outer * .57f
+        val legendY = cy + outer * .55f
+        val valueY = cy + outer * .76f
         val labelSize = outer * .105f
         paint.textSize = labelSize
         paint.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        drawLegend(canvas, cx - outer * .58f, legendY, "BAT", COLOR_BATTERY)
-        drawLegend(canvas, cx, legendY, "DATA", COLOR_DATA)
-        drawLegend(canvas, cx + outer * .58f, legendY, "SIGNAL", COLOR_SIGNAL)
-
-        paint.textSize = outer * .105f
-        paint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        paint.color = 0xFFF4F5FF.toInt()
-        val bat = if (battery >= 0) "$battery%" else "—"
-        val data = if (mobileBytes >= 0) formatBytes(mobileBytes) else "—"
-        val sig = if (signal >= 0) "${signal.coerceIn(0, 4)}/4" else "—"
-        canvas.drawText("$bat  ·  $data  ·  $sig", cx, cy + outer * .77f, paint)
+        if (showBattery) {
+            drawLegend(canvas, cx - outer * .58f, legendY, "BATTERY", COLOR_BATTERY)
+            drawMetricValue(canvas, cx - outer * .58f, valueY, if (battery >= 0) "$battery%" else "—", COLOR_BATTERY)
+        }
+        if (showData) {
+            drawLegend(canvas, cx, legendY, "DATA", COLOR_DATA)
+            drawMetricValue(canvas, cx, valueY, if (mobileBytes >= 0) formatBytes(mobileBytes) else "—", COLOR_DATA)
+        }
+        if (showSignal) {
+            drawLegend(canvas, cx + outer * .58f, legendY, "SIGNAL", COLOR_SIGNAL)
+            drawMetricValue(canvas, cx + outer * .58f, valueY, if (signal >= 0) "${signal.coerceIn(0, 4)}/4" else "—", COLOR_SIGNAL)
+        }
     }
 
     private fun drawLegend(canvas: Canvas, x: Float, y: Float, label: String, color: Int) {
@@ -178,6 +188,17 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         paint.textAlign = Paint.Align.CENTER
         canvas.drawText(label, x + dp(3f), y, paint)
     }
+
+    private fun drawMetricValue(canvas: Canvas, x: Float, y: Float, value: String, color: Int) {
+        paint.style = Paint.Style.FILL
+        paint.textAlign = Paint.Align.CENTER
+        paint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        paint.textSize = minOf(outerTextSize(), dp(7.5f))
+        paint.color = color
+        canvas.drawText(value, x, y, paint)
+    }
+
+    private fun outerTextSize(): Float = minOf(width, height) * .049f
 
     private fun drawHand(canvas: Canvas, cx: Float, cy: Float, length: Float, angle: Float, stroke: Float, color: Int) {
         val radians = Math.toRadians(angle.toDouble())
