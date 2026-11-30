@@ -1055,6 +1055,27 @@ class MainActivity : Activity() {
         settingSwitch(notificationSettings, "System and other apps", "System status, downloads and other app alerts.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_system_other", it).apply()
         }
+        settingSwitch(notificationSettings, "Welcome after 10 minutes away", "Speak a welcome when the screen is unlocked after at least ten minutes away.", getPreferences(MODE_PRIVATE).getBoolean("unlock_welcome_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("unlock_welcome_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Low-battery warnings", "Announce low-battery milestones without repeating every percentage.", getPreferences(MODE_PRIVATE).getBoolean("battery_low_alerts_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("battery_low_alerts_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Charging announcements", "Announce charging, unplugging and charge milestones.", getPreferences(MODE_PRIVATE).getBoolean("battery_charging_alerts_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("battery_charging_alerts_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Battery health and temperature warnings", "Announce Android-reported overheating, temperature and battery-health warnings.", getPreferences(MODE_PRIVATE).getBoolean("battery_health_alerts_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("battery_health_alerts_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Internet connection announcements", "Announce confirmed loss and restoration of internet connectivity.", getPreferences(MODE_PRIVATE).getBoolean("network_announcements_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("network_announcements_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Bluetooth announcements", "Announce Bluetooth state changes, device connections and completed searches.", getPreferences(MODE_PRIVATE).getBoolean("bluetooth_announcements_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("bluetooth_announcements_enabled", it).apply()
+        }
+        settingSwitch(notificationSettings, "Flashlight announcements", "Announce when the flashlight is switched on or off.", getPreferences(MODE_PRIVATE).getBoolean("flashlight_announcements_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("flashlight_announcements_enabled", it).apply()
+        }
         settingSwitch(notificationSettings, "Greeting when Abbie opens", "Speak a short greeting when you launch Abbie; opening Settings from the floating aura does not trigger it.",
             getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("greet_on_app_open", it).apply()
@@ -2175,7 +2196,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     private var torchCallbackRegistered = false
     private val torchCallback = object : android.hardware.camera2.CameraManager.TorchCallback() {
         override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
-            if (cameraId != torchCameraId) return
+            if (cameraId != torchCameraId || !eventSettingEnabled("flashlight_announcements_enabled")) return
             val previous = lastTorchState
             lastTorchState = enabled
             if (previous == null || previous == enabled) return
@@ -2197,7 +2218,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     val sleptAt = prefs.getLong("abbie_screen_off_at", 0L)
                     prefs.edit().remove("abbie_screen_off_at").apply()
                     val sleptMinutes = if (sleptAt > 0L) ((System.currentTimeMillis() - sleptAt) / 60_000L).toInt() else 0
-                    if (sleptMinutes >= 10) {
+                    if (sleptMinutes >= 10 && eventSettingEnabled("unlock_welcome_enabled")) {
                         val names = listOf("Nasif", "Spyca", "Rollins", "Master")
                         val name = names[(System.currentTimeMillis() / 60_000L % names.size).toInt()]
                         val lines = when (sleptMinutes) {
@@ -2211,7 +2232,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                         announceDeduplicated("sleep_welcome", message)
                     }
                 }
-                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                BluetoothAdapter.ACTION_STATE_CHANGED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
                     when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
                         BluetoothAdapter.STATE_TURNING_ON -> announceDeduplicated("bluetooth_state", "Bluetooth is turning on.")
                         BluetoothAdapter.STATE_ON -> announceDeduplicated("bluetooth_state", "Bluetooth is now on.")
@@ -2219,21 +2240,21 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                         BluetoothAdapter.STATE_OFF -> announceDeduplicated("bluetooth_state", "Bluetooth is now off.")
                     }
                 }
-                BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                BluetoothDevice.ACTION_ACL_CONNECTED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
                     val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
                     announceDeduplicated("bluetooth_connected:" + (device?.address ?: "device"),
                         if (name != null) "Bluetooth connected to $name." else "A Bluetooth device connected.")
                 }
-                BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
                     val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
                     announceDeduplicated("bluetooth_disconnected:" + (device?.address ?: "device"),
                         if (name != null) "$name disconnected from Bluetooth." else "A Bluetooth device disconnected.")
                 }
-                BluetoothAdapter.ACTION_DISCOVERY_STARTED ->
+                BluetoothAdapter.ACTION_DISCOVERY_STARTED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))
                     announceDeduplicated("bluetooth_search", "Searching for nearby Bluetooth devices.")
-                BluetoothAdapter.ACTION_DISCOVERY_FINISHED ->
+                BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))
                     announceDeduplicated("bluetooth_search", "Bluetooth device search finished.")
             }
         }
@@ -2250,20 +2271,23 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             val temperature = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) / 10.0
             val health = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)
             val full = status == BatteryManager.BATTERY_STATUS_FULL
+            val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+            val lowAlertsEnabled = preferences.getBoolean("battery_low_alerts_enabled", true)
+            val chargingAlertsEnabled = preferences.getBoolean("battery_charging_alerts_enabled", true)
+            val healthAlertsEnabled = preferences.getBoolean("battery_health_alerts_enabled", true)
 
             if (lastBatteryPercent < 0) {
                 lastBatteryPercent = percent
                 lastPlugged = plugged
                 lastFull = full
                 lastBatteryHealth = health
-                val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
                 if (percent > 25) preferences.edit().putBoolean("battery_low_announced", false).apply()
                 if (temperature < 42.0) preferences.edit().putBoolean("battery_hot_announced", false).apply()
-                if (percent in 0..20 && !preferences.getBoolean("battery_low_announced", false)) {
+                if (lowAlertsEnabled && percent in 0..20 && !preferences.getBoolean("battery_low_announced", false)) {
                     announce("Aura alert! Battery is at $percent percent. Please charge me before I run out of energy.")
                     preferences.edit().putBoolean("battery_low_announced", true).apply()
                 }
-                if ((temperature >= 45.0 || health == BatteryManager.BATTERY_HEALTH_OVERHEAT) &&
+                if (healthAlertsEnabled && (temperature >= 45.0 || health == BatteryManager.BATTERY_HEALTH_OVERHEAT) &&
                     !preferences.getBoolean("battery_hot_announced", false)) {
                     batteryHot = true
                     announce("Heat alert! My battery is running hot. Please give your phone a cool break.")
@@ -2271,12 +2295,11 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 }
                 return
             }
-            val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
             // Battery drain reactions are milestone-based, not one announcement per percentage.
             val drainMilestones = listOf(30, 20, 15, 10, 5)
             drainMilestones.forEach { threshold ->
                 val key = "battery_drain_$threshold"
-                if (percent in 0..threshold && lastBatteryPercent > threshold && !preferences.getBoolean(key, false)) {
+                if (lowAlertsEnabled && percent in 0..threshold && lastBatteryPercent > threshold && !preferences.getBoolean(key, false)) {
                     val message = when (threshold) {
                         30 -> "Energy check: thirty percent left. Let's keep an eye on the battery."
                         20 -> "Nasif, twenty percent energy remaining. A charger would help soon."
@@ -2289,7 +2312,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 }
                 if (percent > threshold + 5) preferences.edit().putBoolean(key, false).apply()
             }
-            if (lastPlugged != null && plugged != lastPlugged) {
+            if (chargingAlertsEnabled && lastPlugged != null && plugged != lastPlugged) {
                 if (plugged) {
                     val greeting = when (percent) {
                         in 0..3 -> "WOW! That was so close, Nasif! You nearly lost me!"
@@ -2321,7 +2344,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     preferences.edit().putInt("battery_charge_milestone", -1).apply()
                 }
             }
-            if (plugged && percent >= 0) {
+            if (chargingAlertsEnabled && plugged && percent >= 0) {
                 val milestones = listOf(10, 25, 50, 75, 90, 100)
                 val lastMilestone = preferences.getInt("battery_charge_milestone", (lastBatteryPercent / 10) * 10)
                 val reached = milestones.filter { it > lastMilestone && it <= percent }.maxOrNull()
@@ -2338,8 +2361,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     preferences.edit().putInt("battery_charge_milestone", reached).apply()
                 }
             }
-            if (full && !lastFull) announce("MASTER! One hundred percent! Full aura unlocked.")
-            if (health != lastBatteryHealth) {
+            if (chargingAlertsEnabled && full && !lastFull) announce("MASTER! One hundred percent! Full aura unlocked.")
+            if (healthAlertsEnabled && health != lastBatteryHealth) {
                 when (health) {
                     BatteryManager.BATTERY_HEALTH_OVERHEAT -> if (!preferences.getBoolean("battery_hot_announced", false)) {
                         batteryHot = true
@@ -2352,7 +2375,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> announce("Battery health warning. Android reports an unspecified battery problem.")
                 }
             }
-            if (temperature >= 45.0 && !batteryHot && !preferences.getBoolean("battery_hot_announced", false)) {
+            if (healthAlertsEnabled && temperature >= 45.0 && !batteryHot && !preferences.getBoolean("battery_hot_announced", false)) {
                 batteryHot = true
                 announce("Heat alert! My battery temperature is high. Please stop heavy tasks and let the phone cool down.")
                 preferences.edit().putBoolean("battery_hot_announced", true).apply()
@@ -2360,7 +2383,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 batteryHot = false
                 preferences.edit().putBoolean("battery_hot_announced", false).apply()
             }
-            if (percent in 0..10 && lastBatteryPercent > 10) announce("Critical battery! Only $percent percent left. Please plug me in now.")
             lastBatteryPercent = percent
             lastPlugged = plugged
             lastFull = full
@@ -2497,6 +2519,9 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         announce(message)
     }
 
+    private fun eventSettingEnabled(key: String): Boolean =
+        getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).getBoolean(key, true)
+
     private fun spokenNotificationsEnabled(): Boolean =
         getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)
 
@@ -2595,14 +2620,14 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 override fun onAvailable(network: android.net.Network) {
                     val previous = wasOnline
                     wasOnline = true
-                    if (previous == false && spokenNotificationsEnabled()) announce("We're back online! Connection restored. Abbie is connected again.")
+                    if (previous == false && spokenNotificationsEnabled() && eventSettingEnabled("network_announcements_enabled")) announce("We're back online! Connection restored. Abbie is connected again.")
                 }
                 override fun onLost(network: android.net.Network) {
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                         val online = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false
                         val previous = wasOnline
                         wasOnline = online
-                        if (!online && previous != false && spokenNotificationsEnabled()) announce("Internet connection lost. I'll keep local features ready until we're connected again.")
+                        if (!online && previous != false && spokenNotificationsEnabled() && eventSettingEnabled("network_announcements_enabled")) announce("Internet connection lost. I'll keep local features ready until we're connected again.")
                     }, 2500L)
                 }
             }
