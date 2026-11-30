@@ -67,14 +67,10 @@ object PhoneControlManager {
             onResult("The phone is already unlocked.")
             return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.requestDismissKeyguard(activity, object : KeyguardManager.KeyguardDismissCallback() {
-                override fun onDismissSucceeded() = onResult("Phone unlocked using the phone's normal security settings.")
-                override fun onDismissCancelled() = onResult("Unlock cancelled. Your PIN, password or biometrics remain in control.")
-                override fun onDismissError() = onResult("Android could not dismiss the lock screen. Unlock normally.")
-            })
-        } else {
-            onResult("Android requires you to unlock the phone normally.")
+        manager.requestDismissKeyguard(activity, object : KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() = onResult("Phone unlocked using the phone's normal security settings.")
+            override fun onDismissCancelled() = onResult("Unlock cancelled. Your PIN, password or biometrics remain in control.")
+            override fun onDismissError() = onResult("Android could not dismiss the lock screen. Unlock normally.")
         }
     }
 
