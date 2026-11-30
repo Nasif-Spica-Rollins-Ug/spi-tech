@@ -122,6 +122,19 @@ export function registerDashboardRoutes(app, getRuntimeState, getGroups) {
     return res.type('html').send(DASHBOARD_HTML);
   });
 
+  // Dashboard API responses contain owner-only state and must never be
+  // stored by browsers, shared proxies or intermediary caches.
+  app.use('/api/dashboard', (req, res, next) => {
+    res.set({
+      'Cache-Control': 'no-store, private',
+      'Pragma': 'no-cache',
+      'Vary': 'Authorization',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer'
+    });
+    next();
+  });
+
   const authorize = (req, res, next) => {
     const expected = process.env.OWNER_DASHBOARD_TOKEN || '';
     const supplied = String(req.get('authorization') || '').replace(/^Bearer\s+/i, '');
