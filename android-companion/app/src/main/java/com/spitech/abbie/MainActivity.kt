@@ -1562,6 +1562,21 @@ class MainActivity : Activity() {
                 voiceStatus.text = reply
                 speak(reply)
             }
+            command.startsWith("text ") || command.startsWith("sms ") -> {
+                val match = Regex("^(?:text|sms) (?:message )?to (.+?) saying (.+)$").find(command)
+                if (match == null) {
+                    val reply = "Say: text Nasif saying I'll be there soon."
+                    voiceStatus.text = reply
+                    speak(reply)
+                } else if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
+                    voiceStatus.text = "Please allow Contacts access, then repeat the message command."
+                } else {
+                    val result = PhoneActionExecutor.execute(this, "compose_sms", match.groupValues[1] + "||" + match.groupValues[2])
+                    voiceStatus.text = result.second
+                    speak(result.second)
+                }
+            }
             command.startsWith("call ") -> {
                 if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
