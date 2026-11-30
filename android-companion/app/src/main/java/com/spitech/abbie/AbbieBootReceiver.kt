@@ -88,7 +88,7 @@ class AbbieBootReceiver : BroadcastReceiver() {
                             "Welcome back. Abbie is awake and ready when you are.",
                             "boot_welcome"
                         )
-                        AbbieAudio.playCue(context, "boot_welcome")
+                        AbbieAudio.playCue("boot_welcome")
                         val result = tts.speak(
                             greeting,
                             TextToSpeech.QUEUE_FLUSH,
