@@ -1688,7 +1688,7 @@ class MainActivity : Activity() {
                         voiceStatus.text = getString(R.string.abbie_ui_ce5e2e92)
                         speak("Your unlock credential is saved securely on this phone.")
                     } catch (error: Exception) {
-                        voiceStatus.text = getString(R.string.abbie_save_credential_error, error.message ?: getString(R.string.abbie_ui_f80c48a8))
+                        voiceStatus.text = getString(R.string.abbie_save_credential_error, error.message ?: getString(R.string.abbie_keystore_error))
                     }
                 }
             }
@@ -1735,7 +1735,7 @@ class MainActivity : Activity() {
             startForegroundService(service)
             if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_ui_2ac700b5)
         } catch (error: Exception) {
-            if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_voice_start_error, error.message ?: getString(R.string.abbie_ui_f80c48a8))
+            if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_voice_start_error, error.message ?: getString(R.string.abbie_system_restriction))
         }
     }
 
@@ -1824,7 +1824,7 @@ class MainActivity : Activity() {
             voiceTranscript.text = getString(R.string.abbie_ui_ea869002)
             voiceRecognizer?.startListening(request)
         } catch (error: Exception) {
-            voiceStatus.text = getString(R.string.abbie_voice_listen_error, error.message ?: getString(R.string.abbie_ui_1562af2))
+            voiceStatus.text = getString(R.string.abbie_voice_listen_error, error.message ?: getString(R.string.abbie_speech_service_error))
             voiceTranscript.text = getString(R.string.abbie_ui_937f09d8)
             finishVoiceCapture()
         }
