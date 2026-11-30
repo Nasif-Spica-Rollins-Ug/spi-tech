@@ -71,7 +71,7 @@ object PhoneControlManager {
             override fun onDismissSucceeded() = onResult("Phone unlocked using the phone's normal security settings.")
             override fun onDismissCancelled() = onResult("Unlock cancelled. Your PIN, password or biometrics remain in control.")
             override fun onDismissError() = onResult("Android could not dismiss the lock screen. Unlock normally.")
-        }
+        })
     }
 
     fun openWifiControls(context: Context) {
