@@ -2100,6 +2100,14 @@ class MainActivity : Activity() {
 
 class MusicSessionNotificationListener : android.service.notification.NotificationListenerService() {
     private val speechExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val dataAlertExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val dataAlertHandler = Handler(Looper.getMainLooper())
+    private val dataAlertCheck = object : Runnable {
+        override fun run() {
+            dataAlertExecutor.execute { checkHighMobileDataUsage() }
+            dataAlertHandler.postDelayed(this, 30L * 60L * 1000L)
+        }
+    }
     private var fallbackTts: TextToSpeech? = null
     private var networkManager: android.net.ConnectivityManager? = null
     private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
@@ -2326,6 +2334,8 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         } catch (_: Exception) { }
         startNetworkMonitoring()
         registerTorchReactions()
+        dataAlertHandler.removeCallbacks(dataAlertCheck)
+        dataAlertHandler.postDelayed(dataAlertCheck, 2L * 60L * 1000L)
         if (!deviceEventsRegistered) {
             val events = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -2500,6 +2510,37 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         }
     }
 
+    private fun checkHighMobileDataUsage() {
+        if (!spokenNotificationsEnabled() || !PhoneControlManager.hasUsageAccess(this)) return
+        try {
+            val snapshot = PhoneControlManager.networkSnapshot(this, 1, 50)
+            val prefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val cooldown = 12L * 60L * 60L * 1000L
+            val mb = 1024L * 1024L
+            snapshot.apps.forEach { app ->
+                val total = app.mobileBytes.coerceAtLeast(0L)
+                val background = (app.mobileBytes - app.mobileForegroundBytes).coerceAtLeast(0L)
+                val backgroundAlert = background >= 100L * mb
+                val totalAlert = total >= 250L * mb
+                if (!backgroundAlert && !totalAlert) return@forEach
+                val key = "abbie_mobile_data_alert_" + app.packageName
+                if (now - prefs.getLong(key, 0L) < cooldown) return@forEach
+                val message = if (backgroundAlert) {
+                    app.label + " has used " + PhoneControlManager.formatBytes(background) +
+                        " of mobile data in the background over the last 24 hours. You may want to review its data access."
+                } else {
+                    app.label + " has used " + PhoneControlManager.formatBytes(total) +
+                        " of mobile data in the last 24 hours. I thought you should know."
+                }
+                prefs.edit().putLong(key, now).apply()
+                announce(message)
+            }
+        } catch (_: SecurityException) {
+            // Android Usage Access is optional; never treat missing access as zero usage.
+        } catch (_: Exception) { }
+    }
+
     private fun registerTorchReactions() {
         if (torchCallbackRegistered || checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         try {
@@ -2561,6 +2602,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         networkCallback = null
         unregisterTorchReactions()
+        dataAlertHandler.removeCallbacks(dataAlertCheck)
         super.onListenerDisconnected()
     }
 
@@ -2572,6 +2614,8 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         }
         try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         unregisterTorchReactions()
+        dataAlertHandler.removeCallbacks(dataAlertCheck)
+        dataAlertExecutor.shutdownNow()
         try { fallbackTts?.stop(); fallbackTts?.shutdown() } catch (_: Exception) { }
         fallbackTts = null
         speechExecutor.shutdown()
