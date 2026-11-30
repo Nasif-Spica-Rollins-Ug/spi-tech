@@ -120,7 +120,7 @@ class MainActivity : Activity() {
                     getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
                     mainHandler.postDelayed({
                         if (!isFinishing && speechOutput?.isSpeaking != true) {
-                            AbbieAudio.playCue(this, "app_open")
+                            AbbieAudio.playCue("app_open")
                             speak(AbbieAnnouncementVoice.compose(this, "Hey, I'm here. What would you like to do?", "app_open"))
                         }
                     }, 900L)
@@ -2088,7 +2088,7 @@ class MainActivity : Activity() {
                     val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                     val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
                     val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-                    val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 300) else 0
+                    val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else 0
                     val batteryStatus = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
                     val charging = batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING || batteryStatus == BatteryManager.BATTERY_STATUS_FULL
                     val connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -2690,7 +2690,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 }
                 restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
                 mainHandler.postDelayed({ restorePriorityMode() }, 60_000L)
-                AbbieAudio.playCue(this, category)
+                AbbieAudio.playCue(category)
                 engine.setAudioAttributes(attrs)
                 val focusManager = manager
                 val focus = request
