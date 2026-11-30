@@ -277,21 +277,21 @@ export async function createUgandaNewsBriefing(articles, heading = 'Uganda News'
   const valid = Array.isArray(articles) ? articles.filter((item) => item?.title && item?.url && !isFootballTrend(`${item.title} ${item.description || ''}`)) : [];
   if (!valid.length) return `${heading}\nI couldn't retrieve fresh Uganda news right now. I'll try again later.`;
   const evidence = valid.map((item, index) =>
-    `STORY ${index + 1}\nHeadline: ${item.title}\nPublisher: ${item.source}\nPublished/seen: ${item.date || 'Not supplied'}\nArticle text or available description: ${item.description || 'Full article text was not accessible; only the headline is available.'}\nLink: ${item.url}`
+    `STORY ${index + 1}\nHeadline: ${item.title}\nPublisher: ${item.source}\nPublished/seen: ${item.date || 'Not supplied'}\nArticle text or available description: ${item.description || 'Full article text was not accessible; only the headline is available.'}`
   ).join('\n\n');
   const prompt = `Prepare a useful Uganda-focused news briefing for a WhatsApp reader in simple English. These must be actual reported events from the supplied publisher articles, never search trends, keywords, speculation or social-media chatter. Use ONLY the supplied evidence. For each story explain what happened, who/where is involved, when it happened, and why it matters when the source supports that. Prioritize meaningful public-interest developments across government, public safety, courts, business, economy, health, education, infrastructure and other important areas. Do not invent details, causes, quotes, figures, motives or consequences. Distinguish confirmed facts from allegations and claims. If the supplied evidence is only a headline, explicitly say the full report could not be accessed and do not fill in missing details. Combine duplicate coverage. Give 4-7 useful stories with a short factual summary and the publisher name for each. Do not include URLs, hyperlinks, Markdown links, or clickable links anywhere in the briefing. Finish with a brief note only if important details remain unclear. Keep it readable and informative, not just a list of headlines.\n\nSOURCE MATERIAL:\n${evidence}`;
   const summary = await summarizeNewsWithAI(prompt);
-  if (summary) return `🇺🇬 ${heading}\n\n${summary}`;
-  return `🇺🇬 ${heading}\n\n${valid.map((item, i) => `${i + 1}. ${item.title}\n${item.description ? item.description.slice(0, 700) : 'The full article could not be accessed; this is a headline only.'}\nSource: ${item.source}\n${item.url}`).join('\n\n')}`;
+  if (summary) return `🇺🇬 ${heading}\n\n${removeNewsLinks(summary)}`;
+  return `🇺🇬 ${heading}\n\n${valid.map((item, i) => `${i + 1}. ${item.title}\n${item.description ? item.description.slice(0, 700) : 'The full article could not be accessed; this is a headline only.'}\nSource: ${item.source}`).join('\n\n')}`;
 }
 
 export async function createBreakingNewsAlert(articles) {
   const valid = (articles || []).filter((item) => !isFootballTrend(`${item?.title || ''} ${item?.description || ''}`)).slice(0, 5);
   if (!valid.length) return null;
-  const evidence = valid.map((item) => `Headline: ${item.title}\nPublisher: ${item.source}\nPublished: ${item.date || 'Not supplied'}\nReported details: ${item.description || 'Only the headline was accessible; do not infer further details.'}\nArticle: ${item.url}`).join('\n\n');
+  const evidence = valid.map((item) => `Headline: ${item.title}\nPublisher: ${item.source}\nPublished: ${item.date || 'Not supplied'}\nReported details: ${item.description || 'Only the headline was accessible; do not infer further details.'}`).join('\n\n');
   const prompt = `Write a concise but informative Uganda news alert based on these actual publisher reports. Summarize what each report says, not just its headline. Use ONLY the supplied article details; never invent missing facts. Clearly distinguish allegations from confirmed information. If only a headline is available, say so plainly. Include the publisher name with every story. Do not include URLs, hyperlinks, Markdown links, or clickable links anywhere in the alert. Do not include search trends, trending topics, predictions or unrelated commentary.\n\n${evidence}`;
   const summary = await summarizeNewsWithAI(prompt);
-  return summary ? `🚨 🇺🇬 UGANDA UPDATE\n\n${summary}` : `🚨 🇺🇬 Uganda update\n${valid.map((item) => `• ${item.title}\n${item.description ? item.description.slice(0, 700) : 'The full report could not be accessed; this is a headline only.'}\nSource: ${item.source}\n${item.url}`).join('\n\n')}`;
+  return summary ? `🚨 🇺🇬 UGANDA UPDATE\n\n${removeNewsLinks(summary)}` : `🚨 🇺🇬 Uganda update\n${valid.map((item) => `• ${item.title}\n${item.description ? item.description.slice(0, 700) : 'The full report could not be accessed; this is a headline only.'}\nSource: ${item.source}`).join('\n\n')}`;
 }
 
 export function isImportantUgandaStory(article) {
@@ -305,16 +305,15 @@ export function isImportantUgandaStory(article) {
  */
 export function removeNewsLinks(value) {
   return String(value || '')
-    .replace(/\\[([^\\]]+)\\]\\(https?:\\/\\/[^)]+\\)/gi, '$1')
-    .replace(/<a\\b[^>]*>([\\s\\S]*?)<\\/a>/gi, '$1')
-    .replace(/https?:\\/\\/[^\\s<>()]+/gi, '')
-    .replace(/[ \\t]+([,.;!?])/g, '$1')
-    .replace(/[ \\t]{2,}/g, ' ')
-    .replace(/\\n[ \\t]+/g, '\\n')
-    .replace(/\\n{3,}/g, '\\n\\n')
+    .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, '$1')
+    .replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, '$1')
+    .replace(/https?:\/\/[^\s<>()]+/gi, '')
+    .replace(/[ \t]+([,.;!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
-
 export function articleFingerprint(article) {
   return String(article?.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 180);
 }
