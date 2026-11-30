@@ -6,7 +6,7 @@ This runbook documents the existing Render + UptimeRobot arrangement. It is inte
 
 - `GET /health` is the process/liveness endpoint. It returns HTTP 200 while the Express process is responding and includes WhatsApp connection state, startup state, uptime, and recent runtime-error metadata.
 - `GET /ready` is the WhatsApp readiness endpoint. It returns HTTP 200 only when the WhatsApp socket is connected; otherwise it returns HTTP 503.
-- Render's Blueprint already uses `/health` as `healthCheckPath`. Keep it that way: a temporary WhatsApp disconnect should not be interpreted as a dead HTTP process that needs a platform restart.
+- The repository render.yaml blueprint defines `/health`. The connected production service is dashboard-managed and its current Render health-check path is unset; until the dashboard setting is synchronized, UptimeRobot should monitor `/health`. A temporary WhatsApp disconnect should not be interpreted as a dead HTTP process that needs a platform restart.
 
 ## UptimeRobot configuration
 
@@ -22,7 +22,7 @@ An external monitor can detect outages and may generate periodic traffic, but it
 ## Render deployment safety
 
 - Preserve the existing service, service name, region, environment variables, database connection, and health-check path.
-- Keep `/health` as the Render health check.
+- When the Render service settings are synchronized with render.yaml, set `/health` as the Render health check.
 - Do not remove or regenerate WhatsApp authentication records as a routine troubleshooting step.
 - Do not clear the `whatsapp_auth` table unless WhatsApp explicitly reports that the linked session is logged out and the owner has chosen to pair again.
 - Keep the persistent store and WhatsApp authentication database available. The application uses PostgreSQL-backed state when `DATABASE_URL` is configured; verify that the existing Render environment still points to the intended database before any deploy.
@@ -71,4 +71,4 @@ Free services and third-party free quotas can change, sleep, throttle, or become
 
 ## Existing Render service configuration
 
-The connected production service was inspected on 2026-11-30. Its dashboard settings currently use the build command `yarn install` and start command `yarn start`, but its Render health-check path is unset. The repository blueprint recommends a frozen Yarn install, dependency audit, Node 22.23.5, and `/health`; this repository file does not automatically rewrite an existing dashboard-managed service. The current package remains compatible with Node 20.9+ so the existing service is not forced onto a new runtime by this code change. Until the live Render health-check setting is updated, keep UptimeRobot monitoring `/health` and do not assume Render itself is checking that endpoint.
+The connected production service was inspected on 2026-11-30. Its dashboard settings use the build command `yarn install` and start command `yarn start`, but its Render health-check path is unset. The first post-merge deployment selected Node 26.13.1 because the package engine range was unbounded. This follow-up pins the repository root `.node-version` to 22.23.5 and bounds the supported engine range to `>=20.9.0 <23.0.0`. The service is dashboard-managed, so render.yaml changes do not automatically rewrite its build/start/health settings. The committed yarn.lock makes its existing `yarn install` reproducible. Until the live Render health-check setting is synchronized, keep UptimeRobot monitoring `/health` and do not assume Render itself is checking that endpoint.
