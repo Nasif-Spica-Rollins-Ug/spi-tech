@@ -87,6 +87,11 @@ class LiveMonitorOverlayService : Service() {
             x = prefs.getInt("x", 24)
             y = prefs.getInt("y", 140)
         }
+        view.setOnClickListener {
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+            launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (launch != null) startActivity(launch)
+        }
         view.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -119,9 +124,7 @@ class LiveMonitorOverlayService : Service() {
                         prefs.edit().putInt("size_mode", next).apply()
                         try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) {}
                     } else if (!dragged) {
-                        val launch = packageManager.getLaunchIntentForPackage(packageName)
-                        launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        if (launch != null) startActivity(launch)
+                        view.performClick()
                     }
                     if (dragged) {
                         val screenWidth = resources.displayMetrics.widthPixels
