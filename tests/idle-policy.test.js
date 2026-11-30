@@ -1,45 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DEFAULT_IDLE_CONVERSATION_MS,
-  DEFAULT_IDLE_COOLDOWN_MS,
-  isIdleConversationEligible,
-  shouldProcessGroupMessage
-} from '../src/idle-policy.js';
+import { classifyGroupConversationControl } from '../src/group-conversation-policy.js';
 
-test('the default proactive threshold is exactly two quiet minutes', () => {
-  assert.equal(DEFAULT_IDLE_CONVERSATION_MS, 2 * 60 * 1000);
-  assert.equal(isIdleConversationEligible({ lastActivityAt: 1000, now: 121000 }), true);
-  assert.equal(isIdleConversationEligible({ lastActivityAt: 1000, now: 120999 }), false);
+test('sleep requests are recognised from any group member', () => {
+  for (const message of [
+    'go to sleep',
+    'Spi_tech, go to sleep',
+    'please sleep now',
+    'sleep',
+    'goodnight',
+    'be quiet',
+    'stop talking',
+    '!sleep'
+  ]) {
+    assert.equal(classifyGroupConversationControl(message), 'sleep', message);
+  }
 });
 
-test('a new human message resets the idle window', () => {
-  assert.equal(isIdleConversationEligible({ lastActivityAt: 100000, now: 200000 }), false);
-  assert.equal(isIdleConversationEligible({ lastActivityAt: 100000, now: 220000 }), true);
+test('wake requests are explicit and natural', () => {
+  for (const message of [
+    'wake up',
+    'wake',
+    'come back',
+    'start talking',
+    'talk to us',
+    'join the conversation',
+    'we need you to talk',
+    'you can speak now',
+    '!wake'
+  ]) {
+    assert.equal(classifyGroupConversationControl(message), 'wake', message);
+  }
 });
 
-test('the default one-hour proactive cooldown is enforced', () => {
-  assert.equal(DEFAULT_IDLE_COOLDOWN_MS, 60 * 60 * 1000);
-  assert.equal(isIdleConversationEligible({ lastActivityAt: 0, lastProactiveAt: 1000, now: 3600999 }), false);
-  assert.equal(isIdleConversationEligible({ lastActivityAt: 0, lastProactiveAt: 1000, now: 3601000 }), true);
+test('ordinary questions and group chat do not wake a sleeping bot', () => {
+  for (const message of [
+    'What time is it?',
+    'Anyone know what happened?',
+    'Can someone explain this?',
+    'I think we should go now',
+    'Hello everyone'
+  ]) {
+    assert.equal(classifyGroupConversationControl(message), null, message);
+  }
 });
 
-test('invalid timestamps never trigger proactive messages', () => {
-  assert.equal(isIdleConversationEligible({ lastActivityAt: NaN, now: 999999 }), false);
+test('sleep takes precedence over wake wording in the same message', () => {
+  assert.equal(classifyGroupConversationControl('wake up later, go to sleep now'), 'sleep');
 });
 
-test('ordinary statements stay context-only without an active conversation', () => {
-  assert.equal(shouldProcessGroupMessage(), false);
-  assert.equal(shouldProcessGroupMessage({ questionDetected: true }), true);
-});
-
-test('questions, bot replies, mentions, and active direct threads are processed', () => {
-  for (const input of [
-    { explicitlyAddressed: true },
-    { isReplyToBot: true },
-    { inDirectConversation: true },
-    { questionDetected: true },
-    { voiceRequested: true },
-    { isCommand: true }
-  ]) assert.equal(shouldProcessGroupMessage(input), true);
+test('empty and unrelated messages do not change group conversation state', () => {
+  assert.equal(classifyGroupConversationControl(''), null);
+  assert.equal(classifyGroupConversationControl('thanks'), null);
 });

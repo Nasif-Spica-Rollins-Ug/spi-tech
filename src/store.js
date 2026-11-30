@@ -158,7 +158,8 @@ function defaultGroup() {
     conversationMemory: { version: 1, summary: '', topics: [], decisions: [], openQuestions: [], updatedAt: null, summarizedMessages: 0 },
     rules: [],
     pendingRuleSuggestions: [],
-    settings: { linksAllowed: false }
+    settings: { linksAllowed: false },
+    conversationSleeping: true
   };
 }
 

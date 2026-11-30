@@ -37,9 +37,6 @@ import {
   think,
   thinkPrivate,
   rememberGroupMessage,
-  startDirectGroupConversation,
-  isInDirectGroupConversation,
-  endDirectGroupConversation
 } from './brain.js';
 
 import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport, parseVoiceInfoCommand } from './owner-commands.js';
@@ -47,7 +44,7 @@ import { processIncomingMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
-import { isIdleConversationEligible, shouldProcessGroupMessage } from './idle-policy.js';
+import { classifyGroupConversationControl } from './group-conversation-policy.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
@@ -67,8 +64,6 @@ const jidKind = (value) => {
 };
 const bool = (value) => String(value).toLowerCase() === 'true';
 
-const idleTimers = new Map();
-const lastActivity = new Map();
 const lastPrivateReplies = new Map();
 const lastGroupReplies = new Map();
 
@@ -104,12 +99,6 @@ function rememberLastReply(cache, key, text) {
   }
 }
 
-
-// These timings are product behavior, not deployment tuning: wait two
-// quiet minutes and never proactively re-enter the same group more than once
-// per hour.
-const IDLE_MINUTES = 2;
-const IDLE_COOLDOWN_MINUTES = 60;
 
 function unwrapMessage(message) {
   let content = message?.message || {};
@@ -258,58 +247,8 @@ async function getGroupRoles(sock, groupId, sender) {
   }
 }
 
-function clearIdleTimer(groupId) {
-  const timer = idleTimers.get(groupId);
-  if (timer) clearTimeout(timer);
-  idleTimers.delete(groupId);
-}
-
-function scheduleIdleConversation(sock, groupId) {
-  clearIdleTimer(groupId);
-  const activityAt = lastActivity.get(groupId);
-
-  const timer = setTimeout(async () => {
-    idleTimers.delete(groupId);
-    if (lastActivity.get(groupId) !== activityAt) return;
-    if (!(await isGroupEnabled(groupId))) return;
-
-    try {
-      const groupState = await getGroup(groupId);
-      const lastProactiveAt = groupState.lastProactiveAt
-        ? new Date(groupState.lastProactiveAt).getTime()
-        : 0;
-      if (!isIdleConversationEligible({
-        lastActivityAt: activityAt,
-        lastProactiveAt,
-        now: Date.now(),
-        idleMs: IDLE_MINUTES * 60 * 1000,
-        cooldownMs: IDLE_COOLDOWN_MINUTES * 60 * 1000
-      })) return;
-
-      const answer = await think(groupId, '', {
-        proactive: true,
-        alreadyInContext: true
-      });
-
-      if (!answer || lastActivity.get(groupId) !== activityAt) return;
-
-      await sock.sendMessage(groupId, { text: answer });
-      await updateGroup(groupId, (current) => ({
-        ...current,
-        lastProactiveAt: new Date().toISOString()
-      }));
-    } catch (error) {
-      console.error('Spi_tech idle conversation error:', error.message);
-    }
-  }, IDLE_MINUTES * 60 * 1000);
-
-  idleTimers.set(groupId, timer);
-}
-
-export function clearIdleTimers() {
-  for (const timer of idleTimers.values()) clearTimeout(timer);
-  idleTimers.clear();
-}
+// Kept as a lifecycle hook for the existing connection manager.
+export function clearIdleTimers() {}
 
 export async function handleMessage(sock, message) {
   const remoteJid = message.key?.remoteJid;
@@ -682,9 +621,6 @@ export async function handleMessage(sock, message) {
   }
   if (!(await isGroupEnabled(remoteJid))) return;
 
-  clearIdleTimer(remoteJid);
-  lastActivity.set(remoteJid, Date.now());
-
   let text = getText(message).trim();
   const unwrappedMessage = unwrapMessage(message);
   const contextInfo = unwrappedMessage.extendedTextMessage?.contextInfo
@@ -707,7 +643,6 @@ export async function handleMessage(sock, message) {
   const addressedByName = botNamePattern.test(text);
   const isCommand = text.startsWith(prefix);
   const explicitlyAddressed = isMentioned || addressedByName;
-  let questionDetected = isQuestionLike(text);
   let voiceRequested = isVoiceReplyRequest(text);
   const quotedText = contextInfo.quotedMessage
     ? getText({ message: contextInfo.quotedMessage }).trim()
@@ -716,28 +651,32 @@ export async function handleMessage(sock, message) {
   const senderIdentity = [...identityKeys(sender)][0] || sender;
   const isReplyToBot = identitiesMatch(identityKeys(contextInfo.participant), botKeys);
 
-  // Resolve direct replies before the context-only fast path. Previously the
-  // early return made direct-thread continuation unreachable for ordinary
-  // follow-up messages and prevented unaddressed questions reaching the detector.
-  if (isReplyToBot) {
-    startDirectGroupConversation(remoteJid, senderIdentity);
-  } else if (quotedText) {
-    endDirectGroupConversation(remoteJid, senderIdentity);
+  const groupConversationControl = classifyGroupConversationControl(text);
+  if (groupConversationControl === 'sleep') {
+    await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: true }));
+    await sock.sendMessage(remoteJid, { text: 'Okay, I’m going to sleep. Wake me when you need me.' });
+    return;
   }
-  const inDirectConversation = isInDirectGroupConversation(remoteJid, senderIdentity);
-  const shouldProcess = shouldProcessGroupMessage({
-    explicitlyAddressed,
-    isCommand,
-    isReplyToBot,
-    inDirectConversation,
-    questionDetected,
-    voiceRequested
-  });
 
-  // Ordinary statements stay context-only. Every human message resets the
-  // idle window, and the timer is re-armed without interrupting a direct
-  // conversation already underway.
-  if (!shouldProcess) {
+  const storedGroup = await getGroup(remoteJid);
+  let conversationSleeping = storedGroup.conversationSleeping !== false;
+  const explicitWake = groupConversationControl === 'wake'
+    || explicitlyAddressed
+    || (isCommand && /^ask(?:\\s|$)/i.test(text.slice(prefix.length).trim()));
+
+  if (explicitWake && conversationSleeping) {
+    await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: false }));
+    conversationSleeping = false;
+  }
+  if (groupConversationControl === 'wake' && /^!wake(?:\s|$)/i.test(text)) {
+    await sock.sendMessage(remoteJid, { text: 'I’m awake. What’s up?' });
+    return;
+  }
+
+  // The sleep switch is group-wide and persistent. While asleep, ordinary
+  // messages are retained only as short-lived context; explicit commands
+  // continue to work, but no conversational response is generated.
+  if (conversationSleeping && !isCommand) {
     if (text) {
       try {
         await recordGroupActivity(remoteJid, sender);
@@ -748,7 +687,6 @@ export async function handleMessage(sock, message) {
         ? { speaker: 'another group member', text: quotedText }
         : null);
     }
-    if (!isCommand && !inDirectConversation) scheduleIdleConversation(sock, remoteJid);
     return;
   }
 
@@ -775,7 +713,6 @@ export async function handleMessage(sock, message) {
         : `[A group member shared a voice note. Transcript: ${incomingMedia.text}]`;
     text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
   }
-  questionDetected = isQuestionLike(text) || isQuestionLike(personalLearningText);
   voiceRequested = isVoiceReplyRequest(text) || isVoiceReplyRequest(personalLearningText);
   if (text || incomingMedia?.kind) {
     try {
@@ -887,6 +824,8 @@ export async function handleMessage(sock, message) {
         text:
           `Commands:\n` +
           `${prefix}help\n` +
+          `${prefix}wake (wake Spi_tech for the whole group)\n` +
+          `${prefix}sleep (put Spi_tech to sleep for the whole group)\n` +
           `${prefix}ask your question\n` +
           `${prefix}warnings @member\n` +
           `${prefix}warn @member [reason] (admin)\n` +
@@ -1118,11 +1057,9 @@ export async function handleMessage(sock, message) {
         }
       : null
   );
-  if (!isCommand && !inDirectConversation) scheduleIdleConversation(sock, remoteJid);
-
   const groupReplyKey = String(remoteJid) + ':' + String(senderIdentity);
 
-  if (isMentioned || addressedByName || isReplyToBot || inDirectConversation || questionDetected || voiceRequested || Boolean(incomingMedia)) {
+  if (!conversationSleeping && (text || incomingMedia?.kind)) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
