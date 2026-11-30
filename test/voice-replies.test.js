@@ -42,11 +42,15 @@ test('voice-mode proxy converts owner-command text responses to audio only', asy
 test('voice generation failure does not cause a text fallback', async () => {
   const events = [];
   const sock = { async sendMessage(jid, payload) { events.push({ jid, payload }); } };
+  const loggedErrors = [];
   const sent = await sendReplyByMode(sock, 'chat@s.whatsapp.net', 'Spoken answer', 'voice', {
-    voiceSender: async () => { throw new Error('TTS unavailable'); }
+    voiceSender: async () => { throw new Error('TTS unavailable'); },
+    logger: { error: (...args) => loggedErrors.push(args) }
   });
   assert.equal(sent, false);
   assert.equal(events.length, 0);
+  assert.equal(loggedErrors.length, 1);
+  assert.equal(loggedErrors[0][1], 'TTS unavailable');
 });
 
 test('voice information commands remain recognised', () => {
