@@ -1519,7 +1519,35 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
             }
             shell.addView(rail, LinearLayout.LayoutParams(dp(178), -1))
-            shell.addView(page, LinearLayout.LayoutParams(0, -1, 1f))
+            val mainColumn = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(uiColor("background"))
+            }
+            val topNav = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
+                elevation = dp(8).toFloat()
+            }
+            listOf(
+                Triple("home", "Home", "⌂"),
+                Triple("voice", "Speaking", "◉"),
+                Triple("music", "Music", "♫"),
+                Triple("battery", "Dashboard", "▦"),
+                Triple("more", "Apps", "⊞")
+            ).forEach { item ->
+                topNav.addView(navigationItem(item.first, item.second, item.third, false),
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+            }
+            mainColumn.addView(topNav, LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(14)
+                rightMargin = dp(14)
+                topMargin = dp(10)
+                bottomMargin = dp(4)
+            })
+            mainColumn.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
+            shell.addView(mainColumn, LinearLayout.LayoutParams(0, -1, 1f))
         } else {
             shell.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
             val nav = LinearLayout(this).apply {
