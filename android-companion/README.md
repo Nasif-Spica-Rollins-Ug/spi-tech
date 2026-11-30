@@ -3,7 +3,7 @@
 A native Android companion for the existing Spi_tech / Abbie system. Initial target: Sharp A001SH running Android 10 (API 29).
 
 ## Current implementation
-- Abbie 0.8.0 appearance refresh: the existing selected portrait is presented in an animated cyan, blue, violet and magenta holographic frame with Earth and heart projections, particles, and persistent per-effect Aura Controls. The existing Android navigation, voice, pairing, file browsing, and device features remain in place.
+- Abbie 0.8.0 appearance refresh: the existing selected portrait is presented in an static cyan, violet and magenta holographic scene with Earth and heart projections, persistent Aura Controls, and a tap-to-talk action. The existing Android navigation, voice, pairing, and device features remain in place.
 - Native Kotlin Android application, minimum Android 10.
 - Permission status screen and user-initiated permission requests for location, contacts, camera and microphone.
 - Shortcuts to Android notification-listener, accessibility and app battery settings.
@@ -53,10 +53,5 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Never enable hidden recording or covert monitoring.
 
 ## Android platform constraints
-Android 10 scoped storage prevents unrestricted filesystem access. Use the Storage Access Framework rather than claiming full disk access. Background location needs a separate permission and remains subject to OS limits. Camera and microphone capture must be user-visible and obey Android background execution rules. Accessibility is not a general-purpose security bypass.
+Android 10 scoped storage prevents unrestricted filesystem access. Abbie does not include a file browser or request broad storage access. Background location needs a separate permission and remains subject to OS limits. Camera and microphone capture must be user-visible and obey Android background execution rules. Accessibility is not a general-purpose security bypass.
 
-
-## File browsing
-- Abbie includes a Storage Access Framework file browser. Choose a folder explicitly, then browse subfolders and open files with compatible installed apps.
-- Abbie does not include a music library, audio player, background music service, lyrics lookup, or music remote-control integration.
-- Abbie does not collect per-app network usage statistics or request Android Usage Access.
