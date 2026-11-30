@@ -50,7 +50,6 @@
     <string name="abbie_ui_64945ba8" formatted="false">Loading network usage…</string>
     <string name="abbie_ui_5a7035b1" formatted="false">Android could not return network statistics for this period.</string>
     <string name="abbie_ui_5353709a" formatted="false">\n\nTotal used     </string>
-    <string name="abbie_ui_a07a19" formatted="false">.  </string>
     <string name="abbie_ui_9a23326f" formatted="false">Mobile  </string>
     <string name="abbie_ui_4cbf149f" formatted="false">     Wi-Fi  </string>
     <string name="abbie_ui_2f859992" formatted="false">Bluetooth is not supported.</string>
@@ -87,7 +86,6 @@
     <string name="abbie_ui_811c9dc5" formatted="false"></string>
     <string name="abbie_ui_da469003" formatted="false">Update check failed: </string>
     <string name="abbie_ui_64a2c62f" formatted="false">connection unavailable</string>
-    <string name="abbie_ui_2b0c98f1" formatted="false">.</string>
     <string name="abbie_ui_4a35b7be" formatted="false">●</string>
     <string name="abbie_ui_4e35be0a" formatted="false">○</string>
     <string name="abbie_ui_1e3c7b68" formatted="false"> · </string>
@@ -95,7 +93,6 @@
     <string name="abbie_ui_ff7761cf" formatted="false">Phone pairing: not paired</string>
     <string name="abbie_ui_ab255dc6" formatted="false">Enter a PIN/password between 4 and 64 characters.</string>
     <string name="abbie_ui_ce5e2e92" formatted="false">Unlock credential encrypted and saved locally.</string>
-    <string name="abbie_ui_f80c48a8" formatted="false">}</string>
     <string name="abbie_ui_e1b8ea5e" formatted="false">Hands-free listening is off.</string>
     <string name="abbie_ui_7480ad99" formatted="false">Allow microphone access once to enable hands-free listening.</string>
     <string name="abbie_ui_4611adc" formatted="false">Enable Display over other apps first.</string>
@@ -114,7 +111,6 @@
     <string name="abbie_ui_3ddad116" formatted="false">No words were recognized.</string>
     <string name="abbie_ui_ea34ec81" formatted="false">I heard you. One moment…</string>
     <string name="abbie_ui_ea869002" formatted="false">Waiting for your voice…</string>
-    <string name="abbie_ui_1562af2" formatted="false">}.</string>
     <string name="abbie_ui_937f09d8" formatted="false">Try again in a moment.</string>
     <string name="abbie_ui_75419252" formatted="false">Voice recognition didn’t return a result. Check that your phone’s speech service is enabled and connected, then try again.</string>
     <string name="abbie_ui_fe74b10c" formatted="false">No speech was recognized. Try again.</string>
