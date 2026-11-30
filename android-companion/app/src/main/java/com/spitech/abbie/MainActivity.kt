@@ -126,9 +126,9 @@ class MainActivity : Activity() {
         render()
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true) {
+        if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) {
             setIntent(intent)
             selectedTab = "settings"
             getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
