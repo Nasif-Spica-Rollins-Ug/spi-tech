@@ -1,7 +1,6 @@
 package com.spitech.abbie
 
 import com.spitech.abbie.ui.design.AbbieDesignSystem
-import androidx.media3.common.util.UnstableApi
 
 import android.Manifest
 import android.app.Activity
@@ -75,7 +74,6 @@ import java.util.concurrent.Executors
 internal fun normalizeAbbieSpeech(message: String): String =
     message.replace(Regex("(?i)spi[_\\s-]*tech"), "Spytech")
 
-@UnstableApi
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var pairingStatus: TextView
