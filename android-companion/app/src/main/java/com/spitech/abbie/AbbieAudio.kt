@@ -36,8 +36,7 @@ internal object AbbieAudio {
     fun applyMaximumSpeechStream(context: Context) {
         try {
             val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val stream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                AudioManager.STREAM_ACCESSIBILITY else AudioManager.STREAM_MUSIC
+            val stream = AudioManager.STREAM_ACCESSIBILITY
             val maximum = manager.getStreamMaxVolume(stream)
             if (maximum > 0 && manager.getStreamVolume(stream) < maximum) {
                 manager.setStreamVolume(stream, maximum, 0)
