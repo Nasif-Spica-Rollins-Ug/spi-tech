@@ -19,8 +19,6 @@ jobs:
           package-manager-cache: false
       - name: Install dependencies
         run: npm install --no-fund
-      - name: Trace deprecated querystring dependency
-        run: npm ls querystring --all
       - name: Audit dependencies
         run: npm audit
       - name: Check JavaScript syntax
