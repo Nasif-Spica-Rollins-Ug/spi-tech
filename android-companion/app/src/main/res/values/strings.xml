@@ -170,7 +170,6 @@
     <string name="abbie_time_position">%1$s / %2$s</string>
     <string name="abbie_playback_connection_failed">Playback connection failed: %1$s</string>
     <string name="abbie_music_scan_failed">Music scan failed: %1$s</string>
-    <string name="abbie_tracks_found">Found %1$d tracks.</string>
     <string name="abbie_track_artist_duration">%1$s · %2$s</string>
     <string name="abbie_lyrics_saved">✓ Saved offline · %1$s\n\n%2$s</string>
     <string name="abbie_preset_selected">Selected %1$s sound profile.</string>
@@ -207,8 +206,6 @@
     <string name="abbie_phone_finder_error">Could not start the phone finder: %1$s</string>
     <string name="abbie_phone_paired_successfully">Phone successfully paired. Device ID: %1$s</string>
     <string name="abbie_slider_value">%1$s · %2$d%%</string>
-    <string name="abbie_music_song_count">%1$d tracks</string>
-    <string name="abbie_music_saved_track_count">%1$d saved tracks</string>
     <string name="abbie_music_playlist_label">♫  %1$s</string>
     <string name="abbie_music_playlist_heading">PLAYLIST · %1$s  ·  long-press a song to remove it</string>
     <string name="abbie_server_unavailable">Spi_tech status unavailable: %1$s</string>
@@ -228,4 +225,16 @@
     <string name="abbie_device_restriction" formatted="false">device restriction</string>
     <string name="abbie_network_security_error" formatted="false">network or security error</string>
     <string name="abbie_speech_service_error" formatted="false">Android speech service error</string>
+    <plurals name="abbie_tracks_found">
+        <item quantity="one">Found %1$d track.</item>
+        <item quantity="other">Found %1$d tracks.</item>
+    </plurals>
+    <plurals name="abbie_music_song_count">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+    <plurals name="abbie_music_saved_track_count">
+        <item quantity="one">%1$d saved track</item>
+        <item quantity="other">%1$d saved tracks</item>
+    </plurals>
 </resources>
