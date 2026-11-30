@@ -52,6 +52,9 @@ class FileManagerActivity : Activity() {
     private lateinit var listView: LinearLayout
     private lateinit var folderView: LinearLayout
     private lateinit var search: EditText
+    private lateinit var categoryRow: LinearLayout
+    private var libraryMode = "Songs"
+    private var selectedPlaylistName: String? = null
     private val ticker = object : Runnable {
         override fun run() {
             controller?.let { p ->
@@ -172,7 +175,18 @@ class FileManagerActivity : Activity() {
             })
         }
         library.addView(search, LinearLayout.LayoutParams(-1, dp(48)))
+        categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Songs", "Artists", "Albums", "Playlists").forEach { mode ->
+            categoryRow.addView(Button(this).apply {
+                text = mode; isAllCaps = false; textSize = 10f; setTextColor(Color.WHITE)
+                if (android.os.Build.VERSION.SDK_INT >= 21)
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(if (mode == libraryMode) Color.rgb(34, 104, 94) else Color.rgb(45, 57, 69))
+                setOnClickListener { libraryMode = mode; selectedPlaylistName = null; renderTracks(search.text.toString()) }
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(2), dp(5), dp(2), dp(5)) })
+        }
+        library.addView(categoryRow)
         listView = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; library.addView(listView)
+        action(library, "＋  Create playlist") { createPlaylist() }
         action(library, "↻  Rescan music") { scanMusic() }
 
         val lyrics = card()
@@ -249,12 +263,140 @@ class FileManagerActivity : Activity() {
         }
     }
 
+    private fun playlistData(): JSONObject {
+        val raw = getSharedPreferences("abbie_music_playlists", MODE_PRIVATE).getString("playlists", "{}")
+        return try { JSONObject(raw ?: "{}") } catch (_: Exception) { JSONObject() }
+    }
+
+    private fun savePlaylistData(data: JSONObject) {
+        getSharedPreferences("abbie_music_playlists", MODE_PRIVATE).edit().putString("playlists", data.toString()).apply()
+    }
+
+    private fun createPlaylist(track: Track? = null) {
+        val input = EditText(this).apply { hint = "Playlist name"; setSingleLine(true) }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Create playlist")
+            .setMessage("Give your playlist a name.")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Create") { _, _ ->
+                val name = input.text.toString().trim().take(50)
+                if (name.isBlank()) {
+                    Toast.makeText(this, "Enter a playlist name.", Toast.LENGTH_SHORT).show()
+                } else {
+                    val data = playlistData()
+                    if (data.has(name)) {
+                        Toast.makeText(this, "That playlist already exists.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val songs = JSONArray()
+                        track?.let { songs.put(it.uri.toString()) }
+                        data.put(name, songs)
+                        savePlaylistData(data)
+                        libraryMode = "Playlists"
+                        selectedPlaylistName = null
+                        renderTracks(search.text.toString())
+                    }
+                }
+            }.show()
+    }
+
+    private fun addTrackToPlaylist(track: Track) {
+        val data = playlistData()
+        val names = mutableListOf<String>()
+        val keys = data.keys()
+        while (keys.hasNext()) names.add(keys.next())
+        val choices = names.toMutableList().apply { add("＋ Create new playlist") }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Add to playlist")
+            .setItems(choices.toTypedArray()) { _, which ->
+                if (which == names.size) {
+                    createPlaylist(track)
+                } else {
+                    val name = names[which]
+                    val songs = data.optJSONArray(name) ?: JSONArray()
+                    val uri = track.uri.toString()
+                    if ((0 until songs.length()).none { songs.optString(it) == uri }) songs.put(uri)
+                    data.put(name, songs)
+                    savePlaylistData(data)
+                    Toast.makeText(this, "Added to $name.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun removeTrackFromPlaylist(track: Track) {
+        val name = selectedPlaylistName ?: return
+        val data = playlistData()
+        val old = data.optJSONArray(name) ?: JSONArray()
+        val updated = JSONArray()
+        for (i in 0 until old.length()) if (old.optString(i) != track.uri.toString()) updated.put(old.optString(i))
+        data.put(name, updated)
+        savePlaylistData(data)
+        renderTracks(search.text.toString())
+    }
+
     private fun renderTracks(filter: String) {
         if (!::listView.isInitialized) return
         listView.removeAllViews()
         val q = filter.trim().lowercase()
-        val rows = tracks.filter { q.isBlank() || it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q) }
-        if (rows.isEmpty()) { text(listView, if (tracks.isEmpty()) "No tracks yet. Allow access and rescan." else "No matching tracks.", 11f); return }
+        if (::categoryRow.isInitialized) {
+            for (i in 0 until categoryRow.childCount) {
+                val button = categoryRow.getChildAt(i) as? Button ?: continue
+                if (android.os.Build.VERSION.SDK_INT >= 21) {
+                    val selected = button.text.toString() == libraryMode
+                    button.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                        if (selected) Color.rgb(34, 104, 94) else Color.rgb(45, 57, 69))
+                }
+            }
+        }
+        if (libraryMode == "Artists" || libraryMode == "Albums") {
+            val groups = if (libraryMode == "Artists") tracks.groupBy { it.artist.ifBlank { "Unknown artist" } }
+                else tracks.groupBy { it.album.ifBlank { "Unknown album" } }
+            val filtered = groups.filterKeys { q.isBlank() || it.lowercase().contains(q) }.toSortedMap()
+            if (filtered.isEmpty()) { text(listView, "No matching ${libraryMode.lowercase()}.", 11f); return }
+            filtered.forEach { (name, songs) ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(4), dp(10)) }
+                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                info.addView(TextView(this).apply { text = name; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) })
+                info.addView(TextView(this).apply { text = "${songs.size} tracks"; textSize = 10f; setTextColor(Color.LTGRAY) })
+                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(TextView(this).apply { text = "›"; textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
+                row.setOnClickListener { libraryMode = "Songs"; search.setText(name); renderTracks(name) }
+                listView.addView(row)
+                listView.addView(View(this).apply { setBackgroundColor(Color.rgb(55, 65, 72)) }, LinearLayout.LayoutParams(-1, dp(1)))
+            }
+            return
+        }
+        if (libraryMode == "Playlists") {
+            val data = playlistData()
+            val names = mutableListOf<String>()
+            val keys = data.keys()
+            while (keys.hasNext()) names.add(keys.next())
+            names.sorted().filter { q.isBlank() || it.lowercase().contains(q) }.forEach { name ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(4), dp(10)) }
+                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                info.addView(TextView(this).apply { text = "♫  $name"; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) })
+                info.addView(TextView(this).apply { text = "${data.optJSONArray(name)?.length() ?: 0} saved tracks"; textSize = 10f; setTextColor(Color.LTGRAY) })
+                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(TextView(this).apply { text = "›"; textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
+                row.setOnClickListener { selectedPlaylistName = name; libraryMode = "Playlist"; renderTracks("") }
+                listView.addView(row)
+            }
+            if (names.isEmpty()) text(listView, "No playlists yet. Long-press a song and add it to a new playlist.", 11f)
+            return
+        }
+        val playlistUris = if (libraryMode == "Playlist") {
+            val data = playlistData()
+            val saved = data.optJSONArray(selectedPlaylistName ?: "")
+            (0 until (saved?.length() ?: 0)).map { saved!!.optString(it) }.toSet()
+        } else null
+        val rows = tracks.filter {
+            (playlistUris == null || it.uri.toString() in playlistUris) &&
+                (q.isBlank() || it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q))
+        }
+        if (rows.isEmpty()) { text(listView, if (tracks.isEmpty()) "No tracks yet. Allow access and rescan." else "No matching tracks in this view.", 11f); return }
+        if (libraryMode == "Playlist") text(listView, "PLAYLIST · ${selectedPlaylistName ?: ""}  ·  long-press a song to remove it", 10f, true)
         rows.take(250).forEach { track ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(7), 0, dp(7)) }
             val icon = ImageView(this).apply {
@@ -267,9 +409,13 @@ class FileManagerActivity : Activity() {
             info.addView(TextView(this).apply { text = track.artist + " · " + time(track.duration); textSize = 10f; setTextColor(Color.LTGRAY); maxLines = 1 })
             row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(TextView(this).apply { text = "▶"; textSize = 18f; setTextColor(0xFF69CDB8.toInt()) })
-            row.setOnClickListener { val index = tracks.indexOf(track); if (index >= 0) playQueue(index) }
+            row.setOnClickListener { if (libraryMode == "Playlist") playSingle(track) else { val index = tracks.indexOf(track); if (index >= 0) playQueue(index) } }
+            row.setOnLongClickListener {
+                if (libraryMode == "Playlist") removeTrackFromPlaylist(track) else addTrackToPlaylist(track)
+                true
+            }
             listView.addView(row)
-            listView.addView(View(this).apply { setBackgroundColor(Color.rgb(55, 55, 75)) }, LinearLayout.LayoutParams(-1, dp(1)))
+            listView.addView(View(this).apply { setBackgroundColor(Color.rgb(55, 65, 72)) }, LinearLayout.LayoutParams(-1, dp(1)))
         }
     }
 
