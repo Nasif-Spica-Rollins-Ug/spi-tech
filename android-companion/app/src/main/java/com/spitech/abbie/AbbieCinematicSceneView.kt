@@ -85,18 +85,18 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
         private fun drawRings(canvas: Canvas) {
             val cx = 180f
             val cy = 282f
-            val specs = arrayOf(
-                floatArrayOf(151f, 205f, 0xAA28DFFF.toInt().toFloat(), 2.6f),
-                floatArrayOf(137f, 181f, 0xAA8A62FF.toInt().toFloat(), 2.1f),
-                floatArrayOf(165f, 148f, 0x99F04DCB.toInt().toFloat(), 1.8f)
+            val specs = listOf(
+                Triple(151f, 205f, 0xAA28DFFF.toInt()),
+                Triple(137f, 181f, 0xAA8A62FF.toInt()),
+                Triple(165f, 148f, 0x99F04DCB.toInt())
             )
             paint.style = Paint.Style.STROKE
-            specs.forEach { spec ->
-                paint.strokeWidth = spec[3]
-                paint.color = spec[2].toInt()
-                paint.setShadowLayer(8f, 0f, 0f, spec[2].toInt())
+            specs.forEachIndexed { index, spec ->
+                paint.strokeWidth = 2.6f - index * .4f
+                paint.color = spec.third
+                paint.setShadowLayer(8f, 0f, 0f, spec.third)
                 canvas.drawOval(
-                    RectF(cx - spec[0], cy - spec[1], cx + spec[0], cy + spec[1]),
+                    RectF(cx - spec.first, cy - spec.second, cx + spec.first, cy + spec.second),
                     paint
                 )
                 paint.clearShadowLayer()
