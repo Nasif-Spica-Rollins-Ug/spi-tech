@@ -419,36 +419,69 @@ class MainActivity : Activity() {
         root.addView(header)
 
         val home = pages["home"]!!
+        val portraitFrame = HolographicPortraitFrame(this@MainActivity)
         val hero = accentPanel(home) {
-            val portrait = AbbieLivePortraitView(this@MainActivity)
-            homePortrait = portrait
-            val portraitFrame = HolographicPortraitFrame(this@MainActivity)
-            portraitFrame.addView(portrait, android.widget.FrameLayout.LayoutParams(dp(174), dp(220), android.view.Gravity.CENTER))
-            addView(portraitFrame, LinearLayout.LayoutParams(dp(270), dp(264)).apply {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(8)
-            })
             addView(TextView(this@MainActivity).apply {
-                text = "Hey there!"
-                textSize = 23f
+                text = "Abbie 👑"
+                textSize = 27f
                 setTextColor(Color.WHITE)
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(0, dp(4), 0, dp(3))
+                gravity = android.view.Gravity.CENTER
             })
             addView(TextView(this@MainActivity).apply {
-                text = "I'm Abbie. What shall we do today?"
+                text = "Always here for you 💜"
                 textSize = 13f
-                setTextColor(0xFFF4EFFF.toInt())
-                setPadding(0, 0, 0, dp(14))
+                setTextColor(0xFFE8D8FF.toInt())
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, dp(3), 0, dp(2))
             })
-            addView(actionButton("TALK TO ABBIE") {
+            addView(TextView(this@MainActivity).apply {
+                text = "●  ONLINE"
+                textSize = 10f
+                letterSpacing = .12f
+                setTextColor(0xFF75F5B4.toInt())
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, 0, 0, dp(5))
+            })
+            val portrait = AbbieLivePortraitView(this@MainActivity)
+            homePortrait = portrait
+            portraitFrame.addView(portrait, android.widget.FrameLayout.LayoutParams(dp(204), dp(258), android.view.Gravity.CENTER))
+            addView(portraitFrame, LinearLayout.LayoutParams(dp(310), dp(326)).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(2)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Your companion, always within reach"
+                textSize = 12f
+                setTextColor(0xFFF4EFFF.toInt())
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, dp(2), 0, dp(12))
+            })
+            addView(actionButton("🎙   TALK TO ABBIE") {
                 selectedTab = "voice"
                 getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
                 render()
                 startVoiceInput()
             }, LinearLayout.LayoutParams(-1, dp(52)))
         }
-        heading(card(home), "Your phone at a glance", "Every feature has its own space. Tap to open.")
+        val auraCard = card(home)
+        heading(auraCard, "✧ Aura Controls", "Choose which holographic effects surround Abbie.")
+        val auraOptions = listOf(
+            Triple("Left Hand", "Show the blue Earth hologram", "left-hand"),
+            Triple("Right Hand", "Show the floating pink heart", "right-hand"),
+            Triple("Heart Aura", "Show the small heart near her chest", "heart"),
+            Triple("Ring Aura", "Show the animated neon energy rings", "rings"),
+            Triple("Particles", "Show drifting light particles", "particles")
+        )
+        auraOptions.forEach { option ->
+            val key = "abbie_aura_${option.third.replace('-', '_')}"
+            val enabled = getPreferences(MODE_PRIVATE).getBoolean(key, true)
+            settingSwitch(auraCard, option.first, option.second, enabled) { value ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean(key, value).apply()
+                portraitFrame.setAuraEnabled(option.third, value)
+            }
+        }
+        heading(card(home), "Your phone at a glance", "Live device tools and companion features.")
         val shortcuts = card(home)
         tileRow(shortcuts,
             listOf(Triple("🔋", "Battery", "Power & health"), Triple("📶", "Data", "Usage manager")),
@@ -1425,10 +1458,10 @@ class MainActivity : Activity() {
             elevation = dp(12).toFloat()
         }
         val labels = mapOf(
-            "home" to "⌂", "voice" to "◉", "music" to "♫", "battery" to "◈",
-            "connection" to "⌁", "more" to "•••"
+            "home" to "⌂", "voice" to "◉", "music" to "♫", "battery" to "▦",
+            "more" to "⊞"
         )
-        val primaryTabs = listOf("home", "voice", "music", "battery", "connection", "more")
+        val primaryTabs = listOf("home", "voice", "music", "battery", "more")
         primaryTabs.forEach { key ->
             val selected = selectedTab == key
             val item = LinearLayout(this).apply {
@@ -1447,7 +1480,7 @@ class MainActivity : Activity() {
                     setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
                 })
                 addView(TextView(this@MainActivity).apply {
-                    text = tabs[key] ?: key
+                    text = when (key) { "voice" -> "Speaking"; "battery" -> "Dashboard"; "more" -> "Apps"; else -> tabs[key] ?: key }
                     textSize = 10f
                     gravity = android.view.Gravity.CENTER
                     setPadding(0, dp(2), 0, 0)
