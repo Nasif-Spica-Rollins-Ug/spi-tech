@@ -1959,6 +1959,7 @@ class MainActivity : Activity() {
             voiceAura?.setState("speaking")
             AbbieAudio.applyMaximumSpeechStream(this)
             restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
+            mainHandler.postDelayed({ try { restoreDnd?.invoke() } catch (_: Exception) { } }, 60_000L)
             engine.setAudioAttributes(AbbieAudio.attributes())
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 private fun idle() {
@@ -2693,6 +2694,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     return@execute
                 }
                 restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
+                mainHandler.postDelayed({ restorePriorityMode() }, 60_000L)
                 AbbieAudio.playCue(this, category)
                 engine.setAudioAttributes(attrs)
                 val focusManager = manager
