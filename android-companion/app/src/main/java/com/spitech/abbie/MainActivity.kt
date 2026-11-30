@@ -2105,8 +2105,19 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                     val prefs = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
                     val sleptAt = prefs.getLong("abbie_screen_off_at", 0L)
                     prefs.edit().remove("abbie_screen_off_at").apply()
-                    if (sleptAt > 0L && System.currentTimeMillis() - sleptAt >= 10L * 60L * 1000L) {
-                        announceDeduplicated("sleep_welcome", "Welcome back. You have had a good rest. Abbie is here whenever you are ready.")
+                    val sleptMinutes = if (sleptAt > 0L) ((System.currentTimeMillis() - sleptAt) / 60_000L).toInt() else 0
+                    if (sleptMinutes >= 10) {
+                        val names = listOf("Nasif", "Spyca", "Rollins", "Master")
+                        val name = names[(System.currentTimeMillis() / 60_000L % names.size).toInt()]
+                        val lines = when (sleptMinutes) {
+                            in 10..14 -> listOf("Welcome back, $name. That was a little breather. I'm right here.")
+                            in 15..19 -> listOf("Hey $name, good to see you again. Ready when you are.")
+                            in 20..29 -> listOf("There you are, $name. Hope that break helped. Let's get going.")
+                            in 30..59 -> listOf("Welcome back, $name. You've been away for a while. I've kept things ready.")
+                            else -> listOf("Master $name, welcome back. It's been quite a rest. Abbie is here with you.")
+                        }
+                        val message = lines[(System.nanoTime() % lines.size).toInt()]
+                        announceDeduplicated("sleep_welcome", message)
                     }
                 }
                 BluetoothAdapter.ACTION_STATE_CHANGED -> {
