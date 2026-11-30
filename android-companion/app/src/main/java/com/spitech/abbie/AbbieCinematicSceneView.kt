@@ -20,7 +20,6 @@ import kotlin.math.sin
  * this view deliberately does not fabricate or replace her face.
  */
 internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) {
-    private val density = resources.displayMetrics.density
     private val scene = SceneCanvas(context)
     private val enabled = mutableMapOf(
         "left-hand" to true, "right-hand" to true, "heart" to true,
@@ -105,11 +104,11 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
             val cx = 180f
             val cy = 282f
             val specs = arrayOf(
-                floatArrayOf(151f, 205f, 0xAA28DFFF.toInt(), 2.6f),
-                floatArrayOf(137f, 181f, 0xAA8A62FF.toInt(), 2.1f),
-                floatArrayOf(165f, 148f, 0x99F04DCB.toInt(), 1.8f),
-                floatArrayOf(116f, 224f, 0x9947A8FF.toInt(), 1.6f),
-                floatArrayOf(174f, 126f, 0x9958E9F3.toInt(), 1.4f)
+                floatArrayOf(151f, 205f, 0xAA28DFFF.toInt().toFloat(), 2.6f),
+                floatArrayOf(137f, 181f, 0xAA8A62FF.toInt().toFloat(), 2.1f),
+                floatArrayOf(165f, 148f, 0x99F04DCB.toInt().toFloat(), 1.8f),
+                floatArrayOf(116f, 224f, 0x9947A8FF.toInt().toFloat(), 1.6f),
+                floatArrayOf(174f, 126f, 0x9958E9F3.toInt().toFloat(), 1.4f)
             )
             specs.forEachIndexed { i, s ->
                 canvas.save()
