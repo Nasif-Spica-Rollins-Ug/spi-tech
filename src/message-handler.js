@@ -100,12 +100,6 @@ function rememberLastReply(cache, key, text) {
 }
 
 
-// These timings are product behavior, not deployment tuning: wait two
-// quiet minutes and never proactively re-enter the same group more than once
-// per hour.
-const IDLE_MINUTES = 2;
-const IDLE_COOLDOWN_MINUTES = 60;
-
 function unwrapMessage(message) {
   let content = message?.message || {};
 
@@ -649,7 +643,6 @@ export async function handleMessage(sock, message) {
   const addressedByName = botNamePattern.test(text);
   const isCommand = text.startsWith(prefix);
   const explicitlyAddressed = isMentioned || addressedByName;
-  let questionDetected = isQuestionLike(text);
   let voiceRequested = isVoiceReplyRequest(text);
   const quotedText = contextInfo.quotedMessage
     ? getText({ message: contextInfo.quotedMessage }).trim()
@@ -720,7 +713,6 @@ export async function handleMessage(sock, message) {
         : `[A group member shared a voice note. Transcript: ${incomingMedia.text}]`;
     text = [mediaContext, text && `Caption: ${text}`].filter(Boolean).join('\n');
   }
-  questionDetected = isQuestionLike(text) || isQuestionLike(personalLearningText);
   voiceRequested = isVoiceReplyRequest(text) || isVoiceReplyRequest(personalLearningText);
   if (text || incomingMedia?.kind) {
     try {
