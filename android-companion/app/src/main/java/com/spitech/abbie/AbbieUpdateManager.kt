@@ -14,7 +14,7 @@ import java.security.MessageDigest
 
 /** Checks the project's official GitHub Releases and installs only APKs signed by this app's current key. */
 object AbbieUpdateManager {
-    data class Release(val version: String, val notes: String, val downloadUrl: String, val versionCode: Int)
+    data class Release(val version: String, val notes: String, val downloadUrl: String, val versionCode: Int, val sha256: String)
 
     fun check(context: Context, callback: (String, Release?) -> Unit) {
         Thread {
