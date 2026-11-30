@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Pool } from 'pg';
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { hashActivityIdentity, summarizeGroupActivity } from './group-activity.js';
 
 const DATA_DIR = './data';
@@ -27,6 +28,15 @@ const emptyStore = () => ({
 let writeQueue = Promise.resolve();
 let storePool = null;
 let storeTableReady = null;
+const storeTransaction = new AsyncLocalStorage();
+const STORE_LOCK_NAMESPACE = 741852;
+const STORE_LOCK_ID = 1;
+
+function queryStore(pool, sql, parameters = []) {
+  const transaction = storeTransaction.getStore();
+  const executor = transaction?.pool === pool ? transaction.client : pool;
+  return executor.query(sql, parameters);
+}
 
 async function getPersistentStore() {
   if (!process.env.DATABASE_URL) return null;
@@ -52,7 +62,7 @@ async function readStore() {
   const pool = await getPersistentStore();
   if (pool) {
     const queryStarted = performance.now();
-    const result = await pool.query('SELECT value FROM public.spi_tech_store WHERE id = $1', ['main']);
+    const result = await queryStore(pool, 'SELECT value FROM public.spi_tech_store WHERE id = $1', ['main']);
     const queryMs = performance.now() - queryStarted;
     if (queryMs > 250) console.warn(`Spi_tech timing: database store read took ${queryMs.toFixed(0)}ms.`);
     const parsed = result.rows[0]?.value;
@@ -89,7 +99,7 @@ async function writeStore(data) {
   const pool = await getPersistentStore();
   if (pool) {
     const queryStarted = performance.now();
-    await pool.query('INSERT INTO public.spi_tech_store (id, value, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value, updated_at = now()', ['main', JSON.stringify(data)]);
+    await queryStore(pool, 'INSERT INTO public.spi_tech_store (id, value, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value, updated_at = now()', ['main', JSON.stringify(data)]);
     const queryMs = performance.now() - queryStarted;
     if (queryMs > 250) console.warn(`Spi_tech timing: database store write took ${queryMs.toFixed(0)}ms.`);
     return;
@@ -102,7 +112,34 @@ async function writeStore(data) {
 }
 
 function serialize(operation) {
-  const result = writeQueue.then(operation);
+  // Nested store mutations share the caller's transaction and advisory lock.
+  if (storeTransaction.getStore()) return operation();
+
+  const result = writeQueue.then(async () => {
+    const pool = await getPersistentStore();
+    if (!pool) return operation();
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // The JSONB document is read, modified and replaced as one logical unit.
+      // This transaction-scoped lock serializes writers across overlapping
+      // Render instances as well as within this process.
+      await client.query('SELECT pg_advisory_xact_lock($1, $2)', [
+        STORE_LOCK_NAMESPACE,
+        STORE_LOCK_ID
+      ]);
+      const value = await storeTransaction.run({ pool, client }, operation);
+      await client.query('COMMIT');
+      return value;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+
   writeQueue = result.catch(() => {});
   return result;
 }
