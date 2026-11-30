@@ -33,8 +33,6 @@ import android.content.ActivityNotFoundException
 import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
-import android.media.Ringtone
-import android.media.RingtoneManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
@@ -90,7 +88,7 @@ class MainActivity : Activity() {
     private var voiceAura: AuraOrbView? = null
     private var voiceWaveform: AudioWaveformView? = null
     private var speechOutput: TextToSpeech? = null
-    private var findPhoneRingtone: Ringtone? = null
+    private var findPhoneRingtone: RingtoneLoopPlayer? = null
     private var phoneVibrator: Vibrator? = null
     private var musicController: MediaController? = null
     private var musicResumeAttempted = false
@@ -2169,10 +2167,7 @@ class MainActivity : Activity() {
             if (findPhoneRingtone?.isPlaying != true) {
                 val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                     ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                findPhoneRingtone = RingtoneManager.getRingtone(this, uri)?.apply {
-                    isLooping = true
-                    play()
-                }
+                findPhoneRingtone = RingtoneLoopPlayer(this).apply { play(uri) }
             }
             phoneVibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
             if (phoneVibrator?.hasVibrator() == true) {
@@ -2184,7 +2179,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopFindMyPhone() {
-        try { findPhoneRingtone?.stop() } catch (_: Exception) { }
+        findPhoneRingtone?.stop()
         findPhoneRingtone = null
         try { phoneVibrator?.cancel() } catch (_: Exception) { }
     }
