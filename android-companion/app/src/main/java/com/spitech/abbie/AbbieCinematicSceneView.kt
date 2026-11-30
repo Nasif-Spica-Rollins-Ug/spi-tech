@@ -210,7 +210,7 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
                 val x = 180f + cos(a).toFloat() * (90f + (i % 5) * 18f)
                 val y = 270f + sin(a).toFloat() * (135f + (i % 4) * 12f)
                 p.color = if (i % 2 == 0) 0xFF67E8FF.toInt() else 0xFFD28BFF.toInt()
-                p.alpha = (100 + 120 * (0.5 + 0.5 * sin(a * 1.7)).toInt()).coerceIn(0,255)
+                p.alpha = (100 + (120 * (0.5 + 0.5 * sin(a * 1.7))).toInt()).coerceIn(0,255)
                 p.setShadowLayer(6f,0f,0f,p.color)
                 canvas.drawCircle(x,y,1.2f+(i%3)*.55f,p)
             }
