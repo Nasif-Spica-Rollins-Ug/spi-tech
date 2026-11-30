@@ -2296,7 +2296,7 @@ class MainActivity : Activity() {
 
     private fun startRemoteCommandService() {
         val intent = Intent(this, RemoteCommandService::class.java).setAction(RemoteCommandService.ACTION_START)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        startForegroundService(intent)
         if (::deviceCommandStatus.isInitialized) deviceCommandStatus.text = getString(R.string.abbie_ui_82e33ef8)
     }
 
