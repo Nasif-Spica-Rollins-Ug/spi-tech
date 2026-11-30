@@ -260,17 +260,17 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
             glass(canvas, 235f, 392f, 348f, 457f, 0xFF5BC9F7.toInt())
             p.color = 0xFFECEBFF.toInt()
             p.textSize = 10f
-            canvas.drawText("78%  •  Charging", 245f, 411f, p)
+            canvas.drawText("Battery status", 245f, 411f, p)
             p.textSize = 8f
             p.color = 0xFFB8C5E8.toInt()
-            canvas.drawText("10:24 PM  ·  24°C", 245f, 427f, p)
-            canvas.drawText("Mostly Cloudy", 245f, 441f, p)
+            canvas.drawText("Live device information", 245f, 427f, p)
+            canvas.drawText("See Device for current values", 245f, 441f, p)
 
             glass(canvas, 86f, 463f, 274f, 507f, 0xFFDA68E9.toInt())
             p.color = Color.WHITE
             p.textSize = 10f
             p.textAlign = Paint.Align.CENTER
-            canvas.drawText("◉   Speaking...   )))", 180f, 481f, p)
+            canvas.drawText("◉   Voice interface   )))", 180f, 481f, p)
             for (i in 0 until 25) {
                 val h = 3f + (sin(i * .8 + phase * 8).toFloat().let { kotlin.math.abs(it) } * 11f)
                 p.color = when (i % 3) { 0 -> 0xFF58DDFB.toInt(); 1 -> 0xFFB28AFF.toInt(); else -> 0xFFFF77CE.toInt() }
