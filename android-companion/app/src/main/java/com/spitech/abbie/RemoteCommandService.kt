@@ -132,8 +132,7 @@ class RemoteCommandService : Service() {
             }
             "ring_phone" -> {
                 if (ringtone?.isPlaying != true) {
-                    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    val uri = Settings.System.DEFAULT_ALARM_ALERT_URI ?: Settings.System.DEFAULT_NOTIFICATION_URI
                     ringtone = RingtoneLoopPlayer(this).apply { play(uri) }
                 }
                 true to "Your phone should be ringing now. Send !phone stop to silence it."
