@@ -11,7 +11,7 @@
     "test:device": "node scripts/check-device-replay.js"
   },
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=20.9.0 <23.0.0"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "7.0.0-rc14",
