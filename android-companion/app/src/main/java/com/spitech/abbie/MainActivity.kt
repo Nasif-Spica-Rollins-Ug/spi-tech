@@ -2276,7 +2276,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     private var wasOnline: Boolean? = null
     private var lastBatteryPercent = -1
     private var lastPlugged: Boolean? = null
-    private var lastFull = false
     private var lastBatteryHealth = -1
     private var batteryHot = false
     private var fullChargeStartedAt = 0L
@@ -2380,7 +2379,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
             val temperature = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) / 10.0
             val health = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)
-            val full = status == BatteryManager.BATTERY_STATUS_FULL
             val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
             val lowAlertsEnabled = preferences.getBoolean("battery_low_alerts_enabled", true)
             val chargingAlertsEnabled = preferences.getBoolean("battery_charging_alerts_enabled", true)
@@ -2492,7 +2490,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
 
             lastBatteryPercent = percent
             lastPlugged = plugged
-            lastFull = full
             lastBatteryHealth = health
         }
     }
