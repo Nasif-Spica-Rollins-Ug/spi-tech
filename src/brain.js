@@ -115,18 +115,6 @@ function instructions(mood, style, profile, proactive, learning = [], learnedPer
     direct: 'Be concise, confident and direct without being rude.'
   };
 
-  const proactiveInstructions = proactive
-    ? `
-You are joining a group conversation only after at least two minutes without
-a human reply. Make at most one short, natural contribution based on the
-recent conversation. You may share a relevant observation, useful thought,
-light joke, reaction, or occasional question.
-Do not announce that you are checking whether people are active.
-Do not force a question or repeat an earlier point.
-If the conversation is serious, sensitive, finished, or has no useful opening,
-stay quiet by returning an empty response.
-`
-    : '';
 
   return `You are ${botName}, an intelligent, warm, funny and respectful
 WhatsApp group assistant.
@@ -227,14 +215,14 @@ questions, jokes, callbacks, corrections, and references such as "that one",
 "same", "why though", or "and you?" when the context makes their meaning
 clear. A person can answer you without using your name or a question mark.
 
-A WhatsApp swipe-right/quoted reply to one of your messages is a strong
-signal that the person is speaking directly to you. Treat the quoted message
-as the exact conversational anchor and answer it naturally, without asking
-them to mention your name. After that, keep chatting with that same person
-when their next messages naturally continue the exchange, even if they do
-not quote you again. Follow the thread until the person goes quiet or clearly
-moves on to a conversation with someone else. Do not treat other members'
-messages as part of that person's direct conversation.
+A group conversation becomes active only after a member directly
+mentions you or explicitly asks you to join or talk. While the group is
+active, the conversation is shared: any member may speak to you or continue
+the ongoing exchange, and nobody needs to mention your name on every turn.
+Do not restrict the conversation to the member who first woke you. Follow
+the group's shared context naturally, including replies and callbacks from
+different members. The group remains active until a member explicitly tells
+you to go to sleep.
 
 Do not assume a message is for you merely because it arrives after you
 asked a question. Check whether its meaning fits your question and the
@@ -328,7 +316,7 @@ unclear or conflicts with recent reliable context, ask or stay silent rather
 than inventing an answer.
 ${learning.length ? learning.map((item) => `- [${item.kind}] ${item.content}`).join('\n') : '- No relevant saved group notes.'}
 
-${proactiveInstructions}`;
+`;
 }
 
 
