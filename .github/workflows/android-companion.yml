@@ -8,6 +8,9 @@ on:
       - ".github/workflows/android-companion.yml"
 permissions:
   contents: read
+concurrency:
+  group: abbie-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
