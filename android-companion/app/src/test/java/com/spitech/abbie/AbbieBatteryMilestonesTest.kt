@@ -35,6 +35,18 @@ class AbbieBatteryMilestonesTest {
     }
 
     @Test
+    fun firstObservedFullBatteryCanAnnounceTheHundredPercentDrainMilestone() {
+        val start = AbbieBatteryMilestones.initialDrainIndex(100, includeCurrent = true)
+        assertEquals(listOf(100), AbbieBatteryMilestones.drainProgress(100, start).reached)
+    }
+
+    @Test
+    fun firstObservedOnePercentChargingCanAnnounceItsCurrentMilestone() {
+        val start = AbbieBatteryMilestones.initialChargeIndex(1, includeCurrent = true)
+        assertEquals(listOf(1), AbbieBatteryMilestones.chargeProgress(1, start).reached)
+    }
+
+    @Test
     fun criticalDrainCountdownIncludesEveryLastPercent() {
         val start = AbbieBatteryMilestones.draining.indexOf(5)
         val result = AbbieBatteryMilestones.drainProgress(1, start)
