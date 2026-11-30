@@ -2,20 +2,15 @@ package com.spitech.abbie
 
 import android.app.Activity
 import android.app.KeyguardManager
-import android.app.usage.NetworkStats
-import android.app.usage.NetworkStatsManager
-import android.app.usage.UsageStatsManager
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
-import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import java.util.concurrent.TimeUnit
 
 /**
  * Android-supported phone controls and read-only device monitoring.
@@ -33,32 +28,6 @@ object PhoneControlManager {
         val chargingPowerW: Double?,
         val health: String,
         val thermalStatus: String
-    )
-
-    data class AppUsage(
-        val label: String,
-        val packageName: String,
-        val foregroundMinutes: Long,
-        val mobileBytes: Long,
-        val wifiBytes: Long,
-        val mobileForegroundBytes: Long,
-        val wifiForegroundBytes: Long
-    )
-
-    data class MonthlyUsage(val label: String, val mobileBytes: Long?, val wifiBytes: Long?)
-
-    data class NetworkSnapshot(
-        val periodLabel: String,
-        val mobileTotalBytes: Long?,
-        val wifiTotalBytes: Long?,
-        val apps: List<AppUsage>
-    )
-
-    private data class UidTraffic(
-        var mobile: Long = 0L,
-        var wifi: Long = 0L,
-        var mobileForeground: Long = 0L,
-        var wifiForeground: Long = 0L
     )
 
     fun requestUnlock(activity: Activity, onResult: (String) -> Unit) {
@@ -94,28 +63,6 @@ object PhoneControlManager {
 
     fun openBluetoothControls(context: Context) {
         context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-
-    fun openMusic(context: Context) {
-        // Prefer the user's requested Phoenix player by its installed app label,
-        // avoiding a hard-coded package name that varies between Phoenix releases.
-        val phoenixPackage = try {
-            context.packageManager.getInstalledApplications(0)
-                .firstOrNull { info ->
-                    context.packageManager.getApplicationLabel(info).toString()
-                        .contains("Phoenix", ignoreCase = true) &&
-                        context.packageManager.getLaunchIntentForPackage(info.packageName) != null
-                }?.packageName
-        } catch (_: Exception) { null }
-
-        val intent = phoenixPackage?.let { context.packageManager.getLaunchIntentForPackage(it) }
-            ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC).let { musicIntent ->
-                context.packageManager.resolveActivity(musicIntent, 0)?.let { musicIntent }
-            }
-            ?: throw IllegalStateException("Phoenix music player was not found. Install Phoenix or choose a music player.")
-
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
     }
 
     fun dial(context: Context, number: String?) {
@@ -170,122 +117,6 @@ object PhoneControlManager {
         )
     }
 
-    fun hasUsageAccess(context: Context): Boolean {
-        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
-        @Suppress("DEPRECATION")
-        return appOps.checkOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), context.packageName) == android.app.AppOpsManager.MODE_ALLOWED
-    }
-
-    fun openUsageSettings(context: Context) {
-        context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-
-    /**
-     * Reads Android's network accounting for the selected rolling period.
-     * Includes apps with background-only traffic, not just apps recently opened.
-     * Android reports bucketed network-layer totals; this is not packet-by-packet
-     * live inspection and refresh precision depends on Android's accounting bins.
-     */
-    fun networkSnapshot(context: Context, days: Int, limit: Int = 40): NetworkSnapshot {
-        val safeDays = days.coerceIn(1, 30)
-        val end = System.currentTimeMillis()
-        val start = end - TimeUnit.DAYS.toMillis(safeDays.toLong())
-        val network = context.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
-        val byUid = mutableMapOf<Int, UidTraffic>()
-
-        fun collect(type: Int, mobile: Boolean) {
-            val stats = network.querySummary(type, null, start, end)
-            val bucket = NetworkStats.Bucket()
-            try {
-                while (stats.hasNextBucket()) {
-                    if (!stats.getNextBucket(bucket)) break
-                    val uid = bucket.uid
-                    if (uid < 0) continue
-                    val bytes = bucket.rxBytes + bucket.txBytes
-                    val traffic = byUid.getOrPut(uid) { UidTraffic() }
-                    if (mobile) {
-                        traffic.mobile += bytes
-                        if (bucket.state == NetworkStats.Bucket.STATE_FOREGROUND) traffic.mobileForeground += bytes
-                    } else {
-                        traffic.wifi += bytes
-                        if (bucket.state == NetworkStats.Bucket.STATE_FOREGROUND) traffic.wifiForeground += bytes
-                    }
-                }
-            } finally {
-                stats.close()
-            }
-        }
-
-        try { collect(ConnectivityManager.TYPE_MOBILE, true) } catch (_: Exception) { }
-        try { collect(ConnectivityManager.TYPE_WIFI, false) } catch (_: Exception) { }
-
-        val foregroundByPackage = mutableMapOf<String, Long>()
-        try {
-            val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-            usage.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end).forEach {
-                foregroundByPackage[it.packageName] = (foregroundByPackage[it.packageName] ?: 0L) + it.totalTimeInForeground
-            }
-        } catch (_: Exception) { }
-
-        val rows = byUid.mapNotNull { (uid, traffic) ->
-            val packages = try { context.packageManager.getPackagesForUid(uid)?.toList().orEmpty() } catch (_: Exception) { emptyList() }
-            val packageName = packages.firstOrNull() ?: "uid:$uid"
-            val appInfo = try { context.packageManager.getApplicationInfo(packageName, 0) } catch (_: Exception) { null }
-            val label = appInfo?.let { context.packageManager.getApplicationLabel(it).toString() }
-                ?: if (packages.isEmpty()) "Android / system (UID $uid)" else packageName
-            val foreground = packages.sumOf { foregroundByPackage[it] ?: 0L }
-            if (traffic.mobile == 0L && traffic.wifi == 0L && foreground == 0L) null
-            else AppUsage(
-                label = label,
-                packageName = packageName,
-                foregroundMinutes = TimeUnit.MILLISECONDS.toMinutes(foreground),
-                mobileBytes = traffic.mobile,
-                wifiBytes = traffic.wifi,
-                mobileForegroundBytes = traffic.mobileForeground,
-                wifiForegroundBytes = traffic.wifiForeground
-            )
-        }.sortedByDescending { it.mobileBytes + it.wifiBytes }.take(limit)
-
-        fun deviceTotal(type: Int): Long? = try {
-            val bucket = network.querySummaryForDevice(type, null, start, end)
-            bucket.rxBytes + bucket.txBytes
-        } catch (_: Exception) { null }
-
-        return NetworkSnapshot(
-            periodLabel = when (safeDays) { 1 -> "Last 24 hours"; 7 -> "Last 7 days"; else -> "Last 30 days" },
-            mobileTotalBytes = deviceTotal(ConnectivityManager.TYPE_MOBILE),
-            wifiTotalBytes = deviceTotal(ConnectivityManager.TYPE_WIFI),
-            apps = rows
-        )
-    }
-
-
-    fun monthlyNetworkUsage(context: Context, months: Int = 6): List<MonthlyUsage> {
-        val network = context.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
-        val calendar = java.util.Calendar.getInstance()
-        calendar.set(java.util.Calendar.DAY_OF_MONTH, 1)
-        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
-        calendar.set(java.util.Calendar.MINUTE, 0)
-        calendar.set(java.util.Calendar.SECOND, 0)
-        calendar.set(java.util.Calendar.MILLISECOND, 0)
-        val currentMonth = calendar.clone() as java.util.Calendar
-        val results = mutableListOf<MonthlyUsage>()
-        for (offset in (months - 1 downTo 0)) {
-            val startCal = currentMonth.clone() as java.util.Calendar
-            startCal.add(java.util.Calendar.MONTH, -offset)
-            val endCal = startCal.clone() as java.util.Calendar
-            endCal.add(java.util.Calendar.MONTH, 1)
-            val start = startCal.timeInMillis
-            val end = minOf(endCal.timeInMillis, System.currentTimeMillis())
-            fun total(type: Int): Long? = try {
-                if (end <= start) 0L else network.querySummaryForDevice(type, null, start, end).let { it.rxBytes + it.txBytes }
-            } catch (_: Exception) { null }
-            results.add(MonthlyUsage(java.text.SimpleDateFormat("MMM", java.util.Locale.getDefault()).format(startCal.time),
-                total(ConnectivityManager.TYPE_MOBILE), total(ConnectivityManager.TYPE_WIFI)))
-        }
-        return results
-    }
-
     fun liveNetworkType(context: Context): String {
         val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val active = connectivity.activeNetwork
@@ -323,11 +154,5 @@ object PhoneControlManager {
         return "%.2f MB/s".format(bytesPerSecond / (1024.0 * 1024.0))
     }
 
-    fun formatBytes(bytes: Long?): String = when {
-        bytes == null -> "Unavailable"
-        bytes < 1024 -> "$bytes B"
-        bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024.0)
-        bytes < 1024L * 1024L * 1024L -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
-        else -> "%.2f GB".format(bytes / (1024.0 * 1024.0 * 1024.0))
-    }
+
 }
