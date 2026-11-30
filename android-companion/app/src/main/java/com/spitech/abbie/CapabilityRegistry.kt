@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.provider.Settings
 import android.text.TextUtils
@@ -45,8 +46,17 @@ object CapabilityRegistry {
         val overlayAllowed = Settings.canDrawOverlays(context)
         val batteryExempt = (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
             .isIgnoringBatteryOptimizations(context.packageName)
+        val notificationPermission = if (Build.VERSION.SDK_INT < 33) null else Manifest.permission.POST_NOTIFICATIONS
+        val notificationPermissionGranted = notificationPermission == null ||
+            context.checkSelfPermission(notificationPermission) == PackageManager.PERMISSION_GRANTED
 
         return listOf(
+            Capability(
+                "notification_display", "Display notifications",
+                "Allows the floating aura's hide, restore and stop actions to remain available in the notification shade.",
+                if (notificationPermissionGranted) State.GRANTED else State.NEEDS_PERMISSION,
+                "Allow", permission = notificationPermission
+            ),
             runtime("microphone", "Microphone", "Voice input and hands-free listening. Android will show microphone use.", Manifest.permission.RECORD_AUDIO),
             runtime("location", "Location", "Use your location for location-aware commands and services when you choose.", Manifest.permission.ACCESS_FINE_LOCATION),
             runtime("contacts", "Contacts", "Look up people in your contacts when you ask Abbie to.", Manifest.permission.READ_CONTACTS),
