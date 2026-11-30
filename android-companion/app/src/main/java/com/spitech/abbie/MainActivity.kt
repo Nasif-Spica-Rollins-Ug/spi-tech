@@ -2165,8 +2165,7 @@ class MainActivity : Activity() {
     private fun startFindMyPhone() {
         try {
             if (findPhoneRingtone?.isPlaying != true) {
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val uri = Settings.System.DEFAULT_ALARM_ALERT_URI ?: Settings.System.DEFAULT_NOTIFICATION_URI
                 findPhoneRingtone = RingtoneLoopPlayer(this).apply { play(uri) }
             }
             phoneVibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
