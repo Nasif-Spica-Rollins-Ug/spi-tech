@@ -2110,13 +2110,13 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
                         val names = listOf("Nasif", "Spyca", "Rollins", "Master")
                         val name = names[(System.currentTimeMillis() / 60_000L % names.size).toInt()]
                         val lines = when (sleptMinutes) {
-                            in 10..14 -> listOf("Welcome back, $name. That was a little breather. I'm right here.")
-                            in 15..19 -> listOf("Hey $name, good to see you again. Ready when you are.")
-                            in 20..29 -> listOf("There you are, $name. Hope that break helped. Let's get going.")
-                            in 30..59 -> listOf("Welcome back, $name. You've been away for a while. I've kept things ready.")
-                            else -> listOf("Master $name, welcome back. It's been quite a rest. Abbie is here with you.")
+                            in 10..14 -> listOf("Welcome back, $name. That was a little breather. I'm right here.", "Hey $name, nice to have you back. What shall we do?")
+                            in 15..19 -> listOf("Hey $name, good to see you again. Ready when you are.", "There you are, $name. I've been keeping things ready.")
+                            in 20..29 -> listOf("There you are, $name. Hope that break helped. Let's get going.", "Welcome back, $name. Feeling refreshed? I'm here.")
+                            in 30..59 -> listOf("Welcome back, $name. You've been away for a while. I've kept things ready.", "Hey $name, that was a proper break. Good to see you.")
+                            else -> listOf("Master $name, welcome back. It's been quite a rest. Abbie is here with you.", "Welcome back, $name. Long rest! Let's ease back into things.")
                         }
-                        val message = lines[(System.nanoTime() % lines.size).toInt()]
+                        val message = lines[Math.floorMod(System.nanoTime(), lines.size.toLong()).toInt()]
                         announceDeduplicated("sleep_welcome", message)
                     }
                 }
