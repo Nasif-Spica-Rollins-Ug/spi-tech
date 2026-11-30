@@ -81,7 +81,7 @@ class MainActivity : Activity() {
     private var voiceRecognizer: SpeechRecognizer? = null
     private var resumeHandsFreeAfterVoice = false
     private var selectedTab: String = "home"
-    private var selectedTheme: String = "professional"
+    private var selectedTheme: String = "futuristic"
     private var lastRenderedTab: String = "home"
     private var homePortrait: AbbieLivePortraitView? = null
     private var voiceAura: AuraOrbView? = null
@@ -113,7 +113,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         selectedTab = getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
-        selectedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "professional") ?: "professional"
+        selectedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "futuristic") ?: "futuristic"
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
@@ -1061,6 +1061,15 @@ class MainActivity : Activity() {
         settingSwitch(overlayCard, "Cellular signal indicator hand", "Show or hide the signal hand independently.", auraPrefs.getBoolean("show_signal_hand", true)) { enabled ->
             auraPrefs.edit().putBoolean("show_signal_hand", enabled).apply()
         }
+        settingSwitch(overlayCard, "Holographic heart", "Show or hide the small neon heart accent.", auraPrefs.getBoolean("show_heart_aura", true)) { enabled ->
+            auraPrefs.edit().putBoolean("show_heart_aura", enabled).apply()
+        }
+        settingSwitch(overlayCard, "Orbit rings", "Show or hide the animated cyan and violet orbit.", auraPrefs.getBoolean("show_ring_aura", true)) { enabled ->
+            auraPrefs.edit().putBoolean("show_ring_aura", enabled).apply()
+        }
+        settingSwitch(overlayCard, "Floating particles", "Show or hide the subtle glowing particles.", auraPrefs.getBoolean("show_particles", true)) { enabled ->
+            auraPrefs.edit().putBoolean("show_particles", enabled).apply()
+        }
         sectionButton(overlayCard, "Small · 92 dp") { setFloatingAuraSize(0, overlayStatus) }
         sectionButton(overlayCard, "Medium · 112 dp") { setFloatingAuraSize(1, overlayStatus) }
         sectionButton(overlayCard, "Large · 132 dp") { setFloatingAuraSize(2, overlayStatus) }
@@ -1164,7 +1173,7 @@ class MainActivity : Activity() {
 
         val themeCard = card(settings)
         heading(themeCard, "Personalise Abbie", "Choose the look you love.")
-        listOf("professional" to "Midnight premium", "dark" to "Modern purple", "futuristic" to "Futuristic cyan", "samsung" to "Samsung One UI").forEach { choice ->
+        listOf("futuristic" to "Holographic purple & cyan", "professional" to "Midnight premium", "dark" to "Modern purple", "samsung" to "Samsung One UI").forEach { choice ->
             val selected = selectedTheme == choice.first
             val themeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1934,9 +1943,9 @@ class MainActivity : Activity() {
     private fun uiColor(role: String): Int {
         val colors = when (selectedTheme) {
             "dark" -> mapOf("background" to 0xFF101827.toInt(), "surface" to 0xFF1B2638.toInt(), "text" to 0xFFF3F5FA.toInt(), "muted" to 0xFFB0B9C9.toInt(), "accent" to 0xFF58C8B2.toInt(), "border" to 0xFF344155.toInt(), "tile" to 0xFF26344A.toInt(), "heroStart" to 0xFF173B47.toInt(), "heroEnd" to 0xFF146C70.toInt())
-            "futuristic" -> mapOf("background" to 0xFF070B13.toInt(), "surface" to 0xFF111C2A.toInt(), "text" to 0xFFEAF7FF.toInt(), "muted" to 0xFF9DB6C8.toInt(), "accent" to 0xFF43CFC4.toInt(), "border" to 0xFF234052.toInt(), "tile" to 0xFF132A3A.toInt(), "heroStart" to 0xFF075985.toInt(), "heroEnd" to 0xFF126B79.toInt())
+            "futuristic" -> mapOf("background" to 0xFF080817.toInt(), "surface" to 0xE9151730.toInt(), "text" to 0xFFF4F0FF.toInt(), "muted" to 0xFFB6B2D0.toInt(), "accent" to 0xFF55DFFF.toInt(), "border" to 0xFF6944A8.toInt(), "tile" to 0xFF211B3E.toInt(), "heroStart" to 0xFF542A9B.toInt(), "heroEnd" to 0xFF087B9A.toInt())
             "samsung" -> mapOf("background" to 0xFFF1F4FA.toInt(), "surface" to 0xFFFFFFFF.toInt(), "text" to 0xFF172033.toInt(), "muted" to 0xFF68758B.toInt(), "accent" to 0xFF287F73.toInt(), "border" to 0xFFE1E6F0.toInt(), "tile" to 0xFFEFF5F3.toInt(), "heroStart" to 0xFF28645F.toInt(), "heroEnd" to 0xFF3A8990.toInt())
-            else -> mapOf("background" to 0xFF090D18.toInt(), "surface" to 0xFF121A2A.toInt(), "text" to 0xFFF4F3FF.toInt(), "muted" to 0xFFA5ADC3.toInt(), "accent" to 0xFF65C9B4.toInt(), "border" to 0xFF29334A.toInt(), "tile" to 0xFF1A2D37.toInt(), "heroStart" to 0xFF173C4C.toInt(), "heroEnd" to 0xFF176B70.toInt())
+            else -> mapOf("background" to 0xFF080817.toInt(), "surface" to 0xE9151730.toInt(), "text" to 0xFFF4F0FF.toInt(), "muted" to 0xFFB6B2D0.toInt(), "accent" to 0xFF55DFFF.toInt(), "border" to 0xFF6944A8.toInt(), "tile" to 0xFF211B3E.toInt(), "heroStart" to 0xFF542A9B.toInt(), "heroEnd" to 0xFF087B9A.toInt())
         }
         return colors[role] ?: Color.BLACK
     }
