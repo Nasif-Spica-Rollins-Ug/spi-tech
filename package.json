@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:db": "node scripts/check-store-concurrency.js"
   },
   "engines": {
     "node": ">=20"
