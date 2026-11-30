@@ -41,11 +41,9 @@ class LiveMonitorOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "Abbie floating aura", NotificationManager.IMPORTANCE_LOW)
-            )
-        }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Abbie floating aura", NotificationManager.IMPORTANCE_LOW)
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -77,8 +75,7 @@ class LiveMonitorOverlayService : Service() {
         val view = FloatingAuraClockView(this)
         val savedSize = prefs.getInt("size_mode", 0).coerceIn(0, 2)
         view.setSizeMode(savedSize)
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+        val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -167,8 +164,7 @@ class LiveMonitorOverlayService : Service() {
         val open = PendingIntent.getActivity(this, 32,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            Notification.Builder(this, CHANNEL) else Notification.Builder(this)
+        val builder = Notification.Builder(this, CHANNEL)
         return builder.setSmallIcon(android.R.drawable.ic_menu_info_details)
             .setContentTitle("Abbie aura dashboard is active")
             .setContentText("Battery · mobile data · cellular signal")
