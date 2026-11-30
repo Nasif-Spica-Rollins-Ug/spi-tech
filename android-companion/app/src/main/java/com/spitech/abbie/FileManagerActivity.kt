@@ -84,7 +84,7 @@ class FileManagerActivity : Activity() {
         val v = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = GradientDrawable().apply { setColor(Color.rgb(30, 31, 49)); cornerRadius = dp(21).toFloat(); setStroke(dp(1), Color.rgb(66, 66, 91)) }
+            background = GradientDrawable().apply { setColor(Color.rgb(21, 31, 42)); cornerRadius = dp(21).toFloat(); setStroke(dp(1), Color.rgb(52, 75, 83)) }
         }
         parent.addView(v, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(13) })
         return v
@@ -97,8 +97,12 @@ class FileManagerActivity : Activity() {
         }
     }
     private fun action(parent: LinearLayout, value: String, click: () -> Unit) {
-        parent.addView(Button(this).apply { text = value; isAllCaps = false; setOnClickListener { click() } },
-            LinearLayout.LayoutParams(-1, dp(45)).apply { topMargin = dp(5) })
+        parent.addView(Button(this).apply {
+            text = value; isAllCaps = false; setTextColor(Color.WHITE)
+            if (android.os.Build.VERSION.SDK_INT >= 21)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(34, 104, 94))
+            setOnClickListener { click() }
+        }, LinearLayout.LayoutParams(-1, dp(45)).apply { topMargin = dp(5) })
     }
 
     private fun buildUi() {
@@ -113,7 +117,7 @@ class FileManagerActivity : Activity() {
         text(now, "NOW PLAYING", 10f, true)
         cover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF6346A0.toInt(), 0xFF167E91.toInt())).apply { cornerRadius = dp(20).toFloat() }
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1D665F.toInt(), 0xFF147A7A.toInt())).apply { cornerRadius = dp(20).toFloat() }
             setImageResource(android.R.drawable.ic_media_play)
             setPadding(dp(48), dp(48), dp(48), dp(48))
         }
@@ -130,7 +134,9 @@ class FileManagerActivity : Activity() {
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         listOf("⏮", "▶", "Ⅱ", "⏭").forEachIndexed { i, label ->
             controls.addView(Button(this).apply {
-                text = label; isAllCaps = false; textSize = 15f
+                text = label; isAllCaps = false; textSize = 15f; setTextColor(Color.WHITE)
+                if (android.os.Build.VERSION.SDK_INT >= 21)
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(34, 104, 94))
                 setOnClickListener {
                     when (i) { 0 -> controller?.seekToPreviousMediaItem(); 1 -> controller?.play(); 2 -> controller?.pause(); 3 -> controller?.seekToNextMediaItem() }
                 }
@@ -140,7 +146,9 @@ class FileManagerActivity : Activity() {
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Lyrics", "Equalizer", "Shuffle").forEachIndexed { i, label ->
             tools.addView(Button(this).apply {
-                text = label; isAllCaps = false; textSize = 11f
+                text = label; isAllCaps = false; textSize = 11f; setTextColor(Color.WHITE)
+                if (android.os.Build.VERSION.SDK_INT >= 21)
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(39, 81, 83))
                 setOnClickListener { when (i) { 0 -> findLyrics(); 1 -> choosePreset(); 2 -> controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } } }
             }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(2), dp(7), dp(2), 0) })
         }
@@ -258,7 +266,7 @@ class FileManagerActivity : Activity() {
             info.addView(TextView(this).apply { text = track.title; textSize = 13f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD); maxLines = 1 })
             info.addView(TextView(this).apply { text = track.artist + " · " + time(track.duration); textSize = 10f; setTextColor(Color.LTGRAY); maxLines = 1 })
             row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(TextView(this).apply { text = "▶"; textSize = 18f; setTextColor(0xFFBEA0FF.toInt()) })
+            row.addView(TextView(this).apply { text = "▶"; textSize = 18f; setTextColor(0xFF69CDB8.toInt()) })
             row.setOnClickListener { val index = tracks.indexOf(track); if (index >= 0) playQueue(index) }
             listView.addView(row)
             listView.addView(View(this).apply { setBackgroundColor(Color.rgb(55, 55, 75)) }, LinearLayout.LayoutParams(-1, dp(1)))
