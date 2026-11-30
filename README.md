@@ -13,7 +13,7 @@ SPI-Tech is an actively developed WhatsApp assistant built with Node.js, Express
 
 ## Run locally
 
-Requires Node.js 22+.
+Requires Node.js 20+.
 
 ```bash
 npm install
