@@ -19,6 +19,12 @@ object AbbieUpdateManager {
         Thread {
             var connection: HttpURLConnection? = null
             try {
+                if (!release.downloadUrl.startsWith("https://")) throw SecurityException("Update URL must use HTTPS.")
+                val installedVersion = if (Build.VERSION.SDK_INT >= 28)
+                    context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+                else @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0).versionCode.toLong()
+                if (release.versionCode.toLong() <= installedVersion)
+                    throw IllegalStateException("No newer Abbie version is available.")
                 connection = (URL(release.downloadUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000
                     readTimeout = 30000
@@ -29,7 +35,6 @@ object AbbieUpdateManager {
                 val apk = File(context.cacheDir, "abbie-update.apk")
                 connection.inputStream.use { input -> apk.outputStream().use { output -> input.copyTo(output) } }
                 if (apk.length() < 500_000L) throw IllegalStateException("The downloaded APK is incomplete.")
-                if (!release.downloadUrl.startsWith("https://")) throw SecurityException("Update URL must use HTTPS.")
                 val actualSha256 = sha256(apk.readBytes())
                 if (!actualSha256.equals(release.sha256, ignoreCase = true))
                     throw SecurityException("Downloaded APK checksum does not match the trusted update manifest.")
@@ -63,11 +68,15 @@ object AbbieUpdateManager {
             ?: throw IllegalStateException("Android could not read the APK.")
         if (archive.packageName != context.packageName) throw SecurityException("This APK is not Abbie.")
         val installed = context.packageManager.getPackageInfo(context.packageName, flags)
-        val installedSignatures = if (Build.VERSION.SDK_INT >= 28)
-            installed.signingInfo?.apkContentsSigners else installed.signatures
+        val trustedSignatures = if (Build.VERSION.SDK_INT >= 28) {
+            val signingInfo = installed.signingInfo
+            if (signingInfo == null) emptyArray()
+            else if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
+            else signingInfo.signingCertificateHistory
+        } else installed.signatures ?: emptyArray()
         val archiveSignatures = if (Build.VERSION.SDK_INT >= 28)
             archive.signingInfo?.apkContentsSigners else archive.signatures
-        val trusted = installedSignatures?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
+        val trusted = trustedSignatures.map { sha256(it.toByteArray()) }.toSet()
         val candidate = archiveSignatures?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
         if (trusted.isEmpty() || candidate.intersect(trusted).isEmpty())
             throw SecurityException("APK signing certificate does not match this installed Abbie.")
