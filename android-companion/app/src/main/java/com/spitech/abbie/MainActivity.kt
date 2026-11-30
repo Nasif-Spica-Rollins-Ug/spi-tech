@@ -2688,7 +2688,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     return@execute
                 }
                 restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
-                mainHandler.postDelayed({ restorePriorityMode() }, 60_000L)
+                Handler(Looper.getMainLooper()).postDelayed({ restorePriorityMode() }, 60_000L)
                 AbbieAudio.playCue(category)
                 engine.setAudioAttributes(attrs)
                 val focusManager = manager
