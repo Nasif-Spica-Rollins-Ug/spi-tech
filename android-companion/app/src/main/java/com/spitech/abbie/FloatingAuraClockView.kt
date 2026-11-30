@@ -10,6 +10,7 @@ import java.text.DecimalFormat
 internal class FloatingAuraClockView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val prefs = context.getSharedPreferences("floating_aura", Context.MODE_PRIVATE)
     private var battery = -1
     private var mobileBytes = -1L
     private var signal = -1
@@ -68,9 +69,12 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         val dataFraction = if (mobileBytes >= 0) (mobileBytes % (1024L * 1024L * 1024L)).toFloat() / (1024f * 1024f * 1024f) else 0f
         val dataAngle = dataFraction * 360f - 90f
         val signalAngle = if (signal >= 0) signal.coerceIn(0, 4) / 4f * 270f - 135f else -90f
-        drawHand(canvas, cx, cy, dial * .50f, batteryAngle, 3.6f * density, 0xFFFFC36B.toInt())
-        drawHand(canvas, cx, cy, dial * .76f, dataAngle, 2.8f * density, 0xFF62D7C4.toInt())
-        drawHand(canvas, cx, cy, dial * .98f, signalAngle, 1.8f * density, 0xFFB49AFF.toInt())
+        val showBattery = prefs.getBoolean("show_battery_hand", true)
+        val showData = prefs.getBoolean("show_data_hand", true)
+        val showSignal = prefs.getBoolean("show_signal_hand", true)
+        if (showBattery) drawHand(canvas, cx, cy, dial * .50f, batteryAngle, 3.6f * density, 0xFFFFC36B.toInt())
+        if (showData) drawHand(canvas, cx, cy, dial * .76f, dataAngle, 2.8f * density, 0xFF62D7C4.toInt())
+        if (showSignal) drawHand(canvas, cx, cy, dial * .98f, signalAngle, 1.8f * density, 0xFFB49AFF.toInt())
         paint.style = Paint.Style.FILL
         paint.color = 0xFFF6F1FF.toInt()
         canvas.drawCircle(cx, cy, 3.8f * density, paint)
