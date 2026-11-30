@@ -50,6 +50,17 @@ jobs:
         run: |
           gradle --no-daemon test lintRelease assembleRelease
 
+      - name: Print complete Android lint diagnostics
+        if: always()
+        working-directory: android-companion
+        run: |
+          REPORT="app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt"
+          if [ -f "$REPORT" ]; then
+            cat "$REPORT"
+          else
+            echo "No Android lint text report was generated."
+          fi
+
       - name: Verify release APK signature
         working-directory: android-companion
         run: |
