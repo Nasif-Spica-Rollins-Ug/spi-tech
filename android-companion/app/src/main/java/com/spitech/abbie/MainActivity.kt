@@ -1233,7 +1233,6 @@ class MainActivity : Activity() {
             listOf(
                 Triple("home", "Home", "⌂"),
                 Triple("voice", "Speaking", "◉"),
-                Triple("music", "Music", "♫"),
                 Triple("battery", "Dashboard", "▦"),
                 Triple("more", "Apps", "⊞")
             ).forEach { item ->
@@ -1260,7 +1259,6 @@ class MainActivity : Activity() {
             listOf(
                 Triple("home", "Home", "⌂"),
                 Triple("voice", "Speaking", "◉"),
-                Triple("music", "Music", "♫"),
                 Triple("battery", "Dashboard", "▦"),
                 Triple("more", "Apps", "⊞")
             ).forEach { item ->
@@ -1662,20 +1660,11 @@ class MainActivity : Activity() {
                 voiceStatus.text = getString(R.string.abbie_ui_cdabf1e2)
                 speak("Opening settings.")
             }
-            command.contains("open music") || command == "music" -> {
-                try { PhoneControlManager.openMusic(this); voiceStatus.text = getString(R.string.abbie_ui_9ae353fe); speak(getString(R.string.abbie_ui_9ae353fe)) }
-                catch (_: Exception) { speak("I couldn't find a music player.") }
-            }
             command.contains("open camera") || command == "camera" -> {
                 val result = PhoneActionExecutor.execute(this, "open_camera")
                 voiceStatus.text = result.second
                 speak(result.second)
             }
-            command.contains("play music") || command == "music" || command == "play" -> controlMusic("play")
-            command.contains("pause music") || command == "pause" -> controlMusic("pause")
-            command.contains("next song") || command.contains("next track") || command == "next" -> controlMusic("next")
-            command.contains("repeat") -> controlMusic("repeat")
-            command.contains("preview") || command.contains("what is playing") || command.contains("current song") -> controlMusic("preview")
             command.contains("turn on wifi") || command.contains("open wifi") || command == "wifi" -> {
                 try {
                     PhoneControlManager.openWifiControls(this)
