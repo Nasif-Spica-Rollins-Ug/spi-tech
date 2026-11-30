@@ -74,8 +74,21 @@ internal class AbbieLivePortraitView(context: Context) : ImageView(context) {
             repeatCount = ObjectAnimator.INFINITE
             repeatMode = ObjectAnimator.RESTART
         }
+        val gentleHeadTurn = ObjectAnimator.ofFloat(this, View.ROTATION, -0.22f, 0.18f, 0f).apply {
+            this.duration = duration * 2
+            repeatCount = ObjectAnimator.INFINITE
+            repeatMode = ObjectAnimator.RESTART
+        }
+        val listeningLean = ObjectAnimator.ofFloat(this, View.TRANSLATION_X,
+            if (mood == "listening") -1.8f * density else 0f,
+            if (mood == "listening") 1.8f * density else 0f,
+            0f).apply {
+            this.duration = duration
+            repeatCount = ObjectAnimator.INFINITE
+            repeatMode = ObjectAnimator.RESTART
+        }
         animation = AnimatorSet().apply {
-            playTogether(breatheX, breatheY, float)
+            playTogether(breatheX, breatheY, float, gentleHeadTurn, listeningLean)
             interpolator = AccelerateDecelerateInterpolator()
             start()
         }
