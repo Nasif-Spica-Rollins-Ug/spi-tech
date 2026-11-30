@@ -258,4 +258,9 @@
     <string name="abbie_accessibility_enabled">enabled</string>
     <string name="abbie_accessibility_not_enabled">not enabled</string>
     <string name="abbie_android_version_status">Android version: %1$s (API %2$d)</string>
+    <string name="abbie_keystore_error" formatted="false">Android Keystore error</string>
+    <string name="abbie_system_restriction" formatted="false">system restriction</string>
+    <string name="abbie_device_restriction" formatted="false">device restriction</string>
+    <string name="abbie_network_security_error" formatted="false">network or security error</string>
+    <string name="abbie_speech_service_error" formatted="false">Android speech service error</string>
 </resources>
