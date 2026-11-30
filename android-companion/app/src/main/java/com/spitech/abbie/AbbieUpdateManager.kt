@@ -122,7 +122,10 @@ object AbbieUpdateManager {
             throw SecurityException("APK signing certificate does not match this installed Abbie.")
     }
 
-    private fun sha256Bytes(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")\n        .digest(bytes).joinToString("") { "%02x".format(it) }\n\n    private fun sha256(file: File): String {
+    private fun sha256Bytes(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
+        .digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
             val buffer = ByteArray(64 * 1024)
