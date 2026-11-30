@@ -33,8 +33,6 @@
     <string name="abbie_ui_22ce1fef" formatted="false">network error</string>
     <string name="abbie_ui_a5682881" formatted="false">Open Android Settings and enable Display over other apps for Abbie.</string>
     <string name="abbie_ui_6e2f6e44" formatted="false">Permission is off. Enable Display over other apps first.</string>
-    <string name="abbie_ui_e2c0f47c" formatted="false">Three-hand aura dashboard requested.</string>
-    <string name="abbie_ui_4d26f047" formatted="false">Aura dashboard stopped.</string>
     <string name="abbie_ui_10f49984" formatted="false">Check for an update first.</string>
     <string name="abbie_ui_c3c85f72" formatted="false">Pair this phone with Spi_tech first so the update check can be authenticated.</string>
     <string name="abbie_ui_dd96c994" formatted="false">Checking the authenticated Spi_tech update manifest…</string>
@@ -47,9 +45,6 @@
     <string name="abbie_ui_ce5e2e92" formatted="false">Unlock credential encrypted and saved locally.</string>
     <string name="abbie_ui_e1b8ea5e" formatted="false">Hands-free listening is off.</string>
     <string name="abbie_ui_7480ad99" formatted="false">Allow microphone access once to enable hands-free listening.</string>
-    <string name="abbie_ui_4611adc" formatted="false">Enable Display over other apps first.</string>
-    <string name="abbie_ui_e1f1f56a" formatted="false">Floating aura size updated.</string>
-    <string name="abbie_ui_b44b08ba" formatted="false">Could not resize the floating aura. Start the dashboard and try again.</string>
     <string name="abbie_ui_2ac700b5" formatted="false">Hands-free listening is starting. Say “Abbie” followed by your command.</string>
     <string name="abbie_ui_6cc574c4" formatted="false">Microphone permission is needed before Abbie can listen.</string>
     <string name="abbie_ui_921cc194" formatted="false">Speech recognition isn’t available. Check your phone’s speech service.</string>
@@ -151,4 +146,11 @@
     <string name="abbie_speech_service_error" formatted="false">Android speech service error</string>
 
 
+    <string name="abbie_aura_visible_status">Floating aura is visible. Tap it to return to these settings; drag it to either screen edge.</string>
+    <string name="abbie_aura_hidden_status">Aura hidden. Restore it here or from its persistent notification.</string>
+    <string name="abbie_aura_stopped_status">The floating aura is already stopped.</string>
+    <string name="abbie_aura_stopped">Floating aura stopped.</string>
+    <string name="abbie_aura_size_updated">Aura size updated.</string>
+    <string name="abbie_aura_size_failed">Could not update the running aura size.</string>
+    <string name="abbie_aura_size_saved">Saved. The next time the aura starts, it will use this size.</string>
 </resources>
