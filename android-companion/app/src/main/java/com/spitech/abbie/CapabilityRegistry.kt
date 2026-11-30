@@ -1,13 +1,11 @@
 package com.spitech.abbie
 
 import android.Manifest
-import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Process
 import android.provider.Settings
 import android.text.TextUtils
 
@@ -44,9 +42,6 @@ object CapabilityRegistry {
             ?.let { it.split(":").any { item -> item.contains(context.packageName) } } == true
         val accessibilityAccess = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
             ?.let { it.split(":").any { item -> item.contains(context.packageName) } } == true
-        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        @Suppress("DEPRECATION")
-        val usageAllowed = appOps.checkOpNoThrow("android:get_usage_stats", Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
         val overlayAllowed = Settings.canDrawOverlays(context)
         val batteryExempt = (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
             .isIgnoringBatteryOptimizations(context.packageName)
@@ -58,7 +53,6 @@ object CapabilityRegistry {
             runtime("camera", "Camera", "Use the camera for features you request.", Manifest.permission.CAMERA),
             special("notifications", "Notification access", "Allow Abbie to announce app names and notification types without reading message previews.", notificationAccess, "Open settings", Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
             special("accessibility", "Accessibility", "Optional: enables Abbie's explicitly requested lock-screen workflow. It does not bypass your PIN, password or biometrics.", accessibilityAccess, "Open settings", Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)),
-            special("usage", "App usage & data statistics", "Read Android's bucketed per-app network totals and usage information. This is not packet-level live monitoring.", usageAllowed, "Open settings", Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)),
             special("overlay", "Display over other apps", "Show Abbie's floating controls when requested.", overlayAllowed, "Open settings", Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))),
             special("battery", "Background operation", "Battery optimization may affect background availability; Android may still stop services.", batteryExempt, "Open settings", Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)),
             Capability("device_admin", "Device administrator", "Not enabled: requires a dedicated admin receiver and a clearly defined management policy.", State.NOT_IMPLEMENTED, "Not available yet"),
