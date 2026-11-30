@@ -87,7 +87,7 @@ object AbbieUpdateManager {
                 callback("Update not installed: ${error.message ?: "download or verification failed"}.")
             } finally {
                 connection?.disconnect()
-                if (apk.exists() && !apk.delete()) apk.deleteOnExit()
+                if (apk.exists()) apk.delete()
             }
         }.start()
     }
@@ -145,7 +145,6 @@ class AbbieUpdateInstallReceiver : android.content.BroadcastReceiver() {
             val confirmation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 intent?.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
             } else {
-                @Suppress("DEPRECATION")
                 intent?.extras?.get(Intent.EXTRA_INTENT) as? Intent
             }
             confirmation?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
