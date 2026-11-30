@@ -1,0 +1,70 @@
+# SPI-Tech reliability and uptime runbook
+
+This runbook documents the existing Render + UptimeRobot arrangement. It is intentionally operational: it does not change the WhatsApp session, database schema, Android signing, or deployment plan.
+
+## Existing health endpoints
+
+- `GET /health` is the process/liveness endpoint. It returns HTTP 200 while the Express process is responding and includes WhatsApp connection state, startup state, uptime, and recent runtime-error metadata.
+- `GET /ready` is the WhatsApp readiness endpoint. It returns HTTP 200 only when the WhatsApp socket is connected; otherwise it returns HTTP 503.
+- Render's Blueprint already uses `/health` as `healthCheckPath`. Keep it that way: a temporary WhatsApp disconnect should not be interpreted as a dead HTTP process that needs a platform restart.
+
+## UptimeRobot configuration
+
+1. Keep the existing monitor and its current notification contacts.
+2. Use an HTTP(s) monitor against the deployed service's `/health` URL. Do not replace it with `/ready` as the sole monitor.
+3. Use the shortest polling interval available on the account without creating excessive requests. A five-minute interval is a reasonable starting point when available.
+4. Treat an HTTP failure as a service/process incident. Treat a JSON response that reports WhatsApp as disconnected as a separate WhatsApp-session incident.
+5. If desired, add a second monitor for `/ready` so WhatsApp disconnections are visible separately. Expect it to report a failure during reconnects; that is by design.
+6. Do not add a secret or bearer token to the health URL. Both health endpoints are intentionally lightweight and public.
+
+An external monitor can detect outages and may generate periodic traffic, but it cannot guarantee permanent uptime, prevent Render maintenance, override free-instance sleep policies, or recover a logged-out WhatsApp account by itself. Do not describe pinging as a 100% uptime guarantee.
+
+## Render deployment safety
+
+- Preserve the existing service, service name, region, environment variables, database connection, and health-check path.
+- Keep `/health` as the Render health check.
+- Do not remove or regenerate WhatsApp authentication records as a routine troubleshooting step.
+- Do not clear the `whatsapp_auth` table unless WhatsApp explicitly reports that the linked session is logged out and the owner has chosen to pair again.
+- Keep the persistent store and WhatsApp authentication database available. The application uses PostgreSQL-backed state when `DATABASE_URL` is configured; verify that the existing Render environment still points to the intended database before any deploy.
+- Never copy production secrets into GitHub, issue comments, logs, or chat.
+- Avoid overlapping manual deployments. The PostgreSQL advisory lock is intended to prevent two Render processes from owning the WhatsApp socket at once.
+
+## Incident checklist
+
+### Render service is unreachable
+
+1. Check Render service events and logs first.
+2. Confirm the service is listening on the platform-provided `PORT`.
+3. Check whether the database is reachable and whether startup is failing before Express starts.
+4. Restart only after capturing the relevant error and confirming the existing environment variables and database are intact.
+
+### HTTP service responds but WhatsApp is disconnected
+
+1. Open `/health` and inspect `whatsapp`, `starting`, `lastConnectionUpdate`, and `runtimeErrorCount`.
+2. Check Render logs for Baileys disconnect reason and reconnect attempts.
+3. Allow the built-in capped exponential reconnect backoff to run.
+4. Do not delete the WhatsApp auth session to force a reconnect. A logged-out session is different from a transient network disconnect.
+
+### WhatsApp repeatedly reconnects
+
+1. Check database connectivity and PostgreSQL pool errors.
+2. Check whether another deployment or process is competing for the WhatsApp instance lock.
+3. Check Render restarts and outbound network errors.
+4. Preserve the current auth rows while diagnosing.
+
+## Free-tier expectations
+
+Free services and third-party free quotas can change, sleep, throttle, or become unavailable. UptimeRobot is monitoring, not a hosting redundancy layer. No configuration can honestly promise that a free Render service will stay online forever. This project should remain compatible with the current free setup and must not silently introduce paid services or usage-based infrastructure.
+
+## Change-control rules
+
+- Make reliability changes on a feature branch and run the repository test suite.
+- Keep existing commands, data formats, environment-variable names, and Android application signing compatible.
+- Prefer additive changes and migration-safe defaults.
+- Do not merge or deploy a change that resets WhatsApp auth, deletes persistent data, changes the Render health-check contract, or changes Android signing identity without explicit verification.
+
+## Persistent database state
+
+- The shared public.spi_tech_store JSONB record is updated inside a PostgreSQL transaction protected by a transaction-scoped advisory lock. This serializes read-modify-write operations across overlapping application instances and prevents one instance from silently overwriting another's newer state. Preserve this transaction boundary and lock when changing the store.
+- The Android device gateway stores consumed request nonces in public.spi_tech_device_nonces. This table is part of replay protection across process restarts; do not drop or truncate it during routine maintenance. Old nonce records are cleaned up after they can no longer be accepted.
+- Keep WhatsApp authentication records separate from application state. Do not truncate or recreate whatsapp_auth to resolve an ordinary disconnect.
