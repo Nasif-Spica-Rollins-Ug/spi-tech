@@ -71,3 +71,5 @@ jobs:
         run: npm audit
       - name: Verify cross-instance PostgreSQL updates
         run: npm run test:db
+      - name: Verify device replay protection across restart
+        run: npm run test:device
