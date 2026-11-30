@@ -2375,7 +2375,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
             val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
             if (percent < 0) return
-            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
             val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
             val temperature = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) / 10.0
             val health = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)
