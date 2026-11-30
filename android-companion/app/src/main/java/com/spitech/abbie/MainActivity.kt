@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private var selectedTheme: String = "futuristic"
     private var lastRenderedTab: String = "home"
     private var homePortrait: AbbieLivePortraitView? = null
+    private var homeScene: AbbieCinematicSceneView? = null
     private var voiceAura: AuraOrbView? = null
     private var voiceWaveform: AudioWaveformView? = null
     private var speechOutput: TextToSpeech? = null
@@ -106,16 +107,33 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        selectedTab = getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
+        selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings"
+            else getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
         selectedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "futuristic") ?: "futuristic"
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
                 speechOutput?.setAudioAttributes(AbbieAudio.attributes())
+                if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
+                    getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
+                    mainHandler.postDelayed({
+                        if (!isFinishing && speechOutput?.isSpeaking != true) speak("Hey, I'm here. What would you like to do?")
+                    }, 900L)
+                }
             }
         }
         AbbieHourlyScheduler.scheduleNext(this)
         render()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) == true) {
+            setIntent(intent)
+            selectedTab = "settings"
+            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+            render()
+        }
     }
 
     override fun onResume() {
@@ -126,7 +144,8 @@ class MainActivity : Activity() {
         lastTrafficTx = TrafficStats.getTotalTxBytes()
         lastTrafficSampleAt = System.currentTimeMillis()
         mainHandler.post(liveMetricsPoll)
-        if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
+        if (getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true) &&
+            getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
         if (getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) startAlwaysListeningService()
         if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
@@ -422,6 +441,7 @@ class MainActivity : Activity() {
             isFocusable = true
             contentDescription = "Abbie home scene. Tap anywhere to start voice input."
         }
+        homeScene = portraitScene
         val portrait = AbbieLivePortraitView(this@MainActivity)
         homePortrait = portrait
         portraitScene.addView(portrait, android.widget.FrameLayout.LayoutParams(dp(122), dp(152),
@@ -902,47 +922,57 @@ class MainActivity : Activity() {
 
         val settings = pages["settings"]!!
         val overlayCard = card(settings)
-        heading(overlayCard, "Circular floating aura", "Compact circular dashboard: battery, mobile data since boot and cellular signal. Drag to move; long-press or choose a size below.")
-        val overlayStatus = note(overlayCard, if (Settings.canDrawOverlays(this)) "Overlay permission: enabled" else "Overlay permission: off — Android requires you to enable it.")
+        heading(overlayCard, "Floating aura dashboard", "Three live hands with a fixed meaning: gold = battery %, cyan = mobile data used since boot (one-GB dial), violet = cellular signal (0–4). The values are printed below the hands.")
+        val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
+        val overlayStatus = note(overlayCard, if (Settings.canDrawOverlays(this)) "Overlay permission: enabled" else "Overlay permission: off — Android must approve display over other apps.")
         sectionButton(overlayCard, "Allow display over other apps") {
             try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
             catch (_: Exception) { overlayStatus.text = getString(R.string.abbie_ui_a5682881) }
         }
-        sectionButton(overlayCard, "Start three-hand aura dashboard") {
+        sectionButton(overlayCard, "Show / restore floating aura") {
             if (!Settings.canDrawOverlays(this)) {
                 overlayStatus.text = getString(R.string.abbie_ui_6e2f6e44)
                 try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
             } else {
-                val intent = Intent(this, LiveMonitorOverlayService::class.java)
-                startForegroundService(intent)
-                overlayStatus.text = getString(R.string.abbie_ui_e2c0f47c)
+                auraPrefs.edit().putBoolean(LiveMonitorOverlayService.KEY_ACTIVE, true)
+                    .putBoolean(LiveMonitorOverlayService.KEY_HIDDEN, false).apply()
+                startForegroundService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_SHOW))
+                overlayStatus.text = "Floating aura is visible. Tap it to return to these settings; drag it to either screen edge."
             }
         }
-        val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
-        settingSwitch(overlayCard, "Battery indicator hand", "Show or hide the battery hand independently.", auraPrefs.getBoolean("show_battery_hand", true)) { enabled ->
+        sectionButton(overlayCard, "Hide floating aura") {
+            if (auraPrefs.getBoolean(LiveMonitorOverlayService.KEY_ACTIVE, false)) {
+                startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_HIDE))
+                overlayStatus.text = "Aura hidden. Restore it here or from its persistent notification."
+            } else overlayStatus.text = "The floating aura is already stopped."
+        }
+        settingSwitch(overlayCard, "Restore aura after phone restart", "Automatically restore the dashboard after reboot when Android's overlay permission is still enabled.",
+            auraPrefs.getBoolean("launch_on_boot", false)) { enabled ->
+            auraPrefs.edit().putBoolean("launch_on_boot", enabled).apply()
+        }
+        settingSwitch(overlayCard, "Battery hand", "Gold hand · battery charge from 0 to 100 percent.", auraPrefs.getBoolean("show_battery_hand", true)) { enabled ->
             auraPrefs.edit().putBoolean("show_battery_hand", enabled).apply()
+            refreshFloatingAura()
         }
-        settingSwitch(overlayCard, "Mobile data indicator hand", "Show or hide the mobile-data hand independently.", auraPrefs.getBoolean("show_data_hand", true)) { enabled ->
+        settingSwitch(overlayCard, "Mobile-data hand", "Cyan hand · data transferred since boot; one full turn represents 1 GB.", auraPrefs.getBoolean("show_data_hand", true)) { enabled ->
             auraPrefs.edit().putBoolean("show_data_hand", enabled).apply()
+            refreshFloatingAura()
         }
-        settingSwitch(overlayCard, "Cellular signal indicator hand", "Show or hide the signal hand independently.", auraPrefs.getBoolean("show_signal_hand", true)) { enabled ->
+        settingSwitch(overlayCard, "Cellular-signal hand", "Violet hand · signal strength from zero to four bars. Android may report unavailable on some devices.", auraPrefs.getBoolean("show_signal_hand", true)) { enabled ->
             auraPrefs.edit().putBoolean("show_signal_hand", enabled).apply()
+            refreshFloatingAura()
         }
-        settingSwitch(overlayCard, "Holographic heart", "Show or hide the small neon heart accent.", auraPrefs.getBoolean("show_heart_aura", true)) { enabled ->
-            auraPrefs.edit().putBoolean("show_heart_aura", enabled).apply()
-        }
-        settingSwitch(overlayCard, "Orbit rings", "Show or hide the animated cyan and violet orbit.", auraPrefs.getBoolean("show_ring_aura", true)) { enabled ->
+        settingSwitch(overlayCard, "Orbital ring", "Show or hide the static outer ring around the three metric hands.", auraPrefs.getBoolean("show_ring_aura", true)) { enabled ->
             auraPrefs.edit().putBoolean("show_ring_aura", enabled).apply()
+            refreshFloatingAura()
         }
-        settingSwitch(overlayCard, "Floating particles", "Show or hide the subtle glowing particles.", auraPrefs.getBoolean("show_particles", true)) { enabled ->
-            auraPrefs.edit().putBoolean("show_particles", enabled).apply()
-        }
-        sectionButton(overlayCard, "Small · 92 dp") { setFloatingAuraSize(0, overlayStatus) }
-        sectionButton(overlayCard, "Medium · 112 dp") { setFloatingAuraSize(1, overlayStatus) }
-        sectionButton(overlayCard, "Large · 132 dp") { setFloatingAuraSize(2, overlayStatus) }
-        sectionButton(overlayCard, "Stop aura dashboard") {
+        note(overlayCard, "Tap the aura to open these controls. Drag it to move; it snaps to the nearest left or right edge and remembers its position. Use the three size presets below. The notification can hide, restore or stop it.")
+        sectionButton(overlayCard, "Small · 120 dp") { setFloatingAuraSize(0, overlayStatus) }
+        sectionButton(overlayCard, "Medium · 144 dp") { setFloatingAuraSize(1, overlayStatus) }
+        sectionButton(overlayCard, "Large · 168 dp") { setFloatingAuraSize(2, overlayStatus) }
+        sectionButton(overlayCard, "Stop floating aura") {
             startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_STOP))
-            overlayStatus.text = getString(R.string.abbie_ui_4d26f047)
+            overlayStatus.text = "Floating aura stopped."
         }
         val soundCard = card(settings)
         heading(soundCard, "Abbie's voice & loudness", "Boost target up to 300%. Actual loudness depends on the TTS engine and speaker hardware.")
@@ -1025,6 +1055,10 @@ class MainActivity : Activity() {
         settingSwitch(notificationSettings, "System and other apps", "System status, downloads and other app alerts.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_system_other", it).apply()
         }
+        settingSwitch(notificationSettings, "Greeting when Abbie opens", "Speak a short greeting when you launch Abbie; opening Settings from the floating aura does not trigger it.",
+            getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("greet_on_app_open", it).apply()
+        }
         settingSwitch(notificationSettings, "Hourly aura greetings", "A fresh greeting at the start of each hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("hourly_aura_enabled", it).apply()
             if (it) AbbieHourlyScheduler.scheduleNext(this) else AbbieHourlyScheduler.cancel(this)
@@ -1072,6 +1106,33 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             themeCard.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
+        val homeAppearance = card(settings)
+        heading(homeAppearance, "Home scene controls", "Each option changes a visible hologram on the Home screen. These controls are also available on Home.")
+        val homeAuraOptions = listOf(
+            Triple("Left-hand Earth projection", "Show or hide the blue Earth hologram.", "left_hand"),
+            Triple("Right-hand heart projection", "Show or hide the floating pink heart.", "right_hand"),
+            Triple("Chest heart accent", "Show or hide the small heart near Abbie's chest.", "heart"),
+            Triple("Energy-ring frame", "Show or hide the static energy-ring frame.", "rings")
+        )
+        homeAuraOptions.forEach { option ->
+            val effect = option.third.replace('_', '-')
+            val key = "abbie_aura_" + option.third
+            val enabled = getPreferences(MODE_PRIVATE).getBoolean(key, true)
+            settingSwitch(homeAppearance, option.first, option.second, enabled) { value ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean(key, value).apply()
+                homeScene?.setAuraEnabled(effect, value)
+            }
+        }
+
+        val remoteSettings = card(settings)
+        heading(remoteSettings, "Spi_tech remote commands", "Control whether this paired phone receives authorized commands from your Spi_tech owner account.")
+        settingSwitch(remoteSettings, "Allow remote commands", "Turn off to stop the phone's background command connection. Pairing details remain saved.",
+            getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean("remote_control_enabled", enabled).apply()
+            if (enabled && getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
+            else stopService(Intent(this, RemoteCommandService::class.java))
+        }
+
         val permissions = card(settings)
         heading(permissions, "Permissions & capabilities", "Abbie asks only when a feature needs access.")
         CapabilityRegistry.snapshot(this).forEach { capability ->
@@ -1365,18 +1426,29 @@ class MainActivity : Activity() {
     }
 
     private fun setFloatingAuraSize(mode: Int, statusView: TextView) {
-        if (!Settings.canDrawOverlays(this)) {
-            statusView.text = getString(R.string.abbie_ui_4611adc)
-            return
+        val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
+        auraPrefs.edit().putInt("size_mode", mode.coerceIn(0, 2)).apply()
+        if (auraPrefs.getBoolean(LiveMonitorOverlayService.KEY_ACTIVE, false)) {
+            val command = Intent(this, LiveMonitorOverlayService::class.java)
+                .setAction(LiveMonitorOverlayService.ACTION_SET_SIZE)
+                .putExtra(LiveMonitorOverlayService.EXTRA_SIZE_MODE, mode)
+            try {
+                startService(command)
+                statusView.text = "Aura size updated."
+            } catch (_: Exception) {
+                statusView.text = "Could not update the running aura size."
+            }
+        } else {
+            statusView.text = "Saved. The next time the aura starts, it will use this size."
         }
-        val command = Intent(this, LiveMonitorOverlayService::class.java)
-            .setAction(LiveMonitorOverlayService.ACTION_SET_SIZE)
-            .putExtra(LiveMonitorOverlayService.EXTRA_SIZE_MODE, mode)
-        try {
-            startForegroundService(command)
-            statusView.text = getString(R.string.abbie_ui_e1f1f56a)
-        } catch (_: Exception) {
-            statusView.text = getString(R.string.abbie_ui_b44b08ba)
+    }
+
+    private fun refreshFloatingAura() {
+        val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
+        if (auraPrefs.getBoolean(LiveMonitorOverlayService.KEY_ACTIVE, false)) {
+            try {
+                startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_REFRESH))
+            } catch (_: Exception) { }
         }
     }
 
@@ -2068,6 +2140,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_OPEN_SETTINGS = "com.spitech.abbie.extra.OPEN_SETTINGS"
         private const val GATEWAY_BASE_URL = "https://spi-tech-5c59.onrender.com"
         private const val DEVICE_KEY_ALIAS = "abbie_device_identity_v1"
         private const val PAIRED_DEVICE_ID = "paired_device_id"
