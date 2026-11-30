@@ -369,7 +369,6 @@ class MainActivity : Activity() {
             "battery" to "Dashboard",
             "network" to "Network",
             "phone" to "Phone",
-            "files" to "Files",
             "security" to "Security",
             "connection" to "Spi_tech",
             "activity" to "Activity",
@@ -412,7 +411,17 @@ class MainActivity : Activity() {
         root.addView(header)
 
         val home = pages["home"]!!
-        val portraitScene = AbbieCinematicSceneView(this@MainActivity)
+        val openVoiceFromHome = {
+            selectedTab = "voice"
+            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+            render()
+            startVoiceInput()
+        }
+        val portraitScene = AbbieCinematicSceneView(this@MainActivity).apply {
+            setOnClickListener { openVoiceFromHome() }
+            isFocusable = true
+            contentDescription = "Abbie home scene. Tap anywhere to start voice input."
+        }
         val portrait = AbbieLivePortraitView(this@MainActivity)
         homePortrait = portrait
         portraitScene.addView(portrait, android.widget.FrameLayout.LayoutParams(dp(122), dp(152),
@@ -423,10 +432,7 @@ class MainActivity : Activity() {
             bottomMargin = dp(12)
         })
         home.addView(actionButton("🎙   TALK TO ABBIE") {
-            selectedTab = "voice"
-            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
-            render()
-            startVoiceInput()
+            openVoiceFromHome()
         }, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(14) })
 
         val auraCard = card(home)
@@ -435,8 +441,7 @@ class MainActivity : Activity() {
             Triple("Left Hand", "Show the blue Earth hologram", "left-hand"),
             Triple("Right Hand", "Show the floating pink heart", "right-hand"),
             Triple("Heart Aura", "Show the small heart near her chest", "heart"),
-            Triple("Ring Aura", "Show the animated neon energy rings", "rings"),
-            Triple("Particles", "Show drifting light particles", "particles")
+            Triple("Ring Aura", "Show the static energy-ring interface", "rings")
         )
         auraOptions.forEach { option ->
             val key = "abbie_aura_${option.third.replace('-', '_')}"
@@ -802,14 +807,6 @@ class MainActivity : Activity() {
         heading(networkNote, "Android access limits")
         note(networkNote, "Live speed is based on device counters and can read zero when idle. Cellular type requires phone-state access. Bluetooth discovery requires location permission on Android 10; connected accessory battery levels are not universally exposed.")
 
-        val files = pages["files"]!!
-        heading(card(files), "Files", "Browse folders and open documents with your installed apps.")
-        val filesIntro = card(files)
-        heading(filesIntro, "Your files, organised", "Browse folders you choose and open documents with compatible apps.")
-        sectionButton(filesIntro, "Open file manager") {
-            startActivity(Intent(this, FileManagerActivity::class.java))
-        }
-
         val phone = pages["phone"]!!
         heading(card(phone), "Phone tools", "Useful controls for your device.")
         val phoneTools = card(phone)
@@ -1121,9 +1118,6 @@ class MainActivity : Activity() {
             listOf(Triple("⌁", "Network", "Wi-Fi & Bluetooth"), Triple("▣", "Phone", "Calls & tools")),
             listOf({ selectedTab = "network"; render() }, { selectedTab = "phone"; render() }))
         tileRow(moreTools,
-            listOf(Triple("▣", "Files", "Browse folders"), Triple("◇", "Security", "Lock screen")),
-            listOf({ selectedTab = "files"; render() }, { selectedTab = "security"; render() }))
-        tileRow(moreTools,
             listOf(Triple("◇", "Security", "Lock screen"), Triple("◷", "Activity", "Access & status")),
             listOf({ selectedTab = "security"; render() }, { selectedTab = "activity"; render() }))
         tileRow(moreTools,
@@ -1150,12 +1144,12 @@ class MainActivity : Activity() {
             setBackgroundColor(uiColor("background"))
         }
         fun isMoreDestination(): Boolean = selectedTab in setOf(
-            "more", "network", "phone", "files", "security", "activity", "battery", "voice"
+            "more", "network", "phone", "security", "activity", "battery", "voice"
         )
         fun navigationItem(key: String, label: String, glyph: String, rail: Boolean): View {
             val selected = when (key) {
                 "more" -> if (rail) isMoreDestination() else selectedTab in setOf(
-                    "more", "network", "phone", "files", "security", "activity"
+                    "more", "network", "phone", "security", "activity"
                 )
                 else -> selectedTab == key
             }
