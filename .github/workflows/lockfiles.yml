@@ -1,4 +1,4 @@
-name: Generate package manager lockfiles
+name: Generate Render Yarn lockfile
 
 on:
   push:
@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: lockfiles-${{ github.ref }}
+  group: yarn-lockfile-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,24 +25,22 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Generate npm lockfile
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Audit npm dependency graph
-        run: npm audit
       - name: Activate the Render Yarn version
         run: |
           corepack enable
           corepack prepare yarn@1.22.22 --activate
+      - name: Remove the unused npm lockfile
+        run: rm -f package-lock.json
       - name: Generate Yarn lockfile
         run: yarn install --ignore-scripts --non-interactive --no-progress
-      - name: Audit Yarn dependency graph
+      - name: Audit locked dependencies
         run: yarn audit --level high
-      - name: Commit lockfiles when they change
+      - name: Commit Yarn lockfile
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json yarn.lock
+          git add -A package-lock.json yarn.lock
           if ! git diff --cached --quiet; then
-            git commit -m "chore: lock npm and Render Yarn dependency graphs"
+            git commit -m "chore: lock Render Yarn dependency graph"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
