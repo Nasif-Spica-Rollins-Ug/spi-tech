@@ -1012,9 +1012,21 @@ class MainActivity : Activity() {
             val adapter = BluetoothAdapter.getDefaultAdapter()
             if (adapter == null) {
                 bluetoothList.addView(TextView(this).apply { text = "Bluetooth is not supported."; setTextColor(uiColor("muted")) })
-            } else if (!adapter.isEnabled) {
-                bluetoothList.addView(TextView(this).apply { text = "Bluetooth is off."; setTextColor(uiColor("muted")) })
             } else {
+                val hasConnectPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                    checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                if (!hasConnectPermission) {
+                    bluetoothList.addView(TextView(this).apply {
+                        text = "Nearby devices permission is needed to list paired Bluetooth devices."
+                        setTextColor(uiColor("muted"))
+                    })
+                    requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH_CONNECT)
+                    return
+                }
+                if (!adapter.isEnabled) {
+                    bluetoothList.addView(TextView(this).apply { text = "Bluetooth is off."; setTextColor(uiColor("muted")) })
+                    return
+                }
                 val paired = try { adapter.bondedDevices.orEmpty().toList().sortedBy { it.name ?: it.address } } catch (_: Exception) { emptyList() }
                 if (paired.isEmpty()) bluetoothList.addView(TextView(this).apply { text = "No paired devices found. Search nearby to discover devices."; setTextColor(uiColor("muted")) })
                 paired.forEach { device ->
@@ -1831,7 +1843,8 @@ class MainActivity : Activity() {
                 voiceStatus.text = "Microphone permission was not granted, so hands-free listening remains off."
             }
             render()
-        } else if (requestCode == REQUEST_CAPABILITY_PERMISSION) {
+        } else if (requestCode == REQUEST_CAPABILITY_PERMISSION ||
+            requestCode == REQUEST_BLUETOOTH_CONNECT) {
             render()
         }
     }
@@ -2442,6 +2455,7 @@ class MainActivity : Activity() {
         private const val REQUEST_VOICE_INPUT = 104
         private const val REQUEST_CAPABILITY_PERMISSION = 106
         private const val REQUEST_ALWAYS_LISTENING = 107
+        private const val REQUEST_BLUETOOTH_CONNECT = 108
     }
 }
 
