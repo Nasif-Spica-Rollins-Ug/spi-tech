@@ -937,14 +937,14 @@ class MainActivity : Activity() {
                 auraPrefs.edit().putBoolean(LiveMonitorOverlayService.KEY_ACTIVE, true)
                     .putBoolean(LiveMonitorOverlayService.KEY_HIDDEN, false).apply()
                 startForegroundService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_SHOW))
-                overlayStatus.text = "Floating aura is visible. Tap it to return to these settings; drag it to either screen edge."
+                overlayStatus.text = getString(R.string.abbie_aura_visible_status)
             }
         }
         sectionButton(overlayCard, "Hide floating aura") {
             if (auraPrefs.getBoolean(LiveMonitorOverlayService.KEY_ACTIVE, false)) {
                 startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_HIDE))
-                overlayStatus.text = "Aura hidden. Restore it here or from its persistent notification."
-            } else overlayStatus.text = "The floating aura is already stopped."
+                overlayStatus.text = getString(R.string.abbie_aura_hidden_status)
+            } else overlayStatus.text = getString(R.string.abbie_aura_stopped_status)
         }
         settingSwitch(overlayCard, "Restore aura after phone restart", "Automatically restore the dashboard after reboot when Android's overlay permission is still enabled.",
             auraPrefs.getBoolean("launch_on_boot", false)) { enabled ->
@@ -972,7 +972,7 @@ class MainActivity : Activity() {
         sectionButton(overlayCard, "Large · 168 dp") { setFloatingAuraSize(2, overlayStatus) }
         sectionButton(overlayCard, "Stop floating aura") {
             startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_STOP))
-            overlayStatus.text = "Floating aura stopped."
+            overlayStatus.text = getString(R.string.abbie_aura_stopped)
         }
         val soundCard = card(settings)
         heading(soundCard, "Abbie's voice & loudness", "Boost target up to 300%. Actual loudness depends on the TTS engine and speaker hardware.")
@@ -1455,12 +1455,12 @@ class MainActivity : Activity() {
                 .putExtra(LiveMonitorOverlayService.EXTRA_SIZE_MODE, mode)
             try {
                 startService(command)
-                statusView.text = "Aura size updated."
+                statusView.text = getString(R.string.abbie_aura_size_updated)
             } catch (_: Exception) {
-                statusView.text = "Could not update the running aura size."
+                statusView.text = getString(R.string.abbie_aura_size_failed)
             }
         } else {
-            statusView.text = "Saved. The next time the aura starts, it will use this size."
+            statusView.text = getString(R.string.abbie_aura_size_saved)
         }
     }
 
