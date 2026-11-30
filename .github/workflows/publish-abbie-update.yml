@@ -78,7 +78,7 @@ jobs:
             "version": "0.8.4",
             "versionCode": 12,
             "notes": "In-app updates, Android 10 installer compatibility, and temporary APK cleanup.",
-            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/v0.8.4/abbie-release.apk",
+            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.8.4/abbie-release.apk",
             "sha256": "$SHA256"
           }
           EOF
@@ -87,7 +87,7 @@ jobs:
       - name: Publish verified release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.8.4
+          tag_name: abbie-v0.8.4
           name: Abbie 0.8.4
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
