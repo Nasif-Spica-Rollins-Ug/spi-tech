@@ -65,7 +65,7 @@ class FileManagerActivity : Activity() {
                     val d = p.duration.coerceAtLeast(0)
                     seek.max = d.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     seek.progress = p.currentPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                    clockView.text = time(p.currentPosition) + " / " + time(d)
+                    clockView.text = time(p.currentPosition) + getString(R.string.abbie_ui_d12b570) + time(d)
                 }
             }
             if (::musicVisualizer.isInitialized) musicVisualizer.invalidate()
@@ -74,7 +74,7 @@ class FileManagerActivity : Activity() {
     }
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { updatePlayer(); loadCachedLyrics() }
-        override fun onIsPlayingChanged(isPlaying: Boolean) { status.text = if (isPlaying) "Playing · background playback enabled" else "Paused or ready" }
+        override fun onIsPlayingChanged(isPlaying: Boolean) { status.text = if (isPlaying) getString(R.string.abbie_ui_bd465a8c) else getString(R.string.abbie_ui_3590fa1f) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,14 +99,14 @@ class FileManagerActivity : Activity() {
     }
     private fun text(parent: LinearLayout, value: String, size: Float = 13f, bold: Boolean = false): TextView {
         return TextView(this).apply {
-            text = value; textSize = size; setTextColor(AbbieDesignSystem.color("text", "futuristic"))
+            text = value; textSize = size; setTextColor(AbbieDesignSystem.color(getString(R.string.abbie_ui_bde64e3e), getString(R.string.abbie_ui_64f3831d)))
             if (bold) setTypeface(null, Typeface.BOLD)
             setPadding(0, dp(3), 0, dp(7)); parent.addView(this)
         }
     }
     private fun action(parent: LinearLayout, value: String, click: () -> Unit) {
         parent.addView(Button(this).apply {
-            text = value; isAllCaps = false; setTextColor(AbbieDesignSystem.color("text", "futuristic"))
+            text = value; isAllCaps = false; setTextColor(AbbieDesignSystem.color(getString(R.string.abbie_ui_bde64e3e), getString(R.string.abbie_ui_64f3831d)))
             backgroundTintList = null
             background = AbbieDesignSystem.actionSurface(this@FileManagerActivity, "futuristic")
             minHeight = dp(46)
@@ -241,9 +241,9 @@ class FileManagerActivity : Activity() {
             try {
                 controller = f.get()
                 controller?.addListener(listener)
-                status.text = "Playback service connected."
+                status.text = getString(R.string.abbie_ui_ecad54a)
                 updatePlayer()
-            } catch (e: Exception) { status.text = "Playback connection failed: " + (e.message ?: "unknown error") }
+            } catch (e: Exception) { status.text = getString(R.string.abbie_ui_bf0cba63) + (e.message ?: getString(R.string.abbie_ui_e3e45123)) }
         }, mainExecutor)
     }
 
@@ -251,7 +251,7 @@ class FileManagerActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 701); return
         }
-        status.text = "Scanning music…"
+        status.text = getString(R.string.abbie_ui_27b2b2fd)
         worker.execute {
             val found = mutableListOf<Track>()
             val cols = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
@@ -275,11 +275,11 @@ class FileManagerActivity : Activity() {
                     }
                 }
             } catch (e: Exception) {
-                handler.post { status.text = "Music scan failed: " + (e.message ?: "storage access error") }; return@execute
+                handler.post { status.text = getString(R.string.abbie_ui_9fa8e688) + (e.message ?: getString(R.string.abbie_ui_1485540a)) }; return@execute
             }
             handler.post {
                 tracks.clear(); tracks.addAll(found)
-                status.text = "Found " + tracks.size + " tracks."
+                status.text = getString(R.string.abbie_ui_34347cd) + tracks.size + getString(R.string.abbie_ui_4709560b)
                 renderTracks(search.text.toString())
             }
         }
@@ -381,9 +381,9 @@ class FileManagerActivity : Activity() {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(4), dp(10)) }
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 info.addView(TextView(this).apply { text = name; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) })
-                info.addView(TextView(this).apply { text = "${songs.size} tracks"; textSize = 10f; setTextColor(AbbieDesignSystem.color("muted", "futuristic")) })
+                info.addView(TextView(this).apply { text = "${songs.size} tracks"; textSize = 10f; setTextColor(AbbieDesignSystem.color(getString(R.string.abbie_ui_1c6c9890), getString(R.string.abbie_ui_64f3831d))) })
                 row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(TextView(this).apply { text = "›"; textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
+                row.addView(TextView(this).apply { text = getString(R.string.abbie_ui_3f3f186d); textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
                 row.setOnClickListener { libraryMode = "Songs"; search.setText(name); renderTracks(name) }
                 listView.addView(row)
                 listView.addView(View(this).apply { setBackgroundColor(0x665B6F9D.toInt()) }, LinearLayout.LayoutParams(-1, dp(1)))
@@ -401,7 +401,7 @@ class FileManagerActivity : Activity() {
                 info.addView(TextView(this).apply { text = "♫  $name"; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) })
                 info.addView(TextView(this).apply { text = "${data.optJSONArray(name)?.length() ?: 0} saved tracks"; textSize = 10f; setTextColor(Color.LTGRAY) })
                 row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(TextView(this).apply { text = "›"; textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
+                row.addView(TextView(this).apply { text = getString(R.string.abbie_ui_3f3f186d); textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
                 row.setOnClickListener { selectedPlaylistName = name; libraryMode = "Playlist"; renderTracks("") }
                 listView.addView(row)
             }
@@ -428,9 +428,9 @@ class FileManagerActivity : Activity() {
             row.addView(icon, LinearLayout.LayoutParams(dp(46), dp(46)).apply { rightMargin = dp(10) })
             val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             info.addView(TextView(this).apply { text = track.title; textSize = 13f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD); maxLines = 1 })
-            info.addView(TextView(this).apply { text = track.artist + " · " + time(track.duration); textSize = 10f; setTextColor(Color.LTGRAY); maxLines = 1 })
+            info.addView(TextView(this).apply { text = track.artist + getString(R.string.abbie_ui_1e3c7b68) + time(track.duration); textSize = 10f; setTextColor(Color.LTGRAY); maxLines = 1 })
             row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(TextView(this).apply { text = "▶"; textSize = 18f; setTextColor(0xFF69CDB8.toInt()) })
+            row.addView(TextView(this).apply { text = getString(R.string.abbie_ui_b3365d09); textSize = 18f; setTextColor(0xFF69CDB8.toInt()) })
             row.setOnClickListener { if (libraryMode == "Playlist") playSingle(track) else { val index = tracks.indexOf(track); if (index >= 0) playQueue(index) } }
             row.setOnLongClickListener {
                 if (libraryMode == "Playlist") removeTrackFromPlaylist(track) else addTrackToPlaylist(track)
@@ -442,7 +442,7 @@ class FileManagerActivity : Activity() {
     }
 
     private fun playQueue(index: Int) {
-        val p = controller ?: run { status.text = "Playback is still connecting. Try again."; return }
+        val p = controller ?: run { status.text = getString(R.string.abbie_ui_13f6a3e3); return }
         p.setMediaItems(tracks.map { it.mediaItem() }, index, 0L)
         p.prepare(); p.play(); updatePlayer()
     }
@@ -456,10 +456,10 @@ class FileManagerActivity : Activity() {
 
     private fun updatePlayer() {
         val item = controller?.currentMediaItem ?: run {
-            titleView.text = "Choose a song"; artistView.text = "Your music will appear below"; cover.setImageResource(android.R.drawable.ic_media_play); return
+            titleView.text = getString(R.string.abbie_ui_cdc3c220); artistView.text = getString(R.string.abbie_ui_7661b205); cover.setImageResource(android.R.drawable.ic_media_play); return
         }
-        titleView.text = item.mediaMetadata.title?.toString() ?: "Unknown track"
-        artistView.text = listOfNotNull(item.mediaMetadata.artist?.toString(), item.mediaMetadata.albumTitle?.toString()).joinToString(" · ")
+        titleView.text = item.mediaMetadata.title?.toString() ?: getString(R.string.abbie_ui_fb943d5a)
+        artistView.text = listOfNotNull(item.mediaMetadata.artist?.toString(), item.mediaMetadata.albumTitle?.toString()).joinToString(getString(R.string.abbie_ui_1e3c7b68))
         try { item.mediaMetadata.artworkUri?.let { cover.setImageURI(it) } ?: cover.setImageResource(android.R.drawable.ic_media_play) } catch (_: Exception) {}
         loadCachedLyrics()
     }
@@ -471,11 +471,11 @@ class FileManagerActivity : Activity() {
         val title = currentTitle(); val artist = currentArtist()
         if (title.isBlank() || !::lyricsView.isInitialized) return
         val cached = getSharedPreferences("abbie_offline_lyrics", MODE_PRIVATE).getString(key(title, artist), null)
-        if (cached == null) { lyricsView.text = "No offline copy for this track yet."; return }
+        if (cached == null) { lyricsView.text = getString(R.string.abbie_ui_28948630); return }
         try {
             val item = JSONObject(cached)
-            lyricsView.text = "✓ Saved offline · " + item.optString("source") + "\n\n" + item.optString("text")
-        } catch (_: Exception) { lyricsView.text = "Saved lyrics could not be opened." }
+            lyricsView.text = getString(R.string.abbie_ui_55244625) + item.optString(getString(R.string.abbie_ui_1bcf29d8)) + getString(R.string.abbie_ui_23279ae5) + item.optString(getString(R.string.abbie_ui_bde64e3e))
+        } catch (_: Exception) { lyricsView.text = getString(R.string.abbie_ui_fca8b77c) }
     }
 
     private fun findLyrics() {
@@ -484,17 +484,17 @@ class FileManagerActivity : Activity() {
         val cacheKey = key(title, artist)
         val cached = getSharedPreferences("abbie_offline_lyrics", MODE_PRIVATE).getString(cacheKey, null)
         if (cached != null) { loadCachedLyrics(); Toast.makeText(this, "Offline lyrics already saved.", Toast.LENGTH_SHORT).show(); return }
-        lyricsView.text = "Searching LRCLIB, then Lyrics.ovh…"
+        lyricsView.text = getString(R.string.abbie_ui_7149c5)
         val duration = controller?.duration?.takeIf { it > 0 }?.div(1000)
         worker.execute {
             val result = lookupLyrics(title, artist, duration)
             handler.post {
                 if (currentTitle() != title || currentArtist() != artist) return@post
-                if (result == null) lyricsView.text = "No match found. Try checking the song title and artist, or search the web for another source."
+                if (result == null) lyricsView.text = getString(R.string.abbie_ui_5059b31f)
                 else {
                     val record = JSONObject().put("text", result.first).put("source", result.second).put("savedAt", System.currentTimeMillis())
                     getSharedPreferences("abbie_offline_lyrics", MODE_PRIVATE).edit().putString(cacheKey, record.toString()).apply()
-                    lyricsView.text = "✓ Saved offline · " + result.second + "\n\n" + result.first
+                    lyricsView.text = getString(R.string.abbie_ui_55244625) + result.second + getString(R.string.abbie_ui_23279ae5) + result.first
                     Toast.makeText(this, "Lyrics saved on this phone.", Toast.LENGTH_LONG).show()
                 }
             }
@@ -553,7 +553,7 @@ class FileManagerActivity : Activity() {
         android.app.AlertDialog.Builder(this).setTitle("Sound profile")
             .setSingleChoiceItems(names, names.indexOf(MusicEffects.selectedPreset).coerceAtLeast(0)) { dialog, which ->
                 MusicEffects.applyPreset(names[which])
-                status.text = "Selected " + names[which] + " sound profile."
+                status.text = getString(R.string.abbie_ui_2868d15c) + names[which] + getString(R.string.abbie_ui_3be85c93)
                 dialog.dismiss()
             }.setNegativeButton("Close", null).show()
     }
@@ -588,7 +588,7 @@ class FileManagerActivity : Activity() {
         if (children.isEmpty()) text(folderView, "Folder empty or not readable.", 11f)
         children.take(300).forEach { child ->
             val row = TextView(this).apply {
-                text = (if (child.isDirectory) "📁  " else "♫  ") + (child.name ?: "Unnamed")
+                text = (if (child.isDirectory) getString(R.string.abbie_ui_b4156a43) else getString(R.string.abbie_ui_ccaa267a)) + (child.name ?: getString(R.string.abbie_ui_2b7495ff))
                 textSize = 12f; setTextColor(Color.WHITE); setPadding(dp(5), dp(10), dp(5), dp(10))
                 setOnClickListener {
                     if (child.isDirectory) { folderStack.add(child); renderFolder() }
@@ -608,7 +608,7 @@ class FileManagerActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 701) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) scanMusic()
-            else status.text = "Music access not granted. You can still choose a folder manually."
+            else status.text = getString(R.string.abbie_ui_da7553ba)
         }
     }
     override fun onDestroy() {
