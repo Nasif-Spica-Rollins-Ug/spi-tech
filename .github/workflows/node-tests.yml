@@ -31,9 +31,9 @@ jobs:
         shell: bash
         run: |
           if [ "${{ matrix.node-version }}" = "24" ]; then
-            npm install --no-fund --strict-allow-scripts
+            npm ci --no-fund --strict-allow-scripts
           else
-            npm install --no-fund
+            npm ci --no-fund
           fi
       - name: Audit dependencies
         run: npm audit
