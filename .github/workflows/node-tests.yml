@@ -28,7 +28,13 @@ jobs:
           node-version: ${{ matrix.node-version }}
           package-manager-cache: false
       - name: Install dependencies
-        run: npm install --no-fund
+        shell: bash
+        run: |
+          if [ "${{ matrix.node-version }}" = "24" ]; then
+            npm install --no-fund --strict-allow-scripts
+          else
+            npm install --no-fund
+          fi
       - name: Audit dependencies
         run: npm audit
       - name: Run tests
