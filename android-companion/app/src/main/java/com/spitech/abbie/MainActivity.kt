@@ -84,6 +84,8 @@ class MainActivity : Activity() {
     private var selectedTheme: String = "professional"
     private var lastRenderedTab: String = "home"
     private var homePortrait: AbbieLivePortraitView? = null
+    private var voiceAura: AuraOrbView? = null
+    private var voiceWaveform: AudioWaveformView? = null
     private var speechOutput: TextToSpeech? = null
     private var findPhoneRingtone: Ringtone? = null
     private var phoneVibrator: Vibrator? = null
@@ -471,8 +473,16 @@ class MainActivity : Activity() {
 
         val voice = pages["voice"]!!
         val voiceHero = accentPanel(voice) {
-            addView(AuraOrbView(this@MainActivity), LinearLayout.LayoutParams(dp(132), dp(132)).apply {
+            val orb = AuraOrbView(this@MainActivity)
+            voiceAura = orb
+            addView(orb, LinearLayout.LayoutParams(dp(132), dp(132)).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(8)
+            })
+            val waveform = AudioWaveformView(this@MainActivity)
+            voiceWaveform = waveform
+            addView(waveform, LinearLayout.LayoutParams(-1, dp(42)).apply {
+                topMargin = dp(2)
                 bottomMargin = dp(8)
             })
             addView(TextView(this@MainActivity).apply {
@@ -1365,6 +1375,8 @@ class MainActivity : Activity() {
             return
         }
         homePortrait?.setMood("listening")
+        voiceAura?.setState("listening")
+        voiceWaveform?.setListening(true)
         resumeHandsFreeAfterVoice = getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)
         if (resumeHandsFreeAfterVoice) stopService(Intent(this, AlwaysListeningService::class.java))
         try {
@@ -1380,11 +1392,12 @@ class MainActivity : Activity() {
                         voiceStatus.text = "I'm listening…"
                         voiceTranscript.text = "I'm listening to you…"
                     }
-                    override fun onRmsChanged(rmsdB: Float) { }
+                    override fun onRmsChanged(rmsdB: Float) { voiceWaveform?.setRmsLevel(rmsdB) }
                     override fun onBufferReceived(buffer: ByteArray?) { }
                     override fun onEndOfSpeech() {
                         voiceStatus.text = "I heard you. Processing…"
                         homePortrait?.setMood("thinking")
+                        voiceAura?.setState("thinking")
                     }
                     override fun onError(error: Int) {
                         val message = when (error) {
@@ -1396,6 +1409,7 @@ class MainActivity : Activity() {
                         }
                         voiceStatus.text = message
                         homePortrait?.setMood("idle")
+                        voiceAura?.setState("idle")
                         if (voiceTranscript.text.toString().startsWith("Listening")) voiceTranscript.text = message
                         finishVoiceCapture()
                     }
@@ -1408,6 +1422,7 @@ class MainActivity : Activity() {
                             voiceTranscript.text = spoken
                             voiceStatus.text = "I heard you. One moment…"
                             homePortrait?.setMood("thinking")
+                            voiceAura?.setState("thinking")
                             handleVoiceCommand(spoken)
                         }
                         finishVoiceCapture()
@@ -1440,6 +1455,7 @@ class MainActivity : Activity() {
     }
 
     private fun finishVoiceCapture() {
+        voiceWaveform?.setListening(false)
         try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
         voiceRecognizer = null
         if (resumeHandsFreeAfterVoice) {
@@ -1783,10 +1799,11 @@ class MainActivity : Activity() {
         val engine = speechOutput ?: return
         try {
             homePortrait?.setMood("speaking")
+            voiceAura?.setState("speaking")
             AbbieAudio.applyMaximumSpeechStream(this)
             engine.setAudioAttributes(AbbieAudio.attributes())
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                private fun idle() { mainHandler.post { homePortrait?.setMood("idle") } }
+                private fun idle() { mainHandler.post { homePortrait?.setMood("idle"); voiceAura?.setState("idle") } }
                 override fun onStart(utteranceId: String?) { }
                 override fun onDone(utteranceId: String?) { idle() }
                 @Deprecated("Deprecated in Java")
@@ -1795,7 +1812,7 @@ class MainActivity : Activity() {
                 override fun onStop(utteranceId: String?, interrupted: Boolean) { idle() }
             })
             engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
-        } catch (_: Exception) { homePortrait?.setMood("idle") }
+        } catch (_: Exception) { homePortrait?.setMood("idle"); voiceAura?.setState("idle") }
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
