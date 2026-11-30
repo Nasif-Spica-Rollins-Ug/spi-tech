@@ -70,7 +70,7 @@ internal object AbbieAudio {
             val previousFilter = manager.currentInterruptionFilter
             if (previousFilter == android.app.NotificationManager.INTERRUPTION_FILTER_ALL) return null
             manager.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
-            {
+            return {
                 try {
                     if (manager.currentInterruptionFilter == android.app.NotificationManager.INTERRUPTION_FILTER_ALL) {
                         manager.setInterruptionFilter(previousFilter)
