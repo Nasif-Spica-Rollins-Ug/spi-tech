@@ -78,8 +78,7 @@ class AbbieBootReceiver : BroadcastReceiver() {
                             override fun onStart(utteranceId: String?) {}
                             override fun onDone(utteranceId: String?) { finish() }
                             @Deprecated("Deprecated in Java")
-                            @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) { finish() }
+                            override fun onError(utteranceId: String?) { finish() }
                             @Deprecated("Deprecated in Java")
                             override fun onError(utteranceId: String?, errorCode: Int) { finish() }
                             @Deprecated("Deprecated in Java")
