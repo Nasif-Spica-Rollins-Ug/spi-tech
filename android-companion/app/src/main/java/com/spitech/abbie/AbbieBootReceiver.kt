@@ -82,8 +82,14 @@ class AbbieBootReceiver : BroadcastReceiver() {
                             override fun onError(utteranceId: String?, errorCode: Int) { finish() }
                             override fun onStop(utteranceId: String?, interrupted: Boolean) { finish() }
                         })
-                        val result = tts.speak(
+                        val result = val greeting = AbbieAnnouncementVoice.compose(
+                            context,
                             "Welcome back. Abbie is awake and ready when you are.",
+                            "boot_welcome"
+                        )
+                        AbbieAudio.playCue(context, "boot_welcome")
+                        tts.speak(
+                            greeting,
                             TextToSpeech.QUEUE_FLUSH,
                             AbbieAudio.volumeBundle(context),
                             "abbie_boot_welcome"
