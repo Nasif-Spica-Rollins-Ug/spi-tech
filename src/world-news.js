@@ -208,6 +208,7 @@ export async function getUgandaNews({ timespan = '24h', limit = 8, enrich = true
   const results = await Promise.all(providers.map(runNewsProvider));
   const combined = [];
   const failures = [];
+  const cooldowns = [];
   results.forEach((result, index) => {
     const provider = providers[index].name;
     if (result.status === 'fulfilled') {
@@ -222,11 +223,16 @@ export async function getUgandaNews({ timespan = '24h', limit = 8, enrich = true
         detail: String(result.reason?.message || result.reason || 'Unknown failure').slice(0, 240),
         retryInMs: result.retryInMs
       });
+    } else if (result.status === 'cooldown') {
+      cooldowns.push({ provider, retryInMs: result.retryInMs, failures: result.failures });
     }
   });
   if (!combined.length) {
-    failures.forEach((failure) => console.error('Spi_tech news source failed with no fallback results:', failure));
-    throw new Error('Uganda news sources are temporarily unavailable.');
+    const details = [...failures, ...cooldowns].map((item) => {
+      const reason = item.detail || `cooldown; retry in ${Math.ceil(item.retryInMs / 1000)} seconds`;
+      return `${item.provider}: ${reason}`;
+    }).join('; ');
+    throw new Error(`Uganda news sources are temporarily unavailable. ${details}`);
   }
   // A provider outage is degraded-but-handled when another source supplied
   // usable articles. Record it as information and back off before retrying.
