@@ -419,53 +419,25 @@ class MainActivity : Activity() {
         root.addView(header)
 
         val home = pages["home"]!!
-        val portraitFrame = HolographicPortraitFrame(this@MainActivity)
-        val hero = accentPanel(home) {
-            addView(TextView(this@MainActivity).apply {
-                text = "Abbie 👑"
-                textSize = 27f
-                setTextColor(Color.WHITE)
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                gravity = android.view.Gravity.CENTER
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "Always here for you 💜"
-                textSize = 13f
-                setTextColor(0xFFE8D8FF.toInt())
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(3), 0, dp(2))
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "●  ONLINE"
-                textSize = 10f
-                letterSpacing = .12f
-                setTextColor(0xFF75F5B4.toInt())
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, 0, 0, dp(5))
-            })
-            val portrait = AbbieLivePortraitView(this@MainActivity)
-            homePortrait = portrait
-            portraitFrame.addView(portrait, android.widget.FrameLayout.LayoutParams(dp(204), dp(258), android.view.Gravity.CENTER))
-            addView(portraitFrame, LinearLayout.LayoutParams(dp(310), dp(326)).apply {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(2)
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "Your companion, always within reach"
-                textSize = 12f
-                setTextColor(0xFFF4EFFF.toInt())
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(2), 0, dp(12))
-            })
-            addView(actionButton("🎙   TALK TO ABBIE") {
-                selectedTab = "voice"
-                getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
-                render()
-                startVoiceInput()
-            }, LinearLayout.LayoutParams(-1, dp(52)))
-        }
+        val portraitScene = AbbieCinematicSceneView(this@MainActivity)
+        val portrait = AbbieLivePortraitView(this@MainActivity)
+        homePortrait = portrait
+        portraitScene.addView(portrait, android.widget.FrameLayout.LayoutParams(dp(122), dp(152),
+            android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(126)
+        })
+        home.addView(portraitScene, LinearLayout.LayoutParams(-1, dp(520)).apply {
+            bottomMargin = dp(12)
+        })
+        home.addView(actionButton("🎙   TALK TO ABBIE") {
+            selectedTab = "voice"
+            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+            render()
+            startVoiceInput()
+        }, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(14) })
+
         val auraCard = card(home)
-        heading(auraCard, "✧ Aura Controls", "Choose which holographic effects surround Abbie.")
+        heading(auraCard, "✧ Aura Controls", "These switches control the holograms in the Home scene.")
         val auraOptions = listOf(
             Triple("Left Hand", "Show the blue Earth hologram", "left-hand"),
             Triple("Right Hand", "Show the floating pink heart", "right-hand"),
@@ -476,9 +448,10 @@ class MainActivity : Activity() {
         auraOptions.forEach { option ->
             val key = "abbie_aura_${option.third.replace('-', '_')}"
             val enabled = getPreferences(MODE_PRIVATE).getBoolean(key, true)
+            portraitScene.setAuraEnabled(option.third, enabled)
             settingSwitch(auraCard, option.first, option.second, enabled) { value ->
                 getPreferences(MODE_PRIVATE).edit().putBoolean(key, value).apply()
-                portraitFrame.setAuraEnabled(option.third, value)
+                portraitScene.setAuraEnabled(option.third, value)
             }
         }
         heading(card(home), "Your phone at a glance", "Live device tools and companion features.")
