@@ -268,7 +268,14 @@ export async function processIncomingMedia(sock, message, { includeImageBytes = 
     if (!transcript) throw new Error('I could not transcribe that voice note with the available free services.');
     return { kind, text: transcript };
   } catch (error) {
-    console.error(`Spi_tech ${kind} processing error during ${stage}:`, error.message);
+    if (stage === 'validation') {
+      // Invalid or oversized user-supplied media is an expected rejection,
+      // not an application failure. Keep the reason visible without marking
+      // a healthy validation path as an error in runtime logs.
+      console.info(`Spi_tech ${kind} rejected during validation:`, error.message);
+    } else {
+      console.error(`Spi_tech ${kind} processing error during ${stage}:`, error.message);
+    }
     return { kind, error: error.message };
   }
 }
