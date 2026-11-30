@@ -311,11 +311,11 @@ class MainActivity : Activity() {
                 isClickable = true
                 fun refreshState() {
                     text = if (enabled) getString(R.string.abbie_ui_88c2fffe) else getString(R.string.abbie_ui_122dd385)
-                    setTextColor(if (enabled) 0xFFBDF5E2.toInt() else uiColor("muted"))
+                    setTextColor(if (enabled) uiColor("accent") else uiColor("muted"))
                     background = GradientDrawable().apply {
-                        setColor(if (enabled) 0x332CA985 else uiColor("tile"))
+                        setColor(if (enabled) 0x33FF79C8 else uiColor("tile"))
                         cornerRadius = dp(18).toFloat()
-                        setStroke(dp(1), if (enabled) 0xFF398F78.toInt() else uiColor("border"))
+                        setStroke(dp(1), if (enabled) uiColor("accent") else uiColor("border"))
                     }
                     contentDescription = title + ", " + (if (enabled) "enabled" else "disabled") + ". Double tap to change."
                 }
@@ -1317,7 +1317,7 @@ class MainActivity : Activity() {
                 gravity = android.view.Gravity.CENTER
                 setPadding(if (rail) dp(12) else dp(3), dp(10), if (rail) dp(10) else dp(3), dp(10))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) 0x332A8FB0 else Color.TRANSPARENT)
+                    setColor(if (selected) 0x33FF79C8 else Color.TRANSPARENT)
                     cornerRadius = dp(15).toFloat()
                     if (selected) setStroke(dp(1), uiColor("accent"))
                 }
