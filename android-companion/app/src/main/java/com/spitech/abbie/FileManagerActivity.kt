@@ -418,7 +418,7 @@ class FileManagerActivity : Activity() {
                 (q.isBlank() || it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q))
         }
         if (rows.isEmpty()) { text(listView, if (tracks.isEmpty()) "No tracks yet. Allow access and rescan." else "No matching tracks in this view.", 11f); return }
-        if (libraryMode == "Playlist") text(listView, "PLAYLIST · ${selectedPlaylistName ?: ""}  ·  long-press a song to remove it", 10f, true)
+        if (libraryMode == "Playlist") text(listView, getString(R.string.abbie_music_playlist_heading, selectedPlaylistName.orEmpty()), 10f, true)
         rows.take(250).forEach { track ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(7), 0, dp(7)) }
             val icon = ImageView(this).apply {
