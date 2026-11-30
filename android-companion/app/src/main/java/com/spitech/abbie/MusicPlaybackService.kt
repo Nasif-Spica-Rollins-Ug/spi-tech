@@ -9,11 +9,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
-@UnstableApi
 class MusicPlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
 
+    @UnstableApi
     override fun onCreate() {
         super.onCreate()
         val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
