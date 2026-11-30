@@ -25,9 +25,12 @@ export function isLikelySpam(text) {
 export function detectInsult(text) {
   const value = String(text || '').toLowerCase().replace(/[’']/g, '');
   return [
-    /\b(?:fuck(?:ing)?|fuk(?:in|ing)?|furkin|motherfucker|bitch|asshole|bastard)\b/i,
-    /\b(?:idiot|moron|stupid|dumb|fool|useless|imbecile|retard)\b/i,
-    /\b(?:you are|youre|ur|u are)\s+(?:a\s+)?(?:liar|loser|fool|idiot|stupid|useless)\b/i,
+    // Generic profanity is not automatically a personal insult. Require a
+    // directed phrase for common expletives to avoid flagging frustration
+    // about a situation (for example, "fuck this weather").
+    /\b(?:fuck you|fuk you|fuck off|fuk off|motherfucker|bitch|asshole|bastard)\b/i,
+    /\b(?:you(?: are|re)?|youre|ur|u are)\s+(?:(?:a|an)\s+)?(?:liar|loser|fool|idiot|stupid|useless|moron|dumb|imbecile|retard)\b/i,
+    /\b(?:you|ur|u are|youre)\s+(?:a\s+)?furkin\b/i,
     /\blying\s+(?:ai|bot|person)\b/i,
     /\b(?:shut up|go to hell|get lost)\b/i
   ].some((pattern) => pattern.test(value));
