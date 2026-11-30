@@ -3010,6 +3010,10 @@ class ArcGaugeView(
     private val accent: Int,
     private var charging: Boolean = false
 ) : View(context) {
+    constructor(context: android.content.Context) : this(context, "", "", null, "", android.graphics.Color.WHITE)
+    constructor(context: android.content.Context, attrs: android.util.AttributeSet?) : this(context, "", "", null, "", android.graphics.Color.WHITE)
+    constructor(context: android.content.Context, attrs: android.util.AttributeSet?, defStyleAttr: Int) : this(context, "", "", null, "", android.graphics.Color.WHITE)
+
     private var value = initialValue
     private var fraction = initialFraction
     private var subtitle = initialSubtitle
