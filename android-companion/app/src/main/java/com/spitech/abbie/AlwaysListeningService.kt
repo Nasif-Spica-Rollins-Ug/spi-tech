@@ -78,7 +78,7 @@ class AlwaysListeningService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("always_listening_enabled", false).apply()
+            getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE).edit().putBoolean("always_listening_enabled", false).apply()
             active = false
             handler.removeCallbacksAndMessages(null)
             stopForeground(true)
