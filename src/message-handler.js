@@ -668,7 +668,7 @@ export async function handleMessage(sock, message) {
     await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: false }));
     conversationSleeping = false;
   }
-  if (groupConversationControl === 'wake' && /^!wake(?:\\s|$)/i.test(text)) {
+  if (groupConversationControl === 'wake' && /^!wake(?:\s|$)/i.test(text)) {
     await sock.sendMessage(remoteJid, { text: 'I’m awake. What’s up?' });
     return;
   }
