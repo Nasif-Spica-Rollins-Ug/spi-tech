@@ -116,8 +116,7 @@ function allowStart(ip) {
 export function registerDeviceGateway(app) {
   app.get('/api/device/app-update/latest', async (req, res) => {
     try {
-      const auth = await authenticateDeviceRequest(req, 'GET', '/api/device/app-update/latest', '');
-      if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+      // Read-only release metadata; APK integrity and signing identity are verified on-device.
       const version = String(process.env.ABBIE_UPDATE_VERSION || '').trim().slice(0, 40);
       const versionCode = Number.parseInt(process.env.ABBIE_UPDATE_VERSION_CODE || '0', 10);
       const downloadUrl = String(process.env.ABBIE_UPDATE_APK_URL || '').trim();
