@@ -40,8 +40,6 @@ import java.util.Locale
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.widget.Button
-import android.widget.Switch
-import android.content.res.ColorStateList
 import android.app.NotificationManager
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -260,11 +258,12 @@ class MainActivity : Activity() {
                 bottomMargin = dp(7)
             })
         }
-        fun settingSwitch(parent: LinearLayout, title: String, description: String, checked: Boolean, onToggle: (Boolean) -> Unit): Switch {
+        fun settingSwitch(parent: LinearLayout, title: String, description: String, checked: Boolean, onToggle: (Boolean) -> Unit): View {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(0, dp(11), 0, dp(11))
+                setPadding(dp(2), dp(12), dp(2), dp(12))
+                isFocusable = true
             }
             val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             copy.addView(TextView(this).apply {
@@ -280,22 +279,41 @@ class MainActivity : Activity() {
                 setPadding(0, dp(3), dp(8), 0)
             })
             row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-            val control = Switch(this).apply {
-                showText = false
-                isChecked = checked
-                if (Build.VERSION.SDK_INT >= 21) {
-                    val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-                    thumbTintList = ColorStateList(states, intArrayOf(uiColor("accent"), 0xFF9AA3B2.toInt()))
-                    trackTintList = ColorStateList(states, intArrayOf((uiColor("accent") and 0x00FFFFFF) or 0x66000000, 0x559AA3B2))
+            var enabled = checked
+            val control = TextView(this).apply {
+                gravity = android.view.Gravity.CENTER
+                textSize = 10f
+                letterSpacing = .08f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(dp(12), 0, dp(12), 0)
+                minWidth = dp(62)
+                minimumHeight = dp(36)
+                isFocusable = true
+                isClickable = true
+                fun refreshState() {
+                    text = if (enabled) "ENABLED" else "DISABLED"
+                    setTextColor(if (enabled) 0xFFBDF5E2.toInt() else uiColor("muted"))
+                    background = GradientDrawable().apply {
+                        setColor(if (enabled) 0x332CA985 else uiColor("tile"))
+                        cornerRadius = dp(18).toFloat()
+                        setStroke(dp(1), if (enabled) 0xFF398F78.toInt() else uiColor("border"))
+                    }
+                    contentDescription = title + ", " + (if (enabled) "enabled" else "disabled") + ". Double tap to change."
                 }
-                setOnCheckedChangeListener { _, enabled -> onToggle(enabled) }
+                refreshState()
+                setOnClickListener {
+                    enabled = !enabled
+                    refreshState()
+                    onToggle(enabled)
+                }
             }
-            row.addView(control, LinearLayout.LayoutParams(dp(56), dp(42)))
-            row.setOnClickListener { control.toggle() }
+            row.addView(control, LinearLayout.LayoutParams(-2, dp(40)))
+            row.setOnClickListener { control.performClick() }
             parent.addView(row)
             parent.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
             return control
         }
+
         fun settingSlider(parent: LinearLayout, title: String, description: String, preferenceKey: String, defaultValue: Int) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
