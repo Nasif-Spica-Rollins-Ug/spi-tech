@@ -2669,9 +2669,11 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             var request: android.media.AudioFocusRequest? = null
             var restoreDnd: (() -> Unit)? = null
             val restored = java.util.concurrent.atomic.AtomicBoolean(false)
+            val completed = java.util.concurrent.CountDownLatch(1)
             fun restorePriorityMode() {
                 if (restored.compareAndSet(false, true)) {
                     try { restoreDnd?.invoke() } catch (_: Exception) { }
+                    completed.countDown()
                 }
             }
             try {
@@ -2691,7 +2693,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     return@execute
                 }
                 restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
-                Handler(Looper.getMainLooper()).postDelayed({ restorePriorityMode() }, 60_000L)
                 AbbieAudio.playCue(category)
                 engine.setAudioAttributes(attrs)
                 val focusManager = manager
@@ -2712,12 +2713,14 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 })
                 val result = engine.speak(
                     normalizeAbbieSpeech(spokenMessage),
-                    TextToSpeech.QUEUE_ADD,
+                    TextToSpeech.QUEUE_FLUSH,
                     AbbieAudio.volumeBundle(this, notification = true),
                     "abbie_event_" + System.currentTimeMillis()
                 )
                 if (result == TextToSpeech.ERROR) {
                     request?.let { manager?.abandonAudioFocusRequest(it) }
+                    restorePriorityMode()
+                } else if (!completed.await(60, java.util.concurrent.TimeUnit.SECONDS)) {
                     restorePriorityMode()
                 }
             } catch (_: Throwable) {
