@@ -1,6 +1,7 @@
 package com.spitech.abbie
 
 import android.content.Context
+import android.util.AttributeSet
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -9,6 +10,9 @@ import android.view.View
 
 /** Small, consistent line icons for Abbie's low-memory native UI. */
 class AbbieIconView(context: Context, private val kind: String) : View(context) {
+    constructor(context: Context) : this(context, "abbie")
+    constructor(context: Context, attrs: AttributeSet?) : this(context, "abbie")
+    constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : this(context, "abbie")
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
