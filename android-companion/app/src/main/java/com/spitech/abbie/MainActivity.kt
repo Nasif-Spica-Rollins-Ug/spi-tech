@@ -2358,7 +2358,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                         if (name != null) "Bluetooth connected to $name." else "A Bluetooth device connected.")
                 }
                 BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
-                    val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                    val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
                     val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
                     announceDeduplicated("bluetooth_disconnected:" + (device?.address ?: "device"),
                         if (name != null) "$name disconnected from Bluetooth." else "A Bluetooth device disconnected.")
