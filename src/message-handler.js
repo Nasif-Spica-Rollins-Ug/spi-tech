@@ -37,9 +37,6 @@ import {
   think,
   thinkPrivate,
   rememberGroupMessage,
-  startDirectGroupConversation,
-  isInDirectGroupConversation,
-  endDirectGroupConversation
 } from './brain.js';
 
 import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport, parseVoiceInfoCommand } from './owner-commands.js';
@@ -47,7 +44,7 @@ import { processIncomingMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
-import { isIdleConversationEligible, shouldProcessGroupMessage } from './idle-policy.js';
+import { classifyGroupConversationControl, isGroupConversationWakeRequest } from './group-conversation-policy.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
@@ -67,8 +64,6 @@ const jidKind = (value) => {
 };
 const bool = (value) => String(value).toLowerCase() === 'true';
 
-const idleTimers = new Map();
-const lastActivity = new Map();
 const lastPrivateReplies = new Map();
 const lastGroupReplies = new Map();
 
@@ -258,58 +253,8 @@ async function getGroupRoles(sock, groupId, sender) {
   }
 }
 
-function clearIdleTimer(groupId) {
-  const timer = idleTimers.get(groupId);
-  if (timer) clearTimeout(timer);
-  idleTimers.delete(groupId);
-}
-
-function scheduleIdleConversation(sock, groupId) {
-  clearIdleTimer(groupId);
-  const activityAt = lastActivity.get(groupId);
-
-  const timer = setTimeout(async () => {
-    idleTimers.delete(groupId);
-    if (lastActivity.get(groupId) !== activityAt) return;
-    if (!(await isGroupEnabled(groupId))) return;
-
-    try {
-      const groupState = await getGroup(groupId);
-      const lastProactiveAt = groupState.lastProactiveAt
-        ? new Date(groupState.lastProactiveAt).getTime()
-        : 0;
-      if (!isIdleConversationEligible({
-        lastActivityAt: activityAt,
-        lastProactiveAt,
-        now: Date.now(),
-        idleMs: IDLE_MINUTES * 60 * 1000,
-        cooldownMs: IDLE_COOLDOWN_MINUTES * 60 * 1000
-      })) return;
-
-      const answer = await think(groupId, '', {
-        proactive: true,
-        alreadyInContext: true
-      });
-
-      if (!answer || lastActivity.get(groupId) !== activityAt) return;
-
-      await sock.sendMessage(groupId, { text: answer });
-      await updateGroup(groupId, (current) => ({
-        ...current,
-        lastProactiveAt: new Date().toISOString()
-      }));
-    } catch (error) {
-      console.error('Spi_tech idle conversation error:', error.message);
-    }
-  }, IDLE_MINUTES * 60 * 1000);
-
-  idleTimers.set(groupId, timer);
-}
-
-export function clearIdleTimers() {
-  for (const timer of idleTimers.values()) clearTimeout(timer);
-  idleTimers.clear();
-}
+// Kept as a lifecycle hook for the existing connection manager.
+export function clearIdleTimers() {}
 
 export async function handleMessage(sock, message) {
   const remoteJid = message.key?.remoteJid;
@@ -682,9 +627,6 @@ export async function handleMessage(sock, message) {
   }
   if (!(await isGroupEnabled(remoteJid))) return;
 
-  clearIdleTimer(remoteJid);
-  lastActivity.set(remoteJid, Date.now());
-
   let text = getText(message).trim();
   const unwrappedMessage = unwrapMessage(message);
   const contextInfo = unwrappedMessage.extendedTextMessage?.contextInfo
@@ -716,28 +658,28 @@ export async function handleMessage(sock, message) {
   const senderIdentity = [...identityKeys(sender)][0] || sender;
   const isReplyToBot = identitiesMatch(identityKeys(contextInfo.participant), botKeys);
 
-  // Resolve direct replies before the context-only fast path. Previously the
-  // early return made direct-thread continuation unreachable for ordinary
-  // follow-up messages and prevented unaddressed questions reaching the detector.
-  if (isReplyToBot) {
-    startDirectGroupConversation(remoteJid, senderIdentity);
-  } else if (quotedText) {
-    endDirectGroupConversation(remoteJid, senderIdentity);
+  const groupConversationControl = classifyGroupConversationControl(text);
+  if (groupConversationControl === 'sleep') {
+    await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: true }));
+    await sock.sendMessage(remoteJid, { text: 'Okay, I’m going to sleep. Wake me when you need me.' });
+    return;
   }
-  const inDirectConversation = isInDirectGroupConversation(remoteJid, senderIdentity);
-  const shouldProcess = shouldProcessGroupMessage({
-    explicitlyAddressed,
-    isCommand,
-    isReplyToBot,
-    inDirectConversation,
-    questionDetected,
-    voiceRequested
-  });
 
-  // Ordinary statements stay context-only. Every human message resets the
-  // idle window, and the timer is re-armed without interrupting a direct
-  // conversation already underway.
-  if (!shouldProcess) {
+  const storedGroup = await getGroup(remoteJid);
+  let conversationSleeping = storedGroup.conversationSleeping !== false;
+  const explicitWake = groupConversationControl === 'wake'
+    || explicitlyAddressed
+    || (isCommand && /^ask(?:\\s|$)/i.test(text.slice(prefix.length).trim()));
+
+  if (explicitWake && conversationSleeping) {
+    await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: false }));
+    conversationSleeping = false;
+  }
+
+  // The sleep switch is group-wide and persistent. While asleep, ordinary
+  // messages are retained only as short-lived context; explicit commands
+  // continue to work, but no conversational response is generated.
+  if (conversationSleeping && !isCommand) {
     if (text) {
       try {
         await recordGroupActivity(remoteJid, sender);
@@ -748,7 +690,6 @@ export async function handleMessage(sock, message) {
         ? { speaker: 'another group member', text: quotedText }
         : null);
     }
-    if (!isCommand && !inDirectConversation) scheduleIdleConversation(sock, remoteJid);
     return;
   }
 
@@ -1118,11 +1059,9 @@ export async function handleMessage(sock, message) {
         }
       : null
   );
-  if (!isCommand && !inDirectConversation) scheduleIdleConversation(sock, remoteJid);
-
   const groupReplyKey = String(remoteJid) + ':' + String(senderIdentity);
 
-  if (isMentioned || addressedByName || isReplyToBot || inDirectConversation || questionDetected || voiceRequested || Boolean(incomingMedia)) {
+  if (!conversationSleeping && (text || incomingMedia?.kind)) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
