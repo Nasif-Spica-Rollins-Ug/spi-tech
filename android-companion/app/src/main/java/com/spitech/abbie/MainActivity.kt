@@ -1042,7 +1042,7 @@ class MainActivity : Activity() {
         }
 
         val updateCard = card(settings)
-        heading(updateCard, "Abbie app updates", "Check the official Spi-tech GitHub release. Downloads are checked against the signing certificate of this installed app; Android still asks you to confirm installation.")
+        heading(updateCard, "Abbie app updates", "Check the authenticated Spi_tech release manifest. Downloads are verified by SHA-256 and this app's signing certificate; Android still asks you to confirm installation.")
         val updateStatus = note(updateCard, "Update status has not been checked yet.", 12f)
         var availableAbbieRelease: AbbieUpdateManager.Release? = null
         val installUpdate = actionButton("DOWNLOAD & INSTALL UPDATE") {
@@ -1092,7 +1092,7 @@ class MainActivity : Activity() {
             }
         }
         updateCard.addView(installUpdate, LinearLayout.LayoutParams(-1, dp(48)))
-        note(updateCard, "Updates must be published as APK assets in the official GitHub Releases page and signed with the same key as this installed copy. Android requires your confirmation to install.")
+        note(updateCard, "The owner must publish the APK URL, SHA-256, version and notes in the Spi_tech Render environment. APKs must use this app's signing key. Android requires your confirmation to install.")
 
         val notificationSettings = card(settings)
         heading(notificationSettings, "Notifications & greetings", "Choose what Abbie announces and when.")
