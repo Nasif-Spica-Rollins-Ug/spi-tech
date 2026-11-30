@@ -65,7 +65,7 @@ class FileManagerActivity : Activity() {
                     val d = p.duration.coerceAtLeast(0)
                     seek.max = d.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     seek.progress = p.currentPosition.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                    clockView.text = time(p.currentPosition) + getString(R.string.abbie_ui_d12b570) + time(d)
+                    clockView.text = getString(R.string.abbie_time_position, time(p.currentPosition), time(d))
                 }
             }
             if (::musicVisualizer.isInitialized) musicVisualizer.invalidate()
@@ -243,7 +243,7 @@ class FileManagerActivity : Activity() {
                 controller?.addListener(listener)
                 status.text = getString(R.string.abbie_ui_ecad54a)
                 updatePlayer()
-            } catch (e: Exception) { status.text = getString(R.string.abbie_ui_bf0cba63) + (e.message ?: getString(R.string.abbie_ui_e3e45123)) }
+            } catch (e: Exception) { status.text = getString(R.string.abbie_playback_connection_failed, e.message ?: getString(R.string.abbie_ui_e3e45123)) }
         }, mainExecutor)
     }
 
@@ -275,11 +275,11 @@ class FileManagerActivity : Activity() {
                     }
                 }
             } catch (e: Exception) {
-                handler.post { status.text = getString(R.string.abbie_ui_9fa8e688) + (e.message ?: getString(R.string.abbie_ui_1485540a)) }; return@execute
+                handler.post { status.text = getString(R.string.abbie_music_scan_failed, e.message ?: getString(R.string.abbie_ui_1485540a)) }; return@execute
             }
             handler.post {
                 tracks.clear(); tracks.addAll(found)
-                status.text = getString(R.string.abbie_ui_34347cd) + tracks.size + getString(R.string.abbie_ui_4709560b)
+                status.text = getString(R.string.abbie_tracks_found, tracks.size)
                 renderTracks(search.text.toString())
             }
         }
@@ -381,7 +381,7 @@ class FileManagerActivity : Activity() {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(4), dp(10)) }
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 info.addView(TextView(this).apply { text = name; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) })
-                info.addView(TextView(this).apply { text = "${songs.size} tracks"; textSize = 10f; setTextColor(AbbieDesignSystem.color(getString(R.string.abbie_ui_1c6c9890), getString(R.string.abbie_ui_64f3831d))) })
+                info.addView(TextView(this).apply { text = getString(R.string.abbie_music_song_count, songs.size); textSize = 10f; setTextColor(AbbieDesignSystem.color(getString(R.string.abbie_ui_1c6c9890), getString(R.string.abbie_ui_64f3831d))) })
                 row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(TextView(this).apply { text = getString(R.string.abbie_ui_3f3f186d); textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
                 row.setOnClickListener { libraryMode = "Songs"; search.setText(name); renderTracks(name) }
@@ -398,8 +398,8 @@ class FileManagerActivity : Activity() {
             names.sorted().filter { q.isBlank() || it.lowercase().contains(q) }.forEach { name ->
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(4), dp(10)) }
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                info.addView(TextView(this).apply { text = "♫  $name"; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) })
-                info.addView(TextView(this).apply { text = "${data.optJSONArray(name)?.length() ?: 0} saved tracks"; textSize = 10f; setTextColor(Color.LTGRAY) })
+                info.addView(TextView(this).apply { text = getString(R.string.abbie_music_playlist_label, name); textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) })
+                info.addView(TextView(this).apply { text = getString(R.string.abbie_music_saved_track_count, data.optJSONArray(name)?.length() ?: 0); textSize = 10f; setTextColor(Color.LTGRAY) })
                 row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(TextView(this).apply { text = getString(R.string.abbie_ui_3f3f186d); textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
                 row.setOnClickListener { selectedPlaylistName = name; libraryMode = "Playlist"; renderTracks("") }
@@ -428,7 +428,7 @@ class FileManagerActivity : Activity() {
             row.addView(icon, LinearLayout.LayoutParams(dp(46), dp(46)).apply { rightMargin = dp(10) })
             val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             info.addView(TextView(this).apply { text = track.title; textSize = 13f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD); maxLines = 1 })
-            info.addView(TextView(this).apply { text = track.artist + getString(R.string.abbie_ui_1e3c7b68) + time(track.duration); textSize = 10f; setTextColor(Color.LTGRAY); maxLines = 1 })
+            info.addView(TextView(this).apply { text = getString(R.string.abbie_track_artist_duration, track.artist, time(track.duration)); textSize = 10f; setTextColor(Color.LTGRAY); maxLines = 1 })
             row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(TextView(this).apply { text = getString(R.string.abbie_ui_b3365d09); textSize = 18f; setTextColor(0xFF69CDB8.toInt()) })
             row.setOnClickListener { if (libraryMode == "Playlist") playSingle(track) else { val index = tracks.indexOf(track); if (index >= 0) playQueue(index) } }
@@ -474,7 +474,7 @@ class FileManagerActivity : Activity() {
         if (cached == null) { lyricsView.text = getString(R.string.abbie_ui_28948630); return }
         try {
             val item = JSONObject(cached)
-            lyricsView.text = getString(R.string.abbie_ui_55244625) + item.optString(getString(R.string.abbie_ui_1bcf29d8)) + getString(R.string.abbie_ui_23279ae5) + item.optString(getString(R.string.abbie_ui_bde64e3e))
+            lyricsView.text = getString(R.string.abbie_lyrics_saved, item.optString(getString(R.string.abbie_ui_1bcf29d8)), item.optString(getString(R.string.abbie_ui_bde64e3e)))
         } catch (_: Exception) { lyricsView.text = getString(R.string.abbie_ui_fca8b77c) }
     }
 
@@ -494,7 +494,7 @@ class FileManagerActivity : Activity() {
                 else {
                     val record = JSONObject().put("text", result.first).put("source", result.second).put("savedAt", System.currentTimeMillis())
                     getSharedPreferences("abbie_offline_lyrics", MODE_PRIVATE).edit().putString(cacheKey, record.toString()).apply()
-                    lyricsView.text = getString(R.string.abbie_ui_55244625) + result.second + getString(R.string.abbie_ui_23279ae5) + result.first
+                    lyricsView.text = getString(R.string.abbie_lyrics_saved, result.second, result.first)
                     Toast.makeText(this, "Lyrics saved on this phone.", Toast.LENGTH_LONG).show()
                 }
             }
@@ -553,7 +553,7 @@ class FileManagerActivity : Activity() {
         android.app.AlertDialog.Builder(this).setTitle("Sound profile")
             .setSingleChoiceItems(names, names.indexOf(MusicEffects.selectedPreset).coerceAtLeast(0)) { dialog, which ->
                 MusicEffects.applyPreset(names[which])
-                status.text = getString(R.string.abbie_ui_2868d15c) + names[which] + getString(R.string.abbie_ui_3be85c93)
+                status.text = getString(R.string.abbie_preset_selected, names[which])
                 dialog.dismiss()
             }.setNegativeButton("Close", null).show()
     }
@@ -588,7 +588,7 @@ class FileManagerActivity : Activity() {
         if (children.isEmpty()) text(folderView, "Folder empty or not readable.", 11f)
         children.take(300).forEach { child ->
             val row = TextView(this).apply {
-                text = (if (child.isDirectory) getString(R.string.abbie_ui_b4156a43) else getString(R.string.abbie_ui_ccaa267a)) + (child.name ?: getString(R.string.abbie_ui_2b7495ff))
+                text = getString(R.string.abbie_folder_entry, if (child.isDirectory) getString(R.string.abbie_ui_b4156a43) else getString(R.string.abbie_ui_ccaa267a), child.name ?: getString(R.string.abbie_ui_2b7495ff))
                 textSize = 12f; setTextColor(Color.WHITE); setPadding(dp(5), dp(10), dp(5), dp(10))
                 setOnClickListener {
                     if (child.isDirectory) { folderStack.add(child); renderFolder() }
