@@ -1020,7 +1020,9 @@ class MainActivity : Activity() {
                         text = "Nearby devices permission is needed to list paired Bluetooth devices."
                         setTextColor(uiColor("muted"))
                     })
-                    requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH_CONNECT)
+                    bluetoothList.addView(actionButton("Grant nearby devices access") {
+                        requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH_CONNECT)
+                    })
                     return
                 }
                 if (!adapter.isEnabled) {
