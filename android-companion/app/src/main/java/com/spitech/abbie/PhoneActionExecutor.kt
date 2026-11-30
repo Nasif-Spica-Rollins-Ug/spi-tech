@@ -60,19 +60,24 @@ object PhoneActionExecutor {
             ContactsContract.CommonDataKinds.Phone.NUMBER
         )
         val matches = mutableListOf<Pair<String, String>>()
-        context.contentResolver.query(
+        val cursor = context.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             projection,
             "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
             arrayOf("%$name%"),
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC"
-        )?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (cursor.moveToNext() && matches.size < 8) {
-                val display = cursor.getString(nameIndex).orEmpty()
-                val number = cursor.getString(numberIndex).orEmpty()
-                if (number.isNotBlank()) matches.add(display to number)
+        )
+        if (cursor != null) {
+            try {
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext() && matches.size < 8) {
+                    val display = cursor.getString(nameIndex).orEmpty()
+                    val number = cursor.getString(numberIndex).orEmpty()
+                    if (number.isNotBlank()) matches.add(display to number)
+                }
+            } finally {
+                cursor.close()
             }
         }
         val distinct = matches.distinctBy { it.second }
@@ -102,19 +107,24 @@ object PhoneActionExecutor {
             ContactsContract.CommonDataKinds.Phone.NUMBER
         )
         val matches = mutableListOf<Pair<String, String>>()
-        context.contentResolver.query(
+        val cursor = context.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             projection,
             "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
             arrayOf("%$name%"),
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC"
-        )?.use { cursor ->
-            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (cursor.moveToNext() && matches.size < 8) {
-                val display = cursor.getString(nameIndex).orEmpty()
-                val number = cursor.getString(numberIndex).orEmpty()
-                if (number.isNotBlank()) matches.add(display to number)
+        )
+        if (cursor != null) {
+            try {
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext() && matches.size < 8) {
+                    val display = cursor.getString(nameIndex).orEmpty()
+                    val number = cursor.getString(numberIndex).orEmpty()
+                    if (number.isNotBlank()) matches.add(display to number)
+                }
+            } finally {
+                cursor.close()
             }
         }
         val distinct = matches.distinctBy { it.second }
