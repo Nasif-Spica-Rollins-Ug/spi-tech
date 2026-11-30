@@ -38,7 +38,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 1. Authenticated device heartbeat and revocation.
 2. Narrow authenticated device-command API and server-side authorization.
 3. Battery, connectivity and on-demand location capabilities.
-4. Explicitly enabled contacts, media and notification access.
+4. Explicitly enabled contacts and notification access.
 5. User-visible foreground service and reliable remote command delivery.
 6. Accessibility automation only for user-approved, supported workflows.
 
@@ -53,7 +53,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Never enable hidden recording or covert monitoring.
 
 ## Android platform constraints
-Android 10 scoped storage prevents unrestricted filesystem access. Use Storage Access Framework and MediaStore rather than claiming full disk access. Background location needs a separate permission and remains subject to OS limits. Camera and microphone capture must be user-visible and obey Android background execution rules. Accessibility is not a general-purpose security bypass.
+Android 10 scoped storage prevents unrestricted filesystem access. Use the Storage Access Framework rather than claiming full disk access. Background location needs a separate permission and remains subject to OS limits. Camera and microphone capture must be user-visible and obey Android background execution rules. Accessibility is not a general-purpose security bypass.
 
 
 ## File browsing
