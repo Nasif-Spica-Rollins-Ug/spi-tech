@@ -110,3 +110,12 @@ test('sticker wrapped in an edited-message envelope is recognized', async () => 
   assert.equal(result.kind, 'sticker');
   assert.match(result.error, /too large/i);
 });
+
+test('Baileys optional image and link-preview integrations load with supported exports', async () => {
+  const [sharpModule, previewModule] = await Promise.all([
+    import('sharp'),
+    import('link-preview-js')
+  ]);
+  assert.equal(typeof sharpModule.default, 'function');
+  assert.equal(typeof previewModule.getLinkPreview, 'function');
+});
