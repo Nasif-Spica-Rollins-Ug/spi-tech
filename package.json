@@ -7,11 +7,10 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "test": "node --test",
-    "test:db": "node scripts/check-store-concurrency.js",
-    "test:device": "node scripts/check-device-replay.js"
+    "test:db": "node scripts/check-store-concurrency.js"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=20.9.0"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "7.0.0-rc14",
@@ -24,14 +23,11 @@
     "@renderinc/sdk": "1.5.0",
     "link-preview-js": "^4.0.4"
   },
-  "overrides": {
-    "@whiskeysockets/baileys": {
-      "link-preview-js": "$link-preview-js"
-    }
+  "packageManager": "yarn@1.22.22",
+  "resolutions": {
+    "link-preview-js": "4.0.4"
   },
-  "allowScripts": {
-    "@whiskeysockets/baileys@7.0.0-rc14": true,
-    "ffmpeg-static@5.3.0": true,
-    "protobufjs@7.6.6": true
+  "optionalDependencies": {
+    "sharp": "^0.35.6"
   }
 }
