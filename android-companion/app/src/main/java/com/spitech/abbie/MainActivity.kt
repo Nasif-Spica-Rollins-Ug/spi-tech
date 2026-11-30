@@ -109,7 +109,9 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings"
             else getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
-        selectedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "hybrid") ?: "hybrid"
+        val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "hybrid") ?: "hybrid"
+        selectedTheme = if (savedTheme == "futuristic") "hybrid" else savedTheme
+        if (selectedTheme != savedTheme) getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
@@ -1202,6 +1204,24 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             themeCard.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
+        val homeAppearance = card(settings)
+        heading(homeAppearance, "Home appearance", "Customise Abbie's holographic scene and glowing heart details.")
+        val homeAuraOptions = listOf(
+            Triple("Left-hand Earth projection", "Show or hide the blue Earth hologram.", "left_hand"),
+            Triple("Right-hand heart projection", "Show or hide the floating pink heart.", "right_hand"),
+            Triple("Chest heart accent", "Show or hide the small heart near Abbie's chest.", "heart"),
+            Triple("Energy-ring frame", "Show or hide the static energy-ring frame.", "rings")
+        )
+        homeAuraOptions.forEach { option ->
+            val effect = option.third.replace('_', '-')
+            val key = "abbie_aura_" + option.third
+            val enabled = getPreferences(MODE_PRIVATE).getBoolean(key, true)
+            settingSwitch(homeAppearance, option.first, option.second, enabled) { value ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean(key, value).apply()
+                homeScene?.setAuraEnabled(effect, value)
+            }
+        }
+
         val remoteSettings = card(settings)
         heading(remoteSettings, "Connections & remote control", "Control whether this paired phone receives authorized commands from your Spi_tech owner account.")
         settingSwitch(remoteSettings, "Allow remote commands", "Turn off to stop the phone's background command connection. Pairing details remain saved.",
@@ -2584,6 +2604,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             type.contains("alarm") -> "app_alarm"
             type.contains("message") -> "app_message"
             type.contains("email") -> "app_email"
+            type.contains("event") -> "app_event"
             type.contains("social") -> "app_social"
             else -> "app_system"
         }
@@ -2741,14 +2762,14 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 override fun onAvailable(network: android.net.Network) {
                     val previous = wasOnline
                     wasOnline = true
-                    if (previous == false && spokenNotificationsEnabled() && eventSettingEnabled("network_announcements_enabled")) announce("We're back online! Connection restored. Abbie is connected again.")
+                    if (previous == false && spokenNotificationsEnabled() && eventSettingEnabled("network_announcements_enabled")) announce("We're back online! Connection restored. Abbie is connected again.", "network")
                 }
                 override fun onLost(network: android.net.Network) {
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                         val online = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false
                         val previous = wasOnline
                         wasOnline = online
-                        if (!online && previous != false && spokenNotificationsEnabled() && eventSettingEnabled("network_announcements_enabled")) announce("Internet connection lost. I'll keep local features ready until we're connected again.")
+                        if (!online && previous != false && spokenNotificationsEnabled() && eventSettingEnabled("network_announcements_enabled")) announce("Internet connection lost. I'll keep local features ready until we're connected again.", "network")
                     }, 2500L)
                 }
             }
@@ -2766,6 +2787,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         networkCallback = null
         fullChargeHandler.removeCallbacks(fullChargeReminder)
+        fullChargeStartedAt = 0L
         unregisterTorchReactions()
         super.onListenerDisconnected()
     }
