@@ -2395,6 +2395,9 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     .putInt("battery_drain_milestone_index", AbbieBatteryMilestones.initialDrainIndex(percent))
                     .putInt("battery_charge_milestone_index", AbbieBatteryMilestones.initialChargeIndex(percent))
                     .apply()
+                if (!plugged && percent == 100 && lowAlertsEnabled) {
+                    announce("I'm fully charged and running on my own battery now. You can plug me in whenever you need.", "battery_drain")
+                }
             } else if (previousPlugged != plugged) {
                 if (plugged) {
                     announce("The charger is connected. I'm feeling that power flow already; let's build my energy back up.", "charger_plugged")
