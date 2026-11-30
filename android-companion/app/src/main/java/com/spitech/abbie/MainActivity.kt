@@ -3019,6 +3019,7 @@ class ArcGaugeView(
     private var subtitle = initialSubtitle
     private val density = resources.displayMetrics.density
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val arcBounds = android.graphics.RectF()
     fun update(newValue: String, newFraction: Float?, newSubtitle: String, isCharging: Boolean = charging) {
         value = newValue
         fraction = newFraction
@@ -3031,15 +3032,15 @@ class ArcGaugeView(
         val cx = width / 2f
         val cy = height * .58f
         val radius = minOf(width * .34f, height * .36f)
-        val rect = android.graphics.RectF(cx-radius, cy-radius, cx+radius, cy+radius)
+        arcBounds.set(cx-radius, cy-radius, cx+radius, cy+radius)
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = 12f * density
         paint.strokeCap = android.graphics.Paint.Cap.ROUND
         paint.color = 0x44FFFFFF
-        canvas.drawArc(rect, 135f, 270f, false, paint)
+        canvas.drawArc(arcBounds, 135f, 270f, false, paint)
         if (fraction != null) {
             paint.color = if (charging) 0xFF72E7B4.toInt() else accent
-            canvas.drawArc(rect, 135f, 270f * fraction!!.coerceIn(0f,1f), false, paint)
+            canvas.drawArc(arcBounds, 135f, 270f * fraction!!.coerceIn(0f,1f), false, paint)
         }
         paint.style = android.graphics.Paint.Style.FILL
         paint.color = 0xFFEDE7FF.toInt()
