@@ -140,11 +140,9 @@ class FileManagerActivity : Activity() {
         titleView = text(now, "Choose a song", 20f, true).apply { gravity = Gravity.CENTER }
         artistView = text(now, "Your music will appear below", 12f).apply { gravity = Gravity.CENTER }
         seek = SeekBar(this).apply {
-            if (android.os.Build.VERSION.SDK_INT >= 21) {
-                progressTintList = android.content.res.ColorStateList.valueOf(AbbieDesignSystem.color("accent", "futuristic"))
-                thumbTintList = android.content.res.ColorStateList.valueOf(0xFFEAF8FF.toInt())
-                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF35415B.toInt())
-            }
+            progressTintList = android.content.res.ColorStateList.valueOf(AbbieDesignSystem.color("accent", "futuristic"))
+            thumbTintList = android.content.res.ColorStateList.valueOf(0xFFEAF8FF.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF35415B.toInt())
         }
         now.addView(seek, LinearLayout.LayoutParams(-1, dp(38)))
         clockView = text(now, "0:00 / 0:00", 10f).apply { gravity = Gravity.CENTER }
