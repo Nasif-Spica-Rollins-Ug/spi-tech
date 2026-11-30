@@ -78,10 +78,12 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
         var tts: TextToSpeech? = null
         var audioManager: AudioManager? = null
         var focusRequest: AudioFocusRequest? = null
+        var restoreDnd: (() -> Unit)? = null
 
         fun finish() {
             if (!finished.compareAndSet(false, true)) return
             try { focusRequest?.let { request -> audioManager?.abandonAudioFocusRequest(request) } } catch (_: Exception) { }
+            try { restoreDnd?.invoke() } catch (_: Exception) { }
             try { tts?.shutdown() } catch (_: Exception) { }
             pending.finish()
         }
@@ -90,6 +92,7 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
             audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             val attrs = AbbieAudio.attributes()
             AbbieAudio.applyMaximumSpeechStream(context)
+            restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(context)
             AbbieAudio.playCue(context, "hourly_greeting")
             val manager = audioManager
             if (manager != null) {
