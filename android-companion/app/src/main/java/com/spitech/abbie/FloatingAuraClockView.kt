@@ -20,6 +20,8 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private val bounds = RectF()
+    private var outerGlowShader: RadialGradient? = null
+    private var centerGlowShader: RadialGradient? = null
     private val prefs = context.getSharedPreferences("floating_aura", Context.MODE_PRIVATE)
     private var battery = -1
     private var mobileBytes = -1L
@@ -76,6 +78,20 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         setMeasuredDimension(base.toInt(), base.toInt())
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val outer = minOf(w, h) * .475f
+        if (outer <= 0f) return
+        val cx = w / 2f
+        val cy = h / 2f
+        outerGlowShader = RadialGradient(cx, cy, outer * 1.28f,
+            intArrayOf(0x553B4DFF, 0x3322CFFF, 0x003D1D80),
+            floatArrayOf(0f, .66f, 1f), Shader.TileMode.CLAMP)
+        centerGlowShader = RadialGradient(cx - outer * .04f, cy - outer * .05f, outer * .20f,
+            intArrayOf(0xFFF9F5FF.toInt(), 0xFFB78CFF.toInt(), 0xFF4B55C8.toInt()),
+            null, Shader.TileMode.CLAMP)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f
@@ -83,9 +99,7 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         val outer = minOf(width, height) * .475f
 
         paint.style = Paint.Style.FILL
-        paint.shader = RadialGradient(cx, cy, outer * 1.28f,
-            intArrayOf(0x553B4DFF, 0x3322CFFF, 0x003D1D80),
-            floatArrayOf(0f, .66f, 1f), Shader.TileMode.CLAMP)
+        paint.shader = outerGlowShader
         canvas.drawCircle(cx, cy, outer * 1.28f, paint)
         paint.shader = null
         paint.color = 0xE9081024.toInt()
@@ -147,9 +161,7 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         if (prefs.getBoolean("show_signal_hand", true)) drawHand(canvas, cx, cy, dial, signalAngle, 1.8f * density, 0xFFC38AFF.toInt())
 
         paint.style = Paint.Style.FILL
-        paint.shader = RadialGradient(cx - outer * .04f, cy - outer * .05f, outer * .20f,
-            intArrayOf(0xFFF9F5FF.toInt(), 0xFFB78CFF.toInt(), 0xFF4B55C8.toInt()),
-            null, Shader.TileMode.CLAMP)
+        paint.shader = centerGlowShader
         canvas.drawCircle(cx, cy, outer * .16f, paint)
         paint.shader = null
         paint.textAlign = Paint.Align.CENTER
