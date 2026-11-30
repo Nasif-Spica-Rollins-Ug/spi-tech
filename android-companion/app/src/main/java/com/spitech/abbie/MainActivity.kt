@@ -2094,6 +2094,21 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
     private var batteryHot = false
     private val lastMessageAnnouncements = LinkedHashMap<String, Long>()
     private var deviceEventsRegistered = false
+    private var torchCameraId: String? = null
+    private var lastTorchState: Boolean? = null
+    private var torchCallbackRegistered = false
+    private val torchCallback = object : android.hardware.camera2.CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+            if (cameraId != torchCameraId) return
+            val previous = lastTorchState
+            lastTorchState = enabled
+            if (previous == null || previous == enabled) return
+            announceDeduplicated(
+                "flashlight_state",
+                if (enabled) "Flashlight is on. I can see a little better now." else "Flashlight is off. Saving a little power."
+            )
+        }
+    }
 
     private val deviceEventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
@@ -2293,6 +2308,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             registerReceiver(batteryReceiver, filter)
         } catch (_: Exception) { }
         startNetworkMonitoring()
+        registerTorchReactions()
         if (!deviceEventsRegistered) {
             val events = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -2467,6 +2483,33 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         }
     }
 
+    private fun registerTorchReactions() {
+        if (torchCallbackRegistered || checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        try {
+            val manager = getSystemService(android.hardware.camera2.CameraManager::class.java)
+            torchCameraId = manager.cameraIdList.firstOrNull { id ->
+                manager.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return
+            manager.registerTorchCallback(torchCallback, android.os.Handler(android.os.Looper.getMainLooper()))
+            torchCallbackRegistered = true
+            lastTorchState = null
+        } catch (_: SecurityException) {
+            torchCameraId = null
+        } catch (_: Exception) {
+            torchCameraId = null
+        }
+    }
+
+    private fun unregisterTorchReactions() {
+        if (!torchCallbackRegistered) return
+        try {
+            getSystemService(android.hardware.camera2.CameraManager::class.java).unregisterTorchCallback(torchCallback)
+        } catch (_: Exception) { }
+        torchCallbackRegistered = false
+        torchCameraId = null
+        lastTorchState = null
+    }
+
     private fun startNetworkMonitoring() {
         try {
             networkManager = getSystemService(android.net.ConnectivityManager::class.java)
@@ -2500,6 +2543,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
         }
         try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         networkCallback = null
+        unregisterTorchReactions()
         super.onListenerDisconnected()
     }
 
@@ -2510,6 +2554,7 @@ class MusicSessionNotificationListener : android.service.notification.Notificati
             deviceEventsRegistered = false
         }
         try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
+        unregisterTorchReactions()
         try { fallbackTts?.stop(); fallbackTts?.shutdown() } catch (_: Exception) { }
         fallbackTts = null
         speechExecutor.shutdown()
