@@ -2392,17 +2392,14 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
 
             if (firstSample) {
                 preferences.edit()
-                    .putInt("battery_drain_milestone_index", AbbieBatteryMilestones.initialDrainIndex(percent))
-                    .putInt("battery_charge_milestone_index", AbbieBatteryMilestones.initialChargeIndex(percent))
+                    .putInt("battery_drain_milestone_index", AbbieBatteryMilestones.initialDrainIndex(percent, includeCurrent = true))
+                    .putInt("battery_charge_milestone_index", AbbieBatteryMilestones.initialChargeIndex(percent, includeCurrent = true))
                     .apply()
-                if (!plugged && percent == 100 && lowAlertsEnabled) {
-                    announce("I'm fully charged and running on my own battery now. You can plug me in whenever you need.", "battery_drain")
-                }
             } else if (previousPlugged != plugged) {
                 if (plugged) {
                     announce("The charger is connected. I'm feeling that power flow already; let's build my energy back up.", "charger_plugged")
                     preferences.edit()
-                        .putInt("battery_charge_milestone_index", AbbieBatteryMilestones.initialChargeIndex(percent))
+                        .putInt("battery_charge_milestone_index", AbbieBatteryMilestones.initialChargeIndex(percent, includeCurrent = true))
                         .putBoolean("battery_full_reminder_done_for_session", false)
                         .remove("battery_full_reminder_started_at")
                         .apply()
@@ -2419,7 +2416,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 }
             }
 
-            if (!firstSample && !plugged && lowAlertsEnabled) {
+            if (!plugged && lowAlertsEnabled) {
                 val startIndex = preferences.getInt(
                     "battery_drain_milestone_index",
                     AbbieBatteryMilestones.initialDrainIndex(previousPercent)
@@ -2437,7 +2434,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 preferences.edit().putInt("battery_drain_milestone_index", progress.nextIndex).apply()
             }
 
-            if (!firstSample && plugged && chargingAlertsEnabled) {
+            if (plugged && chargingAlertsEnabled && percent < 100) {
                 val startIndex = preferences.getInt(
                     "battery_charge_milestone_index",
                     AbbieBatteryMilestones.initialChargeIndex(previousPercent)
