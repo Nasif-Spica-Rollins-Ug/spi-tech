@@ -1045,16 +1045,6 @@ class MainActivity : Activity() {
         heading(updateCard, "Abbie app updates", "Check the official Spi-tech GitHub release. Downloads are checked against the signing certificate of this installed app; Android still asks you to confirm installation.")
         val updateStatus = note(updateCard, "Update status has not been checked yet.", 12f)
         var availableAbbieRelease: AbbieUpdateManager.Release? = null
-        sectionButton(updateCard, "Check for Abbie updates") {
-            updateStatus.text = "Checking the official release source…"
-            AbbieUpdateManager.check(this) { message, release ->
-                mainHandler.post {
-                    availableAbbieRelease = release
-                    updateStatus.text = message + (release?.notes?.takeIf { it.isNotBlank() }?.let { "\n\nRelease notes:\n" + it } ?: "")
-                    installUpdate.visibility = if (release == null) View.GONE else View.VISIBLE
-                }
-            }
-        }
         val installUpdate = actionButton("DOWNLOAD & INSTALL UPDATE") {
             val release = availableAbbieRelease
             if (release == null) updateStatus.text = "Check for an update first."
@@ -1065,6 +1055,16 @@ class MainActivity : Activity() {
                 }
             }
         }.apply { visibility = View.GONE }
+        sectionButton(updateCard, "Check for Abbie updates") {
+            updateStatus.text = "Checking the official release source…"
+            AbbieUpdateManager.check(this) { message, release ->
+                mainHandler.post {
+                    availableAbbieRelease = release
+                    updateStatus.text = message + (release?.notes?.takeIf { it.isNotBlank() }?.let { "\n\nRelease notes:\n" + it } ?: "")
+                    installUpdate.visibility = if (release == null) View.GONE else View.VISIBLE
+                }
+            }
+        }
         updateCard.addView(installUpdate, LinearLayout.LayoutParams(-1, dp(48)))
         note(updateCard, "Updates must be published as APK assets in the official GitHub Releases page and signed with the same key as this installed copy. Android requires your confirmation to install.")
 
