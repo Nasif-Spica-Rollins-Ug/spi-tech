@@ -184,4 +184,40 @@
     <string name="abbie_ui_ccaa267a" formatted="false">♫  </string>
     <string name="abbie_ui_2b7495ff" formatted="false">Unnamed</string>
     <string name="abbie_ui_da7553ba" formatted="false">Music access not granted. You can still choose a folder manually.</string>
+    <string name="abbie_battery_details">Battery level    %1$s\nTemperature     %2$s °C\nBattery health   %3$s\nCharging state   %4$s\nVoltage          %5$s\nCharge power     %6$s\nThermal status   %7$s</string>
+    <string name="abbie_usage_summary">%1$s\n\nTotal used     %2$s\nMobile data    %3$s\nWi-Fi data      %4$s</string>
+    <string name="abbie_app_rank">%1$d. %2$s</string>
+    <string name="abbie_app_network_usage">Mobile %1$s   ·   Wi-Fi %2$s</string>
+    <string name="abbie_bluetooth_device">%1$s\n    Address: %2$s\n    Paired device</string>
+    <string name="abbie_bluetooth_profile">%1$s\n    %2$s\n    Profile: %3$s\n    Battery: not reported by Android</string>
+    <string name="abbie_bluetooth_found_device">%1$s\n    %2$s\n    Type: %3$s\n    Bond: %4$s\n    Battery: %5$s</string>
+    <string name="abbie_update_available">Update available: version %1$s (installed version %2$s).</string>
+    <string name="abbie_update_up_to_date">Abbie is up to date, or no newer signed update is configured on Spi_tech.</string>
+    <string name="abbie_update_status_notes">%1$s\n\nRelease notes:\n%2$s</string>
+    <string name="abbie_update_failed">Update check failed: %1$s.</string>
+    <string name="abbie_update_downloading">Downloading and verifying version %1$s…</string>
+    <string name="abbie_capability_header">%1$s · %2$s</string>
+    <string name="abbie_music_preview_artist">%1$s by %2$s</string>
+    <string name="abbie_music_command_sent">Music command sent: %1$s</string>
+    <string name="abbie_music_control_error">Music control unavailable: %1$s</string>
+    <string name="abbie_phone_status_connection">Phone status connection: %1$s</string>
+    <string name="abbie_live_network_status">%1$s\n\n↓ DOWNLOAD   %2$s\n↑ UPLOAD       %3$s\n\nLIVE · refreshes every second</string>
+    <string name="abbie_time_position">%1$s / %2$s</string>
+    <string name="abbie_playback_connection_failed">Playback connection failed: %1$s</string>
+    <string name="abbie_music_scan_failed">Music scan failed: %1$s</string>
+    <string name="abbie_tracks_found">Found %1$d tracks.</string>
+    <string name="abbie_track_artist_duration">%1$s · %2$s</string>
+    <string name="abbie_lyrics_saved">✓ Saved offline · %1$s\n\n%2$s</string>
+    <string name="abbie_preset_selected">Selected %1$s sound profile.</string>
+    <string name="abbie_folder_entry">%1$s%2$s</string>
+    <string name="abbie_save_credential_error">Could not save unlock credential: %1$s</string>
+    <string name="abbie_voice_start_error">Android could not start hands-free listening: %1$s</string>
+    <string name="abbie_you_said">You said: %1$s</string>
+    <string name="abbie_abbie_heard">Abbie heard you: %1$s</string>
+    <string name="abbie_phone_paired">Phone pairing: paired (%1$s)</string>
+    <string name="abbie_pairing_code">Pairing code: %1$s\nSend this from your owner WhatsApp chat:\n!pair-device %1$s\nWaiting for confirmation…</string>
+    <string name="abbie_pairing_failed">Pairing failed: %1$s</string>
+    <string name="abbie_music_session_error">Music session unavailable: %1$s</string>
+    <string name="abbie_battery_unknown">Unknown</string>
+    <string name="abbie_network_unknown">Not reported</string>
 </resources>
