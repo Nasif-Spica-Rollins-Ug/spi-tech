@@ -4,17 +4,29 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [repair/stabilize-spi-tech]
+    branches: [repair/stabilize-spi-tech, 'improve/**']
+
+permissions:
+  contents: read
 
 jobs:
   syntax-and-install:
     runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --throw-deprecation
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npm install
+          package-manager-cache: false
+      - name: Install dependencies
+        run: npm ci --no-fund
+      - name: Audit dependencies
+        run: npm audit
       - name: Run conversation logic tests
         run: npm test
       - name: Check JavaScript syntax
