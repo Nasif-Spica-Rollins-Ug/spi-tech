@@ -158,11 +158,14 @@ object PhoneActionExecutor {
     private fun openApp(context: Context, requested: String): Pair<Boolean, String> {
         val name = requested.trim()
         if (name.isBlank()) return false to "Tell me which app to open."
-        val matches = context.packageManager.getInstalledApplications(0).mapNotNull { info ->
-            val label = context.packageManager.getApplicationLabel(info).toString()
-            val launch = context.packageManager.getLaunchIntentForPackage(info.packageName)
+        val packageManager = context.packageManager
+        val launcherQuery = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val matches = packageManager.queryIntentActivities(launcherQuery, 0).mapNotNull { resolved ->
+            val info = resolved.activityInfo.applicationInfo
+            val label = resolved.loadLabel(packageManager).toString()
+            val launch = packageManager.getLaunchIntentForPackage(info.packageName)
             if (launch != null && label.contains(name, ignoreCase = true)) Triple(label, info.packageName, launch) else null
-        }
+        }.distinctBy { it.second }
         val exact = matches.filter { it.first.equals(name, ignoreCase = true) }
         val selected = when {
             exact.size == 1 -> exact.first()
