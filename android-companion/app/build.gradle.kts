@@ -23,7 +23,7 @@ android {
     defaultConfig {
         applicationId = "com.spitech.abbie"
         minSdk = 26
-        targetSdk = 29
+        targetSdk = 33
         versionCode = 11
         versionName = "0.8.3"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
