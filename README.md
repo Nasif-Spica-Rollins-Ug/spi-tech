@@ -7,13 +7,13 @@ SPI-Tech is an actively developed WhatsApp assistant built with Node.js, Express
 1. Baileys is unofficial. WhatsApp may change its protocol, disconnect the session, or restrict the account. There is no guarantee against account restrictions. Use a separate test number, not your personal/main account.
 2. The bot must be a group admin to delete messages or remove members. Start with a test group.
 3. Automatic removal of repeat offenders is OFF by default. Test warnings first.
-4. This starter does not save raw group messages. It stores warning counts/timestamps and aggregate word frequencies. Tell group members what the assistant does and get appropriate consent.
+4. This project does not save raw group messages. It stores warning counts/timestamps and aggregate word frequencies. Tell group members what the assistant does and get appropriate consent.
 5. Render's free web service may sleep or restart, and no free hosting arrangement guarantees 24/7 availability. This deployment includes `/health` for process monitoring and `/ready` for WhatsApp readiness. Keep the existing PostgreSQL-backed auth and store configuration intact so restarts do not require unnecessary re-pairing. See [the reliability runbook](docs/RELIABILITY.md).
 6. Never upload `.env`, `auth_info/`, or API keys to GitHub.
 
 ## Run locally
 
-Requires Node.js 20+.
+Requires Node.js 20.9 through 22.x; Render is pinned to Node.js 22.23.5.
 
 ```bash
 npm install
@@ -25,8 +25,8 @@ Scan the QR shown in the logs using WhatsApp > Linked devices. On a phone-only w
 
 ## Pairing and deployment
 
-- Set `PAIRING_NUMBER` only if you later enable a pairing-code flow; QR pairing is the current default in this starter.
-- The existing deployment uses Render with `/health` as its process health-check path; retain this setting.
+- Set `PAIRING_NUMBER` only if you later enable a pairing-code flow; QR pairing is the current default in this project.
+- The repository blueprint sets `/health` as the process health-check path. The connected Render service's dashboard health-check field is currently unset; keep UptimeRobot monitoring `/health` until that setting is synchronized.
 - Configure UptimeRobot to monitor the deployed `/health` URL. Optionally add `/ready` as a separate WhatsApp-connection monitor.
 - Keep the existing PostgreSQL `DATABASE_URL` and WhatsApp auth table available. Do not delete authentication rows as a routine restart/recovery step.
 - Keep all credentials in Render environment settings, never in GitHub source files.
@@ -71,7 +71,7 @@ Google lists Uganda as a supported Gemini API / AI Studio region. The Gemini API
 - Free-tier quotas are limited by requests per minute, tokens per minute, and requests per day. The actual quotas depend on the model and project; check AI Studio's rate-limit page.
 - The free tier's data terms say submitted content may be used to improve Google's products. Do not send private, sensitive, or confidential group messages to the free API. Tell group members that messages explicitly sent to the AI may be processed by Google.
 - This API is for developers aged 18 or older under Google's current API terms.
-- Spi_tech only sends messages when a user addresses it with `!ask` or mentions it / starts a message with its name. It does not send every group message to Gemini.
+- Spi_tech can respond to `!ask`, mentions/name addressing, and detected genuine questions in group chat. Only selected messages are sent to Gemini; it does not forward every group message.
 - A three-second per-group cooldown is included to reduce accidental usage and rate-limit errors.
 - If the API is unavailable or quota is exhausted, Spi_tech falls back to simple local replies.
 
