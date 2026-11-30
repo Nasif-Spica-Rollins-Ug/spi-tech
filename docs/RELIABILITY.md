@@ -62,3 +62,9 @@ Free services and third-party free quotas can change, sleep, throttle, or become
 - Keep existing commands, data formats, environment-variable names, and Android application signing compatible.
 - Prefer additive changes and migration-safe defaults.
 - Do not merge or deploy a change that resets WhatsApp auth, deletes persistent data, changes the Render health-check contract, or changes Android signing identity without explicit verification.
+
+## Persistent database state
+
+- The shared public.spi_tech_store JSONB record is updated inside a PostgreSQL transaction protected by a transaction-scoped advisory lock. This serializes read-modify-write operations across overlapping application instances and prevents one instance from silently overwriting another's newer state. Preserve this transaction boundary and lock when changing the store.
+- The Android device gateway stores consumed request nonces in public.spi_tech_device_nonces. This table is part of replay protection across process restarts; do not drop or truncate it during routine maintenance. Old nonce records are cleaned up after they can no longer be accepted.
+- Keep WhatsApp authentication records separate from application state. Do not truncate or recreate whatsapp_auth to resolve an ordinary disconnect.
