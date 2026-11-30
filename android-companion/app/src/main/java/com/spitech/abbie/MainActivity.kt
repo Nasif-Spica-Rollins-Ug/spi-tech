@@ -1980,12 +1980,14 @@ class MainActivity : Activity() {
     }
 
     private fun startRemoteCommandService() {
+        if (!getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true)) return
         val intent = Intent(this, RemoteCommandService::class.java).setAction(RemoteCommandService.ACTION_START)
         startForegroundService(intent)
         if (::deviceCommandStatus.isInitialized) deviceCommandStatus.text = getString(R.string.abbie_ui_82e33ef8)
     }
 
     private fun pollForCommands() {
+        if (!getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true)) return
         val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null) ?: return
         if (commandPollInProgress || isFinishing) return
         commandPollInProgress = true
