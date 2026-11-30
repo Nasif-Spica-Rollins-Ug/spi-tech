@@ -325,7 +325,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(12), 0, dp(12))
             }
             val label = TextView(this).apply {
-                text = "$title · ${getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 300)}%"
+                text = getString(R.string.abbie_slider_value, title, getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 300))
                 textSize = 14f
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -345,7 +345,7 @@ class MainActivity : Activity() {
                 progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF35415B.toInt())
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
-                        label.text = "$title · $value%"
+                        label.text = getString(R.string.abbie_slider_value, title, value)
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
@@ -693,7 +693,7 @@ class MainActivity : Activity() {
                     activeMusicSession = null
                     statusText.text = getString(R.string.abbie_ui_f0ce2047)
                 } catch (error: Exception) {
-                    statusText.text = getString(R.string.abbie_ui_6bd83798) + (error.message ?: getString(R.string.abbie_ui_e3e45123))
+                    statusText.text = getString(R.string.abbie_music_session_error, error.message ?: getString(R.string.abbie_ui_e3e45123))
                 }
             }
             val controls = LinearLayout(this@MainActivity).apply {
@@ -790,13 +790,12 @@ class MainActivity : Activity() {
                 fresh.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP", false)
             chargingGauge.update(fresh.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
                 fresh.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE EST.", fresh.charging)
-            batteryDetails.text = getString(R.string.abbie_ui_1de61b08) + (if (fresh.percent >= 0) fresh.percent.toString() + getString(R.string.abbie_ui_200c87a0) else getString(R.string.abbie_ui_cc200e59)) +
-                "\nTemperature     " + (fresh.temperatureC?.toString() ?: "Unavailable") + " °C" +
-                "\nBattery health   " + fresh.health +
-                "\nCharging state   " + (if (fresh.charging) "Charging" else "Not charging") +
-                "\nVoltage          " + (fresh.voltageMv?.let { it.toString() + " mV" } ?: "Unavailable") +
-                "\nCharge power     " + (fresh.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") +
-                "\nThermal status   " + fresh.thermalStatus
+            val percentLabel = if (fresh.percent >= 0) getString(R.string.abbie_percent_value, fresh.percent) else getString(R.string.abbie_battery_unknown)
+            val temperatureLabel = fresh.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
+            val voltageLabel = fresh.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
+            val chargePowerLabel = fresh.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
+            val chargingLabel = if (fresh.charging) getString(R.string.abbie_charging) else getString(R.string.abbie_not_charging)
+            batteryDetails.text = getString(R.string.abbie_battery_details, percentLabel, temperatureLabel, fresh.health, chargingLabel, voltageLabel, chargePowerLabel, fresh.thermalStatus)
         }
         val batteryTip = card(batteryPage)
         heading(batteryTip, "Power information")
@@ -891,8 +890,7 @@ class MainActivity : Activity() {
                         val mobile = PhoneControlManager.formatBytes(snapshot.mobileTotalBytes)
                         val wifi = PhoneControlManager.formatBytes(snapshot.wifiTotalBytes)
                         val total = PhoneControlManager.formatBytes((snapshot.mobileTotalBytes ?: 0L) + (snapshot.wifiTotalBytes ?: 0L))
-                        usageResult.text = snapshot.periodLabel + getString(R.string.abbie_ui_5353709a) + total +
-                            "\nMobile data    " + mobile + "\nWi-Fi data      " + wifi
+                        usageResult.text = getString(R.string.abbie_usage_summary, snapshot.periodLabel, total, mobile, wifi)
                         val ranked = snapshot.apps.sortedByDescending { it.mobileBytes + it.wifiBytes }
                         appUsage.removeAllViews()
                         if (ranked.isEmpty()) showAppUsageMessage("No per-app usage was returned by Android.")
@@ -909,13 +907,13 @@ class MainActivity : Activity() {
                             row.addView(icon, LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(12) })
                             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                             details.addView(TextView(this).apply {
-                                text = (index + 1).toString() + getString(R.string.abbie_ui_a07a19) + app.label
+                                text = getString(R.string.abbie_app_rank, index + 1, app.label)
                                 textSize = 14f
                                 setTextColor(uiColor("text"))
                                 setTypeface(null, android.graphics.Typeface.BOLD)
                             })
                             details.addView(TextView(this).apply {
-                                text = getString(R.string.abbie_ui_9a23326f) + PhoneControlManager.formatBytes(app.mobileBytes) + getString(R.string.abbie_ui_4cbf149f) + PhoneControlManager.formatBytes(app.wifiBytes)
+                                text = getString(R.string.abbie_app_network_usage, PhoneControlManager.formatBytes(app.mobileBytes), PhoneControlManager.formatBytes(app.wifiBytes))
                                 textSize = 11f
                                 setTextColor(uiColor("muted"))
                             })
@@ -1026,7 +1024,7 @@ class MainActivity : Activity() {
                 if (paired.isEmpty()) bluetoothList.addView(TextView(this).apply { text = getString(R.string.abbie_ui_8fa82f20); setTextColor(uiColor(getString(R.string.abbie_ui_1c6c9890))) })
                 paired.forEach { device ->
                     bluetoothList.addView(TextView(this).apply {
-                        text = getString(R.string.abbie_ui_db6f0ced) + (device.name ?: getString(R.string.abbie_ui_87f5d5eb)) + getString(R.string.abbie_ui_1b79e3df) + device.address + getString(R.string.abbie_ui_7cef0298)
+                        text = getString(R.string.abbie_bluetooth_device, device.name ?: getString(R.string.abbie_ui_87f5d5eb), device.address)
                         textSize = 13f
                         setTextColor(uiColor("text"))
                         setPadding(0, dp(8), 0, dp(8))
@@ -1039,12 +1037,14 @@ class MainActivity : Activity() {
                                 try {
                                     proxy.connectedDevices.forEach { device ->
                                         bluetoothList.addView(TextView(this@MainActivity).apply {
-                                            text = getString(R.string.abbie_ui_854a9828) + (device.name ?: getString(R.string.abbie_ui_2611980d)) +
-                                                "\n    " + device.address + "\n    Profile: " + when (profileType) {
-                                                    BluetoothProfile.HEADSET -> "Headset / hands-free"
-                                                    BluetoothProfile.A2DP -> "Audio streaming"
-                                                    else -> "Bluetooth LE / GATT"
-                                                } + "\n    Battery: not reported by this Android 10 device"
+                                            text = getString(R.string.abbie_bluetooth_profile,
+                                                device.name ?: getString(R.string.abbie_ui_2611980d),
+                                                device.address,
+                                                when (profileType) {
+                                                    BluetoothProfile.HEADSET -> getString(R.string.abbie_bluetooth_headset)
+                                                    BluetoothProfile.A2DP -> getString(R.string.abbie_bluetooth_audio_streaming)
+                                                    else -> getString(R.string.abbie_bluetooth_le_gatt)
+                                                })
                                             textSize = 13f
                                             setTextColor(0xFF38A77D.toInt())
                                             setPadding(dp(4), dp(7), 0, dp(7))
@@ -1096,11 +1096,21 @@ class MainActivity : Activity() {
                                         val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) as? BluetoothDevice ?: return
                                         val battery = intent.getIntExtra("android.bluetooth.device.extra.BATTERY_LEVEL", -1)
                                         bluetoothList.addView(TextView(this@MainActivity).apply {
-                                            text = getString(R.string.abbie_ui_33a9cb6d) + (device.name ?: getString(R.string.abbie_ui_87f5d5eb)) +
-                                                "\n    " + device.address +
-                                                "\n    Type: " + when (device.type) { BluetoothDevice.DEVICE_TYPE_LE -> "Bluetooth LE"; BluetoothDevice.DEVICE_TYPE_DUAL -> "Dual mode"; BluetoothDevice.DEVICE_TYPE_CLASSIC -> "Classic"; else -> "Unknown" } +
-                                                "\n    Bond: " + when (device.bondState) { BluetoothDevice.BOND_BONDED -> "Paired"; BluetoothDevice.BOND_BONDING -> "Pairing"; else -> "Not paired" } +
-                                                "\n    Battery: " + if (battery in 0..100) battery.toString() + "%" else "Not shared by this device"
+                                            text = getString(R.string.abbie_bluetooth_found_device,
+                                                device.name ?: getString(R.string.abbie_ui_87f5d5eb),
+                                                device.address,
+                                                when (device.type) {
+                                                    BluetoothDevice.DEVICE_TYPE_LE -> getString(R.string.abbie_bluetooth_le)
+                                                    BluetoothDevice.DEVICE_TYPE_DUAL -> getString(R.string.abbie_bluetooth_dual)
+                                                    BluetoothDevice.DEVICE_TYPE_CLASSIC -> getString(R.string.abbie_bluetooth_classic)
+                                                    else -> getString(R.string.abbie_bluetooth_unknown)
+                                                },
+                                                when (device.bondState) {
+                                                    BluetoothDevice.BOND_BONDED -> getString(R.string.abbie_bluetooth_paired)
+                                                    BluetoothDevice.BOND_BONDING -> getString(R.string.abbie_bluetooth_pairing)
+                                                    else -> getString(R.string.abbie_bluetooth_not_paired)
+                                                },
+                                                if (battery in 0..100) getString(R.string.abbie_percent_value, battery) else getString(R.string.abbie_bluetooth_battery_unknown))
                                             textSize = 12f
                                             setTextColor(uiColor("text"))
                                             setPadding(dp(4), dp(7), 0, dp(7))
@@ -1290,7 +1300,7 @@ class MainActivity : Activity() {
             val release = availableAbbieRelease
             if (release == null) updateStatus.text = getString(R.string.abbie_ui_10f49984)
             else {
-                updateStatus.text = "Downloading and verifying version ${release.version}…"
+                updateStatus.text = getString(R.string.abbie_update_downloading, release.version)
                 AbbieUpdateManager.downloadAndInstall(this, release) { message ->
                     mainHandler.post { updateStatus.text = message }
                 }
@@ -1315,18 +1325,19 @@ class MainActivity : Activity() {
                             AbbieUpdateManager.Release(version, manifest.optString("notes"), manifest.optString("downloadUrl"),
                                 versionCode, manifest.optString("sha256"))
                         } else null
-                        val message = if (release != null) "Update available: version $version (installed version " + packageManager.getPackageInfo(packageName, 0).versionName + ")."
-                            else "Abbie is up to date, or no newer signed update is configured on Spi_tech."
+                        val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+                        val message = if (release != null) getString(R.string.abbie_update_available, version, installedVersion)
+                            else getString(R.string.abbie_update_up_to_date)
                         mainHandler.post {
                             availableAbbieRelease = release
-                            updateStatus.text = message + (release?.notes?.takeIf { it.isNotBlank() }?.let { getString(R.string.abbie_ui_35bec65) + it } ?: getString(R.string.abbie_ui_811c9dc5))
+                            updateStatus.text = release?.notes?.takeIf { it.isNotBlank() }?.let { getString(R.string.abbie_update_status_notes, message, it) } ?: message
                             installUpdate.visibility = if (release == null) View.GONE else View.VISIBLE
                         }
                     } catch (error: Exception) {
                         mainHandler.post {
                             availableAbbieRelease = null
                             installUpdate.visibility = View.GONE
-                            updateStatus.text = getString(R.string.abbie_ui_da469003) + (error.message ?: getString(R.string.abbie_ui_64a2c62f)) + getString(R.string.abbie_ui_2b0c98f1)
+                            updateStatus.text = getString(R.string.abbie_update_failed, error.message ?: getString(R.string.abbie_ui_64a2c62f))
                         }
                     }
                 }
@@ -1418,7 +1429,7 @@ class MainActivity : Activity() {
                 gravity = android.view.Gravity.CENTER_VERTICAL
             }
             capabilityHeader.addView(TextView(this).apply {
-                text = capability.title + getString(R.string.abbie_ui_1e3c7b68) + state
+                text = getString(R.string.abbie_capability_header, capability.title, state)
                 textSize = 14f
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -1603,7 +1614,7 @@ class MainActivity : Activity() {
         setContentView(shell)
         refreshStatus()
         val pairedId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
-        pairingStatus.text = if (pairedId == null) getString(R.string.abbie_ui_ff7761cf) else "Phone pairing: paired ($pairedId)"
+        pairingStatus.text = if (pairedId == null) getString(R.string.abbie_ui_ff7761cf) else getString(R.string.abbie_phone_paired, pairedId)
         pairButton.isEnabled = pairedId == null
     }
 
@@ -1838,7 +1849,7 @@ class MainActivity : Activity() {
             voiceStatus.text = getString(R.string.abbie_ui_fe74b10c)
             return
         }
-        voiceStatus.text = "You said: $spoken"
+        voiceStatus.text = getString(R.string.abbie_you_said, spoken)
         handleVoiceCommand(spoken)
     }
 
@@ -2039,7 +2050,7 @@ class MainActivity : Activity() {
                 speak("Okay, I've stopped.")
             }
             command.contains("hello") || command.contains("hi abbie") -> {
-                voiceStatus.text = "Abbie heard you: $spoken"
+                voiceStatus.text = getString(R.string.abbie_abbie_heard, spoken)
                 speak("Hey! I'm here. What do you need?")
             }
             else -> requestAssistantConversation(spoken)
@@ -2134,18 +2145,18 @@ class MainActivity : Activity() {
                 "preview" -> {
                     val title = controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Unknown track"
                     val artist = controller.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                    voiceStatus.text = getString(R.string.abbie_ui_ebcffb5) + title + (if (artist.isNullOrBlank()) getString(R.string.abbie_ui_811c9dc5) else getString(R.string.abbie_ui_47554eae) + artist)
+                    voiceStatus.text = if (artist.isNullOrBlank()) title else getString(R.string.abbie_music_preview_artist, title, artist)
                     speak("Now playing " + title)
                     return
                 }
             }
-            voiceStatus.text = if (command == getString(R.string.abbie_ui_d99ba82a)) getString(R.string.abbie_ui_b206af3e) else getString(R.string.abbie_ui_1cf75d9b) + command
+            voiceStatus.text = if (command == getString(R.string.abbie_ui_d99ba82a)) getString(R.string.abbie_ui_b206af3e) else getString(R.string.abbie_music_command_sent, command)
             speak(when (command) { "play" -> "Playing."; "pause" -> "Paused."; "next" -> "Next track."; else -> "I sent the repeat request. Your player may not support it." })
         } catch (_: SecurityException) {
             voiceStatus.text = getString(R.string.abbie_ui_b37aa858)
             speak("Please enable notification access for music controls.")
         } catch (e: Exception) {
-            voiceStatus.text = getString(R.string.abbie_ui_f9df44b5) + (e.message ?: getString(R.string.abbie_ui_5c44460f))
+            voiceStatus.text = getString(R.string.abbie_music_control_error, e.message ?: getString(R.string.abbie_ui_5c44460f))
             speak("That music command is not available in this player.")
         }
     }
@@ -2229,7 +2240,7 @@ class MainActivity : Activity() {
                 val requestId = started.getString("requestId")
                 val code = started.getString("code")
                 mainHandler.post {
-                    pairingStatus.text = "Pairing code: $code\nSend this from your owner WhatsApp chat:\n!pair-device $code\nWaiting for confirmation…"
+                    pairingStatus.text = getString(R.string.abbie_pairing_code, code)
                 }
                 var paired = false
                 var expired = false
@@ -2242,7 +2253,7 @@ class MainActivity : Activity() {
                             getPreferences(MODE_PRIVATE).edit().putString(PAIRED_DEVICE_ID, deviceId).apply()
                             getSharedPreferences("abbie_device_gateway", MODE_PRIVATE).edit().putString(PAIRED_DEVICE_ID, deviceId).apply()
                             mainHandler.post {
-                                pairingStatus.text = "Phone successfully paired. Device ID: $deviceId"
+                                pairingStatus.text = getString(R.string.abbie_phone_paired_successfully, deviceId)
                                 pairButton.isEnabled = false
                                 startRemoteCommandService()
                             }
@@ -2317,7 +2328,7 @@ class MainActivity : Activity() {
                     mainHandler.post { deviceCommandStatus.text = getString(R.string.abbie_ui_6534d4ab) }
                 }
             } catch (error: Exception) {
-                mainHandler.post { deviceCommandStatus.text = getString(R.string.abbie_ui_cba7e19b) + (error.message ?: getString(R.string.abbie_ui_eeda06a8)) }
+                mainHandler.post { deviceCommandStatus.text = getString(R.string.abbie_phone_status_connection, error.message ?: getString(R.string.abbie_ui_eeda06a8)) }
             } finally {
                 commandPollInProgress = false
             }
@@ -2440,10 +2451,12 @@ class MainActivity : Activity() {
             lastTrafficRx = rx
             lastTrafficTx = tx
             lastTrafficSampleAt = now
-            liveSpeedText?.text = getString(R.string.abbie_ui_9145d445) + PhoneControlManager.liveNetworkType(this) +
-                "\n\n↓ DOWNLOAD   " + (if (down >= 0) PhoneControlManager.formatSpeed(down) else "Not reported") +
-                "\n↑ UPLOAD       " + (if (up >= 0) PhoneControlManager.formatSpeed(up) else "Not reported") +
-                "\n\nLIVE · refreshes every second"
+            liveSpeedText?.text = getString(
+                R.string.abbie_live_network_status,
+                PhoneControlManager.liveNetworkType(this),
+                if (down >= 0) PhoneControlManager.formatSpeed(down) else getString(R.string.abbie_network_unknown),
+                if (up >= 0) PhoneControlManager.formatSpeed(up) else getString(R.string.abbie_network_unknown)
+            )
         } catch (_: Exception) { }
     }
 
