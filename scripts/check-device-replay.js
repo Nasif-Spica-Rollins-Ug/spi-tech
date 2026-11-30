@@ -66,9 +66,9 @@ try {
   const path = '/api/device/commands/next';
   const nonce = randomBytes(16).toString('hex');
   const replayHeaders = signedHeaders('GET', path, '', nonce);
-  const first = await poll(varBaseA, replayHeaders);
+  const first = await poll(baseUrlA, replayHeaders);
   assert.equal(first.status, 200, 'a valid signed request must be accepted');
-  const duplicate = await poll(varBaseA, replayHeaders);
+  const duplicate = await poll(baseUrlA, replayHeaders);
   assert.equal(duplicate.status, 409, 'a duplicate nonce must be rejected');
 
   await closeServer(serverA);
@@ -81,7 +81,7 @@ try {
   assert.equal(afterRestart.status, 409, 'the replay record must survive a process restart');
 
   const freshNonce = randomBytes(16).toString('hex');
-  const freshRequest = await poll(varBaseB, signedHeaders('GET', path, '', freshNonce));
+  const freshRequest = await poll(baseUrlB, signedHeaders('GET', path, '', freshNonce));
   assert.equal(freshRequest.status, 200, 'a fresh signed request must still work after restart');
 
   console.log('PostgreSQL device replay check passed: duplicates were rejected before and after restart.');
