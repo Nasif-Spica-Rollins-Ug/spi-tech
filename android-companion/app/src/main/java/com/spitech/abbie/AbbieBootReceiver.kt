@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
@@ -35,9 +36,14 @@ class AbbieBootReceiver : BroadcastReceiver() {
             val listening = Intent(app, AlwaysListeningService::class.java).setAction(AlwaysListeningService.ACTION_START)
             app.startForegroundService(listening)
         }
+        val auraPrefs = app.getSharedPreferences("floating_aura", Context.MODE_PRIVATE)
+        if (auraPrefs.getBoolean("launch_on_boot", false) && Settings.canDrawOverlays(app)) {
+            val aura = Intent(app, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_SHOW)
+            app.startForegroundService(aura)
+        }
         val deviceId = prefs.getString("paired_device_id", null)
             ?: app.getSharedPreferences("abbie_device_gateway", Context.MODE_PRIVATE).getString("paired_device_id", null)
-        if (!deviceId.isNullOrBlank()) {
+        if (prefs.getBoolean("remote_control_enabled", true) && !deviceId.isNullOrBlank()) {
             val remote = Intent(app, RemoteCommandService::class.java).setAction(RemoteCommandService.ACTION_START)
             app.startForegroundService(remote)
         }
