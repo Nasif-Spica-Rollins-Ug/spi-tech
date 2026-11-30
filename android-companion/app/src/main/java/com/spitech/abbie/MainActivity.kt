@@ -117,7 +117,10 @@ class MainActivity : Activity() {
                 if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
                     getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
                     mainHandler.postDelayed({
-                        if (!isFinishing && speechOutput?.isSpeaking != true) speak(AbbieAnnouncementVoice.compose(this, "Hey, I'm here. What would you like to do?", "app_open"))
+                        if (!isFinishing && speechOutput?.isSpeaking != true) {
+                            AbbieAudio.playCue(this, "app_open")
+                            speak(AbbieAnnouncementVoice.compose(this, "Hey, I'm here. What would you like to do?", "app_open"))
+                        }
                     }, 900L)
                 }
             }
@@ -1199,24 +1202,6 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             themeCard.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
-        val homeAppearance = card(settings)
-        heading(homeAppearance, "Home appearance", "Each option changes a visible hologram on the Home screen. These controls are also available on Home.")
-        val homeAuraOptions = listOf(
-            Triple("Left-hand Earth projection", "Show or hide the blue Earth hologram.", "left_hand"),
-            Triple("Right-hand heart projection", "Show or hide the floating pink heart.", "right_hand"),
-            Triple("Chest heart accent", "Show or hide the small heart near Abbie's chest.", "heart"),
-            Triple("Energy-ring frame", "Show or hide the static energy-ring frame.", "rings")
-        )
-        homeAuraOptions.forEach { option ->
-            val effect = option.third.replace('_', '-')
-            val key = "abbie_aura_" + option.third
-            val enabled = getPreferences(MODE_PRIVATE).getBoolean(key, true)
-            settingSwitch(homeAppearance, option.first, option.second, enabled) { value ->
-                getPreferences(MODE_PRIVATE).edit().putBoolean(key, value).apply()
-                homeScene?.setAuraEnabled(effect, value)
-            }
-        }
-
         val remoteSettings = card(settings)
         heading(remoteSettings, "Connections & remote control", "Control whether this paired phone receives authorized commands from your Spi_tech owner account.")
         settingSwitch(remoteSettings, "Allow remote commands", "Turn off to stop the phone's background command connection. Pairing details remain saved.",
@@ -1948,13 +1933,18 @@ class MainActivity : Activity() {
 
     private fun speak(message: String) {
         val engine = speechOutput ?: return
+        var restoreDnd: (() -> Unit)? = null
         try {
             homePortrait?.setMood("speaking")
             voiceAura?.setState("speaking")
             AbbieAudio.applyMaximumSpeechStream(this)
+            restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
             engine.setAudioAttributes(AbbieAudio.attributes())
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                private fun idle() { mainHandler.post { homePortrait?.setMood("idle"); voiceAura?.setState("idle") } }
+                private fun idle() {
+                    try { restoreDnd?.invoke() } catch (_: Exception) { }
+                    mainHandler.post { homePortrait?.setMood("idle"); voiceAura?.setState("idle") }
+                }
                 override fun onStart(utteranceId: String?) { }
                 override fun onDone(utteranceId: String?) { idle() }
                 @Deprecated("Deprecated in Java")
@@ -1962,8 +1952,13 @@ class MainActivity : Activity() {
                 override fun onError(utteranceId: String?, errorCode: Int) { idle() }
                 override fun onStop(utteranceId: String?, interrupted: Boolean) { idle() }
             })
-            engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
-        } catch (_: Exception) { homePortrait?.setMood("idle"); voiceAura?.setState("idle") }
+            val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
+            if (result == TextToSpeech.ERROR) restoreDnd?.invoke()
+        } catch (_: Exception) {
+            try { restoreDnd?.invoke() } catch (_: Exception) { }
+            homePortrait?.setMood("idle")
+            voiceAura?.setState("idle")
+        }
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
