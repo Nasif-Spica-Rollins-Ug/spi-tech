@@ -5,9 +5,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-dependencies {
-    implementation("androidx.documentfile:documentfile:1.1.0")
-}
 val releaseStoreBase64 = System.getenv("KEYSTORE_BASE64").orEmpty()
 val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD").orEmpty()
 val releaseKeyAlias = System.getenv("KEY_ALIAS").orEmpty()
