@@ -23,6 +23,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -34,6 +35,7 @@ import java.net.URLEncoder
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
+@UnstableApi
 class FileManagerActivity : Activity() {
     private data class Track(val uri: Uri, val title: String, val artist: String, val album: String, val duration: Long, val art: Uri? = null)
     private val worker = Executors.newSingleThreadExecutor()
