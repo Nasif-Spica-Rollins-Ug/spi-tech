@@ -15,13 +15,17 @@ test('uses Gemini first and does not call Azure when Gemini succeeds', async () 
 
 test('uses Azure when Gemini fails', async () => {
   const calls = [];
+  const fallbackLogs = [];
   const result = await synthesizeWithFallback({
     gemini: async () => { calls.push('gemini'); throw new Error('quota exhausted'); },
-    azure: async () => { calls.push('azure'); return 'azure-audio'; }
+    azure: async () => { calls.push('azure'); return 'azure-audio'; },
+    logger: { info: (...args) => fallbackLogs.push(args) }
   });
 
   assert.equal(result, 'azure-audio');
   assert.deepEqual(calls, ['gemini', 'azure']);
+  assert.equal(fallbackLogs.length, 1);
+  assert.match(fallbackLogs[0][0], /using the Azure Speech backup/);
 });
 
 test('uses Azure when Gemini is not configured', async () => {
