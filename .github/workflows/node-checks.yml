@@ -11,6 +11,11 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --throw-deprecation
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v7
@@ -29,3 +34,45 @@ jobs:
           node --check src/owner-commands.js
       - name: Run tests
         run: npm test
+      - name: Upload generated npm lockfile
+        uses: actions/upload-artifact@v7
+        with:
+          name: spi-tech-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+
+  postgres-store-concurrency:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: spi_tech_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d spi_tech_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/spi_tech_test
+      DATABASE_SSL: "false"
+      NODE_OPTIONS: --throw-deprecation
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: init.defaultBranch
+      GIT_CONFIG_VALUE_0: main
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies
+        run: npm install --no-fund
+      - name: Audit dependencies
+        run: npm audit
+      - name: Verify cross-instance PostgreSQL updates
+        run: npm run test:db
