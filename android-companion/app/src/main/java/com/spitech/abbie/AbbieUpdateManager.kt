@@ -116,13 +116,13 @@ object AbbieUpdateManager {
             ?: throw IllegalStateException("Android could not read the APK.")
         if (archive.packageName != context.packageName) throw SecurityException("This APK is not Abbie.")
         val installed = context.packageManager.getPackageInfo(context.packageName, flags)
-        val trusted = signatures(installed).map { sha256(it.toByteArray()) }.toSet()
-        val candidate = signatures(archive).map { sha256(it.toByteArray()) }.toSet()
+        val trusted = signatures(installed).map { sha256Bytes(it.toByteArray()) }.toSet()
+        val candidate = signatures(archive).map { sha256Bytes(it.toByteArray()) }.toSet()
         if (trusted.isEmpty() || candidate.intersect(trusted).isEmpty())
             throw SecurityException("APK signing certificate does not match this installed Abbie.")
     }
 
-    private fun sha256(file: File): String {
+    private fun sha256Bytes(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")\n        .digest(bytes).joinToString("") { "%02x".format(it) }\n\n    private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
             val buffer = ByteArray(64 * 1024)
