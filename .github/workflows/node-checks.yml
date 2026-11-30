@@ -3,19 +3,31 @@ name: Node.js checks
 on:
   pull_request:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'improve/**']
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
-      - run: npm install
-      - run: node --check src/ai-core-sandbox.js
-      - run: node --check src/ai-core.js
-      - run: node --check src/index.js
-      - run: node --check src/owner-commands.js
-      - run: npm test
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies
+        run: npm install --no-fund
+      - name: Trace deprecated querystring dependency
+        run: npm ls querystring --all
+      - name: Audit dependencies
+        run: npm audit
+      - name: Check JavaScript syntax
+        run: |
+          node --check src/ai-core-sandbox.js
+          node --check src/ai-core.js
+          node --check src/index.js
+          node --check src/owner-commands.js
+      - name: Run tests
+        run: npm test
