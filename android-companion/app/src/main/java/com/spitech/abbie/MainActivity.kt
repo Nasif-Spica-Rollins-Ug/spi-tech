@@ -1174,9 +1174,12 @@ class MainActivity : Activity() {
         val lock = card(security)
         val lockStatus = note(lock, "")
         fun refreshLock() {
-            lockStatus.text = (if (LockCredentialStore.hasCredential(this)) getString(R.string.abbie_ui_f86b4a85) else getString(R.string.abbie_ui_227cf099)) +
-                "\nAccessibility: " + (if (LockCredentialStore.isAccessibilityEnabled(this)) "enabled" else "not enabled") +
-                "\n" + LockCredentialStore.lastResult(this)
+            lockStatus.text = getString(
+                R.string.abbie_lock_status,
+                if (LockCredentialStore.hasCredential(this)) getString(R.string.abbie_ui_f86b4a85) else getString(R.string.abbie_ui_227cf099),
+                if (LockCredentialStore.isAccessibilityEnabled(this)) getString(R.string.abbie_accessibility_enabled) else getString(R.string.abbie_accessibility_not_enabled),
+                LockCredentialStore.lastResult(this)
+            )
         }
         refreshLock()
         sectionButton(lock, "Set PIN / password securely") { showUnlockCredentialDialog(); refreshLock() }
@@ -2434,14 +2437,12 @@ class MainActivity : Activity() {
                 battery.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP")
             liveChargingGauge?.update(battery.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
                 battery.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE EST.", battery.charging)
-            liveBatteryDetails?.text =
-                "Battery level    " + (if (battery.percent >= 0) "${battery.percent}%" else "Unknown") +
-                "\nTemperature     " + (battery.temperatureC?.let { "%.1f °C".format(it) } ?: "Unavailable") +
-                "\nBattery health   " + battery.health +
-                "\nCharging state   " + (if (battery.charging) "Charging" else "Not charging") +
-                "\nVoltage          " + (battery.voltageMv?.let { "${it} mV" } ?: "Unavailable") +
-                "\nCharge power     " + (battery.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") +
-                "\nThermal status   " + battery.thermalStatus
+            val percentLabel = if (battery.percent >= 0) getString(R.string.abbie_percent_value, battery.percent) else getString(R.string.abbie_battery_unknown)
+            val temperatureLabel = battery.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
+            val voltageLabel = battery.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
+            val chargePowerLabel = battery.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
+            val chargingLabel = if (battery.charging) getString(R.string.abbie_charging) else getString(R.string.abbie_not_charging)
+            liveBatteryDetails?.text = getString(R.string.abbie_battery_details, percentLabel, temperatureLabel, battery.health, chargingLabel, voltageLabel, chargePowerLabel, battery.thermalStatus)
             val now = System.currentTimeMillis()
             val rx = TrafficStats.getTotalRxBytes()
             val tx = TrafficStats.getTotalTxBytes()
@@ -2463,12 +2464,14 @@ class MainActivity : Activity() {
     private fun refreshStatus() {
         fun granted(permission: String) =
             checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        val grantedLabel = getString(R.string.abbie_permission_granted)
+        val deniedLabel = getString(R.string.abbie_permission_not_granted)
         status.text = listOf(
-            "Location: " + if (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)) "granted" else "not granted",
-            "Contacts: " + if (granted(Manifest.permission.READ_CONTACTS)) "granted" else "not granted",
-            "Camera: " + if (granted(Manifest.permission.CAMERA)) "granted" else "not granted",
-            "Microphone: " + if (granted(Manifest.permission.RECORD_AUDIO)) "granted" else "not granted",
-            "Android version: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")"
+            getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_location), if (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)) grantedLabel else deniedLabel),
+            getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_contacts), if (granted(Manifest.permission.READ_CONTACTS)) grantedLabel else deniedLabel),
+            getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_camera), if (granted(Manifest.permission.CAMERA)) grantedLabel else deniedLabel),
+            getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_microphone), if (granted(Manifest.permission.RECORD_AUDIO)) grantedLabel else deniedLabel),
+            getString(R.string.abbie_android_version_status, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
         ).joinToString("\n")
     }
 
