@@ -58,6 +58,7 @@ object CapabilityRegistry {
                 "Allow", permission = notificationPermission
             ),
             runtime("microphone", "Microphone", "Voice input and hands-free listening. Android will show microphone use.", Manifest.permission.RECORD_AUDIO),
+            runtime("phone_state", "Phone state", "Read cellular signal strength for the floating aura signal hand.", Manifest.permission.READ_PHONE_STATE),
             runtime("location", "Location", "Use your location for location-aware commands and services when you choose.", Manifest.permission.ACCESS_FINE_LOCATION),
             runtime("contacts", "Contacts", "Look up people in your contacts when you ask Abbie to.", Manifest.permission.READ_CONTACTS),
             runtime("camera", "Camera", "Use the camera for features you request.", Manifest.permission.CAMERA),
