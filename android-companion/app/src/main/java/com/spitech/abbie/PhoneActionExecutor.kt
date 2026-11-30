@@ -19,6 +19,7 @@ object PhoneActionExecutor {
         return try {
             when (action) {
                 "call_contact" -> callContact(context, value)
+                "compose_sms" -> composeSms(context, value)
                 "flashlight_on", "flashlight_off" -> flashlight(context, action == "flashlight_on")
                 "open_app" -> openApp(context, value)
                 "set_alarm" -> setAlarm(context, value)
@@ -86,6 +87,50 @@ object PhoneActionExecutor {
         context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", selected.second, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return true to "Opening the dialer for ${selected.first}. Review the number and tap call when ready."
+    }
+
+    private fun composeSms(context: Context, request: String): Pair<Boolean, String> {
+        val parts = request.split("||", limit = 2)
+        if (parts.size != 2 || parts[0].isBlank() || parts[1].isBlank())
+            return false to "Say: text [contact] saying [message]."
+        val name = parts[0].trim()
+        val message = parts[1].trim().take(1600)
+        if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+            return false to "Open Abbie and grant Contacts permission before composing a message to a saved contact."
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        val matches = mutableListOf<Pair<String, String>>()
+        context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            projection,
+            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+            arrayOf("%$name%"),
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC"
+        )?.use { cursor ->
+            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            while (cursor.moveToNext() && matches.size < 8) {
+                val display = cursor.getString(nameIndex).orEmpty()
+                val number = cursor.getString(numberIndex).orEmpty()
+                if (number.isNotBlank()) matches.add(display to number)
+            }
+        }
+        val distinct = matches.distinctBy { it.second }
+        val exact = distinct.filter { it.first.equals(name, ignoreCase = true) }
+        val selected = when {
+            exact.size == 1 -> exact.first()
+            exact.size > 1 -> return false to "I found more than one number for $name. Please choose the recipient in your phonebook."
+            distinct.size == 1 -> distinct.first()
+            distinct.isEmpty() -> return false to "I couldn't find a saved contact named $name."
+            else -> return false to "I found several contacts matching $name. Please use the full saved name."
+        }
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", selected.second, null))
+            .putExtra("sms_body", message)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        return true to "Opening a message to ${selected.first}. Review it and tap Send in your messaging app."
     }
 
     private fun flashlight(context: Context, enabled: Boolean): Pair<Boolean, String> {
