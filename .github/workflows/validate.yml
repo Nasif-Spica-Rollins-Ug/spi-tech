@@ -23,12 +23,16 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - name: Activate pinned Yarn
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
       - name: Install dependencies
-        run: npm ci --no-fund
+        run: yarn install --frozen-lockfile --non-interactive --no-progress
       - name: Audit dependencies
-        run: npm audit
+        run: yarn audit --level high
       - name: Run conversation logic tests
-        run: npm test
+        run: yarn test
       - name: Check JavaScript syntax
         run: |
           node --check src/index.js
