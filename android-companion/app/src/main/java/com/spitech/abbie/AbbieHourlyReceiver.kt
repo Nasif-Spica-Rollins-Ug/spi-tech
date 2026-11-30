@@ -40,11 +40,7 @@ object AbbieHourlyScheduler {
             set(Calendar.MILLISECOND, 0)
             add(Calendar.HOUR_OF_DAY, 1)
         }.timeInMillis
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextHour, pending)
-        } else {
-            alarm.setExact(AlarmManager.RTC_WAKEUP, nextHour, pending)
-        }
+        alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextHour, pending)
     }
 
     fun cancel(context: Context) {
@@ -103,7 +99,7 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
                 .build()
             AbbieAudio.applyMaximumSpeechStream(context)
             val manager = audioManager
-            if (manager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (manager != null) {
                 focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(attrs)
                     .setWillPauseWhenDucked(false)
