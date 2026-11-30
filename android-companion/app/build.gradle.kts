@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -18,7 +20,7 @@ val releaseSigningReady = releaseStoreBase64.isNotBlank() && releaseStorePasswor
 val releaseStoreFile = layout.buildDirectory.file("secure/abbie-release.jks").get().asFile
 if (releaseSigningReady && !releaseStoreFile.exists()) {
     releaseStoreFile.parentFile.mkdirs()
-    releaseStoreFile.writeBytes(java.util.Base64.getDecoder().decode(releaseStoreBase64))
+    releaseStoreFile.writeBytes(Base64.getDecoder().decode(releaseStoreBase64))
 }
 
 android {
