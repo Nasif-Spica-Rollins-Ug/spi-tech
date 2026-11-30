@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import java.io.File
@@ -11,52 +12,83 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** Downloads updates from the authenticated Spi_tech manifest and verifies checksum and signing certificate. */
+/** Installs a signed update from the public release manifest without retaining the APK in shared storage. */
 object AbbieUpdateManager {
     data class Release(val version: String, val notes: String, val downloadUrl: String, val versionCode: Long, val sha256: String)
 
     fun downloadAndInstall(context: Context, release: Release, callback: (String) -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()) {
+            callback("Allow Abbie to install updates in Android settings, then tap Install update again.")
+            context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
         Thread {
             var connection: HttpURLConnection? = null
+            var sessionId: Int? = null
+            val apk = File(context.cacheDir, "abbie-update.apk")
             try {
-                if (!release.downloadUrl.startsWith("https://")) throw SecurityException("Update URL must use HTTPS.")
+                require(release.downloadUrl.startsWith("https://")) { "Update URL must use HTTPS." }
+                require(release.sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "Update checksum is invalid." }
                 val installedVersion = versionCode(context.packageManager.getPackageInfo(context.packageName, 0))
-                if (release.versionCode <= installedVersion)
-                    throw IllegalStateException("No newer Abbie version is available.")
+                check(release.versionCode > installedVersion) { "No newer Abbie version is available." }
+                apk.delete()
                 connection = (URL(release.downloadUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000
-                    readTimeout = 30000
+                    readTimeout = 60000
                     instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "Abbie-Android")
+                    setRequestProperty("Accept", "application/vnd.android.package-archive")
                 }
-                if (connection.responseCode !in 200..299) throw IllegalStateException("APK download failed (HTTP ${connection.responseCode}).")
-                val apk = File(context.cacheDir, "abbie-update.apk")
-                connection.inputStream.use { input -> apk.outputStream().use { output -> input.copyTo(output) } }
-                if (apk.length() < 500_000L) throw IllegalStateException("The downloaded APK is incomplete.")
-                val actualSha256 = sha256(apk.readBytes())
-                if (!actualSha256.equals(release.sha256, ignoreCase = true))
-                    throw SecurityException("Downloaded APK checksum does not match the trusted update manifest.")
+                check(connection.responseCode in 200..299) { "APK download failed (HTTP ${connection.responseCode})." }
+                val maxApkBytes = 150L * 1024L * 1024L
+                connection.inputStream.use { input ->
+                    apk.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            check(total <= maxApkBytes) { "Update APK exceeds the 150 MB safety limit." }
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+                check(apk.length() >= 500_000L) { "The downloaded APK is incomplete." }
+                check(sha256(apk).equals(release.sha256, ignoreCase = true)) {
+                    "Downloaded APK checksum does not match the published release."
+                }
                 verifyInstalledSignature(context, apk)
                 val installer = context.packageManager.packageInstaller
-                val params = android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                val params = android.content.pm.PackageInstaller.SessionParams(
+                    android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(context.packageName)
-                val sessionId = installer.createSession(params)
-                installer.openSession(sessionId).use { session ->
+                sessionId = installer.createSession(params)
+                installer.openSession(sessionId!!).use { session ->
                     session.openWrite("abbie-update.apk", 0, apk.length()).use { output ->
                         apk.inputStream().use { input -> input.copyTo(output) }
                         session.fsync(output)
                     }
                     val intent = Intent(context, AbbieUpdateInstallReceiver::class.java)
+                    val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                        android.app.PendingIntent.FLAG_MUTABLE else 0
                     val pending = android.app.PendingIntent.getBroadcast(
-                        context, sessionId, intent,
-                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE
-                    )
+                        context, sessionId!!, intent,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag)
                     session.commit(pending.intentSender)
                 }
-                callback("Verified update downloaded. Android will ask you to confirm installation.")
+                // The PackageInstaller session owns its copy after commit; remove the cache copy immediately.
+                apk.delete()
+                callback("Update verified. Android will now ask you to confirm installation.")
             } catch (error: Exception) {
-                callback("Update not installed: ${error.message ?: "verification or download failed"}.")
-            } finally { connection?.disconnect() }
+                try { sessionId?.let { context.packageManager.packageInstaller.abandonSession(it) } } catch (_: Exception) { }
+                callback("Update not installed: ${error.message ?: "download or verification failed"}.")
+            } finally {
+                connection?.disconnect()
+                if (apk.exists() && !apk.delete()) apk.deleteOnExit()
+            }
         }.start()
     }
 
@@ -90,18 +122,30 @@ object AbbieUpdateManager {
             throw SecurityException("APK signing certificate does not match this installed Abbie.")
     }
 
-    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
-        .digest(bytes).joinToString("") { "%02x".format(it) }
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 }
 
 class AbbieUpdateInstallReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        val status = intent?.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, android.content.pm.PackageInstaller.STATUS_FAILURE)
+        val status = intent?.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS,
+            android.content.pm.PackageInstaller.STATUS_FAILURE)
             ?: android.content.pm.PackageInstaller.STATUS_FAILURE
         if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
             val confirmation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 intent?.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
             } else {
+                @Suppress("DEPRECATION")
                 intent?.extras?.get(Intent.EXTRA_INTENT) as? Intent
             }
             confirmation?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
