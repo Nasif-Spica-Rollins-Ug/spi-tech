@@ -279,7 +279,7 @@ class FileManagerActivity : Activity() {
             }
             handler.post {
                 tracks.clear(); tracks.addAll(found)
-                status.text = getString(R.string.abbie_tracks_found, tracks.size)
+                status.text = resources.getQuantityString(R.plurals.abbie_tracks_found, tracks.size, tracks.size)
                 renderTracks(search.text.toString())
             }
         }
@@ -381,7 +381,7 @@ class FileManagerActivity : Activity() {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(4), dp(10)) }
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 info.addView(TextView(this).apply { text = name; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) })
-                info.addView(TextView(this).apply { text = getString(R.string.abbie_music_song_count, songs.size); textSize = 10f; setTextColor(AbbieDesignSystem.color(getString(R.string.abbie_ui_1c6c9890), getString(R.string.abbie_ui_64f3831d))) })
+                info.addView(TextView(this).apply { text = resources.getQuantityString(R.plurals.abbie_music_song_count, songs.size, songs.size); textSize = 10f; setTextColor(AbbieDesignSystem.color(getString(R.string.abbie_ui_1c6c9890), getString(R.string.abbie_ui_64f3831d))) })
                 row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(TextView(this).apply { text = getString(R.string.abbie_ui_3f3f186d); textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
                 row.setOnClickListener { libraryMode = "Songs"; search.setText(name); renderTracks(name) }
@@ -399,7 +399,7 @@ class FileManagerActivity : Activity() {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(10), dp(4), dp(10)) }
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 info.addView(TextView(this).apply { text = getString(R.string.abbie_music_playlist_label, name); textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) })
-                info.addView(TextView(this).apply { text = getString(R.string.abbie_music_saved_track_count, data.optJSONArray(name)?.length() ?: 0); textSize = 10f; setTextColor(Color.LTGRAY) })
+                info.addView(TextView(this).apply { text = resources.getQuantityString(R.plurals.abbie_music_saved_track_count, data.optJSONArray(name)?.length() ?: 0, data.optJSONArray(name)?.length() ?: 0); textSize = 10f; setTextColor(Color.LTGRAY) })
                 row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(TextView(this).apply { text = getString(R.string.abbie_ui_3f3f186d); textSize = 22f; setTextColor(0xFF69CDB8.toInt()) })
                 row.setOnClickListener { selectedPlaylistName = name; libraryMode = "Playlist"; renderTracks("") }
