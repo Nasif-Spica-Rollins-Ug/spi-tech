@@ -2,6 +2,7 @@ package com.spitech.abbie
 
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.IntentCompat
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -145,10 +146,8 @@ class AbbieUpdateInstallReceiver : android.content.BroadcastReceiver() {
             android.content.pm.PackageInstaller.STATUS_FAILURE)
             ?: android.content.pm.PackageInstaller.STATUS_FAILURE
         if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            val confirmation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                intent?.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
-            } else {
-                intent?.extras?.get(Intent.EXTRA_INTENT) as? Intent
+            val confirmation = intent?.let {
+                IntentCompat.getParcelableExtra(it, Intent.EXTRA_INTENT, Intent::class.java)
             }
             confirmation?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (confirmation != null) context.startActivity(confirmation)
