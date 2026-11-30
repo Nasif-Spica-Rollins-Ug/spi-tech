@@ -6,10 +6,10 @@ plugins {
 }
 
 dependencies {
-    val media3Version = "1.5.1"
+    val media3Version = "1.11.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-session:$media3Version")
-    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
 }
 val releaseStoreBase64 = System.getenv("KEYSTORE_BASE64").orEmpty()
 val releaseStorePassword = System.getenv("KEYSTORE_PASSWORD").orEmpty()
@@ -32,7 +32,7 @@ android {
         targetSdk = 29
         versionCode = 10
         versionName = "0.8.2"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     signingConfigs {
         if (releaseSigningReady) {
