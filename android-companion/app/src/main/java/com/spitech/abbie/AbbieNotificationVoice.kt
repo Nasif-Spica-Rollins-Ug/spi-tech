@@ -81,14 +81,16 @@ internal object AbbieHourlyComposer {
         val previousMonth = preferences.getString("hourly_aura_last_month", null)
         val previousYear = preferences.getString("hourly_aura_last_year", null)
 
-        val transition = when {
-            previousYear != null && previousYear != yearKey ->
-                "A new year has begun. A fresh chapter is open, and I'm excited to build it with you."
-            previousMonth != null && previousMonth != monthKey ->
-                "A new month has arrived. New plans, new possibilities, and another chance to make something brilliant."
-            previousDay != null && previousDay != dayKey ->
-                "It's a new day. Leave yesterday where it belongs and give today your own direction."
-            else -> ""
+        val transitions = buildList {
+            if (previousDay != null && previousDay != dayKey) {
+                add("It's a new day. Leave yesterday where it belongs and give today your own direction.")
+            }
+            if (previousMonth != null && previousMonth != monthKey) {
+                add("A new month has arrived. New plans, new possibilities, and another chance to make something brilliant.")
+            }
+            if (previousYear != null && previousYear != yearKey) {
+                add("A new year has begun. A fresh chapter is open, and I'm excited to build it with you.")
+            }
         }
         preferences.edit()
             .putString("hourly_aura_last_day", dayKey)
@@ -140,6 +142,6 @@ internal object AbbieHourlyComposer {
         } else {
             "It's a weekday; take it one step at a time and keep your focus steady."
         }
-        return listOf(options[index], weekendNote, transition).filter { it.isNotBlank() }.joinToString(" ")
+        return (listOf(options[index], weekendNote) + transitions).joinToString(" ")
     }
 }
