@@ -61,7 +61,7 @@ test('news message link removal strips raw URLs and Markdown links but keeps pub
   const input = 'Read [the full report](https://example.com/story) from Reuters: https://reuters.com/story?id=1';
   const output = removeNewsLinks(input);
   assert.equal(output, 'Read the full report from Reuters:');
-  assert.equal(/https?:\\/\\//i.test(output), false);
+  assert.equal(/https?:\/\//i.test(output), false);
 });
 
 test('news message link removal handles HTML anchors and leaves ordinary text unchanged', () => {
