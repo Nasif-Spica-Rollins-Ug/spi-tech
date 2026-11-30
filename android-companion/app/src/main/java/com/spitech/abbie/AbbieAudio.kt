@@ -55,6 +55,38 @@ internal object AbbieAudio {
     }
 
     /**
+     * Temporarily lift Do Not Disturb only after the user enables Abbie priority alerts
+     * and grants Android's Notification Policy Access. The previous filter is restored
+     * after speech, provided the user or system has not changed it in the meantime.
+     */
+    fun temporarilyOverrideDoNotDisturb(context: Context): (() -> Unit)? {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return null
+        val enabled = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("abbie_dnd_priority_enabled", false)
+        if (!enabled) return null
+        return try {
+            val manager = context.getSystemService(android.app.NotificationManager::class.java) ?: return null
+            if (!manager.isNotificationPolicyAccessGranted) return null
+            val previousFilter = manager.currentInterruptionFilter
+            if (previousFilter == android.app.NotificationManager.INTERRUPTION_FILTER_ALL) return null
+            manager.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_ALL)
+            {
+                try {
+                    if (manager.currentInterruptionFilter == android.app.NotificationManager.INTERRUPTION_FILTER_ALL) {
+                        manager.setInterruptionFilter(previousFilter)
+                    }
+                } catch (_: SecurityException) {
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
      * Request the device's maximum accessibility stream level. Android/OEM policy and
      * speaker hardware remain authoritative; the app's gain request cannot exceed them.
      */
