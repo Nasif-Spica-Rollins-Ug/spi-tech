@@ -118,15 +118,6 @@ class MainActivity : Activity() {
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
                 speechOutput?.setAudioAttributes(AbbieAudio.attributes())
-                val greetings = listOf(
-                    "Hey, you're back. What shall we get into today?",
-                    "Hi there. Abbie is here. Tell me what's on your mind.",
-                    "Well hello! Ready when you are.",
-                    "Hey you. I've got you. What are we doing today?",
-                    "There you are. Come on in, let's get started."
-                )
-                val greeting = greetings[(System.nanoTime() % greetings.size).toInt().let { kotlin.math.abs(it) }]
-                mainHandler.postDelayed({ if (!isFinishing) speak(greeting) }, 450L)
             }
         }
         AbbieHourlyScheduler.scheduleNext(this)
