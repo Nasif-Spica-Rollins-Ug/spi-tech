@@ -6,12 +6,12 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.FaceDetector
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
+import android.media.FaceDetector
 import android.os.Handler
 import android.os.Looper
 import android.view.View
