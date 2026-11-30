@@ -966,7 +966,7 @@ class MainActivity : Activity() {
             auraPrefs.edit().putBoolean("show_ring_aura", enabled).apply()
             refreshFloatingAura()
         }
-        note(overlayCard, "Tap the aura to open these controls. Drag it to move; it snaps to the nearest left or right edge and remembers its position. Use the three size presets below. The notification can hide, restore or stop it.")
+        note(overlayCard, "Tap the aura to open these controls. Drag it to move; it snaps to the nearest left or right edge and remembers its position. Use the three size presets below. The notification can hide, restore or stop it. If signal reads unavailable, allow Phone state under Permissions; some devices still do not expose cellular signal strength.")
         sectionButton(overlayCard, "Small · 120 dp") { setFloatingAuraSize(0, overlayStatus) }
         sectionButton(overlayCard, "Medium · 144 dp") { setFloatingAuraSize(1, overlayStatus) }
         sectionButton(overlayCard, "Large · 168 dp") { setFloatingAuraSize(2, overlayStatus) }
