@@ -1321,8 +1321,8 @@ class MainActivity : Activity() {
                     try {
                         val manifest = signedRequest("GET", "/api/device/app-update/latest", null, deviceId)
                         val version = manifest.optString("version")
-                        val versionCode = manifest.optInt("versionCode", 0)
-                        val currentCode = packageManager.getPackageInfo(packageName, 0).versionCode
+                        val versionCode = manifest.optLong("versionCode", 0L)
+                        val currentCode = AbbieUpdateManager.versionCode(packageManager.getPackageInfo(packageName, 0))
                         val release = if (versionCode > currentCode && manifest.optString("downloadUrl").startsWith("https://") &&
                             manifest.optString("sha256").matches(Regex("[a-fA-F0-9]{64}"))) {
                             AbbieUpdateManager.Release(version, manifest.optString("notes"), manifest.optString("downloadUrl"),
