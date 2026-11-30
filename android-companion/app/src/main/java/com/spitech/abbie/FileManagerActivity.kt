@@ -38,24 +38,24 @@ class FileManagerActivity : Activity() {
         scroll.addView(root)
         setContentView(scroll)
         root.addView(TextView(this).apply {
-            text = "Files"
+            text = getString(R.string.abbie_files_title)
             textSize = 28f
             setTextColor(0xFFF3F5FF.toInt())
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "Browse folders you choose and open documents with compatible apps."
+            text = getString(R.string.abbie_files_description)
             textSize = 13f
             setTextColor(0xFF9BA8C0.toInt())
             setPadding(0, dp(6), 0, dp(14))
         })
         root.addView(Button(this).apply {
-            text = "Choose a folder"
+            text = getString(R.string.abbie_files_choose_folder)
             isAllCaps = false
             setOnClickListener { chooseFolder() }
         }, LinearLayout.LayoutParams(-1, dp(48)))
         status = TextView(this).apply {
-            text = "Choose a folder to begin browsing."
+            text = getString(R.string.abbie_files_choose_prompt)
             textSize = 12f
             setTextColor(0xFF9BA8C0.toInt())
             setPadding(0, dp(12), 0, dp(10))
@@ -74,7 +74,7 @@ class FileManagerActivity : Activity() {
         try {
             startActivityForResult(intent, REQUEST_FOLDER)
         } catch (_: Exception) {
-            Toast.makeText(this, "Android could not open the folder picker.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.abbie_files_folder_picker_error), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -83,17 +83,27 @@ class FileManagerActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_FOLDER || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        val flags = data.flags and
-            (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        val readGranted = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0
+        val writeGranted = data.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
+        if (!readGranted && !writeGranted) {
+            status.text = getString(R.string.abbie_files_persist_error)
+            return
+        }
         try {
-            contentResolver.takePersistableUriPermission(uri, flags)
+            when {
+                readGranted && writeGranted -> contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                readGranted -> contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                else -> contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
         } catch (_: SecurityException) {
-            status.text = "Folder access could not be saved. Please choose the folder again."
+            status.text = getString(R.string.abbie_files_persist_error)
             return
         }
         val folder = DocumentFile.fromTreeUri(this, uri)
         if (folder == null || !folder.isDirectory) {
-            status.text = "Android did not return a readable folder."
+            status.text = getString(R.string.abbie_files_invalid_folder)
             return
         }
         folderStack.clear()
@@ -104,9 +114,9 @@ class FileManagerActivity : Activity() {
     private fun renderFolder() {
         folderView.removeAllViews()
         val folder = folderStack.lastOrNull() ?: return
-        status.text = folder.name ?: "Selected folder"
+        status.text = folder.name ?: getString(R.string.abbie_files_selected_folder)
         if (folderStack.size > 1) {
-            addAction("↑  Parent folder") {
+            addAction(getString(R.string.abbie_files_parent_folder)) {
                 folderStack.removeAt(folderStack.lastIndex)
                 renderFolder()
             }
@@ -117,14 +127,14 @@ class FileManagerActivity : Activity() {
                     .thenBy { it.name?.lowercase().orEmpty() }
             )
         } catch (_: SecurityException) {
-            status.text = "Android denied access to this folder."
+            status.text = getString(R.string.abbie_files_access_denied)
             emptyList()
         } catch (_: Exception) {
-            status.text = "This folder could not be read."
+            status.text = getString(R.string.abbie_files_read_error)
             emptyList()
         }
         if (children.isEmpty()) {
-            addLabel("This folder is empty or contains no items Abbie can display.")
+            addLabel(getString(R.string.abbie_files_empty_folder))
             return
         }
         children.take(500).forEach { child ->
@@ -146,7 +156,7 @@ class FileManagerActivity : Activity() {
                 textSize = 20f
             }, LinearLayout.LayoutParams(dp(38), -2))
             row.addView(TextView(this).apply {
-                text = child.name ?: "Unnamed item"
+                text = child.name ?: getString(R.string.abbie_files_unnamed_item)
                 textSize = 13f
                 setTextColor(0xFFF3F5FF.toInt())
                 maxLines = 2
@@ -183,7 +193,7 @@ class FileManagerActivity : Activity() {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             )
         } catch (_: Exception) {
-            Toast.makeText(this, "No installed app can open this file.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.abbie_files_open_error), Toast.LENGTH_SHORT).show()
         }
     }
 
