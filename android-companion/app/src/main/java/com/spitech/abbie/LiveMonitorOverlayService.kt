@@ -182,11 +182,15 @@ class LiveMonitorOverlayService : Service() {
             windowManager?.addView(view, params)
             panel = view
             layoutParams = params
-            params.x = params.x.coerceIn(0, maxX(view))
-            params.y = params.y.coerceIn(0, maxY(view))
-            snapToNearestEdge(params, view)
-            prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
-            windowManager?.updateViewLayout(view, params)
+            view.post {
+                if (panel === view) {
+                    params.x = params.x.coerceIn(0, maxX(view))
+                    params.y = params.y.coerceIn(0, maxY(view))
+                    snapToNearestEdge(params, view)
+                    prefs.edit().putInt("x", params.x).putInt("y", params.y).apply()
+                    try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) { }
+                }
+            }
         } catch (_: Exception) {
             panel = null
             layoutParams = null
