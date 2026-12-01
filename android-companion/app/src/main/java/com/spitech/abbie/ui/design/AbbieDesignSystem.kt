@@ -4,39 +4,51 @@ import android.content.Context
 import android.graphics.drawable.GradientDrawable
 
 /**
- * Shared Hybrid Futuristic Luxury tokens and surfaces.
- * Dark glass foundations are balanced with luminous rose, violet and cyan accents.
+ * Hybrid Futuristic Luxury design tokens and reusable Android surfaces.
+ * Deep midnight glass is layered with neon rose, electric violet and cyan.
  */
 internal object AbbieDesignSystem {
     fun color(role: String, theme: String): Int {
         val accent = when (theme) {
-            "hybrid", "samsung" -> 0xFFFF79C8.toInt()
             "professional" -> 0xFF70E6D0.toInt()
             "dark" -> 0xFFB28AFF.toInt()
-            else -> 0xFF5ADFFF.toInt()
+            "samsung" -> 0xFFFF79C8.toInt()
+            else -> 0xFFFF67C8.toInt()
+        }
+        val secondary = when (theme) {
+            "professional" -> 0xFF5ADFFF.toInt()
+            "dark" -> 0xFF6FCBFF.toInt()
+            else -> 0xFF54DDF7.toInt()
         }
         val values = mapOf(
-            "background" to 0xFF070914.toInt(),
-            "surface" to 0xE912172A.toInt(),
-            "text" to 0xFFF7F4FF.toInt(),
-            "muted" to 0xFFAEB7D0.toInt(),
+            "background" to 0xFF070713.toInt(),
+            "surface" to 0xF217192D.toInt(),
+            "text" to 0xFFF8F4FF.toInt(),
+            "muted" to 0xFFB6B0CC.toInt(),
             "accent" to accent,
-            "accentSecondary" to 0xFF54DDF7.toInt(),
+            "accentSecondary" to secondary,
             "violet" to 0xFFB18BFF.toInt(),
-            "heart" to 0xFFFF79C8.toInt(),
-            "border" to 0x665F6D9A,
-            "tile" to 0xFF171D34.toInt(),
-            "heroStart" to 0xFF3A1D52.toInt(),
-            "heroEnd" to 0xFF08475A.toInt()
+            "heart" to 0xFFFF79D2.toInt(),
+            "border" to 0x806C719C.toInt(),
+            "tile" to 0xFF17182E.toInt(),
+            "heroStart" to 0xFF3A1B50.toInt(),
+            "heroEnd" to 0xFF073B4C.toInt()
         )
         return values[role] ?: accent
+    }
+
+    fun pageSurface(context: Context, theme: String): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF0B0D20.toInt(), color("background", theme), 0xFF101027.toInt())
+        )
     }
 
     fun glassSurface(context: Context, theme: String, radiusDp: Float): GradientDrawable {
         val density = context.resources.displayMetrics.density
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xE91A2037.toInt(), 0xE90B1021.toInt())
+            intArrayOf(0xF21D1C35.toInt(), 0xE90D1023.toInt())
         ).apply {
             cornerRadius = radiusDp * density
             setStroke(density.toInt().coerceAtLeast(1), color("border", theme))
@@ -47,7 +59,7 @@ internal object AbbieDesignSystem {
         val density = context.resources.displayMetrics.density
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(color("heroStart", theme), color("heroEnd", theme))
+            intArrayOf(color("heroStart", theme), color("violet", theme), color("heroEnd", theme))
         ).apply {
             cornerRadius = radiusDp * density
             setStroke(density.toInt().coerceAtLeast(1), color("accent", theme))
@@ -67,10 +79,11 @@ internal object AbbieDesignSystem {
 
     fun statusPill(context: Context, theme: String): GradientDrawable {
         val density = context.resources.displayMetrics.density
+        val accent = color("accent", theme)
         return GradientDrawable().apply {
-            setColor(0x332A91A8)
+            setColor(accent and 0x22FFFFFF)
             cornerRadius = 18f * density
-            setStroke(density.toInt().coerceAtLeast(1), color("accent", theme))
+            setStroke(density.toInt().coerceAtLeast(1), accent)
         }
     }
 }

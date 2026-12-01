@@ -186,7 +186,7 @@ class MainActivity : Activity() {
     private fun render() {
         fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
         val page = ScrollView(this).apply {
-            setBackgroundColor(uiColor("background"))
+            background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
@@ -236,13 +236,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
                 setPadding(dp(8), dp(13), dp(8), dp(13))
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(0xD91A2340.toInt(), 0xC90D1428.toInt())
-                ).apply {
-                    cornerRadius = dp(18).toFloat()
-                    setStroke(dp(1), uiColor("border"))
-                }
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
                 setOnClickListener { action() }
             }
             view.addView(AbbieIconView(this@MainActivity, label), LinearLayout.LayoutParams(dp(30), dp(30)).apply {
@@ -313,10 +307,10 @@ class MainActivity : Activity() {
                 isClickable = true
                 fun refreshState() {
                     text = if (enabled) getString(R.string.abbie_ui_88c2fffe) else getString(R.string.abbie_ui_122dd385)
-                    val activeTint = 0xFF75DCC3.toInt()
+                    val activeTint = uiColor("accent")
                     setTextColor(if (enabled) activeTint else uiColor("muted"))
                     background = GradientDrawable().apply {
-                        setColor(if (enabled) 0x3375DCC3 else uiColor("tile"))
+                        setColor(if (enabled) (activeTint and 0x33FFFFFF) else uiColor("tile"))
                         cornerRadius = dp(18).toFloat()
                         setStroke(dp(1), if (enabled) activeTint else uiColor("border"))
                     }
@@ -1183,14 +1177,14 @@ class MainActivity : Activity() {
 
         val themeCard = card(settings)
         heading(themeCard, "Appearance & personalisation", "Choose Abbie’s visual identity and interface accents.")
-        listOf("hybrid" to "Hybrid luxury · neon rose · violet · cyan", "futuristic" to "Electric cyan · violet", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
+        listOf("hybrid" to "Hybrid Futuristic Luxury · neon rose · violet · cyan", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
             val selected = selectedTheme == choice.first
             val themeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) uiColor("tile") else uiColor("surface"))
+                    setColor(if (selected) (uiColor("accent") and 0x22FFFFFF) else uiColor("surface"))
                     cornerRadius = dp(13).toFloat()
                     setStroke(dp(1), if (selected) uiColor("accent") else uiColor("border"))
                 }
@@ -1310,7 +1304,7 @@ class MainActivity : Activity() {
         val wideLayout = resources.configuration.screenWidthDp >= 600
         val shell = LinearLayout(this).apply {
             orientation = if (wideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            setBackgroundColor(uiColor("background"))
+            background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
         }
         fun isMoreDestination(): Boolean = selectedTab in setOf(
             "more", "network", "phone", "security", "activity", "battery", "voice"
@@ -1327,7 +1321,7 @@ class MainActivity : Activity() {
                 gravity = android.view.Gravity.CENTER
                 setPadding(if (rail) dp(12) else dp(3), dp(10), if (rail) dp(10) else dp(3), dp(10))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) 0x33FF79C8 else Color.TRANSPARENT)
+                    setColor(if (selected) (uiColor("accent") and 0x33FFFFFF) else Color.TRANSPARENT)
                     cornerRadius = dp(15).toFloat()
                     if (selected) setStroke(dp(1), uiColor("accent"))
                 }
@@ -1361,7 +1355,7 @@ class MainActivity : Activity() {
                 setPadding(dp(10), dp(18), dp(10), dp(18))
                 background = GradientDrawable().apply {
                     setColor(0xE90B1020.toInt())
-                    setStroke(dp(1), 0x664C5C7D)
+                    setStroke(dp(1), uiColor("border"))
                 }
             }
             rail.addView(TextView(this).apply {
@@ -1384,7 +1378,7 @@ class MainActivity : Activity() {
             shell.addView(rail, LinearLayout.LayoutParams(dp(178), -1))
             val mainColumn = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundColor(uiColor("background"))
+                background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
             }
             val topNav = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
