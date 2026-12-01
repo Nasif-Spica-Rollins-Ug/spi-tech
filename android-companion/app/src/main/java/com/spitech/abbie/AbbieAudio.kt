@@ -43,12 +43,7 @@ internal object AbbieAudio {
             else -> ToneGenerator.TONE_PROP_BEEP2
         }
         try {
-            val stream = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                AudioManager.STREAM_ACCESSIBILITY
-            } else {
-                AudioManager.STREAM_NOTIFICATION
-            }
-            val generator = ToneGenerator(stream, 100)
+            val generator = ToneGenerator(AudioManager.STREAM_ACCESSIBILITY, 100)
             generator.startTone(tone, 190)
             Handler(Looper.getMainLooper()).postDelayed({ generator.release() }, 260L)
         } catch (_: Exception) {
@@ -67,7 +62,6 @@ internal object AbbieAudio {
 
     @Synchronized
     fun temporarilyOverrideDoNotDisturb(context: Context): (() -> Unit)? {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return null
         if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean("abbie_dnd_priority_enabled", false)) return null
 
