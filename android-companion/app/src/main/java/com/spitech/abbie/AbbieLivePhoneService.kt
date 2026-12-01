@@ -87,8 +87,17 @@ class AbbieLivePhoneService : Service() {
             val previousPlugged = lastPlugged
 
             if (first) {
+                val drainIndex = if (!plugged && percent == 100) {
+                    announce("battery_drain:100", listOf(
+                        "I'm at one hundred percent and now running on my own battery. Let's see how far we go.",
+                        "Full battery, charger unplugged. I'm ready to take on the day with you.",
+                        "I'm starting at one hundred percent. Plenty of energy for now!",
+                        "One hundred percent and running free from the cable. Let's go!"
+                    ))
+                    1
+                } else AbbieBatteryMilestones.initialDrainIndex(percent)
                 prefs.edit()
-                    .putInt(KEY_DRAIN_INDEX, AbbieBatteryMilestones.initialDrainIndex(percent))
+                    .putInt(KEY_DRAIN_INDEX, drainIndex)
                     .putInt(KEY_CHARGE_INDEX, AbbieBatteryMilestones.initialChargeIndex(percent))
                     .apply()
             } else if (previousPlugged != plugged) {
@@ -100,7 +109,7 @@ class AbbieLivePhoneService : Service() {
                         "A fresh connection and a little more energy. Thank you!"
                     ))
                     prefs.edit()
-                        .putInt(KEY_CHARGE_INDEX, AbbieBatteryMilestones.initialChargeIndex(percent, true))
+                        .putInt(KEY_CHARGE_INDEX, AbbieBatteryMilestones.initialChargeIndex(percent))
                         .putBoolean("battery_full_reminder_done_for_session", false)
                         .remove(KEY_FULL_STARTED).apply()
                     handler.removeCallbacks(fullChargeReminder)
@@ -111,8 +120,17 @@ class AbbieLivePhoneService : Service() {
                         "Power cable is out. Let's make this charge last.",
                         "I'm back on battery power. I'll let you know if my energy gets low."
                     ))
+                    val drainIndex = if (percent == 100) {
+                        announce("battery_drain:100", listOf(
+                            "I'm at one hundred percent and now running on my own battery. Let's see how far we go.",
+                            "Full battery, charger unplugged. I'm ready to take on the day with you.",
+                            "I'm starting at one hundred percent. Plenty of energy for now!",
+                            "One hundred percent and running free from the cable. Let's go!"
+                        ))
+                        1
+                    } else AbbieBatteryMilestones.initialDrainIndex(percent)
                     prefs.edit()
-                        .putInt(KEY_DRAIN_INDEX, AbbieBatteryMilestones.initialDrainIndex(percent, true))
+                        .putInt(KEY_DRAIN_INDEX, drainIndex)
                         .putBoolean("battery_full_reminder_done_for_session", false)
                         .remove(KEY_FULL_STARTED).apply()
                     handler.removeCallbacks(fullChargeReminder)
@@ -157,6 +175,12 @@ class AbbieLivePhoneService : Service() {
                 !prefs.getBoolean("battery_full_reminder_done_for_session", false)) {
                 if (prefs.getLong(KEY_FULL_STARTED, 0L) == 0L) {
                     prefs.edit().putLong(KEY_FULL_STARTED, System.currentTimeMillis()).apply()
+                    announce("battery_full", listOf(
+                        "I'm fully charged at one hundred percent! Please unplug me when you can.",
+                        "One hundred percent! My energy is full. Time to disconnect my charger.",
+                        "All charged up! I'm ready to go, so please unplug me when convenient.",
+                        "I've reached full power. Don't forget to unplug my charger."
+                    ))
                     handler.removeCallbacks(fullChargeReminder)
                     handler.post(fullChargeReminder)
                 }
