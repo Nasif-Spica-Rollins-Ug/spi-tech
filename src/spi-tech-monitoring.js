@@ -51,10 +51,26 @@ export function normalizeMonitoringPeriod(value) {
 export function monitoringRange(period, now = Date.now()) {
   const normalized = normalizeMonitoringPeriod(period);
   if (!normalized) return null;
-  const days = normalized === 'day' ? 1 : normalized === 'week' ? 7 : 30;
+
+  // Reporting days follow the user's configured Kampala timezone (UTC+3).
+  const kampalaOffsetMs = 3 * 60 * 60 * 1000;
+  const localNow = new Date(now + kampalaOffsetMs);
+  const localStart = new Date(Date.UTC(
+    localNow.getUTCFullYear(),
+    localNow.getUTCMonth(),
+    localNow.getUTCDate()
+  ));
+
+  if (normalized === 'week') {
+    const daysSinceMonday = (localStart.getUTCDay() + 6) % 7;
+    localStart.setUTCDate(localStart.getUTCDate() - daysSinceMonday);
+  } else if (normalized === 'month') {
+    localStart.setUTCDate(1);
+  }
+
   return {
     period: normalized,
-    from: new Date(now - days * 24 * 60 * 60 * 1000).toISOString(),
+    from: new Date(localStart.getTime() - kampalaOffsetMs).toISOString(),
     to: new Date(now).toISOString()
   };
 }
