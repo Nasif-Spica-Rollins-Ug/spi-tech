@@ -66,7 +66,7 @@ object AbbieUpdateManager {
                     android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(context.packageName)
                 sessionId = installer.createSession(params)
-                installer.openSession(sessionId!!).use { session ->
+                installer.openSession(sessionId).use { session ->
                     session.openWrite("abbie-update.apk", 0, apk.length()).use { output ->
                         apk.inputStream().use { input -> input.copyTo(output) }
                         session.fsync(output)
