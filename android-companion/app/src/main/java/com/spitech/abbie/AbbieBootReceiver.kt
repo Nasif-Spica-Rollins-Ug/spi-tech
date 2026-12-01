@@ -7,7 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -74,7 +73,7 @@ class AbbieBootReceiver : BroadcastReceiver() {
                         val tts = engine ?: run { finish(); return@TextToSpeech }
                         tts.setLanguage(Locale.getDefault())
                         tts.setAudioAttributes(AbbieAudio.attributes())
-                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        tts.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
                             override fun onStart(utteranceId: String?) {}
                             override fun onDone(utteranceId: String?) { finish() }
                             
