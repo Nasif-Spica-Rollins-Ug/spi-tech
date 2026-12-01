@@ -120,7 +120,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Prepare update manifest and checksum
-        if: github.ref == 'refs/tags/abbie-v0.9.0''
+        if: github.ref == 'refs/tags/abbie-v0.9.0'
         working-directory: android-companion
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -138,7 +138,7 @@ jobs:
           cp "$APK" app/build/outputs/apk/release/abbie-release.apk
 
       - name: Publish signed GitHub Release
-        if: github.ref == 'refs/tags/abbie-v0.8.8'
+        if: github.ref == 'refs/tags/abbie-v0.9.0'
         uses: softprops/action-gh-release@v2
         with:
           name: Abbie 0.9.0
