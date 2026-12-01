@@ -31,7 +31,7 @@ jobs:
           gradle-version: "9.9.3"
       - name: Assemble debug APK
         working-directory: android-companion
-        run: gradle assembleDebug
+        run: gradle --warning-mode all assembleDebug
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
@@ -51,7 +51,7 @@ jobs:
             echo "::error::Release signing secrets are missing. Refusing to publish an APK that cannot update the installed app."
             exit 1
           fi
-          gradle test lintRelease assembleRelease
+          gradle --warning-mode all test lintRelease assembleRelease
       - name: Confirm Android lint report
         if: always()
         run: |
