@@ -36,7 +36,7 @@ jobs:
             echo "Android SDK manager was not found under $SDK_ROOT/cmdline-tools"
             exit 1
           fi
-          yes | "$SDKMANAGER" --licenses
+          printf 'y\n%.0s' {1..100} | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-37" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
         with:
