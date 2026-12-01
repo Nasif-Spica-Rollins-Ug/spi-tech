@@ -1590,6 +1590,7 @@ class MainActivity : Activity() {
         homePortrait?.setMood("listening")
         voiceAura?.setState("listening")
         voiceWaveform?.setListening(true)
+        voiceAura?.setAudioLevel(0f)
         resumeHandsFreeAfterVoice = getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)
         if (resumeHandsFreeAfterVoice) stopService(Intent(this, AlwaysListeningService::class.java))
         try {
@@ -1605,7 +1606,10 @@ class MainActivity : Activity() {
                         voiceStatus.text = getString(R.string.abbie_ui_35de267d)
                         voiceTranscript.text = getString(R.string.abbie_ui_c7b03301)
                     }
-                    override fun onRmsChanged(rmsdB: Float) { voiceWaveform?.setRmsLevel(rmsdB) }
+                    override fun onRmsChanged(rmsdB: Float) {
+                        voiceWaveform?.setRmsLevel(rmsdB)
+                        voiceAura?.setAudioLevel(((rmsdB + 2f) / 14f).coerceIn(0f, 1f))
+                    }
                     override fun onBufferReceived(buffer: ByteArray?) { }
                     override fun onEndOfSpeech() {
                         voiceStatus.text = getString(R.string.abbie_ui_4f685e48)
@@ -1669,6 +1673,7 @@ class MainActivity : Activity() {
 
     private fun finishVoiceCapture() {
         voiceWaveform?.setListening(false)
+        voiceAura?.setAudioLevel(0f)
         try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
         voiceRecognizer = null
         if (resumeHandsFreeAfterVoice) {
@@ -1972,29 +1977,102 @@ class MainActivity : Activity() {
         try {
             homePortrait?.setMood("speaking")
             voiceAura?.setState("speaking")
+            voiceWaveform?.setSpeaking(true)
+            voiceAura?.setAudioLevel(0f)
             AbbieAudio.applyMaximumSpeechStream(this)
             restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
             mainHandler.postDelayed({ try { restoreDnd?.invoke() } catch (_: Exception) { } }, 60_000L)
             engine.setAudioAttributes(AbbieAudio.attributes())
             engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
+                private var synthesisAudioFormat = android.media.AudioFormat.ENCODING_PCM_16BIT
+
                 private fun idle() {
                     try { restoreDnd?.invoke() } catch (_: Exception) { }
-                    mainHandler.post { homePortrait?.setMood("idle"); voiceAura?.setState("idle") }
+                    mainHandler.post {
+                        homePortrait?.setMood("idle")
+                        voiceAura?.setState("idle")
+                        voiceAura?.setAudioLevel(0f)
+                        voiceWaveform?.setSpeaking(false)
+                    }
                 }
-                override fun onStart(utteranceId: String?) { }
+
+                override fun onBeginSynthesis(
+                    utteranceId: String?,
+                    sampleRateInHz: Int,
+                    audioFormat: Int,
+                    channelCount: Int
+                ) {
+                    synthesisAudioFormat = audioFormat
+                }
+
+                override fun onAudioAvailable(utteranceId: String?, audio: ByteArray?) {
+                    if (audio == null || audio.isEmpty()) return
+                    val level = calculateTtsAudioLevel(audio, synthesisAudioFormat)
+                    mainHandler.post {
+                        voiceWaveform?.setTtsAudioLevel(level)
+                        voiceAura?.setAudioLevel(level)
+                    }
+                }
+
+                override fun onStart(utteranceId: String?) {
+                    mainHandler.post { voiceWaveform?.setSpeaking(true) }
+                }
                 override fun onDone(utteranceId: String?) { idle() }
-                
                 override fun onError(utteranceId: String?, errorCode: Int) { idle() }
-                
                 override fun onStop(utteranceId: String?, interrupted: Boolean) { idle() }
             })
             val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
-            if (result == TextToSpeech.ERROR) restoreDnd?.invoke()
+            if (result == TextToSpeech.ERROR) {
+                voiceWaveform?.setSpeaking(false)
+                voiceAura?.setAudioLevel(0f)
+                restoreDnd?.invoke()
+            }
         } catch (_: Exception) {
             try { restoreDnd?.invoke() } catch (_: Exception) { }
+            voiceWaveform?.setSpeaking(false)
+            voiceAura?.setAudioLevel(0f)
             homePortrait?.setMood("idle")
             voiceAura?.setState("idle")
         }
+    }
+
+    private fun calculateTtsAudioLevel(audio: ByteArray, encoding: Int): Float {
+        if (audio.isEmpty()) return 0f
+        var sumSquares = 0.0
+        var samples = 0
+        when (encoding) {
+            android.media.AudioFormat.ENCODING_PCM_16BIT -> {
+                var index = 0
+                while (index + 1 < audio.size) {
+                    val low = audio[index].toInt() and 0xFF
+                    val high = audio[index + 1].toInt()
+                    val sample = ((high shl 8) or low).toShort().toInt() / 32768.0
+                    sumSquares += sample * sample
+                    samples++
+                    index += 2
+                }
+            }
+            android.media.AudioFormat.ENCODING_PCM_8BIT -> {
+                audio.forEach { byte ->
+                    val sample = ((byte.toInt() and 0xFF) - 128) / 128.0
+                    sumSquares += sample * sample
+                    samples++
+                }
+            }
+            android.media.AudioFormat.ENCODING_PCM_FLOAT -> {
+                val buffer = java.nio.ByteBuffer.wrap(audio)
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                while (buffer.hasRemaining()) {
+                    val sample = buffer.get().toDouble().coerceIn(-1.0, 1.0)
+                    sumSquares += sample * sample
+                    samples++
+                }
+            }
+            else -> return 0f
+        }
+        if (samples == 0) return 0f
+        val rms = kotlin.math.sqrt(sumSquares / samples).toFloat()
+        return (rms * 3.5f).coerceIn(0f, 1f)
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
