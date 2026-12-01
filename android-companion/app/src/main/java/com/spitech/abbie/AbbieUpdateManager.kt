@@ -6,6 +6,7 @@ import androidx.core.content.IntentCompat
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import java.io.File
 import java.net.HttpURLConnection
