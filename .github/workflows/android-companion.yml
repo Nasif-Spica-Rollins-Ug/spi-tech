@@ -5,6 +5,7 @@ on:
     paths:
       - "android-companion/**"
       - ".github/workflows/android-companion.yml"
+  workflow_dispatch:
   push:
     branches: [main]
     tags: ["abbie-v*"]
@@ -27,7 +28,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "9.6.0"
+          gradle-version: "9.5.0"
       - name: Assemble debug APK
         working-directory: android-companion
         run: gradle assembleDebug
