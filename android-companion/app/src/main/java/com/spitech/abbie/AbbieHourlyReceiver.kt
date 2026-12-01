@@ -8,7 +8,6 @@ import android.content.Intent
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -115,7 +114,7 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
                     val engine = tts ?: run { finish(); return@TextToSpeech }
                     engine.setLanguage(Locale.getDefault())
                     engine.setAudioAttributes(attrs)
-                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {}
                         override fun onDone(utteranceId: String?) { finish() }
                         
