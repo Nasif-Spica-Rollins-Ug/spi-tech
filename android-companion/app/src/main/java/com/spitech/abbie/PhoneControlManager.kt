@@ -141,8 +141,8 @@ object PhoneControlManager {
                 android.telephony.TelephonyManager.NETWORK_TYPE_LTE.toLong(),
                 android.telephony.TelephonyManager.NETWORK_TYPE_IWLAN.toLong() -> "LTE / 4G"
                 android.telephony.TelephonyManager.NETWORK_TYPE_NR.toLong() -> "5G"
-                android.telephony.TelephonyManager.NETWORK_TYPE_HSPA.toLong()P.toLong(),
-                android.telephony.TelephonyManager.NETWORK_TYPE_HSPA,
+                android.telephony.TelephonyManager.NETWORK_TYPE_HSPAP.toLong(),
+                android.telephony.TelephonyManager.NETWORK_TYPE_HSPA.toLong(),
                 android.telephony.TelephonyManager.NETWORK_TYPE_HSUPA.toLong(),
                 android.telephony.TelephonyManager.NETWORK_TYPE_HSDPA.toLong(),
                 android.telephony.TelephonyManager.NETWORK_TYPE_UMTS.toLong(),
