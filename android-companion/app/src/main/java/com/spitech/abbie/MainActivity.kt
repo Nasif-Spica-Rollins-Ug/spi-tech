@@ -107,6 +107,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AbbieLivePhoneService.start(this)
         selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings"
             else getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
         val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "hybrid") ?: "hybrid"
@@ -143,6 +144,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        AbbieLivePhoneService.start(this) // Re-check optional camera permission after returning from Settings.
         if (::status.isInitialized) render()
         mainHandler.removeCallbacks(liveMetricsPoll)
         lastTrafficRx = TrafficStats.getTotalRxBytes()
@@ -2584,9 +2586,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         fallbackTts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) fallbackTts?.language = Locale.US
         }
-        // Device reactions belong to the service lifecycle, not the notification-listener
-        // binder connection. Android can disconnect/reconnect that binder independently.
-        startDeviceEventMonitoring()
+        // Device awareness runs in AbbieLivePhoneService, independently of notification access.
     }
 
     private fun startDeviceEventMonitoring() {
