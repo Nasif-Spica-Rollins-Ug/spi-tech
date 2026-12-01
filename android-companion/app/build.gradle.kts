@@ -19,7 +19,7 @@ if (releaseSigningReady && !releaseStoreFile.exists()) {
 
 android {
     namespace = "com.spitech.abbie"
-    compileSdk = 37
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.spitech.abbie"
         minSdk = 26
