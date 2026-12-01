@@ -997,24 +997,19 @@ class MainActivity : Activity() {
         }
 
         val policyManager = getSystemService(NotificationManager::class.java)
-        val hasNotificationPolicyAccess = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-            policyManager.isNotificationPolicyAccessGranted
+        val hasNotificationPolicyAccess = policyManager.isNotificationPolicyAccessGranted
         note(soundCard, if (hasNotificationPolicyAccess)
             "Do Not Disturb access: granted. Abbie can temporarily lift DND for announcements when enabled."
         else "Do Not Disturb access: not granted. Android requires you to approve this special access.")
         sectionButton(soundCard, "Open Do Not Disturb access settings") {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) {}
-            }
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) {}
         }
         settingSwitch(soundCard, "Allow Abbie announcements through Do Not Disturb",
             "Temporarily lift DND for Abbie announcements, then restore the previous DND filter. Requires Android's notification policy access.",
             getPreferences(MODE_PRIVATE).getBoolean("abbie_dnd_priority_enabled", false) && hasNotificationPolicyAccess) { enabled ->
-            if (enabled && !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && policyManager.isNotificationPolicyAccessGranted)) {
+            if (enabled && !policyManager.isNotificationPolicyAccessGranted) {
                 getPreferences(MODE_PRIVATE).edit().putBoolean("abbie_dnd_priority_enabled", false).apply()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) {}
-                }
+                try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (_: Exception) {}
             } else {
                 getPreferences(MODE_PRIVATE).edit().putBoolean("abbie_dnd_priority_enabled", enabled).apply()
             }
@@ -1026,7 +1021,7 @@ class MainActivity : Activity() {
         var availableAbbieRelease: AbbieUpdateManager.Release? = null
         val installUpdate = actionButton("INSTALL UPDATE") {
             val release = availableAbbieRelease
-            if (release == null) updateStatus.text = "Check for updates first."
+            if (release == null) updateStatus.text = getString(R.string.abbie_ui_10f49984)
             else {
                 updateStatus.text = getString(R.string.abbie_update_downloading, release.version)
                 AbbieUpdateManager.downloadAndInstall(this, release) { message ->
@@ -1035,7 +1030,7 @@ class MainActivity : Activity() {
             }
         }.apply { visibility = View.GONE }
         sectionButton(updateCard, "Check for Abbie updates") {
-            updateStatus.text = "Checking the official Spi_tech release feed…"
+            updateStatus.text = getString(R.string.abbie_update_checking_official_feed)
             installUpdate.visibility = View.GONE
             worker.execute {
                 var connection: HttpURLConnection? = null
