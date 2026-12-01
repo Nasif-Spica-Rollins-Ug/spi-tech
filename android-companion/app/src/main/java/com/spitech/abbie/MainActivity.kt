@@ -1969,11 +1969,11 @@ class MainActivity : Activity() {
                 }
                 override fun onStart(utteranceId: String?) { }
                 override fun onDone(utteranceId: String?) { idle() }
-                @Deprecated("Deprecated in Java")
+                @java.lang.Deprecated
                 override fun onError(utteranceId: String?) { idle() }
-                @Deprecated("Deprecated in Java")
+                
                 override fun onError(utteranceId: String?, errorCode: Int) { idle() }
-                @Deprecated("Deprecated in Java")
+                
                 override fun onStop(utteranceId: String?, interrupted: Boolean) { idle() }
             })
             val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
@@ -2704,11 +2704,11 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     }
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) { release() }
-                    @Deprecated("Deprecated in Java")
+                    @java.lang.Deprecated
                     override fun onError(utteranceId: String?) { release() }
-                    @Deprecated("Deprecated in Java")
+                    
                     override fun onError(utteranceId: String?, errorCode: Int) { release() }
-                    @Deprecated("Deprecated in Java")
+                    
                     override fun onStop(utteranceId: String?, interrupted: Boolean) { release() }
                 })
                 val result = engine.speak(
