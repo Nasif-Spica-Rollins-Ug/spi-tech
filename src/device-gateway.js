@@ -191,7 +191,7 @@ export function registerDeviceGateway(app) {
       return res.json({
         monitoringApiVersion: SPI_TECH_MONITORING_API_VERSION,
         schemaVersion: SPI_TECH_MONITORING_SCHEMA_VERSION,
-        spiTech: { version: String(process.env.SPI_TECH_VERSION || '0.1.0').slice(0, 40), build },
+        spiTech: { version: String(process.env.SPI_TECH_VERSION || process.env.npm_package_version || '0.1.1').slice(0, 40), build },
         server: { startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString() }
       });
     } catch (error) {
