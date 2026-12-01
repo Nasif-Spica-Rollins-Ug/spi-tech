@@ -19,7 +19,7 @@ if (releaseSigningReady && !releaseStoreFile.exists()) {
 
 android {
     namespace = "com.spitech.abbie"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.spitech.abbie"
         minSdk = 26
@@ -55,6 +55,6 @@ android {
 }
 
 dependencies {
-    implementation("androidx.core:core:1.18.0")
+    implementation("androidx.core:core:1.19.1")
     testImplementation("junit:junit:4.13.2")
 }
