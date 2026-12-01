@@ -68,9 +68,13 @@ internal class AbbieLivePortraitView(context: Context) : ImageView(context) {
         }
         clipToOutline = true
         elevation = 9f * density
-        pivotX = resources.displayMetrics.widthPixels / 2f
-        pivotY = resources.displayMetrics.heightPixels * .30f
         setMood("idle")
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        pivotX = w / 2f
+        pivotY = h * .30f
     }
 
     override fun onAttachedToWindow() {
