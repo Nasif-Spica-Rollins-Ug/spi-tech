@@ -3,7 +3,11 @@
 A native Android companion for the existing Spi_tech / Abbie system. Initial target: Sharp A001SH running Android 10 (API 29).
 
 ## Current implementation
-- Abbie 0.8.3 Home redesign: the existing selected portrait is presented in a static cyan, violet and magenta holographic scene with Earth and heart projections, persistent Aura Controls, and a tap-to-talk action. The existing Android navigation, voice, pairing, and device features remain in place.
+- Abbie 0.8.6 Home redesign: the existing portrait now has state-aware breathing and head drift, with a face-detected eyelid blink overlay when eye landmarks can be located. The holographic scene, Earth and heart projections, Aura Controls, and tap-to-talk action remain in place.
+- Speaking visualizer: the waveform receives live microphone RMS and PCM audio chunks from Android TextToSpeech; the aura reacts to the same amplitude signal.
+- Settings controls use a consistent muted-teal enabled state instead of the old blue default appearance.
+- Optional per-app mobile-data alerts: with App usage access and notification-listener access enabled, Abbie checks six-hour mobile usage summaries every 15 minutes and announces an app after at least 75 MB in Android's non-foreground/other usage state. Each app has a six-hour alert cooldown.
+- Per-app battery-drain alerts are not fabricated: Android 10 does not expose reliable per-app battery consumption to ordinary apps through its public SDK. Abbie provides a shortcut to Android's own battery-usage screen instead.
 - Native Kotlin Android application, minimum Android 10.
 - Permission status screen and user-initiated permission requests for location, contacts, camera and microphone.
 - Shortcuts to Android notification-listener, accessibility and app battery settings.
@@ -22,7 +26,7 @@ A native Android companion for the existing Spi_tech / Abbie system. Initial tar
 Pairing requires the existing Spi_tech `DATABASE_URL` connection. The server creates two dedicated tables for pairing requests and registered Android devices; it does not modify the WhatsApp authentication records or existing bot store.
 
 ## Build a debug APK
-With JDK 17 and Gradle 9.5.0 installed:
+With JDK 17 and Gradle 9.9.3 installed:
 ```sh
 gradle assembleDebug
 ```
@@ -51,6 +55,12 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Require local confirmation for sending messages, deleting or sharing data, purchases and security-setting changes.
 - Provide immediate pause, unpair and revoke controls.
 - Never enable hidden recording or covert monitoring.
+
+## App usage monitoring
+- Enable **High mobile-data usage alerts** in Abbie Settings, then grant Abbie **App usage access** in Android Settings.
+- The periodic per-app scan runs while Abbie's notification-listener service is connected. It uses mobile-data UID summaries; Android may report some traffic only as default/non-foreground state, so the alert wording does not claim every byte was definitely background traffic.
+- Per-app battery consumption is not available through the ordinary public Android 10 SDK. Use the **Open Android battery usage** shortcut for the system's own attribution.
+- Portrait eye detection and the speaking visualizer must still be visually checked on the Sharp A001SH; a successful build alone does not prove their on-device appearance.
 
 ## Android platform constraints
 Android 10 scoped storage prevents unrestricted filesystem access. Abbie does not include a file browser or request broad storage access. Background location needs a separate permission and remains subject to OS limits. Camera and microphone capture must be user-visible and obey Android background execution rules. Accessibility is not a general-purpose security bypass.
