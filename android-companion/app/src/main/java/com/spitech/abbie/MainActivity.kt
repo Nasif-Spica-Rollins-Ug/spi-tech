@@ -2584,10 +2584,12 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         fallbackTts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) fallbackTts?.language = Locale.US
         }
+        // Device reactions belong to the service lifecycle, not the notification-listener
+        // binder connection. Android can disconnect/reconnect that binder independently.
+        startDeviceEventMonitoring()
     }
 
-    override fun onListenerConnected() {
-        super.onListenerConnected()
+    private fun startDeviceEventMonitoring() {
         try {
             val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
             filter.addAction(Intent.ACTION_POWER_CONNECTED)
@@ -2611,6 +2613,10 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 deviceEventsRegistered = true
             } catch (_: Exception) { }
         }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
     }
 
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
@@ -2864,16 +2870,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     }
 
     override fun onListenerDisconnected() {
-        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
-        if (deviceEventsRegistered) {
-            try { unregisterReceiver(deviceEventReceiver) } catch (_: Exception) { }
-            deviceEventsRegistered = false
-        }
-        try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
-        networkCallback = null
-        fullChargeHandler.removeCallbacks(fullChargeReminder)
-        fullChargeStartedAt = 0L
-        unregisterTorchReactions()
+        // Keep device monitoring alive. This callback only means notification access
+        // temporarily disconnected; it is not the service's destruction callback.
         super.onListenerDisconnected()
     }
 
