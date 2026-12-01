@@ -993,10 +993,10 @@ class MainActivity : Activity() {
                         reportTotals.optInt("processed"),
                         reportTotals.optInt("sent"),
                         reportTotals.optInt("errors"),
-                        if (trendLines.isEmpty()) getString(R.string.abbie_monitoring_no_trend) else trendLines.joinToString("\\n")
+                        if (trendLines.isEmpty()) getString(R.string.abbie_monitoring_no_trend) else trendLines.joinToString("\n")
                     )
                     val eventText = if (eventLines.isEmpty()) getString(R.string.abbie_monitoring_no_events)
-                        else eventLines.joinToString("\\n")
+                        else eventLines.joinToString("\n")
                     val versionText = getString(
                         R.string.abbie_monitoring_versions,
                         appVersion,
