@@ -27,7 +27,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.14.8"
+          gradle-version: "9.6.0"
       - name: Assemble debug APK
         working-directory: android-companion
         run: gradle assembleDebug
@@ -72,6 +72,26 @@ jobs:
           test -s android-companion/app/build/outputs/apk/release/app-release.apk
           $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose android-companion/app/build/outputs/apk/release/app-release.apk
           $ANDROID_HOME/build-tools/35.0.0/aapt dump badging android-companion/app/build/outputs/apk/release/app-release.apk | grep -E "package: name='com.spitech.abbie' versionCode='14' versionName='0.8.6'"
+      - name: Verify update signing identity matches installed Abbie release
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+        run: |
+          set -euo pipefail
+          CURRENT_APK="$RUNNER_TEMP/abbie-0.8.5.apk"
+          curl --fail --location --retry 3 --retry-all-errors \
+            "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.8.5/abbie-release.apk" \
+            --output "$CURRENT_APK"
+          OLD_CERT="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$CURRENT_APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          NEW_CERT="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs android-companion/app/build/outputs/apk/release/app-release.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [ -z "$OLD_CERT" ] || [ -z "$NEW_CERT" ]; then
+            echo "::error::Could not extract the signing certificate fingerprint from both APKs."
+            exit 1
+          fi
+          if [ "$OLD_CERT" != "$NEW_CERT" ]; then
+            echo "::error::The new APK is not signed with the certificate used by Abbie 0.8.5. In-app update would fail; refusing to publish."
+            exit 1
+          fi
+          echo "Signing certificate matches Abbie 0.8.5. The existing installation can accept this update."
       - name: Upload signed release APK
         uses: actions/upload-artifact@v7
         with:
