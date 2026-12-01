@@ -65,3 +65,6 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 ## Android platform constraints
 Android 10 scoped storage prevents unrestricted filesystem access. Abbie does not include a file browser or request broad storage access. Background location needs a separate permission and remains subject to OS limits. Camera and microphone capture must be user-visible and obey Android background execution rules. Accessibility is not a general-purpose security bypass.
 
+### Device notification reliability
+
+Battery, power, network, flashlight, unlock, and Bluetooth reactions are registered with the notification-listener service lifecycle, not its transient notification-access binder connection. The listener disconnect callback therefore does not tear down device monitoring; resources are released when the service is destroyed. Hourly greetings select a varied option for each time-of-day period and avoid repeating the previous option across restarts.
