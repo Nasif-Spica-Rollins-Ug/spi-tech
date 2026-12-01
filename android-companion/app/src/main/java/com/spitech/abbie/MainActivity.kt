@@ -409,7 +409,7 @@ class MainActivity : Activity() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = getString(R.string.abbie_ui_81f38cf2)
+            text = "♡  " + getString(R.string.abbie_ui_81f38cf2)
             textSize = 29f
             setTextColor(uiColor("text"))
             setTypeface(null, android.graphics.Typeface.BOLD)
