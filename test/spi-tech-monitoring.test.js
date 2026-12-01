@@ -36,11 +36,11 @@ test('unknown event types and malformed records are rejected', () => {
 });
 
 test('monitoring period windows are bounded and deterministic', () => {
-  const now = Date.parse('2026-12-01T12:00:00.000Z');
+  const now = Date.parse('2026-12-15T12:00:00.000Z');
   assert.equal(normalizeMonitoringPeriod('year'), null);
-  assert.equal(monitoringRange('day', now).from, '2026-11-30T12:00:00.000Z');
-  assert.equal(monitoringRange('week', now).from, '2026-11-24T12:00:00.000Z');
-  assert.equal(monitoringRange('month', now).from, '2026-11-01T12:00:00.000Z');
+  assert.equal(monitoringRange('day', now).from, '2026-12-14T21:00:00.000Z');
+  assert.equal(monitoringRange('week', now).from, '2026-12-13T21:00:00.000Z');
+  assert.equal(monitoringRange('month', now).from, '2026-11-30T21:00:00.000Z');
 });
 
 test('event page size is clamped', () => {
