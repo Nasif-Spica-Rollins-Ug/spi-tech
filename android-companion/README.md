@@ -3,6 +3,7 @@
 A native Android companion for the existing Spi_tech / Abbie system. Initial target: Sharp A001SH running Android 10 (API 29).
 
 ## Current implementation
+- Abbie 0.9.1 adds the Spi_tech Monitoring Centre: authenticated operational event history, daily/weekly/monthly reports, performance summaries, Kampala-time trends and independent Abbie/Spi_tech/backend/API version identification. Monitoring stores event metadata only; it never stores WhatsApp message contents, participant identifiers or chat identifiers.
 - Abbie 0.9.0 introduces the Heart-Tech visual identity: bright blush, lilac and cyan page surfaces; luminous rose, violet and electric-cyan accents; elegant heart constellations; and a colourful holographic Home scene. The redesign applies across Home, voice, dashboard, settings and navigation while preserving existing actions and permissions.
 - Abbie 0.8.6 Home redesign: the existing portrait now has state-aware breathing and head drift, with a face-detected eyelid blink overlay when eye landmarks can be located. The holographic scene, Earth and heart projections, Aura Controls, and tap-to-talk action remain in place.
 - Speaking visualizer: the waveform receives live microphone RMS and PCM audio chunks from Android TextToSpeech; the aura reacts to the same amplitude signal.
@@ -75,3 +76,13 @@ Battery, power, network, flashlight, unlock, and Bluetooth reactions are registe
 Abbie now runs a dedicated foreground service for phone awareness. It is started when the app opens and restored after device boot, independently of notification-listener access. The service reacts to battery/charging milestones, battery health and temperature, validated internet and Wi-Fi transitions, flashlight changes (when Camera permission is granted), screen unlock after a break, and Bluetooth state/device connections. Reactions use varied spoken alternatives and category-specific sound cues, with cooldowns to prevent rapid repeats. A persistent low-importance Android service notification is shown while the companion is active; Android system policy, granted permissions, audio routing, and OEM battery management still apply.
 
 The notification-listener service remains separate and is used only for app notification announcements. Device-event monitoring is not tied to its binder connection.
+
+
+## Spi_tech monitoring (Abbie 0.9.1)
+- Open the Spi_tech section after securely pairing the phone to view authenticated operational records.
+- Monitoring events include message received/processed/sent counts, processing failures, runtime errors, WhatsApp connection transitions and supported remote phone-command outcomes.
+- Daily, weekly and monthly summaries include group/private aggregate counts, processing duration, error counts and Kampala-time daily trends. The API accepts custom report ranges up to 90 days.
+- Recent event history shows event type, scope, outcome, component, duration and timestamp only. It never stores message bodies, raw WhatsApp JIDs, participant identities or chat names.
+- Monitoring history is stored in PostgreSQL and automatically pruned after 90 days. If the database or network is unavailable, the app reports that monitoring is unavailable rather than inventing values.
+- The version panel identifies installed Abbie Android version/versionCode, Spi_tech bot version, backend build commit, monitoring API version and schema version independently.
+- Monitoring endpoints use the existing Android Keystore P-256 request signatures, timestamp validation and persistent nonce replay protection.
