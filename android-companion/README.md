@@ -3,10 +3,10 @@
 A native Android companion for the existing Spi_tech / Abbie system. Initial target: Sharp A001SH running Android 10 (API 29).
 
 ## Current implementation
-- The 0.8.8 theme refresh applies the selected design tokens consistently across the Home, voice, dashboard, settings and navigation surfaces without changing their actions or permission behaviour.
+- Abbie 0.9.0 introduces the Heart-Tech visual identity: bright blush, lilac and cyan page surfaces; luminous rose, violet and electric-cyan accents; elegant heart constellations; and a colourful holographic Home scene. The redesign applies across Home, voice, dashboard, settings and navigation while preserving existing actions and permissions.
 - Abbie 0.8.6 Home redesign: the existing portrait now has state-aware breathing and head drift, with a face-detected eyelid blink overlay when eye landmarks can be located. The holographic scene, Earth and heart projections, Aura Controls, and tap-to-talk action remain in place.
 - Speaking visualizer: the waveform receives live microphone RMS and PCM audio chunks from Android TextToSpeech; the aura reacts to the same amplitude signal.
-- Abbie 0.8.8 Hybrid Futuristic Luxury theme: midnight glass surfaces, neon rose, electric violet and cyan accents, cohesive navigation states, matching switches, gradient action controls and a unified page background. Existing theme presets remain available.
+- Abbie Heart-Tech theme: bright premium surfaces, rose/violet/cyan gradients, glowing heart motifs, matching controls and cohesive navigation. Existing appearance presets remain available.
 - App data and battery settings shortcuts: Abbie opens Android's own mobile-data and battery-usage screens instead of requesting the protected `PACKAGE_USAGE_STATS` permission, which release lint flags as system-only for this non-system app.
 - Per-app battery-drain alerts are not fabricated: Android 10 does not expose reliable per-app battery consumption to ordinary apps through its public SDK. Abbie provides a shortcut to Android's own battery-usage screen instead.
 - Native Kotlin Android application, minimum Android 10.
