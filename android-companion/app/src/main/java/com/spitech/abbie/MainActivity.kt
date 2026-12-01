@@ -409,7 +409,7 @@ class MainActivity : Activity() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = "♡  " + getString(R.string.abbie_ui_81f38cf2)
+            text = getString(R.string.abbie_brand_title, getString(R.string.abbie_ui_81f38cf2))
             textSize = 29f
             setTextColor(uiColor("text"))
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -922,22 +922,27 @@ class MainActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(0, dp(5), 0, dp(10))
         }
-        val monitoringStatus = monitoringText("Pair this phone to load authenticated monitoring records.")
-        val monitoringVersions = monitoringText("Version information will appear here.")
-        val monitoringSummary = monitoringText("No monitoring summary loaded yet.")
-        val monitoringReport = monitoringText("Choose a reporting period to view daily, weekly or monthly analysis.")
-        val monitoringEvents = monitoringText("Recent activity records will appear here.")
+        val monitoringStatus = monitoringText(getString(R.string.abbie_monitoring_initial_status))
+        val monitoringVersions = monitoringText(getString(R.string.abbie_monitoring_initial_versions))
+        val monitoringSummary = monitoringText(getString(R.string.abbie_monitoring_initial_summary))
+        val monitoringReport = monitoringText(getString(R.string.abbie_monitoring_initial_report))
+        val monitoringEvents = monitoringText(getString(R.string.abbie_monitoring_initial_events))
         var selectedMonitoringPeriod = "day"
         fun refreshSpiTechMonitoring(period: String) {
             selectedMonitoringPeriod = period
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             if (deviceId.isNullOrBlank()) {
-                monitoringStatus.text = "Monitoring requires this phone to be securely paired with Spi_tech."
-                monitoringVersions.text = "Abbie app: " + packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-                monitoringSummary.text = "No monitoring data available until pairing is complete."
+                monitoringStatus.text = getString(R.string.abbie_monitoring_pair_required)
+                val installed = packageManager.getPackageInfo(packageName, 0)
+                monitoringVersions.text = getString(
+                    R.string.abbie_monitoring_abbie_unpaired,
+                    installed.versionName.orEmpty(),
+                    AbbieUpdateManager.versionCode(installed)
+                )
+                monitoringSummary.text = getString(R.string.abbie_monitoring_no_data_until_pairing)
                 return
             }
-            monitoringStatus.text = "Synchronising secure monitoring records…"
+            monitoringStatus.text = getString(R.string.abbie_monitoring_syncing)
             worker.execute {
                 try {
                     val versions = signedRequest("GET", "/api/device/spi-tech/monitoring/versions", null, deviceId)
@@ -953,8 +958,13 @@ class MainActivity : Activity() {
                     val trend = report.optJSONArray("dailyTrend") ?: JSONArray()
                     val trendLines = (0 until trend.length()).mapNotNull { index ->
                         val item = trend.optJSONObject(index) ?: return@mapNotNull null
-                        item.optString("day") + " · " + item.optInt("received") + " in · " +
-                            item.optInt("sent") + " out · " + item.optInt("errors") + " errors"
+                        getString(
+                            R.string.abbie_monitoring_trend_line,
+                            item.optString("day"),
+                            item.optInt("received"),
+                            item.optInt("sent"),
+                            item.optInt("errors")
+                        )
                     }
                     val eventArray = eventsResponse.optJSONArray("events") ?: JSONArray()
                     val eventLines = (0 until eventArray.length()).mapNotNull { index ->
@@ -963,32 +973,42 @@ class MainActivity : Activity() {
                         val scope = item.optString("scope")
                         val outcome = item.optString("outcome")
                         val time = item.optString("createdAt").replace('T', ' ').take(19)
-                        "$time · $type · $scope · $outcome"
+                        getString(R.string.abbie_monitoring_event_line, time, type, scope, outcome)
                     }
-                    val summaryText = "Messages received: " + totals.optInt("received") +
-                        "\nMessages processed: " + totals.optInt("processed") +
-                        "\nMessages sent: " + totals.optInt("sent") +
-                        "\nErrors: " + totals.optInt("errors") +
-                        "\nGroup messages: " + totals.optInt("groupMessages") +
-                        "\nPrivate messages: " + totals.optInt("privateMessages") +
-                        "\nAverage processing: " + totals.optInt("averageProcessingMs") + " ms" +
-                        "\nConnection changes: " + totals.optInt("connectionChanges")
-                    val reportText = "Period: " + report.optString("period") +
-                        "\nReceived: " + reportTotals.optInt("received") +
-                        "\nProcessed: " + reportTotals.optInt("processed") +
-                        "\nSent: " + reportTotals.optInt("sent") +
-                        "\nErrors: " + reportTotals.optInt("errors") +
-                        "\n\nDaily trend (Kampala time):\n" +
-                        (if (trendLines.isEmpty()) "No recorded activity in this period." else trendLines.joinToString("\n"))
-                    val eventText = if (eventLines.isEmpty()) "No activity records have been recorded yet."
-                        else eventLines.joinToString("\n")
-                    val versionText = "Abbie Android: $appVersion (versionCode $appVersionCode)" +
-                        "\nSpi_tech bot: " + bot.optString("version", "unknown") +
-                        "\nBackend build: " + bot.optString("build", "unknown") +
-                        "\nMonitoring API: " + versions.optString("monitoringApiVersion", "unknown") +
-                        " · schema " + versions.optInt("schemaVersion", 0)
+                    val summaryText = getString(
+                        R.string.abbie_monitoring_summary,
+                        totals.optInt("received"),
+                        totals.optInt("processed"),
+                        totals.optInt("sent"),
+                        totals.optInt("errors"),
+                        totals.optInt("groupMessages"),
+                        totals.optInt("privateMessages"),
+                        totals.optInt("averageProcessingMs"),
+                        totals.optInt("connectionChanges")
+                    )
+                    val reportText = getString(
+                        R.string.abbie_monitoring_report,
+                        report.optString("period"),
+                        reportTotals.optInt("received"),
+                        reportTotals.optInt("processed"),
+                        reportTotals.optInt("sent"),
+                        reportTotals.optInt("errors"),
+                        if (trendLines.isEmpty()) getString(R.string.abbie_monitoring_no_trend) else trendLines.joinToString("\\n")
+                    )
+                    val eventText = if (eventLines.isEmpty()) getString(R.string.abbie_monitoring_no_events)
+                        else eventLines.joinToString("\\n")
+                    val versionText = getString(
+                        R.string.abbie_monitoring_versions,
+                        appVersion,
+                        appVersionCode,
+                        bot.optString("version", "unknown"),
+                        bot.optString("build", "unknown"),
+                        versions.optString("monitoringApiVersion", "unknown"),
+                        versions.optInt("schemaVersion", 0)
+                    )
                     mainHandler.post {
-                        monitoringStatus.text = "Monitoring records updated · " + java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date())
+                        val updatedAt = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date())
+                        monitoringStatus.text = getString(R.string.abbie_monitoring_updated, updatedAt)
                         monitoringVersions.text = versionText
                         monitoringSummary.text = summaryText
                         monitoringReport.text = reportText
@@ -996,8 +1016,11 @@ class MainActivity : Activity() {
                     }
                 } catch (error: Exception) {
                     mainHandler.post {
-                        monitoringStatus.text = "Monitoring sync failed: " + (error.message ?: "service unavailable")
-                        monitoringEvents.text = "The previous report remains unavailable until a secure connection is restored."
+                        monitoringStatus.text = getString(
+                            R.string.abbie_monitoring_sync_failed,
+                            error.message ?: getString(R.string.abbie_monitoring_service_unavailable)
+                        )
+                        monitoringEvents.text = getString(R.string.abbie_monitoring_previous_unavailable)
                     }
                 }
             }
@@ -1021,7 +1044,7 @@ class MainActivity : Activity() {
         monitoringCard.addView(monitoringEvents)
         heading(monitoringCard, "Version identification")
         monitoringCard.addView(monitoringVersions)
-        monitoringCard.addView(monitoringText("Records contain event type, group/private scope, outcome, component, duration and timestamp only. Records are retained for up to 90 days. The API also supports custom report ranges up to 90 days."))
+        monitoringCard.addView(monitoringText(getString(R.string.abbie_monitoring_privacy_retention)))
         refreshSpiTechMonitoring("day")
 
         val activity = pages["activity"]!!
