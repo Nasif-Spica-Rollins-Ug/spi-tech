@@ -68,3 +68,9 @@ Android 10 scoped storage prevents unrestricted filesystem access. Abbie does no
 ### Device notification reliability
 
 Battery, power, network, flashlight, unlock, and Bluetooth reactions are registered with the notification-listener service lifecycle, not its transient notification-access binder connection. The listener disconnect callback therefore does not tear down device monitoring; resources are released when the service is destroyed. Hourly greetings select a varied option for each time-of-day period and avoid repeating the previous option across restarts.
+
+### Live phone companion (0.8.7)
+
+Abbie now runs a dedicated foreground service for phone awareness. It is started when the app opens and restored after device boot, independently of notification-listener access. The service reacts to battery/charging milestones, battery health and temperature, validated internet and Wi-Fi transitions, flashlight changes (when Camera permission is granted), screen unlock after a break, and Bluetooth state/device connections. Reactions use varied spoken alternatives and category-specific sound cues, with cooldowns to prevent rapid repeats. A persistent low-importance Android service notification is shown while the companion is active; Android system policy, granted permissions, audio routing, and OEM battery management still apply.
+
+The notification-listener service remains separate and is used only for app notification announcements. Device-event monitoring is not tied to its binder connection.
