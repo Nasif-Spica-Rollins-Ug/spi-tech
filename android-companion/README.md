@@ -6,7 +6,7 @@ A native Android companion for the existing Spi_tech / Abbie system. Initial tar
 - Abbie 0.8.6 Home redesign: the existing portrait now has state-aware breathing and head drift, with a face-detected eyelid blink overlay when eye landmarks can be located. The holographic scene, Earth and heart projections, Aura Controls, and tap-to-talk action remain in place.
 - Speaking visualizer: the waveform receives live microphone RMS and PCM audio chunks from Android TextToSpeech; the aura reacts to the same amplitude signal.
 - Settings controls use a consistent muted-teal enabled state instead of the old blue default appearance.
-- Optional per-app mobile-data alerts: with App usage access and notification-listener access enabled, Abbie checks six-hour mobile usage summaries every 15 minutes and announces an app after at least 75 MB in Android's non-foreground/other usage state. Each app has a six-hour alert cooldown.
+- App data and battery settings shortcuts: Abbie opens Android's own mobile-data and battery-usage screens instead of requesting the protected `PACKAGE_USAGE_STATS` permission, which release lint flags as system-only for this non-system app.
 - Per-app battery-drain alerts are not fabricated: Android 10 does not expose reliable per-app battery consumption to ordinary apps through its public SDK. Abbie provides a shortcut to Android's own battery-usage screen instead.
 - Native Kotlin Android application, minimum Android 10.
 - Permission status screen and user-initiated permission requests for location, contacts, camera and microphone.
@@ -56,10 +56,10 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Provide immediate pause, unpair and revoke controls.
 - Never enable hidden recording or covert monitoring.
 
-## App usage monitoring
-- Enable **High mobile-data usage alerts** in Abbie Settings, then grant Abbie **App usage access** in Android Settings.
-- The periodic per-app scan runs while Abbie's notification-listener service is connected. It uses mobile-data UID summaries; Android may report some traffic only as default/non-foreground state, so the alert wording does not claim every byte was definitely background traffic.
-- Per-app battery consumption is not available through the ordinary public Android 10 SDK. Use the **Open Android battery usage** shortcut for the system's own attribution.
+## App data and battery usage
+- Abbie provides shortcuts to Android's system mobile-data and battery-usage screens.
+- Automated per-app alerts are not included: the Android usage-statistics permission required for cross-app attribution is flagged as a protected system permission by release lint. The project does not suppress that finding or request the permission.
+- Per-app battery consumption is also not available through the ordinary public Android 10 SDK; use Android's own system attribution.
 - Portrait eye detection and the speaking visualizer must still be visually checked on the Sharp A001SH; a successful build alone does not prove their on-device appearance.
 
 ## Android platform constraints
