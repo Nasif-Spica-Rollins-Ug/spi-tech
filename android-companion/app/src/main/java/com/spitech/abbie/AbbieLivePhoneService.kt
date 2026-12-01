@@ -88,8 +88,8 @@ class AbbieLivePhoneService : Service() {
 
             if (first) {
                 prefs.edit()
-                    .putInt(KEY_DRAIN_INDEX, AbbieBatteryMilestones.initialDrainIndex(percent, true))
-                    .putInt(KEY_CHARGE_INDEX, AbbieBatteryMilestones.initialChargeIndex(percent, true))
+                    .putInt(KEY_DRAIN_INDEX, AbbieBatteryMilestones.initialDrainIndex(percent))
+                    .putInt(KEY_CHARGE_INDEX, AbbieBatteryMilestones.initialChargeIndex(percent))
                     .apply()
             } else if (previousPlugged != plugged) {
                 if (plugged) {
