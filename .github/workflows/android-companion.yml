@@ -1,7 +1,7 @@
 name: Android companion
 on:
   pull_request:
-    branches: [main, fix/abbie-alive-device-notifications]
+    branches: [main, fix/abbie-alive-device-notifications, feat/abbie-heart-tech-visual-090]
     paths:
       - "android-companion/**"
       - ".github/workflows/android-companion.yml"
@@ -80,7 +80,7 @@ jobs:
           test -x "$APKSIGNER"
           test -x "$AAPT"
           "$APKSIGNER" verify --verbose android-companion/app/build/outputs/apk/release/app-release.apk
-          "$AAPT" dump badging android-companion/app/build/outputs/apk/release/app-release.apk | grep -E "package: name='com.spitech.abbie' versionCode='16' versionName='0.8.8'"
+          "$AAPT" dump badging android-companion/app/build/outputs/apk/release/app-release.apk | grep -E "package: name='com.spitech.abbie' versionCode='17' versionName='0.9.0'"
       - name: Verify update signing identity matches installed Abbie release
         run: |
           set -euo pipefail
@@ -120,7 +120,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Prepare update manifest and checksum
-        if: github.ref == 'refs/tags/abbie-v0.8.8'
+        if: github.ref == 'refs/tags/abbie-v0.9.0''
         working-directory: android-companion
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -128,10 +128,10 @@ jobs:
           printf '%s  %s\n' "$SHA256" "abbie-release.apk" > app/build/outputs/apk/release/abbie-release.apk.sha256
           cat > app/build/outputs/apk/release/abbie-update.json <<EOF
           {
-            "version": "0.8.8",
-            "versionCode": 16,
-            "notes": "Hybrid Futuristic Luxury interface refresh with consistent glass surfaces, neon rose, violet and cyan accents, and refined navigation and controls; includes the live phone companion.",
-            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.8.8/abbie-release.apk",
+            "version": "0.9.0",
+            "versionCode": 17,
+            "notes": "Abbie Heart-Tech visual identity with bright blush, lilac and cyan surfaces, luminous heart motifs and futuristic controls; includes the live phone companion.",
+            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.9.0/abbie-release.apk",
             "sha256": "$SHA256"
           }
           EOF
@@ -141,8 +141,8 @@ jobs:
         if: github.ref == 'refs/tags/abbie-v0.8.8'
         uses: softprops/action-gh-release@v2
         with:
-          name: Abbie 0.8.8
-          tag_name: abbie-v0.8.8
+          name: Abbie 0.9.0
+          tag_name: abbie-v0.9.0
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
