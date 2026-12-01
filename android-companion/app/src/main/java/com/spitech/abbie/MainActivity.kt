@@ -2694,7 +2694,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 engine.setAudioAttributes(attrs)
                 val focusManager = manager
                 val focus = request
-                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
                     private fun release() {
                         try { focus?.let { focusManager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
                         restorePriorityMode()
