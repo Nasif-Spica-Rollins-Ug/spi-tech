@@ -34,8 +34,7 @@
     <string name="abbie_ui_a5682881" formatted="false">Open Android Settings and enable Display over other apps for Abbie.</string>
     <string name="abbie_ui_6e2f6e44" formatted="false">Permission is off. Enable Display over other apps first.</string>
     <string name="abbie_ui_10f49984" formatted="false">Check for an update first.</string>
-    <string name="abbie_ui_c3c85f72" formatted="false">Pair this phone with Spi_tech first so the update check can be authenticated.</string>
-    <string name="abbie_ui_dd96c994" formatted="false">Checking the authenticated Spi_tech update manifest…</string>
+    <string name="abbie_update_checking_official_feed">Checking the official Spi_tech release feed…</string>
     <string name="abbie_ui_64a2c62f" formatted="false">connection unavailable</string>
     <string name="abbie_ui_4a35b7be" formatted="false">●</string>
     <string name="abbie_ui_4e35be0a" formatted="false">○</string>
