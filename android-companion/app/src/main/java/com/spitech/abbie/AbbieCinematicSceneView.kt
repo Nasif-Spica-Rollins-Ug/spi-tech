@@ -13,8 +13,9 @@ import android.view.View
 import android.widget.FrameLayout
 
 /**
- * Static, purposeful Home hero. Decorative motion and simulated status panels
- * are intentionally omitted; the whole scene is an accessible voice-action target.
+ * Heart-Tech Home hero: a bright holographic scene with Abbie, luminous
+ * heart projections and a colourful energy field. The whole scene remains
+ * one accessible voice-action target.
  */
 internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) {
     private val scene = SceneCanvas(context)
@@ -33,7 +34,7 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
         scene.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         isClickable = true
         isFocusable = true
-        contentDescription = "Abbie home scene. Tap to start voice input."
+        contentDescription = "Abbie heart-tech home scene. Tap to start voice input."
     }
 
     fun setAuraEnabled(effect: String, value: Boolean) {
@@ -55,6 +56,7 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
             canvas.scale(sx, sy)
             drawBackground(canvas)
             if (enabled["rings"] == true) drawRings(canvas)
+            drawHeartConstellation(canvas)
             drawFigure(canvas)
             if (enabled["left-hand"] == true) drawEarth(canvas, 65f, 294f)
             if (enabled["right-hand"] == true) drawHeart(canvas, 296f, 292f, 1f)
@@ -66,29 +68,64 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
         private fun drawBackground(canvas: Canvas) {
             paint.shader = LinearGradient(
                 0f, 0f, 360f, 520f,
-                intArrayOf(0xFF100A1C.toInt(), 0xFF17112D.toInt(), 0xFF080B19.toInt()),
+                intArrayOf(0xFFFFE1F2.toInt(), 0xFFE9DFFF.toInt(), 0xFFDDF8FF.toInt()),
                 null, Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, 360f, 520f, paint)
             paint.shader = RadialGradient(
-                180f, 275f, 245f,
-                intArrayOf(0x44C05BCE, 0x223D6FC8, 0x00050A18),
+                180f, 265f, 255f,
+                intArrayOf(0x88FF71C2.toInt(), 0x558D69F5, 0x0025CFF5),
                 null, Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, 360f, 520f, paint)
             paint.shader = null
-            paint.color = 0x2248C8FF
+            paint.color = 0x6687E8FF
             canvas.drawRect(0f, 478f, 360f, 520f, paint)
             paint.color = Color.WHITE
+        }
+
+        private fun drawHeartConstellation(canvas: Canvas) {
+            val hearts = listOf(
+                Triple(52f, 112f, .30f),
+                Triple(304f, 112f, .27f),
+                Triple(45f, 395f, .20f),
+                Triple(316f, 402f, .22f)
+            )
+            hearts.forEachIndexed { index, item ->
+                val (x, y, scale) = item
+                val path = Path().apply {
+                    moveTo(x, y + 13f * scale)
+                    cubicTo(x - 24f * scale, y - 2f * scale, x - 15f * scale, y - 20f * scale, x, y - 10f * scale)
+                    cubicTo(x + 15f * scale, y - 20f * scale, x + 24f * scale, y - 2f * scale, x, y + 13f * scale)
+                    close()
+                }
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2f
+                paint.color = if (index % 2 == 0) 0xFFFF54AC.toInt() else 0xFF16AFCF.toInt()
+                paint.setShadowLayer(9f, 0f, 0f, paint.color)
+                canvas.drawPath(path, paint)
+                paint.clearShadowLayer()
+            }
+            paint.style = Paint.Style.FILL
+            listOf(
+                Triple(91f, 155f, 3.2f), Triple(274f, 166f, 2.6f),
+                Triple(39f, 235f, 2.2f), Triple(325f, 238f, 3f),
+                Triple(91f, 430f, 2.5f), Triple(273f, 438f, 2.2f)
+            ).forEachIndexed { index, point ->
+                paint.color = if (index % 2 == 0) 0xFFFF62B7.toInt() else 0xFF16BFEA.toInt()
+                paint.setShadowLayer(8f, 0f, 0f, paint.color)
+                canvas.drawCircle(point.first, point.second, point.third, paint)
+                paint.clearShadowLayer()
+            }
         }
 
         private fun drawRings(canvas: Canvas) {
             val cx = 180f
             val cy = 282f
             val specs = listOf(
-                Triple(151f, 205f, 0xAA28DFFF.toInt()),
-                Triple(137f, 181f, 0xAA8A62FF.toInt()),
-                Triple(165f, 148f, 0x99F04DCB.toInt())
+                Triple(151f, 205f, 0xFF16BFEA.toInt()),
+                Triple(137f, 181f, 0xFF8955F5.toInt()),
+                Triple(165f, 148f, 0xFFFF4FA9.toInt())
             )
             paint.style = Paint.Style.STROKE
             specs.forEachIndexed { index, spec ->
@@ -123,12 +160,12 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
             }
             paint.shader = LinearGradient(
                 0f, 265f, 0f, 344f,
-                intArrayOf(0xFF50305F.toInt(), 0xFF17172E.toInt(), 0xFF080D1C.toInt()),
+                intArrayOf(0xFF75408F.toInt(), 0xFF34224F.toInt(), 0xFF17152F.toInt()),
                 null, Shader.TileMode.CLAMP
             )
             canvas.drawPath(arms, paint)
             paint.shader = null
-            paint.color = 0xFF241A39.toInt()
+            paint.color = 0xFF302044.toInt()
             val torso = Path().apply {
                 moveTo(145f, 276f)
                 cubicTo(155f, 264f, 205f, 264f, 215f, 276f)
@@ -139,18 +176,20 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
             canvas.drawPath(torso, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 1.5f
-            paint.color = 0x997F6DCA.toInt()
+            paint.color = 0xFFFFA8D9.toInt()
             canvas.drawPath(arms, paint)
             paint.style = Paint.Style.FILL
-            paint.color = 0xFFB78BFF.toInt()
-            canvas.drawCircle(180f, 365f, 3.5f, paint)
+            paint.color = 0xFFFF63B9.toInt()
+            paint.setShadowLayer(10f, 0f, 0f, paint.color)
+            canvas.drawCircle(180f, 365f, 4f, paint)
+            paint.clearShadowLayer()
             paint.color = Color.WHITE
         }
 
         private fun drawEarth(canvas: Canvas, x: Float, y: Float) {
             paint.shader = RadialGradient(
                 x - 8f, y - 10f, 42f,
-                intArrayOf(0xFFE8FFFF.toInt(), 0xFF27CFFF.toInt(), 0xFF0751B6.toInt(), 0x002060FF),
+                intArrayOf(0xFFFFFFFF.toInt(), 0xFF38DFFF.toInt(), 0xFF2466E8.toInt(), 0x002060FF),
                 null, Shader.TileMode.CLAMP
             )
             paint.setShadowLayer(14f, 0f, 0f, 0xFF00CFFF.toInt())
@@ -159,7 +198,7 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
             paint.clearShadowLayer()
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 1f
-            paint.color = 0xCCB9FFFF.toInt()
+            paint.color = 0xCCFFFFFF.toInt()
             canvas.drawOval(RectF(x - 10f, y - 25f, x + 10f, y + 25f), paint)
             canvas.drawOval(RectF(x - 25f, y - 11f, x + 25f, y + 11f), paint)
             paint.style = Paint.Style.FILL
@@ -187,7 +226,7 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
             paint.style = Paint.Style.FILL
             paint.shader = LinearGradient(
                 x - 24f * scale, y - 28f * scale, x + 24f * scale, y + 22f * scale,
-                intArrayOf(0x88FF8DD5.toInt(), 0x668F6BFF, 0x2238DDFB),
+                intArrayOf(0xCCFF8DD5.toInt(), 0xAA8F6BFF.toInt(), 0x8838DDFB.toInt()),
                 null, Shader.TileMode.CLAMP
             )
             paint.setShadowLayer(18f * scale, 0f, 0f, 0xFFFF38CA.toInt())
@@ -196,29 +235,29 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
             paint.shader = null
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = if (scale > .5f) 2.8f else 1.9f
-            paint.color = 0xFFFF83D8.toInt()
+            paint.color = 0xFFFF4BAA.toInt()
             paint.setShadowLayer(16f * scale, 0f, 0f, 0xFFFF38CA.toInt())
             canvas.drawPath(path, paint)
             paint.clearShadowLayer()
-            paint.color = 0xFFBFA0FF.toInt()
+            paint.color = 0xFF8752F4.toInt()
             canvas.drawPath(path, paint)
             paint.style = Paint.Style.FILL
         }
 
         private fun drawCallToAction(canvas: Canvas) {
-            paint.color = 0xDD090F22.toInt()
+            paint.color = 0xEEFFFFFF.toInt()
             bounds.set(82f, 466f, 278f, 507f)
             canvas.drawRoundRect(bounds, 18f, 18f, paint)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.2f
-            paint.color = 0xFF58DDFB.toInt()
+            paint.strokeWidth = 1.5f
+            paint.color = 0xFFFF329E.toInt()
             canvas.drawRoundRect(bounds, 18f, 18f, paint)
             paint.style = Paint.Style.FILL
             paint.textAlign = Paint.Align.CENTER
             paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
             paint.textSize = 11f
-            paint.color = Color.WHITE
-            canvas.drawText("ABBIE  ·  TAP TO TALK", 180f, 491f, paint)
+            paint.color = 0xFF42164F.toInt()
+            canvas.drawText("♥  ABBIE  ·  TAP TO TALK  ♥", 180f, 491f, paint)
         }
     }
 }
