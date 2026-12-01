@@ -1168,18 +1168,11 @@ class MainActivity : Activity() {
         }
 
         val appUsageCard = card(settings)
-        heading(appUsageCard, "App data & battery usage", "Meaningful alerts only; no routine packet-by-packet announcements.")
-        note(appUsageCard, "Mobile-data alerts use Android's per-app network statistics and require App usage access plus Abbie's notification access. Abbie checks periodically and only announces an app after at least 75 MB of non-foreground/other mobile-data use within six hours. Android 10 does not provide ordinary apps with reliable per-app battery-drain readings, so Abbie will open Android's own battery-usage screen instead of guessing.")
-        settingSwitch(appUsageCard, "High mobile-data usage alerts", "Announce unusually high per-app mobile-data use outside the foreground state.", getPreferences(MODE_PRIVATE).getBoolean(AbbieAppUsageMonitor.PREFERENCE_ENABLED, false)) { enabled ->
-            getPreferences(MODE_PRIVATE).edit().putBoolean(AbbieAppUsageMonitor.PREFERENCE_ENABLED, enabled).apply()
-            if (enabled && !AbbieAppUsageMonitor.hasUsageAccess(this)) {
-                try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                catch (_: Exception) { }
-            }
-        }
-        sectionButton(appUsageCard, "Grant App usage access") {
-            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-            catch (_: Exception) { speak("Android could not open App usage access settings.") }
+        heading(appUsageCard, "App data & battery usage", "Use Android's own per-app usage attribution.")
+        note(appUsageCard, "Abbie does not request the protected PACKAGE_USAGE_STATS permission. Release lint identifies it as a system-only permission, and I will not suppress that finding. Android's system screens provide the authoritative per-app mobile-data and battery-usage views.")
+        sectionButton(appUsageCard, "Open Android mobile data usage") {
+            try { startActivity(Intent("android.settings.DATA_USAGE_SETTINGS")) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
         sectionButton(appUsageCard, "Open Android battery usage") {
             try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
@@ -2373,42 +2366,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     private var batteryHot = false
     private var fullChargeStartedAt = 0L
     private val fullChargeHandler = Handler(Looper.getMainLooper())
-    private val appUsageHandler = Handler(Looper.getMainLooper())
-    @Volatile private var appUsageScanInProgress = false
-    private val appUsageCheck = object : Runnable {
-        override fun run() {
-            val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
-            if (preferences.getBoolean(AbbieAppUsageMonitor.PREFERENCE_ENABLED, false) &&
-                AbbieAppUsageMonitor.hasUsageAccess(this@AbbieNotificationListener) &&
-                !appUsageScanInProgress) {
-                appUsageScanInProgress = true
-                speechExecutor.execute {
-                    try {
-                        val now = System.currentTimeMillis()
-                        AbbieAppUsageMonitor.findHighNonForegroundMobileUsage(this@AbbieNotificationListener, now)
-                            .forEach { alert ->
-                                val key = "app_mobile_data_alert_${alert.uid}"
-                                val last = preferences.getLong(key, 0L)
-                                if (AbbieAppUsageMonitor.shouldAnnounce(last, now)) {
-                                    preferences.edit().putLong(key, now).apply()
-                                    announce(
-                                        "${alert.appName} has used ${AbbieAppUsageMonitor.formatBytes(alert.bytes)} of mobile data in the last six hours outside the foreground usage state. You may want to review its background data access.",
-                                        "app_data"
-                                    )
-                                }
-                            }
-                    } catch (_: SecurityException) {
-                        // Access can be revoked while the query is running; the next cycle will re-check it.
-                    } catch (_: Exception) {
-                        // OEMs may not provide complete per-app network history.
-                    } finally {
-                        appUsageScanInProgress = false
-                    }
-                }
-            }
-            appUsageHandler.postDelayed(this, APP_USAGE_CHECK_INTERVAL_MS)
-        }
-    }
     private val fullChargeReminder = object : Runnable {
         override fun run() {
             val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
@@ -2639,8 +2596,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         } catch (_: Exception) { }
         startNetworkMonitoring()
         registerTorchReactions()
-        appUsageHandler.removeCallbacks(appUsageCheck)
-        appUsageHandler.postDelayed(appUsageCheck, APP_USAGE_INITIAL_DELAY_MS)
         if (!deviceEventsRegistered) {
             val events = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -2909,7 +2864,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     }
 
     override fun onListenerDisconnected() {
-        appUsageHandler.removeCallbacks(appUsageCheck)
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
         if (deviceEventsRegistered) {
             try { unregisterReceiver(deviceEventReceiver) } catch (_: Exception) { }
@@ -2924,7 +2878,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     }
 
     override fun onDestroy() {
-        appUsageHandler.removeCallbacksAndMessages(null)
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
         if (deviceEventsRegistered) {
             try { unregisterReceiver(deviceEventReceiver) } catch (_: Exception) { }
@@ -2939,10 +2892,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         super.onDestroy()
     }
 
-    companion object {
-        private const val APP_USAGE_INITIAL_DELAY_MS = 2 * 60 * 1000L
-        private const val APP_USAGE_CHECK_INTERVAL_MS = 15 * 60 * 1000L
-    }
 }
 
 class ArcGaugeView(
