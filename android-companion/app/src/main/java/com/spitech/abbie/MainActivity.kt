@@ -1176,8 +1176,8 @@ class MainActivity : Activity() {
         }
 
         val themeCard = card(settings)
-        heading(themeCard, "Appearance & personalisation", "Choose Abbie’s visual identity and interface accents.")
-        listOf("hybrid" to "Hybrid Futuristic Luxury · neon rose · violet · cyan", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
+        heading(themeCard, "Appearance & personalisation", "Choose Abbie’s Heart-Tech identity and interface colours.")
+        listOf("hybrid" to "Heart-Tech · bright rose · violet · cyan", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
             val selected = selectedTheme == choice.first
             val themeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
