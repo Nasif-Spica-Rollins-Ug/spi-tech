@@ -913,6 +913,117 @@ class MainActivity : Activity() {
         sectionButton(serverDashboard, "Refresh server dashboard") { refreshServerDashboard() }
         refreshServerDashboard()
 
+        val monitoringCard = card(connection)
+        heading(monitoringCard, "Spi_tech Monitoring Centre", "Operational records and reports only. WhatsApp message contents, participant identities and chat identifiers are never displayed or stored here.")
+        fun monitoringText(value: String): TextView = TextView(this).apply {
+            text = value
+            textSize = 12f
+            setTextColor(uiColor("muted"))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(0, dp(5), 0, dp(10))
+        }
+        val monitoringStatus = monitoringText("Pair this phone to load authenticated monitoring records.")
+        val monitoringVersions = monitoringText("Version information will appear here.")
+        val monitoringSummary = monitoringText("No monitoring summary loaded yet.")
+        val monitoringReport = monitoringText("Choose a reporting period to view daily, weekly or monthly analysis.")
+        val monitoringEvents = monitoringText("Recent activity records will appear here.")
+        var selectedMonitoringPeriod = "day"
+        fun refreshSpiTechMonitoring(period: String) {
+            selectedMonitoringPeriod = period
+            val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
+            if (deviceId.isNullOrBlank()) {
+                monitoringStatus.text = "Monitoring requires this phone to be securely paired with Spi_tech."
+                monitoringVersions.text = "Abbie app: " + packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+                monitoringSummary.text = "No monitoring data available until pairing is complete."
+                return
+            }
+            monitoringStatus.text = "Synchronising secure monitoring records…"
+            worker.execute {
+                try {
+                    val versions = signedRequest("GET", "/api/device/spi-tech/monitoring/versions", null, deviceId)
+                    val summary = signedRequest("GET", "/api/device/spi-tech/monitoring/summary?period=$period", null, deviceId)
+                    val report = signedRequest("GET", "/api/device/spi-tech/monitoring/reports?period=$period", null, deviceId)
+                    val eventsResponse = signedRequest("GET", "/api/device/spi-tech/monitoring/events?limit=20", null, deviceId)
+                    val installed = packageManager.getPackageInfo(packageName, 0)
+                    val appVersion = installed.versionName.orEmpty()
+                    val appVersionCode = AbbieUpdateManager.versionCode(installed)
+                    val bot = versions.optJSONObject("spiTech") ?: JSONObject()
+                    val totals = summary.optJSONObject("totals") ?: JSONObject()
+                    val reportTotals = report.optJSONObject("totals") ?: JSONObject()
+                    val trend = report.optJSONArray("dailyTrend") ?: JSONArray()
+                    val trendLines = (0 until trend.length()).mapNotNull { index ->
+                        val item = trend.optJSONObject(index) ?: return@mapNotNull null
+                        item.optString("day") + " · " + item.optInt("received") + " in · " +
+                            item.optInt("sent") + " out · " + item.optInt("errors") + " errors"
+                    }
+                    val eventArray = eventsResponse.optJSONArray("events") ?: JSONArray()
+                    val eventLines = (0 until eventArray.length()).mapNotNull { index ->
+                        val item = eventArray.optJSONObject(index) ?: return@mapNotNull null
+                        val type = item.optString("eventType").replace('_', ' ')
+                        val scope = item.optString("scope")
+                        val outcome = item.optString("outcome")
+                        val time = item.optString("createdAt").replace('T', ' ').take(19)
+                        "$time · $type · $scope · $outcome"
+                    }
+                    val summaryText = "Messages received: " + totals.optInt("received") +
+                        "\nMessages processed: " + totals.optInt("processed") +
+                        "\nMessages sent: " + totals.optInt("sent") +
+                        "\nErrors: " + totals.optInt("errors") +
+                        "\nGroup messages: " + totals.optInt("groupMessages") +
+                        "\nPrivate messages: " + totals.optInt("privateMessages") +
+                        "\nAverage processing: " + totals.optInt("averageProcessingMs") + " ms" +
+                        "\nConnection changes: " + totals.optInt("connectionChanges")
+                    val reportText = "Period: " + report.optString("period") +
+                        "\nReceived: " + reportTotals.optInt("received") +
+                        "\nProcessed: " + reportTotals.optInt("processed") +
+                        "\nSent: " + reportTotals.optInt("sent") +
+                        "\nErrors: " + reportTotals.optInt("errors") +
+                        "\n\nDaily trend (Kampala time):\n" +
+                        (if (trendLines.isEmpty()) "No recorded activity in this period." else trendLines.joinToString("\n"))
+                    val eventText = if (eventLines.isEmpty()) "No activity records have been recorded yet."
+                        else eventLines.joinToString("\n")
+                    val versionText = "Abbie Android: $appVersion (versionCode $appVersionCode)" +
+                        "\nSpi_tech bot: " + bot.optString("version", "unknown") +
+                        "\nBackend build: " + bot.optString("build", "unknown") +
+                        "\nMonitoring API: " + versions.optString("monitoringApiVersion", "unknown") +
+                        " · schema " + versions.optInt("schemaVersion", 0)
+                    mainHandler.post {
+                        monitoringStatus.text = "Monitoring records updated · " + java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date())
+                        monitoringVersions.text = versionText
+                        monitoringSummary.text = summaryText
+                        monitoringReport.text = reportText
+                        monitoringEvents.text = eventText
+                    }
+                } catch (error: Exception) {
+                    mainHandler.post {
+                        monitoringStatus.text = "Monitoring sync failed: " + (error.message ?: "service unavailable")
+                        monitoringEvents.text = "The previous report remains unavailable until a secure connection is restored."
+                    }
+                }
+            }
+        }
+        monitoringCard.addView(monitoringStatus)
+        val monitoringPeriods = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+        }
+        listOf("day" to "Daily", "week" to "Weekly", "month" to "Monthly").forEach { (period, label) ->
+            monitoringPeriods.addView(actionButton(label) { refreshSpiTechMonitoring(period) },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(8), dp(3), dp(8)) })
+        }
+        monitoringCard.addView(monitoringPeriods)
+        sectionButton(monitoringCard, "Refresh monitoring records") { refreshSpiTechMonitoring(selectedMonitoringPeriod) }
+        heading(monitoringCard, "Live operational totals")
+        monitoringCard.addView(monitoringSummary)
+        heading(monitoringCard, "Report and trend analysis")
+        monitoringCard.addView(monitoringReport)
+        heading(monitoringCard, "Recent event history")
+        monitoringCard.addView(monitoringEvents)
+        heading(monitoringCard, "Version identification")
+        monitoringCard.addView(monitoringVersions)
+        monitoringCard.addView(monitoringText("Records contain event type, group/private scope, outcome, component, duration and timestamp only. Records are retained for up to 90 days. The API also supports custom report ranges up to 90 days."))
+        refreshSpiTechMonitoring("day")
+
         val activity = pages["activity"]!!
         heading(card(activity), "Activity & permissions", "A transparent view of Abbie's current access.")
         val activityStatus = card(activity)
