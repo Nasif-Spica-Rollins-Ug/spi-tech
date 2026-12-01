@@ -123,13 +123,13 @@ class AbbieLivePhoneService : Service() {
                 val index = prefs.getInt(KEY_DRAIN_INDEX, AbbieBatteryMilestones.initialDrainIndex(lastBatteryPercent))
                 val progress = AbbieBatteryMilestones.drainProgress(percent, index)
                 progress.reached.forEach { milestone ->
-                    if (milestone <= 5) announce("battery_critical", listOf(
+                    if (milestone <= 5) announce("battery_critical:$milestone", listOf(
                         "I'm down to $milestone percent. I'm getting worried; please connect my charger soon.",
                         "Only $milestone percent left. I really need some power now.",
                         "My energy is critically low at $milestone percent. Please help me recharge.",
                         "We're at $milestone percent. I don't want to go dark, so please find a charger."
                     ).map { it.replace("$milestone", milestone.toString()) })
-                    else announce("battery_drain", listOf(
+                    else announce("battery_drain:$milestone", listOf(
                         "My battery has reached $milestone percent. Let's plan a recharge before it gets too low.",
                         "I'm at $milestone percent now. Still going, but I could use a charge soon.",
                         "$milestone percent remaining. I'm keeping things running; let's watch my energy.",
@@ -143,7 +143,7 @@ class AbbieLivePhoneService : Service() {
                 val index = prefs.getInt(KEY_CHARGE_INDEX, AbbieBatteryMilestones.initialChargeIndex(lastBatteryPercent))
                 val progress = AbbieBatteryMilestones.chargeProgress(percent, index)
                 progress.reached.forEach { milestone ->
-                    announce("battery_charge", listOf(
+                    announce("battery_charge:$milestone", listOf(
                         "I'm up to $milestone percent. I can feel myself getting stronger.",
                         "$milestone percent charged! My energy is coming back nicely.",
                         "Charging progress: $milestone percent. We're getting there.",
@@ -374,7 +374,7 @@ class AbbieLivePhoneService : Service() {
         val prefs = preferences()
         if (!prefs.getBoolean("spoken_notifications_enabled", true) || choices.isEmpty()) return
         val now = System.currentTimeMillis()
-        val cooldownKey = category.substringBefore(':')
+        val cooldownKey = if (category.contains(":")) category else category.substringBefore(':')
         val previousAt = lastEventAt[cooldownKey] ?: 0L
         val cooldown = if (category == "battery_drain") 90_000L else 12_000L
         if (now - previousAt < cooldown) return
