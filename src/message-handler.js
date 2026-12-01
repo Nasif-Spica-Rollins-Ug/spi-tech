@@ -49,7 +49,7 @@ import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 import { getLiveNewsContext } from './world-news.js';
-import { confirmDevicePairing, createPhoneStatusCommand, getPhoneStatusCommandResult, queuePhoneActionCommand } from './device-gateway.js';
+import { confirmDevicePairing, createPhoneStatusCommand, getPhoneStatusCommandResult, queuePhoneActionCommand, recordSpiTechEvent } from './device-gateway.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 const publicPhoneControlWindows = new Map();
@@ -251,6 +251,34 @@ async function getGroupRoles(sock, groupId, sender) {
 export function clearIdleTimers() {}
 
 export async function handleMessage(sock, message) {
+  const remoteJid = message.key?.remoteJid;
+  const sender = message.key?.participant || message.key?.remoteJid;
+  if (!remoteJid || !sender || message.key?.fromMe) return handleMessageInternal(sock, message);
+  const scope = remoteJid.endsWith('@g.us') ? 'group' : 'private';
+  const startedAt = Date.now();
+  void recordSpiTechEvent({ eventType: 'message_received', scope, component: 'message_handler' });
+  try {
+    await handleMessageInternal(sock, message);
+    void recordSpiTechEvent({
+      eventType: 'message_processed',
+      scope,
+      outcome: 'completed',
+      component: 'message_handler',
+      durationMs: Date.now() - startedAt
+    });
+  } catch (error) {
+    void recordSpiTechEvent({
+      eventType: 'message_processing_failed',
+      scope,
+      outcome: 'failed',
+      component: 'message_handler',
+      durationMs: Date.now() - startedAt
+    });
+    throw error;
+  }
+}
+
+async function handleMessageInternal(sock, message) {
   const remoteJid = message.key?.remoteJid;
   const sender = message.key?.participant || message.key?.remoteJid;
 
