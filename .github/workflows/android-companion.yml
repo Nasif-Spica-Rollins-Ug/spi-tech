@@ -51,27 +51,14 @@ jobs:
             exit 1
           fi
           gradle test lintRelease assembleRelease
-      - name: Summarize Android lint findings
+      - name: Confirm Android lint report
         if: always()
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-
-          report = Path("android-companion/app/build/reports/lint-results-release.xml")
-          if not report.exists():
-              print("Android lint XML report was not produced.")
-              raise SystemExit(0)
-          root = ET.parse(report).getroot()
-          issues = root.findall(".//issue")
-          for issue in issues:
-              location = issue.find("location")
-              where = ""
-              if location is not None:
-                  where = f"{location.get('file', '')}:{location.get('line', '')}"
-              print(f"{issue.get('severity', 'Unknown')}: {issue.get('id', '')}: {issue.get('message', '')} [{where}]")
-          print(f"Android lint findings: {len(issues)}")
-          PY
+          if [ -f android-companion/app/build/reports/lint-results-release.html ]; then
+            echo "Android lint HTML report generated successfully."
+          else
+            echo "Android lint HTML report was not produced."
+          fi
       - name: Upload Android lint HTML report
         if: always()
         uses: actions/upload-artifact@v6
