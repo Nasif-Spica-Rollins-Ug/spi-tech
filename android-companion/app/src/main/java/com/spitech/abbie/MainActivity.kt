@@ -32,7 +32,6 @@ import android.speech.SpeechRecognizer
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -1962,7 +1961,7 @@ class MainActivity : Activity() {
             restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
             mainHandler.postDelayed({ try { restoreDnd?.invoke() } catch (_: Exception) { } }, 60_000L)
             engine.setAudioAttributes(AbbieAudio.attributes())
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
                 private fun idle() {
                     try { restoreDnd?.invoke() } catch (_: Exception) { }
                     mainHandler.post { homePortrait?.setMood("idle"); voiceAura?.setState("idle") }
