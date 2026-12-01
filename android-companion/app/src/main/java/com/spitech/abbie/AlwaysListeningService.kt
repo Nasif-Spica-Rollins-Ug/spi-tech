@@ -25,7 +25,6 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,7 +66,7 @@ class AlwaysListeningService : Service() {
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
                 speechOutput?.setAudioAttributes(AbbieAudio.attributes())
-                speechOutput?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                speechOutput?.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) { }
                     override fun onDone(utteranceId: String?) { resumeAfterSpeech() }
                     override fun onError(utteranceId: String?, errorCode: Int) { resumeAfterSpeech() }
