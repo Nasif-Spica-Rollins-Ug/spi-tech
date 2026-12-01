@@ -107,6 +107,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AbbieLivePhoneService.start(this)
         selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings"
             else getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
         val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "hybrid") ?: "hybrid"
@@ -143,6 +144,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        AbbieLivePhoneService.start(this) // Re-check optional camera permission after returning from Settings.
         if (::status.isInitialized) render()
         mainHandler.removeCallbacks(liveMetricsPoll)
         lastTrafficRx = TrafficStats.getTotalRxBytes()
@@ -184,7 +186,7 @@ class MainActivity : Activity() {
     private fun render() {
         fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
         val page = ScrollView(this).apply {
-            setBackgroundColor(uiColor("background"))
+            background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
@@ -234,13 +236,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
                 setPadding(dp(8), dp(13), dp(8), dp(13))
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(0xD91A2340.toInt(), 0xC90D1428.toInt())
-                ).apply {
-                    cornerRadius = dp(18).toFloat()
-                    setStroke(dp(1), uiColor("border"))
-                }
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
                 setOnClickListener { action() }
             }
             view.addView(AbbieIconView(this@MainActivity, label), LinearLayout.LayoutParams(dp(30), dp(30)).apply {
@@ -311,11 +307,12 @@ class MainActivity : Activity() {
                 isClickable = true
                 fun refreshState() {
                     text = if (enabled) getString(R.string.abbie_ui_88c2fffe) else getString(R.string.abbie_ui_122dd385)
-                    setTextColor(if (enabled) uiColor("accent") else uiColor("muted"))
+                    val activeTint = uiColor("accent")
+                    setTextColor(if (enabled) activeTint else uiColor("muted"))
                     background = GradientDrawable().apply {
-                        setColor(if (enabled) 0x33FF79C8 else uiColor("tile"))
+                        setColor(if (enabled) (activeTint and 0x33FFFFFF) else uiColor("tile"))
                         cornerRadius = dp(18).toFloat()
-                        setStroke(dp(1), if (enabled) uiColor("accent") else uiColor("border"))
+                        setStroke(dp(1), if (enabled) activeTint else uiColor("border"))
                     }
                     contentDescription = title + ", " + (if (enabled) "enabled" else "disabled") + ". Double tap to change."
                 }
@@ -1166,16 +1163,28 @@ class MainActivity : Activity() {
             setAlwaysListeningEnabled(it)
         }
 
+        val appUsageCard = card(settings)
+        heading(appUsageCard, "App data & battery usage", "Use Android's own per-app usage attribution.")
+        note(appUsageCard, "Abbie does not request the protected PACKAGE_USAGE_STATS permission. Release lint flags it as a protected permission for third-party apps, and I will not suppress that finding. Android's system screens provide the authoritative per-app mobile-data and battery-usage views.")
+        sectionButton(appUsageCard, "Open Android mobile data usage") {
+            try { startActivity(Intent("android.settings.DATA_USAGE_SETTINGS")) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        sectionButton(appUsageCard, "Open Android battery usage") {
+            try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+
         val themeCard = card(settings)
         heading(themeCard, "Appearance & personalisation", "Choose Abbie’s visual identity and interface accents.")
-        listOf("hybrid" to "Hybrid luxury · neon rose · violet · cyan", "futuristic" to "Electric cyan · violet", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
+        listOf("hybrid" to "Hybrid Futuristic Luxury · neon rose · violet · cyan", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
             val selected = selectedTheme == choice.first
             val themeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) uiColor("tile") else uiColor("surface"))
+                    setColor(if (selected) (uiColor("accent") and 0x22FFFFFF) else uiColor("surface"))
                     cornerRadius = dp(13).toFloat()
                     setStroke(dp(1), if (selected) uiColor("accent") else uiColor("border"))
                 }
@@ -1295,7 +1304,7 @@ class MainActivity : Activity() {
         val wideLayout = resources.configuration.screenWidthDp >= 600
         val shell = LinearLayout(this).apply {
             orientation = if (wideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            setBackgroundColor(uiColor("background"))
+            background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
         }
         fun isMoreDestination(): Boolean = selectedTab in setOf(
             "more", "network", "phone", "security", "activity", "battery", "voice"
@@ -1312,7 +1321,7 @@ class MainActivity : Activity() {
                 gravity = android.view.Gravity.CENTER
                 setPadding(if (rail) dp(12) else dp(3), dp(10), if (rail) dp(10) else dp(3), dp(10))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) 0x33FF79C8 else Color.TRANSPARENT)
+                    setColor(if (selected) (uiColor("accent") and 0x33FFFFFF) else Color.TRANSPARENT)
                     cornerRadius = dp(15).toFloat()
                     if (selected) setStroke(dp(1), uiColor("accent"))
                 }
@@ -1346,7 +1355,7 @@ class MainActivity : Activity() {
                 setPadding(dp(10), dp(18), dp(10), dp(18))
                 background = GradientDrawable().apply {
                     setColor(0xE90B1020.toInt())
-                    setStroke(dp(1), 0x664C5C7D)
+                    setStroke(dp(1), uiColor("border"))
                 }
             }
             rail.addView(TextView(this).apply {
@@ -1369,7 +1378,7 @@ class MainActivity : Activity() {
             shell.addView(rail, LinearLayout.LayoutParams(dp(178), -1))
             val mainColumn = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundColor(uiColor("background"))
+                background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
             }
             val topNav = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1570,6 +1579,7 @@ class MainActivity : Activity() {
         homePortrait?.setMood("listening")
         voiceAura?.setState("listening")
         voiceWaveform?.setListening(true)
+        voiceAura?.setAudioLevel(0f)
         resumeHandsFreeAfterVoice = getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)
         if (resumeHandsFreeAfterVoice) stopService(Intent(this, AlwaysListeningService::class.java))
         try {
@@ -1585,7 +1595,10 @@ class MainActivity : Activity() {
                         voiceStatus.text = getString(R.string.abbie_ui_35de267d)
                         voiceTranscript.text = getString(R.string.abbie_ui_c7b03301)
                     }
-                    override fun onRmsChanged(rmsdB: Float) { voiceWaveform?.setRmsLevel(rmsdB) }
+                    override fun onRmsChanged(rmsdB: Float) {
+                        voiceWaveform?.setRmsLevel(rmsdB)
+                        voiceAura?.setAudioLevel(((rmsdB + 2f) / 14f).coerceIn(0f, 1f))
+                    }
                     override fun onBufferReceived(buffer: ByteArray?) { }
                     override fun onEndOfSpeech() {
                         voiceStatus.text = getString(R.string.abbie_ui_4f685e48)
@@ -1649,6 +1662,7 @@ class MainActivity : Activity() {
 
     private fun finishVoiceCapture() {
         voiceWaveform?.setListening(false)
+        voiceAura?.setAudioLevel(0f)
         try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
         voiceRecognizer = null
         if (resumeHandsFreeAfterVoice) {
@@ -1952,29 +1966,102 @@ class MainActivity : Activity() {
         try {
             homePortrait?.setMood("speaking")
             voiceAura?.setState("speaking")
+            voiceWaveform?.setSpeaking(true)
+            voiceAura?.setAudioLevel(0f)
             AbbieAudio.applyMaximumSpeechStream(this)
             restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
             mainHandler.postDelayed({ try { restoreDnd?.invoke() } catch (_: Exception) { } }, 60_000L)
             engine.setAudioAttributes(AbbieAudio.attributes())
             engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
+                private var synthesisAudioFormat = android.media.AudioFormat.ENCODING_PCM_16BIT
+
                 private fun idle() {
                     try { restoreDnd?.invoke() } catch (_: Exception) { }
-                    mainHandler.post { homePortrait?.setMood("idle"); voiceAura?.setState("idle") }
+                    mainHandler.post {
+                        homePortrait?.setMood("idle")
+                        voiceAura?.setState("idle")
+                        voiceAura?.setAudioLevel(0f)
+                        voiceWaveform?.setSpeaking(false)
+                    }
                 }
-                override fun onStart(utteranceId: String?) { }
+
+                override fun onBeginSynthesis(
+                    utteranceId: String?,
+                    sampleRateInHz: Int,
+                    audioFormat: Int,
+                    channelCount: Int
+                ) {
+                    synthesisAudioFormat = audioFormat
+                }
+
+                override fun onAudioAvailable(utteranceId: String?, audio: ByteArray?) {
+                    if (audio == null || audio.isEmpty()) return
+                    val level = calculateTtsAudioLevel(audio, synthesisAudioFormat)
+                    mainHandler.post {
+                        voiceWaveform?.setTtsAudioLevel(level)
+                        voiceAura?.setAudioLevel(level)
+                    }
+                }
+
+                override fun onStart(utteranceId: String?) {
+                    mainHandler.post { voiceWaveform?.setSpeaking(true) }
+                }
                 override fun onDone(utteranceId: String?) { idle() }
-                
                 override fun onError(utteranceId: String?, errorCode: Int) { idle() }
-                
                 override fun onStop(utteranceId: String?, interrupted: Boolean) { idle() }
             })
             val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
-            if (result == TextToSpeech.ERROR) restoreDnd?.invoke()
+            if (result == TextToSpeech.ERROR) {
+                voiceWaveform?.setSpeaking(false)
+                voiceAura?.setAudioLevel(0f)
+                restoreDnd?.invoke()
+            }
         } catch (_: Exception) {
             try { restoreDnd?.invoke() } catch (_: Exception) { }
+            voiceWaveform?.setSpeaking(false)
+            voiceAura?.setAudioLevel(0f)
             homePortrait?.setMood("idle")
             voiceAura?.setState("idle")
         }
+    }
+
+    private fun calculateTtsAudioLevel(audio: ByteArray, encoding: Int): Float {
+        if (audio.isEmpty()) return 0f
+        var sumSquares = 0.0
+        var samples = 0
+        when (encoding) {
+            android.media.AudioFormat.ENCODING_PCM_16BIT -> {
+                var index = 0
+                while (index + 1 < audio.size) {
+                    val low = audio[index].toInt() and 0xFF
+                    val high = audio[index + 1].toInt()
+                    val sample = ((high shl 8) or low).toShort().toInt() / 32768.0
+                    sumSquares += sample * sample
+                    samples++
+                    index += 2
+                }
+            }
+            android.media.AudioFormat.ENCODING_PCM_8BIT -> {
+                audio.forEach { byte ->
+                    val sample = ((byte.toInt() and 0xFF) - 128) / 128.0
+                    sumSquares += sample * sample
+                    samples++
+                }
+            }
+            android.media.AudioFormat.ENCODING_PCM_FLOAT -> {
+                val buffer = java.nio.ByteBuffer.wrap(audio)
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                while (buffer.hasRemaining()) {
+                    val sample = buffer.get().toDouble().coerceIn(-1.0, 1.0)
+                    sumSquares += sample * sample
+                    samples++
+                }
+            }
+            else -> return 0f
+        }
+        if (samples == 0) return 0f
+        val rms = kotlin.math.sqrt(sumSquares / samples).toFloat()
+        return (rms * 3.5f).coerceIn(0f, 1f)
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
@@ -2493,10 +2580,10 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         fallbackTts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) fallbackTts?.language = Locale.US
         }
+        // Device awareness runs in AbbieLivePhoneService, independently of notification access.
     }
 
-    override fun onListenerConnected() {
-        super.onListenerConnected()
+    private fun startDeviceEventMonitoring() {
         try {
             val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
             filter.addAction(Intent.ACTION_POWER_CONNECTED)
@@ -2520,6 +2607,10 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 deviceEventsRegistered = true
             } catch (_: Exception) { }
         }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
     }
 
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
@@ -2773,16 +2864,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     }
 
     override fun onListenerDisconnected() {
-        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
-        if (deviceEventsRegistered) {
-            try { unregisterReceiver(deviceEventReceiver) } catch (_: Exception) { }
-            deviceEventsRegistered = false
-        }
-        try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
-        networkCallback = null
-        fullChargeHandler.removeCallbacks(fullChargeReminder)
-        fullChargeStartedAt = 0L
-        unregisterTorchReactions()
+        // Keep device monitoring alive. This callback only means notification access
+        // temporarily disconnected; it is not the service's destruction callback.
         super.onListenerDisconnected()
     }
 
@@ -2800,6 +2883,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         speechExecutor.shutdown()
         super.onDestroy()
     }
+
 }
 
 class ArcGaugeView(

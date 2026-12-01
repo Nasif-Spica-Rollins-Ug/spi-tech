@@ -27,6 +27,7 @@ class AbbieBootReceiver : BroadcastReceiver() {
         if (prefs.getBoolean("hourly_aura_enabled", true)) AbbieHourlyScheduler.scheduleNext(app)
         else AbbieHourlyScheduler.cancel(app)
         if (action != Intent.ACTION_BOOT_COMPLETED) return
+        AbbieLivePhoneService.start(app)
 
         if (prefs.getBoolean("always_listening_enabled", false) &&
             app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {

@@ -3,7 +3,12 @@
 A native Android companion for the existing Spi_tech / Abbie system. Initial target: Sharp A001SH running Android 10 (API 29).
 
 ## Current implementation
-- Abbie 0.8.3 Home redesign: the existing selected portrait is presented in a static cyan, violet and magenta holographic scene with Earth and heart projections, persistent Aura Controls, and a tap-to-talk action. The existing Android navigation, voice, pairing, and device features remain in place.
+- The 0.8.8 theme refresh applies the selected design tokens consistently across the Home, voice, dashboard, settings and navigation surfaces without changing their actions or permission behaviour.
+- Abbie 0.8.6 Home redesign: the existing portrait now has state-aware breathing and head drift, with a face-detected eyelid blink overlay when eye landmarks can be located. The holographic scene, Earth and heart projections, Aura Controls, and tap-to-talk action remain in place.
+- Speaking visualizer: the waveform receives live microphone RMS and PCM audio chunks from Android TextToSpeech; the aura reacts to the same amplitude signal.
+- Abbie 0.8.8 Hybrid Futuristic Luxury theme: midnight glass surfaces, neon rose, electric violet and cyan accents, cohesive navigation states, matching switches, gradient action controls and a unified page background. Existing theme presets remain available.
+- App data and battery settings shortcuts: Abbie opens Android's own mobile-data and battery-usage screens instead of requesting the protected `PACKAGE_USAGE_STATS` permission, which release lint flags as system-only for this non-system app.
+- Per-app battery-drain alerts are not fabricated: Android 10 does not expose reliable per-app battery consumption to ordinary apps through its public SDK. Abbie provides a shortcut to Android's own battery-usage screen instead.
 - Native Kotlin Android application, minimum Android 10.
 - Permission status screen and user-initiated permission requests for location, contacts, camera and microphone.
 - Shortcuts to Android notification-listener, accessibility and app battery settings.
@@ -22,7 +27,7 @@ A native Android companion for the existing Spi_tech / Abbie system. Initial tar
 Pairing requires the existing Spi_tech `DATABASE_URL` connection. The server creates two dedicated tables for pairing requests and registered Android devices; it does not modify the WhatsApp authentication records or existing bot store.
 
 ## Build a debug APK
-With JDK 17 and Gradle 9.5.0 installed:
+With JDK 17 and Gradle 9.9.3 installed:
 ```sh
 gradle assembleDebug
 ```
@@ -52,6 +57,21 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Provide immediate pause, unpair and revoke controls.
 - Never enable hidden recording or covert monitoring.
 
+## App data and battery usage
+- Abbie provides shortcuts to Android's system mobile-data and battery-usage screens.
+- Automated per-app alerts are not included: the Android usage-statistics permission required for cross-app attribution is flagged as a protected system permission by release lint. The project does not suppress that finding or request the permission.
+- Per-app battery consumption is also not available through the ordinary public Android 10 SDK; use Android's own system attribution.
+- Portrait eye detection and the speaking visualizer must still be visually checked on the Sharp A001SH; a successful build alone does not prove their on-device appearance.
+
 ## Android platform constraints
 Android 10 scoped storage prevents unrestricted filesystem access. Abbie does not include a file browser or request broad storage access. Background location needs a separate permission and remains subject to OS limits. Camera and microphone capture must be user-visible and obey Android background execution rules. Accessibility is not a general-purpose security bypass.
 
+### Device notification reliability
+
+Battery, power, network, flashlight, unlock, and Bluetooth reactions are registered with the notification-listener service lifecycle, not its transient notification-access binder connection. The listener disconnect callback therefore does not tear down device monitoring; resources are released when the service is destroyed. Hourly greetings select a varied option for each time-of-day period and avoid repeating the previous option across restarts.
+
+### Live phone companion (0.8.7)
+
+Abbie now runs a dedicated foreground service for phone awareness. It is started when the app opens and restored after device boot, independently of notification-listener access. The service reacts to battery/charging milestones, battery health and temperature, validated internet and Wi-Fi transitions, flashlight changes (when Camera permission is granted), screen unlock after a break, and Bluetooth state/device connections. Reactions use varied spoken alternatives and category-specific sound cues, with cooldowns to prevent rapid repeats. A persistent low-importance Android service notification is shown while the companion is active; Android system policy, granted permissions, audio routing, and OEM battery management still apply.
+
+The notification-listener service remains separate and is used only for app notification announcements. Device-event monitoring is not tied to its binder connection.
