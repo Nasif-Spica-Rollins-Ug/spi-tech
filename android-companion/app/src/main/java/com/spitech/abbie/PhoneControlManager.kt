@@ -137,23 +137,23 @@ object PhoneControlManager {
         if (!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) return "Connected"
         return try {
             val telephony = context.getSystemService(Context.TELEPHONY_SERVICE) as android.telephony.TelephonyManager
-            when (telephony.dataNetworkType) {
-                android.telephony.TelephonyManager.NETWORK_TYPE_LTE,
-                android.telephony.TelephonyManager.NETWORK_TYPE_IWLAN -> "LTE / 4G"
-                android.telephony.TelephonyManager.NETWORK_TYPE_NR -> "5G"
-                android.telephony.TelephonyManager.NETWORK_TYPE_HSPAP,
+            when (telephony.dataNetworkType.toLong()) {
+                android.telephony.TelephonyManager.NETWORK_TYPE_LTE.toLong(),
+                android.telephony.TelephonyManager.NETWORK_TYPE_IWLAN.toLong() -> "LTE / 4G"
+                android.telephony.TelephonyManager.NETWORK_TYPE_NR.toLong() -> "5G"
+                android.telephony.TelephonyManager.NETWORK_TYPE_HSPA.toLong()P.toLong(),
                 android.telephony.TelephonyManager.NETWORK_TYPE_HSPA,
-                android.telephony.TelephonyManager.NETWORK_TYPE_HSUPA,
-                android.telephony.TelephonyManager.NETWORK_TYPE_HSDPA,
-                android.telephony.TelephonyManager.NETWORK_TYPE_UMTS,
-                LegacyNetworkType.EVDO_0,
-                LegacyNetworkType.EVDO_A,
-                LegacyNetworkType.EVDO_B,
-                LegacyNetworkType.EHRPD -> "3G"
-                android.telephony.TelephonyManager.NETWORK_TYPE_EDGE,
-                android.telephony.TelephonyManager.NETWORK_TYPE_GPRS,
-                LegacyNetworkType.CDMA,
-                LegacyNetworkType.ONE_X_RTT -> "2G"
+                android.telephony.TelephonyManager.NETWORK_TYPE_HSUPA.toLong(),
+                android.telephony.TelephonyManager.NETWORK_TYPE_HSDPA.toLong(),
+                android.telephony.TelephonyManager.NETWORK_TYPE_UMTS.toLong(),
+                LegacyNetworkType.EVDO_0.toLong(),
+                LegacyNetworkType.EVDO_A.toLong(),
+                LegacyNetworkType.EVDO_B.toLong(),
+                LegacyNetworkType.EHRPD.toLong() -> "3G"
+                android.telephony.TelephonyManager.NETWORK_TYPE_EDGE.toLong(),
+                android.telephony.TelephonyManager.NETWORK_TYPE_GPRS.toLong(),
+                LegacyNetworkType.CDMA.toLong(),
+                LegacyNetworkType.ONE_X_RTT.toLong() -> "2G"
                 else -> "Mobile network (type unavailable)"
             }
         } catch (_: SecurityException) { "Mobile network (phone permission needed)" }
