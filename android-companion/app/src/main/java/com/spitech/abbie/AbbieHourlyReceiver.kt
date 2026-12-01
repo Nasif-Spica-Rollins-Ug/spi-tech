@@ -118,11 +118,11 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {}
                         override fun onDone(utteranceId: String?) { finish() }
-                        @Deprecated("Deprecated in Java")
+                        @java.lang.Deprecated
                         override fun onError(utteranceId: String?) { finish() }
-                        @Deprecated("Deprecated in Java")
+                        
                         override fun onError(utteranceId: String?, errorCode: Int) { finish() }
-                        @Deprecated("Deprecated in Java")
+                        
                         override fun onStop(utteranceId: String?, interrupted: Boolean) { finish() }
                     })
                     val result = engine.speak(
