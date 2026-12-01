@@ -1182,7 +1182,7 @@ class MainActivity : Activity() {
             catch (_: Exception) { speak("Android could not open App usage access settings.") }
         }
         sectionButton(appUsageCard, "Open Android battery usage") {
-            try { startActivity(Intent(Settings.ACTION_POWER_USAGE_SUMMARY)) }
+            try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
 
