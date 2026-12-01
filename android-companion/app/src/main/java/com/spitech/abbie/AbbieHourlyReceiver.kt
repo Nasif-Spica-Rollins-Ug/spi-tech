@@ -118,8 +118,6 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {}
                         override fun onDone(utteranceId: String?) { finish() }
-                        @java.lang.Deprecated
-                        override fun onError(utteranceId: String?) { finish() }
                         
                         override fun onError(utteranceId: String?, errorCode: Int) { finish() }
                         
