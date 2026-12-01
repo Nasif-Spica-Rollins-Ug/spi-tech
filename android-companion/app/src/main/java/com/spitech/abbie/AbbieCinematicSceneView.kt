@@ -187,7 +187,7 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
             paint.style = Paint.Style.FILL
             paint.shader = LinearGradient(
                 x - 24f * scale, y - 28f * scale, x + 24f * scale, y + 22f * scale,
-                intArrayOf(0x88FF8DD5.toInt(), 0x668F6BFF.toInt(), 0x2238DDFB),
+                intArrayOf(0x88FF8DD5, 0x668F6BFF, 0x2238DDFB),
                 null, Shader.TileMode.CLAMP
             )
             paint.setShadowLayer(18f * scale, 0f, 0f, 0xFFFF38CA.toInt())
