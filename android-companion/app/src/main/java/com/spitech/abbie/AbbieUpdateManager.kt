@@ -6,7 +6,6 @@ import androidx.core.content.IntentCompat
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.widget.Toast
 import java.io.File
 import java.net.HttpURLConnection
@@ -18,8 +17,7 @@ object AbbieUpdateManager {
     data class Release(val version: String, val notes: String, val downloadUrl: String, val versionCode: Long, val sha256: String)
 
     fun downloadAndInstall(context: Context, release: Release, callback: (String) -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !context.packageManager.canRequestPackageInstalls()) {
+        if (!context.packageManager.canRequestPackageInstalls()) {
             callback("Allow Abbie to install updates in Android settings, then tap Install update again.")
             context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
