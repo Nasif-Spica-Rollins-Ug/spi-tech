@@ -75,7 +75,7 @@ object AbbieUpdateManager {
                     val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                         android.app.PendingIntent.FLAG_MUTABLE else 0
                     val pending = android.app.PendingIntent.getBroadcast(
-                        context, sessionId!!, intent,
+                        context, sessionId, intent,
                         android.app.PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag)
                     session.commit(pending.intentSender)
                 }
