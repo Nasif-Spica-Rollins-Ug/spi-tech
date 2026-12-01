@@ -317,12 +317,10 @@ class AbbieLivePhoneService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun createChannel() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(
-                CHANNEL_ID, "Abbie live phone awareness", NotificationManager.IMPORTANCE_LOW
-            ).apply { description = "Persistent background service for Abbie's phone reactions." })
-        }
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(
+            CHANNEL_ID, "Abbie live phone awareness", NotificationManager.IMPORTANCE_LOW
+        ).apply { description = "Persistent background service for Abbie's phone reactions." })
     }
 
     private fun registerBattery() {
@@ -455,8 +453,7 @@ class AbbieLivePhoneService : Service() {
         fun start(context: Context) {
             val intent = Intent(context, AbbieLivePhoneService::class.java)
             try {
-                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
-                else context.startService(intent)
+                context.startForegroundService(intent)
             } catch (_: Exception) { }
         }
     }
