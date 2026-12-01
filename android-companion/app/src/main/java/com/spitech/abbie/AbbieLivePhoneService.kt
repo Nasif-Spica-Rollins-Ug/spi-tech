@@ -6,7 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
-import android.bluetooth.BluetoothManager
+import androidx.core.content.IntentCompat
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -222,8 +222,7 @@ class AbbieLivePhoneService : Service() {
                     }
                 }
                 BluetoothDevice.ACTION_ACL_CONNECTED -> if (preferences().getBoolean("bluetooth_announcements_enabled", true)) {
-                    val device = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-                        else @Suppress("DEPRECATION") (intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE) as? BluetoothDevice)
+                    val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
                     val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
                     announce("bluetooth", listOf(
                         name?.let { "$it is connected. We've got company." } ?: "A Bluetooth device just connected.",
@@ -282,7 +281,10 @@ class AbbieLivePhoneService : Service() {
         registerTorch()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        registerTorch()
+        return START_STICKY
+    }
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun createChannel() {
@@ -357,7 +359,7 @@ class AbbieLivePhoneService : Service() {
     }
 
     private fun registerTorch() {
-        if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
+        if (torchRegistered || checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
         try {
             val manager = getSystemService(CameraManager::class.java) ?: return
             cameraId = manager.cameraIdList.firstOrNull { id ->
