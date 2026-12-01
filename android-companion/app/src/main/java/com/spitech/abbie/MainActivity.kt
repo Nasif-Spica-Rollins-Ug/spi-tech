@@ -1969,8 +1969,6 @@ class MainActivity : Activity() {
                 }
                 override fun onStart(utteranceId: String?) { }
                 override fun onDone(utteranceId: String?) { idle() }
-                @java.lang.Deprecated
-                override fun onError(utteranceId: String?) { idle() }
                 
                 override fun onError(utteranceId: String?, errorCode: Int) { idle() }
                 
@@ -2704,8 +2702,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     }
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) { release() }
-                    @java.lang.Deprecated
-                    override fun onError(utteranceId: String?) { release() }
                     
                     override fun onError(utteranceId: String?, errorCode: Int) { release() }
                     
