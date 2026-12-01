@@ -175,7 +175,12 @@ class AbbieLivePhoneService : Service() {
                         BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Android reports a battery health fault. Please check the device."
                         else -> null
                     }
-                    if (healthMessage != null) announce("battery_health", listOf(healthMessage, healthMessage, healthMessage, healthMessage))
+                    if (healthMessage != null) announce("battery_health", listOf(
+                        healthMessage,
+                        "Battery health update: $healthMessage",
+                        "I need you to know this: $healthMessage",
+                        "Please take a moment for my battery. $healthMessage"
+                    ))
                 }
                 if (temperature >= 45.0 && !prefs.getBoolean("battery_hot_announced", false)) {
                     announce("battery_health", listOf(
