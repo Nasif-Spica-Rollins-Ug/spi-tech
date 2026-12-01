@@ -311,11 +311,12 @@ class MainActivity : Activity() {
                 isClickable = true
                 fun refreshState() {
                     text = if (enabled) getString(R.string.abbie_ui_88c2fffe) else getString(R.string.abbie_ui_122dd385)
-                    setTextColor(if (enabled) uiColor("accent") else uiColor("muted"))
+                    val activeTint = 0xFF75DCC3.toInt()
+                    setTextColor(if (enabled) activeTint else uiColor("muted"))
                     background = GradientDrawable().apply {
-                        setColor(if (enabled) 0x33FF79C8 else uiColor("tile"))
+                        setColor(if (enabled) 0x3375DCC3 else uiColor("tile"))
                         cornerRadius = dp(18).toFloat()
-                        setStroke(dp(1), if (enabled) uiColor("accent") else uiColor("border"))
+                        setStroke(dp(1), if (enabled) activeTint else uiColor("border"))
                     }
                     contentDescription = title + ", " + (if (enabled) "enabled" else "disabled") + ". Double tap to change."
                 }
@@ -1164,6 +1165,25 @@ class MainActivity : Activity() {
         heading(backgroundSettings, "Voice activation & interaction")
         settingSwitch(backgroundSettings, "Hands-free voice activation", "Keep listening for Abbie when enabled; uses microphone and battery.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) {
             setAlwaysListeningEnabled(it)
+        }
+
+        val appUsageCard = card(settings)
+        heading(appUsageCard, "App data & battery usage", "Meaningful alerts only; no routine packet-by-packet announcements.")
+        note(appUsageCard, "Mobile-data alerts use Android's per-app network statistics and require App usage access plus Abbie's notification access. Abbie checks periodically and only announces an app after at least 75 MB of non-foreground/other mobile-data use within six hours. Android 10 does not provide ordinary apps with reliable per-app battery-drain readings, so Abbie will open Android's own battery-usage screen instead of guessing.")
+        settingSwitch(appUsageCard, "High mobile-data usage alerts", "Announce unusually high per-app mobile-data use outside the foreground state.", getPreferences(MODE_PRIVATE).getBoolean(AbbieAppUsageMonitor.PREFERENCE_ENABLED, false)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean(AbbieAppUsageMonitor.PREFERENCE_ENABLED, enabled).apply()
+            if (enabled && !AbbieAppUsageMonitor.hasUsageAccess(this)) {
+                try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                catch (_: Exception) { }
+            }
+        }
+        sectionButton(appUsageCard, "Grant App usage access") {
+            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            catch (_: Exception) { speak("Android could not open App usage access settings.") }
+        }
+        sectionButton(appUsageCard, "Open Android battery usage") {
+            try { startActivity(Intent(Settings.ACTION_POWER_USAGE_SUMMARY)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
 
         val themeCard = card(settings)
@@ -2275,6 +2295,42 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     private var batteryHot = false
     private var fullChargeStartedAt = 0L
     private val fullChargeHandler = Handler(Looper.getMainLooper())
+    private val appUsageHandler = Handler(Looper.getMainLooper())
+    @Volatile private var appUsageScanInProgress = false
+    private val appUsageCheck = object : Runnable {
+        override fun run() {
+            val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+            if (preferences.getBoolean(AbbieAppUsageMonitor.PREFERENCE_ENABLED, false) &&
+                AbbieAppUsageMonitor.hasUsageAccess(this@AbbieNotificationListener) &&
+                !appUsageScanInProgress) {
+                appUsageScanInProgress = true
+                speechExecutor.execute {
+                    try {
+                        val now = System.currentTimeMillis()
+                        AbbieAppUsageMonitor.findHighNonForegroundMobileUsage(this@AbbieNotificationListener, now)
+                            .forEach { alert ->
+                                val key = "app_mobile_data_alert_${alert.uid}"
+                                val last = preferences.getLong(key, 0L)
+                                if (AbbieAppUsageMonitor.shouldAnnounce(last, now)) {
+                                    preferences.edit().putLong(key, now).apply()
+                                    announce(
+                                        "${alert.appName} has used ${AbbieAppUsageMonitor.formatBytes(alert.bytes)} of mobile data in the last six hours outside the foreground usage state. You may want to review its background data access.",
+                                        "app_data"
+                                    )
+                                }
+                            }
+                    } catch (_: SecurityException) {
+                        // Access can be revoked while the query is running; the next cycle will re-check it.
+                    } catch (_: Exception) {
+                        // OEMs may not provide complete per-app network history.
+                    } finally {
+                        appUsageScanInProgress = false
+                    }
+                }
+            }
+            appUsageHandler.postDelayed(this, APP_USAGE_CHECK_INTERVAL_MS)
+        }
+    }
     private val fullChargeReminder = object : Runnable {
         override fun run() {
             val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
@@ -2505,6 +2561,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         } catch (_: Exception) { }
         startNetworkMonitoring()
         registerTorchReactions()
+        appUsageHandler.removeCallbacks(appUsageCheck)
+        appUsageHandler.postDelayed(appUsageCheck, APP_USAGE_INITIAL_DELAY_MS)
         if (!deviceEventsRegistered) {
             val events = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -2773,6 +2831,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     }
 
     override fun onListenerDisconnected() {
+        appUsageHandler.removeCallbacks(appUsageCheck)
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
         if (deviceEventsRegistered) {
             try { unregisterReceiver(deviceEventReceiver) } catch (_: Exception) { }
@@ -2787,6 +2846,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     }
 
     override fun onDestroy() {
+        appUsageHandler.removeCallbacksAndMessages(null)
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
         if (deviceEventsRegistered) {
             try { unregisterReceiver(deviceEventReceiver) } catch (_: Exception) { }
@@ -2799,6 +2859,11 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         fallbackTts = null
         speechExecutor.shutdown()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val APP_USAGE_INITIAL_DELAY_MS = 2 * 60 * 1000L
+        private const val APP_USAGE_CHECK_INTERVAL_MS = 15 * 60 * 1000L
     }
 }
 
