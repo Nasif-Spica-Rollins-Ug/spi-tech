@@ -3,13 +3,10 @@ package com.spitech.abbie
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -54,10 +51,12 @@ class AbbieBootReceiver : BroadcastReceiver() {
         val pending = goAsync()
         val finished = AtomicBoolean(false)
         var engine: TextToSpeech? = null
+        var restoreDnd: (() -> Unit)? = null
         val handler = Handler(Looper.getMainLooper())
         fun finish() {
             if (!finished.compareAndSet(false, true)) return
             handler.removeCallbacksAndMessages(null)
+            try { restoreDnd?.invoke() } catch (_: Exception) { }
             try { engine?.stop(); engine?.shutdown() } catch (_: Exception) { }
             pending.finish()
         }
@@ -74,16 +73,24 @@ class AbbieBootReceiver : BroadcastReceiver() {
                         val tts = engine ?: run { finish(); return@TextToSpeech }
                         tts.setLanguage(Locale.getDefault())
                         tts.setAudioAttributes(AbbieAudio.attributes())
-                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        tts.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
                             override fun onStart(utteranceId: String?) {}
                             override fun onDone(utteranceId: String?) { finish() }
-                            @Deprecated("Deprecated in Java")
-                            override fun onError(utteranceId: String?) { finish() }
+                            
                             override fun onError(utteranceId: String?, errorCode: Int) { finish() }
+                            
                             override fun onStop(utteranceId: String?, interrupted: Boolean) { finish() }
                         })
-                        val result = tts.speak(
+                        restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(context)
+                        val greeting = AbbieAnnouncementVoice.compose(
+                            context,
                             "Welcome back. Abbie is awake and ready when you are.",
+                            "boot_welcome"
+                        )
+                        AbbieAudio.applyMaximumSpeechStream(context)
+                        AbbieAudio.playCue("boot_welcome")
+                        val result = tts.speak(
+                            greeting,
                             TextToSpeech.QUEUE_FLUSH,
                             AbbieAudio.volumeBundle(context),
                             "abbie_boot_welcome"

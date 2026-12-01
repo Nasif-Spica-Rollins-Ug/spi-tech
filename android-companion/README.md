@@ -22,7 +22,7 @@ A native Android companion for the existing Spi_tech / Abbie system. Initial tar
 Pairing requires the existing Spi_tech `DATABASE_URL` connection. The server creates two dedicated tables for pairing requests and registered Android devices; it does not modify the WhatsApp authentication records or existing bot store.
 
 ## Build a debug APK
-With JDK 17 and Gradle 8.9+ installed:
+With JDK 17 and Gradle 9.5.0 installed:
 ```sh
 gradle assembleDebug
 ```

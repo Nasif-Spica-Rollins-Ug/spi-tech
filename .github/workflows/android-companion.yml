@@ -5,6 +5,7 @@ on:
     paths:
       - "android-companion/**"
       - ".github/workflows/android-companion.yml"
+  workflow_dispatch:
   push:
     branches: [main]
     tags: ["abbie-v*"]
@@ -27,7 +28,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.14.8"
+          gradle-version: "9.5.0"
       - name: Assemble debug APK
         working-directory: android-companion
         run: gradle assembleDebug
@@ -51,11 +52,62 @@ jobs:
             exit 1
           fi
           gradle test lintRelease assembleRelease
+      - name: Confirm Android lint report
+        if: always()
+        run: |
+          if [ -f android-companion/app/build/reports/lint-results-release.html ]; then
+            echo "Android lint HTML report generated successfully."
+          else
+            echo "Android lint HTML report was not produced."
+          fi
+      - name: Upload Android lint HTML report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: abbie-android-lint-report
+          path: android-companion/app/build/reports/lint-results-release.html
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verify release APK package, version and signature
         run: |
           test -s android-companion/app/build/outputs/apk/release/app-release.apk
-          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose android-companion/app/build/outputs/apk/release/app-release.apk
-          $ANDROID_HOME/build-tools/35.0.0/aapt dump badging android-companion/app/build/outputs/apk/release/app-release.apk | grep -E "package: name='com.spitech.abbie' versionCode='13' versionName='0.8.5'"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          test -x "$AAPT"
+          "$APKSIGNER" verify --verbose android-companion/app/build/outputs/apk/release/app-release.apk
+          "$AAPT" dump badging android-companion/app/build/outputs/apk/release/app-release.apk | grep -E "package: name='com.spitech.abbie' versionCode='14' versionName='0.8.6'"
+      - name: Verify update signing identity matches installed Abbie release
+        run: |
+          set -euo pipefail
+          CURRENT_APK="$RUNNER_TEMP/abbie-0.8.5.apk"
+          curl --fail --location --retry 3 --retry-all-errors \
+            "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.8.5/abbie-release.apk" \
+            --output "$CURRENT_APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          OLD_CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$CURRENT_APK" 2>&1)"
+          NEW_CERT_OUTPUT="$("$APKSIGNER" verify --print-certs android-companion/app/build/outputs/apk/release/app-release.apk 2>&1)"
+          OLD_CERT="$(printf '%s' "$OLD_CERT_OUTPUT" | awk 'tolower($0) ~ /certificate sha-256 digest:/ { sub(/^.*digest:[[:space:]]*/, ""); gsub(/:/, ""); print tolower($0); exit }')"
+          NEW_CERT="$(printf '%s' "$NEW_CERT_OUTPUT" | awk 'tolower($0) ~ /certificate sha-256 digest:/ { sub(/^.*digest:[[:space:]]*/, ""); gsub(/:/, ""); print tolower($0); exit }')"
+          if [ -z "$OLD_CERT" ] || [ -z "$NEW_CERT" ]; then
+            echo "::error::Could not extract the signing certificate fingerprint. apksigner output for the published APK:"
+            printf '%s\n' "$OLD_CERT_OUTPUT"
+            echo "::error::apksigner output for the newly built APK:"
+            printf '%s\n' "$NEW_CERT_OUTPUT"
+            exit 1
+          fi
+          if ! printf '%s' "$OLD_CERT" | grep -Eq '^[0-9a-f]{64}$' || ! printf '%s' "$NEW_CERT" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::apksigner returned a malformed SHA-256 certificate fingerprint."
+            echo "Published fingerprint: $OLD_CERT"
+            echo "New fingerprint: $NEW_CERT"
+            exit 1
+          fi
+          if [ "$OLD_CERT" != "$NEW_CERT" ]; then
+            echo "::error::The new APK is not signed with the certificate used by Abbie 0.8.5. In-app update would fail; refusing to publish."
+            exit 1
+          fi
+          echo "Signing certificate matches Abbie 0.8.5. The existing installation can accept this update."
       - name: Upload signed release APK
         uses: actions/upload-artifact@v7
         with:
@@ -72,10 +124,10 @@ jobs:
           printf '%s  %s\\n' "$SHA256" "abbie-release.apk" > app/build/outputs/apk/release/abbie-release.apk.sha256
           cat > app/build/outputs/apk/release/abbie-update.json <<EOF
           {
-            "version": "0.8.5",
-            "versionCode": 13,
-            "notes": "Fix version-code detection for in-app updates and retain secure Android 10 installation.",
-            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.8.5/abbie-release.apk",
+            "version": "0.8.6",
+            "versionCode": 14,
+            "notes": "Hybrid futuristic theme, contextual voice notifications, ordered battery milestones and refined settings.",
+            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.8.6/abbie-release.apk",
             "sha256": "$SHA256"
           }
           EOF
@@ -85,8 +137,101 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          name: Abbie 0.8.5
-          tag_name: abbie-v0.8.5
+          name: Abbie 0.8.6
+          tag_name: abbie-v0.8.6
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: |
+            android-companion/app/build/outputs/apk/release/abbie-release.apk
+            android-companion/app/build/outputs/apk/release/abbie-release.apk.sha256
+            android-companion/app/build/outputs/apk/release/abbie-update.json
+          overwrite_files: true
+ || ! printf '%s' "$NEW_CERT" | grep -Eq '^[0-9a-f]{64}
+          if [ "$OLD_CERT" != "$NEW_CERT" ]; then
+            echo "::error::The new APK is not signed with the certificate used by Abbie 0.8.5. In-app update would fail; refusing to publish."
+            exit 1
+          fi
+          echo "Signing certificate matches Abbie 0.8.5. The existing installation can accept this update."
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: abbie-companion-release-apk
+          path: android-companion/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Prepare update manifest and checksum
+        if: github.ref == 'refs/heads/main'
+        working-directory: android-companion
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          SHA256="$(sha256sum "$APK" | cut -d ' ' -f 1)"
+          printf '%s  %s\\n' "$SHA256" "abbie-release.apk" > app/build/outputs/apk/release/abbie-release.apk.sha256
+          cat > app/build/outputs/apk/release/abbie-update.json <<EOF
+          {
+            "version": "0.8.6",
+            "versionCode": 14,
+            "notes": "Hybrid futuristic theme, contextual voice notifications, ordered battery milestones and refined settings.",
+            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.8.6/abbie-release.apk",
+            "sha256": "$SHA256"
+          }
+          EOF
+          cp "$APK" app/build/outputs/apk/release/abbie-release.apk
+
+      - name: Publish signed GitHub Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Abbie 0.8.6
+          tag_name: abbie-v0.8.6
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: |
+            android-companion/app/build/outputs/apk/release/abbie-release.apk
+            android-companion/app/build/outputs/apk/release/abbie-release.apk.sha256
+            android-companion/app/build/outputs/apk/release/abbie-update.json
+          overwrite_files: true
+; then
+            echo "::error::apksigner returned a malformed SHA-256 certificate fingerprint."
+            echo "Published fingerprint: $OLD_CERT"
+            echo "New fingerprint: $NEW_CERT"
+            exit 1
+          fi
+          if [ "$OLD_CERT" != "$NEW_CERT" ]; then
+            echo "::error::The new APK is not signed with the certificate used by Abbie 0.8.5. In-app update would fail; refusing to publish."
+            exit 1
+          fi
+          echo "Signing certificate matches Abbie 0.8.5. The existing installation can accept this update."
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: abbie-companion-release-apk
+          path: android-companion/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Prepare update manifest and checksum
+        if: github.ref == 'refs/heads/main'
+        working-directory: android-companion
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          SHA256="$(sha256sum "$APK" | cut -d ' ' -f 1)"
+          printf '%s  %s\\n' "$SHA256" "abbie-release.apk" > app/build/outputs/apk/release/abbie-release.apk.sha256
+          cat > app/build/outputs/apk/release/abbie-update.json <<EOF
+          {
+            "version": "0.8.6",
+            "versionCode": 14,
+            "notes": "Hybrid futuristic theme, contextual voice notifications, ordered battery milestones and refined settings.",
+            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.8.6/abbie-release.apk",
+            "sha256": "$SHA256"
+          }
+          EOF
+          cp "$APK" app/build/outputs/apk/release/abbie-release.apk
+
+      - name: Publish signed GitHub Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Abbie 0.8.6
+          tag_name: abbie-v0.8.6
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |

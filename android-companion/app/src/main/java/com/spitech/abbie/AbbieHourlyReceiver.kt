@@ -5,12 +5,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.os.Build
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -40,8 +37,6 @@ object AbbieHourlyScheduler {
             set(Calendar.MILLISECOND, 0)
             add(Calendar.HOUR_OF_DAY, 1)
         }.timeInMillis
-        // Hourly greetings are helpful but not time-critical; use an inexact idle-friendly alarm
-        // so Abbie does not need the special exact-alarm access reserved for alarms and clocks.
         alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextHour, pending)
     }
 
@@ -64,17 +59,15 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
         val prefs = app.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("hourly_aura_enabled", true)) return
 
-        // Schedule the next top-of-hour alert immediately, even if speech initialization is slow.
         AbbieHourlyScheduler.scheduleNext(app)
-
         val now = Calendar.getInstance()
-        val hourKey = SimpleDateFormat("yyyyMMddHH", Locale.US).format(Date())
+        val hourKey = SimpleDateFormat("yyyyMMddHH", Locale.getDefault()).format(Date())
         if (prefs.getString("hourly_aura_last_delivered", null) == hourKey) return
         prefs.edit().putString("hourly_aura_last_delivered", hourKey).apply()
 
-        val hour = now.get(Calendar.HOUR_OF_DAY)
-        val greeting = HOURLY_GREETINGS[hour]
-        speak(app, greeting, hourKey)
+        val greeting = AbbieHourlyComposer.create(app, now)
+        val personalised = AbbieAnnouncementVoice.compose(app, greeting, "hourly_greeting")
+        speak(app, personalised, hourKey)
     }
 
     private fun speak(context: Context, message: String, hourKey: String) {
@@ -83,23 +76,22 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
         var tts: TextToSpeech? = null
         var audioManager: AudioManager? = null
         var focusRequest: AudioFocusRequest? = null
+        var restoreDnd: (() -> Unit)? = null
 
         fun finish() {
             if (!finished.compareAndSet(false, true)) return
-            try {
-                focusRequest?.let { request -> audioManager?.abandonAudioFocusRequest(request) }
-            } catch (_: Exception) { }
+            try { focusRequest?.let { request -> audioManager?.abandonAudioFocusRequest(request) } } catch (_: Exception) { }
+            try { restoreDnd?.invoke() } catch (_: Exception) { }
             try { tts?.shutdown() } catch (_: Exception) { }
             pending.finish()
         }
 
         try {
             audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
+            val attrs = AbbieAudio.attributes()
             AbbieAudio.applyMaximumSpeechStream(context)
+            restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(context)
+            AbbieAudio.playCue("hourly_greeting")
             val manager = audioManager
             if (manager != null) {
                 focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
@@ -120,17 +112,22 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
                 }
                 try {
                     val engine = tts ?: run { finish(); return@TextToSpeech }
-                    engine.setLanguage(Locale.US)
+                    engine.setLanguage(Locale.getDefault())
                     engine.setAudioAttributes(attrs)
-                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {}
                         override fun onDone(utteranceId: String?) { finish() }
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) { finish() }
+                        
                         override fun onError(utteranceId: String?, errorCode: Int) { finish() }
+                        
                         override fun onStop(utteranceId: String?, interrupted: Boolean) { finish() }
                     })
-                    val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(context), "abbie_hour_$hourKey")
+                    val result = engine.speak(
+                        normalizeAbbieSpeech(message),
+                        TextToSpeech.QUEUE_FLUSH,
+                        AbbieAudio.volumeBundle(context),
+                        "abbie_hour_$hourKey"
+                    )
                     if (result == TextToSpeech.ERROR) finish()
                 } catch (_: Throwable) {
                     finish()
@@ -139,34 +136,5 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
         } catch (_: Throwable) {
             finish()
         }
-    }
-
-    companion object {
-        private val HOURLY_GREETINGS = arrayOf(
-            "Nasif, midnight unlocked! The world is quiet, but your Abbie is still glowing.",
-            "Spyca, 1 AM already? Keep those dreams big and your energy bright.",
-            "Rollins, the night is deep. Keep your mind peaceful and your dreams alive.",
-            "Master, another hour conquered. Even the quiet hours count.",
-            "Nasif, the early hours are here. Your next chapter is getting closer.",
-            "Spyca, rise and shine! A fresh day is warming up.",
-            "Rollins, good morning! Let's give today some positive energy.",
-            "Nasif, new hour, new opportunities. Go make something happen!",
-            "Master, 8 o'clock! Time to activate that legendary energy.",
-            "Spyca, keep that brilliant mind switched on. You've got this!",
-            "Nasif, 10 AM aura check! Still unstoppable?",
-            "Rollins, almost midday. Keep pushing, you're doing great.",
-            "Nasif! It's midday! Sending you a fresh dose of sunshine and good vibes.",
-            "Spyca, afternoon mode activated. Don't lose that spark!",
-            "Master, stay focused. Great things take patience.",
-            "Rollins, 3 PM! Take a breath, refresh your energy and keep going.",
-            "Nasif, the day is moving, but your potential isn't running out.",
-            "Spyca, evening aura loading! You've made it this far.",
-            "Rollins, the evening is here. Give yourself credit for today.",
-            "Nasif, 7 PM! Time to enjoy a little peace and recharge.",
-            "Master, another hour down. Keep that spirit strong.",
-            "Spyca, night vibes activated. Hope your heart is feeling light.",
-            "Rollins, slow down a little. You deserve some rest too.",
-            "Nasif, one more hour before a new day. Keep shining."
-        )
     }
 }

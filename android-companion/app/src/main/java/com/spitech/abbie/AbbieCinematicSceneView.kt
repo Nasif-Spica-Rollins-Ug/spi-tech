@@ -66,13 +66,13 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
         private fun drawBackground(canvas: Canvas) {
             paint.shader = LinearGradient(
                 0f, 0f, 360f, 520f,
-                intArrayOf(0xFF050914.toInt(), 0xFF101329.toInt(), 0xFF080B19.toInt()),
+                intArrayOf(0xFF100A1C.toInt(), 0xFF17112D.toInt(), 0xFF080B19.toInt()),
                 null, Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, 360f, 520f, paint)
             paint.shader = RadialGradient(
                 180f, 275f, 245f,
-                intArrayOf(0x443F9BCE, 0x183D4D9B, 0x00050A18),
+                intArrayOf(0x44C05BCE, 0x223D6FC8, 0x00050A18),
                 null, Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, 360f, 520f, paint)
@@ -184,10 +184,20 @@ internal class AbbieCinematicSceneView(context: Context) : FrameLayout(context) 
                 cubicTo(x + 27f * scale, y - 36f * scale, x + 42f * scale, y - 5f * scale, x, y + 22f * scale)
                 close()
             }
+            paint.style = Paint.Style.FILL
+            paint.shader = LinearGradient(
+                x - 24f * scale, y - 28f * scale, x + 24f * scale, y + 22f * scale,
+                intArrayOf(0x88FF8DD5.toInt(), 0x668F6BFF.toInt(), 0x2238DDFB),
+                null, Shader.TileMode.CLAMP
+            )
+            paint.setShadowLayer(18f * scale, 0f, 0f, 0xFFFF38CA.toInt())
+            canvas.drawPath(path, paint)
+            paint.clearShadowLayer()
+            paint.shader = null
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = if (scale > .5f) 2.6f else 1.8f
+            paint.strokeWidth = if (scale > .5f) 2.8f else 1.9f
             paint.color = 0xFFFF83D8.toInt()
-            paint.setShadowLayer(12f, 0f, 0f, 0xFFFF38CA.toInt())
+            paint.setShadowLayer(16f * scale, 0f, 0f, 0xFFFF38CA.toInt())
             canvas.drawPath(path, paint)
             paint.clearShadowLayer()
             paint.color = 0xFFBFA0FF.toInt()

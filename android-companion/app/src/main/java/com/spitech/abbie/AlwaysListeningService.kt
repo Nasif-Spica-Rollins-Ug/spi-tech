@@ -9,8 +9,8 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.IntentFilter
-import android.media.AudioManager
 import android.media.Ringtone
+import android.media.AudioManager
 import android.media.RingtoneManager
 import android.os.BatteryManager
 import android.os.Build
@@ -25,7 +25,6 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,10 +66,10 @@ class AlwaysListeningService : Service() {
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
                 speechOutput?.setAudioAttributes(AbbieAudio.attributes())
-                speechOutput?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                speechOutput?.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) { }
                     override fun onDone(utteranceId: String?) { resumeAfterSpeech() }
-                    override fun onError(utteranceId: String?) { resumeAfterSpeech() }
+                    override fun onError(utteranceId: String?, errorCode: Int) { resumeAfterSpeech() }
                 })
             }
         }
@@ -81,7 +80,7 @@ class AlwaysListeningService : Service() {
             getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE).edit().putBoolean("always_listening_enabled", false).apply()
             active = false
             handler.removeCallbacksAndMessages(null)
-            stopForeground(true)
+            stopForeground(android.app.Service.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -120,7 +119,7 @@ class AlwaysListeningService : Service() {
             .setContentText(if (pausedForSpeechFailure) "Tap to open Abbie and restart hands-free listening." else listeningStatus)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "X  Dismiss", stop)
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel), "X  Dismiss", stop).build())
             .build()
     }
 
@@ -305,12 +304,15 @@ class AlwaysListeningService : Service() {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             ringtone = RingtoneManager.getRingtone(this, uri)?.apply {
-                streamType = AudioManager.STREAM_ALARM
+                setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build())
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isLooping = true
                 play()
             }
         }
-        vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
+        vibrator = getSystemService(Vibrator::class.java)
         if (vibrator?.hasVibrator() == true) {
             vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300), 0))
         }
