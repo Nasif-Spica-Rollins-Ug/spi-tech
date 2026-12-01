@@ -88,16 +88,21 @@ jobs:
           test -x "$APKSIGNER"
           OLD_CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$CURRENT_APK" 2>&1)"
           NEW_CERT_OUTPUT="$("$APKSIGNER" verify --print-certs android-companion/app/build/outputs/apk/release/app-release.apk 2>&1)"
-          OLD_CERT="$(printf '%s\\n' "$OLD_CERT_OUTPUT" | awk 'tolower($0) ~ /certificate sha-256 digest:/ { sub(/^.*digest:[[:space:]]*/, ""); gsub(/:/, ""); print tolower($0); exit }')"
-          NEW_CERT="$(printf '%s\\n' "$NEW_CERT_OUTPUT" | awk 'tolower($0) ~ /certificate sha-256 digest:/ { sub(/^.*digest:[[:space:]]*/, ""); gsub(/:/, ""); print tolower($0); exit }')"
+          OLD_CERT="$(printf '%s' "$OLD_CERT_OUTPUT" | awk 'tolower($0) ~ /certificate sha-256 digest:/ { sub(/^.*digest:[[:space:]]*/, ""); gsub(/:/, ""); print tolower($0); exit }')"
+          NEW_CERT="$(printf '%s' "$NEW_CERT_OUTPUT" | awk 'tolower($0) ~ /certificate sha-256 digest:/ { sub(/^.*digest:[[:space:]]*/, ""); gsub(/:/, ""); print tolower($0); exit }')"
           if [ -z "$OLD_CERT" ] || [ -z "$NEW_CERT" ]; then
             echo "::error::Could not extract the signing certificate fingerprint. apksigner output for the published APK:"
-            printf '%s\\n' "$OLD_CERT_OUTPUT"
+            printf '%s\n' "$OLD_CERT_OUTPUT"
             echo "::error::apksigner output for the newly built APK:"
-            printf '%s\\n' "$NEW_CERT_OUTPUT"
+            printf '%s\n' "$NEW_CERT_OUTPUT"
             exit 1
           fi
-          if ! printf '%s' "$OLD_CERT" | grep -Eq '^[0-9a-f]{64}
+          if ! printf '%s' "$OLD_CERT" | grep -Eq '^[0-9a-f]{64}$' || ! printf '%s' "$NEW_CERT" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::apksigner returned a malformed SHA-256 certificate fingerprint."
+            echo "Published fingerprint: $OLD_CERT"
+            echo "New fingerprint: $NEW_CERT"
+            exit 1
+          fi
           if [ "$OLD_CERT" != "$NEW_CERT" ]; then
             echo "::error::The new APK is not signed with the certificate used by Abbie 0.8.5. In-app update would fail; refusing to publish."
             exit 1
