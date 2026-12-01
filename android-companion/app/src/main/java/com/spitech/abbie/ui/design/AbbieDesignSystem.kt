@@ -34,7 +34,7 @@ internal object AbbieDesignSystem {
                 "accentSecondary" to secondary,
                 "violet" to 0xFF8752F4.toInt(),
                 "heart" to 0xFFFF329E.toInt(),
-                "border" to 0x66E85AAE.toInt(),
+                "border" to 0x66E85AAE,
                 "tile" to 0xFFFFF9FD.toInt(),
                 "heroStart" to 0xFFFF54A9.toInt(),
                 "heroEnd" to 0xFF16BFEA.toInt()
