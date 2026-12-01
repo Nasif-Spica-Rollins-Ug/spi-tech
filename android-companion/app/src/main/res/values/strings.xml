@@ -163,7 +163,7 @@
     <string name="abbie_monitoring_abbie_unpaired">Abbie Android: %1$s (versionCode %2$d)\nSpi_tech bot: not connected\nBackend build: unavailable\nMonitoring API: unavailable</string>
     <string name="abbie_monitoring_no_data_until_pairing">No monitoring data is available until pairing is complete.</string>
     <string name="abbie_monitoring_syncing">Synchronising secure monitoring records…</string>
-    <string name="abbie_monitoring_trend_line">%1$s · %2$d in · %3$d out · %4$d errors</string>
+    <string name="abbie_monitoring_trend_line">%1$s · in %2$d · out %3$d · errors %4$d</string>
     <string name="abbie_monitoring_event_line">%1$s · %2$s · %3$s · %4$s</string>
     <string name="abbie_monitoring_summary">Messages received: %1$d\nMessages processed: %2$d\nMessages sent: %3$d\nErrors: %4$d\nGroup messages: %5$d\nPrivate messages: %6$d\nAverage processing: %7$d ms\nConnection changes: %8$d</string>
     <string name="abbie_monitoring_report">Period: %1$s\nReceived: %2$d\nProcessed: %3$d\nSent: %4$d\nErrors: %5$d\n\nDaily trend (Kampala time):\n%6$s</string>
