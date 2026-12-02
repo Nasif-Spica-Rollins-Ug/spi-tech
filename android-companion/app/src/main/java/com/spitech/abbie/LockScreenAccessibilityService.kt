@@ -122,5 +122,12 @@ class LockScreenAccessibilityService : AccessibilityService() {
             return try { activeService?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) == true }
             catch (_: Exception) { false }
         }
+
+        /** Wakes the display through Android's documented Accessibility global action. */
+        fun wakeScreen(): Boolean {
+            if (android.os.Build.VERSION.SDK_INT < 28) return false
+            return try { activeService?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_WAKE_UP) == true }
+            catch (_: Exception) { false }
+        }
     }
 }
