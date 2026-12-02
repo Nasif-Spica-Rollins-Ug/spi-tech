@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RectF
 import android.view.View
 
 /** Session-only battery history graph. It plots measured battery percentages only. */
@@ -12,7 +11,6 @@ class BatteryHistoryGraphView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val samples = ArrayDeque<Int>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val bounds = RectF()
 
     fun addSample(percent: Int) {
         if (percent !in 0..100) return
@@ -30,7 +28,6 @@ class BatteryHistoryGraphView(context: Context) : View(context) {
         val top = 14f * density
         val bottom = height - 22f * density
         if (right <= left || bottom <= top) return
-        bounds.set(left, top, right, bottom)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1f * density
         paint.color = 0x334E6878
