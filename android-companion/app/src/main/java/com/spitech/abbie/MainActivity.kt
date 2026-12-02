@@ -3015,9 +3015,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         val candidates = mutableListOf<Pair<String?, String?>>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
-                val style = android.app.Notification.MessagingStyle.extractMessagingStyleFromNotification(notification)
-                val person = style?.messages?.lastOrNull()?.senderPerson
-                candidates += person?.name?.toString() to person?.uri
                 extras?.getStringArrayList(android.app.Notification.EXTRA_PEOPLE_LIST)
                     ?.forEach { candidates += null to it }
             } catch (_: Exception) { }
