@@ -24,6 +24,17 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
         strokeJoin = Paint.Join.ROUND
         color = 0xFF63D8C6.toInt()
     }
+    private val shellGradient = android.graphics.RadialGradient(
+        10f, 8f, 28f,
+        intArrayOf(0xFF405563.toInt(), 0xFF1B2B37.toInt(), 0xFF0B141D.toInt()),
+        null, android.graphics.Shader.TileMode.CLAMP
+    )
+    private val iconGradient = android.graphics.LinearGradient(
+        5f, 4f, 27f, 28f,
+        intArrayOf(0xFFF5FCFF.toInt(), 0xFF70E3D0.toInt(), 0xFF4E9BAE.toInt()),
+        null, android.graphics.Shader.TileMode.CLAMP
+    )
+    private val highlightRect = RectF(3f, 3f, 29f, 29f)
     private val shellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -45,23 +56,15 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
         canvas.translate((width - side) / 2f, (height - side) / 2f)
         canvas.scale(side / 32f, side / 32f)
         shellPaint.style = Paint.Style.FILL
-        shellPaint.shader = android.graphics.RadialGradient(
-            10f, 8f, 28f,
-            intArrayOf(0xFF405563.toInt(), 0xFF1B2B37.toInt(), 0xFF0B141D.toInt()),
-            null, android.graphics.Shader.TileMode.CLAMP
-        )
+        shellPaint.shader = shellGradient
         shellPaint.setShadowLayer(3f, 0f, 2f, 0xAA000000.toInt())
         canvas.drawCircle(16f, 16f, 15f, shellPaint)
         shellPaint.clearShadowLayer()
         shellPaint.shader = null
         canvas.drawCircle(16f, 16f, 14.4f, rimPaint)
         highlightPaint.strokeWidth = 1.2f
-        canvas.drawArc(RectF(3f, 3f, 29f, 29f), 205f, 115f, false, highlightPaint)
-        paint.shader = android.graphics.LinearGradient(
-            5f, 4f, 27f, 28f,
-            intArrayOf(0xFFF5FCFF.toInt(), 0xFF70E3D0.toInt(), 0xFF4E9BAE.toInt()),
-            null, android.graphics.Shader.TileMode.CLAMP
-        )
+        canvas.drawArc(highlightRect, 205f, 115f, false, highlightPaint)
+        paint.shader = iconGradient
         paint.setShadowLayer(1.2f, 0f, 1f, 0x99000000.toInt())
         when (kind.lowercase()) {
             "battery" -> {
