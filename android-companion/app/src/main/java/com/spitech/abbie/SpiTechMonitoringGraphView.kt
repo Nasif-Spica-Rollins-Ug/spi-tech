@@ -4,8 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.LinearGradient
-import android.graphics.Shader
 import android.util.TypedValue
 import android.view.View
 import kotlin.math.max
@@ -26,6 +24,9 @@ internal class SpiTechMonitoringGraphView(context: Context) : View(context) {
         style = Paint.Style.STROKE
     }
     private val frontPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sidePath = Path()
+    private val capPath = Path()
+    private val colors = intArrayOf(0xFF63DFFF.toInt(), 0xFFB58AFF.toInt(), 0xFFFF7EA8.toInt())
     private val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val topPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -87,45 +88,39 @@ internal class SpiTechMonitoringGraphView(context: Context) : View(context) {
         points.forEachIndexed { index, point ->
             val center = left + slot * (index + .5f)
             val values = intArrayOf(point.received, point.sent, point.errors)
-            val colors = longArrayOf(0xFF63DFFFL, 0xFFB58AFFL, 0xFFFF7EA8L)
             values.forEachIndexed seriesLoop@ { series, value ->
                 val barHeight = chartHeight * value.coerceAtLeast(0) / maximum.toFloat()
                 if (barHeight <= 0f) return@seriesLoop
                 val x = center - clusterWidth / 2f + series * (barWidth + gap)
                 val y = bottom - barHeight
-                val base = colors[series].toInt()
+                val base = colors[series]
                 val red = (base shr 16) and 0xff
                 val green = (base shr 8) and 0xff
                 val blue = base and 0xff
-                frontPaint.shader = LinearGradient(x, y, x, bottom,
-                    intArrayOf(0xFFFFFFFF.toInt(), base, (base and 0x00FFFFFF) or 0x88000000.toInt()),
-                    null, Shader.TileMode.CLAMP)
+                frontPaint.color = base
                 canvas.drawRoundRect(x, y, x + barWidth, bottom, 2f * density, 2f * density, frontPaint)
-                frontPaint.shader = null
 
                 sidePaint.color = android.graphics.Color.rgb((red * .48f).toInt(), (green * .48f).toInt(), (blue * .48f).toInt())
-                val side = Path().apply {
-                    moveTo(x + barWidth, y)
-                    lineTo(x + barWidth + depth, y - depth)
-                    lineTo(x + barWidth + depth, bottom - depth)
-                    lineTo(x + barWidth, bottom)
-                    close()
-                }
-                canvas.drawPath(side, sidePaint)
+                sidePath.reset()
+                sidePath.moveTo(x + barWidth, y)
+                sidePath.lineTo(x + barWidth + depth, y - depth)
+                sidePath.lineTo(x + barWidth + depth, bottom - depth)
+                sidePath.lineTo(x + barWidth, bottom)
+                sidePath.close()
+                canvas.drawPath(sidePath, sidePaint)
 
                 topPaint.color = android.graphics.Color.rgb(
                     min(255, (red * 1.15f).toInt()),
                     min(255, (green * 1.15f).toInt()),
                     min(255, (blue * 1.15f).toInt())
                 )
-                val cap = Path().apply {
-                    moveTo(x, y)
-                    lineTo(x + depth, y - depth)
-                    lineTo(x + barWidth + depth, y - depth)
-                    lineTo(x + barWidth, y)
-                    close()
-                }
-                canvas.drawPath(cap, topPaint)
+                capPath.reset()
+                capPath.moveTo(x, y)
+                capPath.lineTo(x + depth, y - depth)
+                capPath.lineTo(x + barWidth + depth, y - depth)
+                capPath.lineTo(x + barWidth, y)
+                capPath.close()
+                canvas.drawPath(capPath, topPaint)
             }
             if (points.size <= 10 || index % 5 == 0 || index == points.lastIndex) {
                 textPaint.textSize = sp(8f)
