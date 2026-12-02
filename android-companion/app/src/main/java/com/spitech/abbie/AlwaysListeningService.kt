@@ -114,7 +114,7 @@ class AlwaysListeningService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = Notification.Builder(this, CHANNEL_ID)
-        return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+        return builder.setSmallIcon(R.drawable.ic_abbie_notification)
             .setContentTitle(if (pausedForSpeechFailure) "Abbie listening is paused" else "Abbie is listening")
             .setContentText(if (pausedForSpeechFailure) "Tap to open Abbie and restart hands-free listening." else listeningStatus)
             .setContentIntent(open)
