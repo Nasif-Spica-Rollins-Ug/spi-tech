@@ -105,6 +105,8 @@ class MainActivity : Activity() {
     private var liveChargingGauge: ArcGaugeView? = null
     private var liveVoltageGauge: ArcGaugeView? = null
     private var liveCurrentGauge: ArcGaugeView? = null
+    private var liveCapacityGauge: ArcGaugeView? = null
+    private var liveEnergyGauge: ArcGaugeView? = null
     private var liveBatteryGraph: BatteryHistoryGraphView? = null
     private val batteryHistorySamples = ArrayDeque<Int>()
     private var lastBatteryGraphSampleAt = 0L
@@ -635,10 +637,20 @@ class MainActivity : Activity() {
             batterySnapshot.chargingPowerW?.let { "%.1f W".format(it) } ?: "—",
             batterySnapshot.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) },
             "BATTERY-SIDE ESTIMATE", 0xFF63D8C6.toInt(), batterySnapshot.charging, true)
+        val capacityGauge = ArcGaugeView(this, "REMAINING CHARGE",
+            batterySnapshot.chargeCounterMah?.let { "$it mAh" } ?: "—",
+            batterySnapshot.chargeCounterMah?.let { (it / 6000f).coerceIn(0f, 1f) },
+            "CHARGE COUNTER", 0xFF78BDF4.toInt())
+        val energyGauge = ArcGaugeView(this, "ENERGY RESERVE",
+            batterySnapshot.energyWh?.let { "%.1f Wh".format(it) } ?: "—",
+            batterySnapshot.energyWh?.let { (it / 25.0).toFloat().coerceIn(0f, 1f) },
+            "ENERGY COUNTER", 0xFF78BDF4.toInt())
         liveBatteryGauge = batteryGauge
         liveTemperatureGauge = temperatureGauge
         liveVoltageGauge = voltageGauge
         liveCurrentGauge = currentGauge
+        liveCapacityGauge = capacityGauge
+        liveEnergyGauge = energyGauge
         liveChargingGauge = chargingGauge
         val batteryPanel = accentPanel(batteryPage) {
             addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(220)))
@@ -653,7 +665,10 @@ class MainActivity : Activity() {
             }
             instrumentRow(temperatureGauge, voltageGauge)
             instrumentRow(currentGauge, chargingGauge)
+            instrumentRow(capacityGauge, energyGauge)
             chargingGauge.visibility = if (batterySnapshot.pluggedIn) View.VISIBLE else View.GONE
+            capacityGauge.visibility = if (batterySnapshot.chargeCounterMah != null) View.VISIBLE else View.GONE
+            energyGauge.visibility = if (batterySnapshot.energyWh != null) View.VISIBLE else View.GONE
         }
         val historyCard = card(batteryPage)
         heading(historyCard, "Live battery telemetry", "Session trend · samples collected while Abbie is open")
@@ -667,8 +682,11 @@ class MainActivity : Activity() {
         heading(batteryInfo, "Battery diagnostics", "Live readings exposed by Android")
         val batteryDetails = note(batteryInfo,
             "Battery health   " + batterySnapshot.health + "\n" +
-            "Charging state   " + (if (batterySnapshot.charging) "Charging" else "Not charging") + "\n" +
-            "Power source     " + (if (batterySnapshot.pluggedIn) "Connected" else "Unplugged") + "\n" +
+            "Charging state   " + batterySnapshot.status + "\n" +
+            "Power source     " + batterySnapshot.powerSource + "\n" +
+            "Battery type     " + batterySnapshot.technology + "\n" +
+            "Charge counter   " + (batterySnapshot.chargeCounterMah?.let { "$it mAh" } ?: "Unavailable") + "\n" +
+            "Energy counter   " + (batterySnapshot.energyWh?.let { "%.2f Wh".format(it) } ?: "Unavailable") + "\n" +
             "Temperature      " + (batterySnapshot.temperatureC?.let { "%.1f °C".format(it) } ?: "Unavailable") + "\n" +
             "Cell voltage     " + (batterySnapshot.voltageMv?.let { "%.3f V".format(it / 1000.0) } ?: "Unavailable") + "\n" +
             "Battery current  " + (batterySnapshot.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "Unavailable") + "\n" +
@@ -2561,14 +2579,23 @@ class MainActivity : Activity() {
                 battery.voltageMv?.let { ((it - 3000) / 1500f).coerceIn(0f, 1f) }, "BATTERY TERMINAL")
             liveCurrentGauge?.update(battery.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "—",
                 battery.currentMicroA?.let { (kotlin.math.abs(it.toLong()) / 4_000_000f).coerceIn(0f, 1f) }, "LIVE CURRENT · SIGNED")
+            liveCapacityGauge?.update(battery.chargeCounterMah?.let { "$it mAh" } ?: "—",
+                battery.chargeCounterMah?.let { (it / 6000f).coerceIn(0f, 1f) }, "CHARGE COUNTER")
+            liveCapacityGauge?.visibility = if (battery.chargeCounterMah != null) View.VISIBLE else View.GONE
+            liveEnergyGauge?.update(battery.energyWh?.let { "%.1f Wh".format(it) } ?: "—",
+                battery.energyWh?.let { (it / 25.0).toFloat().coerceIn(0f, 1f) }, "ENERGY COUNTER")
+            liveEnergyGauge?.visibility = if (battery.energyWh != null) View.VISIBLE else View.GONE
             val percentLabel = if (battery.percent >= 0) getString(R.string.abbie_percent_value, battery.percent) else getString(R.string.abbie_battery_unknown)
             val temperatureLabel = battery.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
             val voltageLabel = battery.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
             val chargePowerLabel = battery.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
             val chargingLabel = if (battery.charging) getString(R.string.abbie_charging) else getString(R.string.abbie_not_charging)
             liveBatteryDetails?.text = "Battery health   ${battery.health}\n" +
-                "Charging state   $chargingLabel\n" +
-                "Power source     ${if (battery.pluggedIn) "Connected" else "Unplugged"}\n" +
+                "Charging state   ${battery.status}\n" +
+                "Power source     ${battery.powerSource}\n" +
+                "Battery type     ${battery.technology}\n" +
+                "Charge counter   ${battery.chargeCounterMah?.let { "$it mAh" } ?: "Unavailable"}\n" +
+                "Energy counter   ${battery.energyWh?.let { "%.2f Wh".format(it) } ?: "Unavailable"}\n" +
                 "Temperature      $temperatureLabel\n" +
                 "Cell voltage     $voltageLabel\n" +
                 "Battery current  ${battery.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "Unavailable"}\n" +
