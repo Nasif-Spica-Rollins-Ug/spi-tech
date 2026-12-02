@@ -86,9 +86,9 @@ internal class SpiTechMonitoringGraphView(context: Context) : View(context) {
             val center = left + slot * (index + .5f)
             val values = intArrayOf(point.received, point.sent, point.errors)
             val colors = longArrayOf(0xFF63DFFFL, 0xFFB58AFFL, 0xFFFF7EA8L)
-            values.forEachIndexed { series, value ->
+            values.forEachIndexed seriesLoop@ { series, value ->
                 val barHeight = chartHeight * value.coerceAtLeast(0) / maximum.toFloat()
-                if (barHeight <= 0f) return@forEachIndexed
+                if (barHeight <= 0f) return@seriesLoop
                 val x = center - clusterWidth / 2f + series * (barWidth + gap)
                 val y = bottom - barHeight
                 val base = colors[series].toInt()
