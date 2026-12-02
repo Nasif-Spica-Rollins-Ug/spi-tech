@@ -934,9 +934,9 @@ class MainActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(0, dp(5), 0, dp(10))
         }
-        val monitoringStatus = monitoringText("Connecting to Spi_tech monitoring…")
+        val monitoringStatus = monitoringText(getString(R.string.abbie_monitoring_syncing))
         val monitoringLiveBadge = TextView(this).apply {
-            text = "SYNC"
+            text = getString(R.string.abbie_monitoring_state_sync)
             textSize = 9f
             letterSpacing = .12f
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -948,8 +948,8 @@ class MainActivity : Activity() {
                 setStroke(dp(1), 0x66FFD27A)
             }
         }
-        fun setMonitoringBadge(label: String, color: Int) {
-            monitoringLiveBadge.text = label
+        fun setMonitoringBadge(labelRes: Int, color: Int) {
+            monitoringLiveBadge.text = getString(labelRes)
             monitoringLiveBadge.setTextColor(color)
             monitoringLiveBadge.background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
@@ -1028,7 +1028,7 @@ class MainActivity : Activity() {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             if (deviceId.isNullOrBlank()) {
                 monitoringStatus.text = getString(R.string.abbie_monitoring_pair_required)
-                setMonitoringBadge("PAIR", 0xFFFFD27A.toInt())
+                setMonitoringBadge(R.string.abbie_monitoring_state_pair, 0xFFFFD27A.toInt())
                 val installed = packageManager.getPackageInfo(packageName, 0)
                 monitoringVersions.text = getString(
                     R.string.abbie_monitoring_abbie_unpaired,
@@ -1036,14 +1036,14 @@ class MainActivity : Activity() {
                     AbbieUpdateManager.versionCode(installed)
                 )
                 monitoringDetails.text = getString(R.string.abbie_monitoring_no_data_until_pairing)
-                periodStats.values.forEach { it.text = "PAIR TO STREAM" }
+                periodStats.values.forEach { it.text = getString(R.string.abbie_monitoring_pair_stream) }
                 monitoringEvents.text = getString(R.string.abbie_monitoring_no_events)
                 monitoringGraph.setPoints(emptyList())
                 return
             }
             monitoringRefreshInProgress = true
             monitoringStatus.text = getString(R.string.abbie_monitoring_syncing)
-            setMonitoringBadge("SYNC", 0xFFFFD27A.toInt())
+            setMonitoringBadge(R.string.abbie_monitoring_state_sync, 0xFFFFD27A.toInt())
             worker.execute {
                 try {
                     val versions = signedRequest("GET", "/api/device/spi-tech/monitoring/versions", null, deviceId)
@@ -1104,15 +1104,16 @@ class MainActivity : Activity() {
                     mainHandler.post {
                         val updatedAt = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date())
                         monitoringStatus.text = getString(R.string.abbie_monitoring_live_updated, updatedAt)
-                        setMonitoringBadge("LIVE", 0xFF57E7C2.toInt())
+                        setMonitoringBadge(R.string.abbie_monitoring_state_live, 0xFF57E7C2.toInt())
                         periodStats.forEach { (period, view) ->
                             val totals = summaryByPeriod[period] ?: JSONObject()
-                            view.text = getString(
-                                R.string.abbie_monitoring_period_stats,
-                                totals.optInt("received"),
-                                totals.optInt("sent"),
-                                totals.optInt("errors")
-                            )
+                            val received = totals.optInt("received")
+                            view.text = getQuantityString(R.plurals.abbie_monitoring_received, received, received) +
+                                "\n" + getString(
+                                    R.string.abbie_monitoring_sent_errors,
+                                    totals.optInt("sent"),
+                                    totals.optInt("errors")
+                                )
                         }
                         monitoringGraph.setPoints(graphPoints)
                         monitoringDetails.text = detailText
