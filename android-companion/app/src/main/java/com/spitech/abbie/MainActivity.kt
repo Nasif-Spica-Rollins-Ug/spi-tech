@@ -1734,7 +1734,7 @@ class MainActivity : Activity() {
                 Triple("battery", "Dashboard", "▦"),
                 Triple("more", "Apps", "⊞")
             ).forEach { item ->
-                nav.addView(navigationItem(item.first, item.second, item.third, false),
+                nav.addView(navigationItem(item.first, item.second, false),
                     LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
             }
             shell.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
