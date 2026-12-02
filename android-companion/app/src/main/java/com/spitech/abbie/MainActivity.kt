@@ -666,9 +666,18 @@ class MainActivity : Activity() {
             instrumentRow(temperatureGauge, voltageGauge)
             instrumentRow(currentGauge, chargingGauge)
             instrumentRow(capacityGauge, energyGauge)
-            chargingGauge.visibility = if (batterySnapshot.charging) View.VISIBLE else View.GONE
+            temperatureGauge.visibility = if (batterySnapshot.temperatureC != null) View.VISIBLE else View.GONE
+            voltageGauge.visibility = if (batterySnapshot.voltageMv != null) View.VISIBLE else View.GONE
+            currentGauge.visibility = if (batterySnapshot.currentMicroA != null) View.VISIBLE else View.GONE
+            chargingGauge.visibility = if (batterySnapshot.chargingPowerW != null) View.VISIBLE else View.GONE
             capacityGauge.visibility = if (batterySnapshot.chargeCounterMah != null) View.VISIBLE else View.GONE
             energyGauge.visibility = if (batterySnapshot.energyWh != null) View.VISIBLE else View.GONE
+            (temperatureGauge.parent as? View)?.visibility =
+                if (temperatureGauge.visibility == View.VISIBLE || voltageGauge.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+            (currentGauge.parent as? View)?.visibility =
+                if (currentGauge.visibility == View.VISIBLE || chargingGauge.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+            (capacityGauge.parent as? View)?.visibility =
+                if (capacityGauge.visibility == View.VISIBLE || energyGauge.visibility == View.VISIBLE) View.VISIBLE else View.GONE
         }
         val historyCard = card(batteryPage)
         heading(historyCard, "Live battery telemetry", "Session trend · samples collected while Abbie is open")
@@ -2570,11 +2579,14 @@ class MainActivity : Activity() {
             liveBatteryGauge?.update(if (battery.percent >= 0) "${battery.percent}%" else "—",
                 if (battery.percent >= 0) battery.percent / 100f else null,
                 if (battery.charging) "⚡ CHARGING" else "ON BATTERY", battery.charging)
-            liveTemperatureGauge?.update(battery.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
+            liveTemperatureGauge?.update(battery.temperatureC?.let { "%.1f°".format(it) } ?: "—",
                 battery.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP")
+            liveTemperatureGauge?.visibility = if (battery.temperatureC != null) View.VISIBLE else View.GONE
+            liveVoltageGauge?.visibility = if (battery.voltageMv != null) View.VISIBLE else View.GONE
+            liveCurrentGauge?.visibility = if (battery.currentMicroA != null) View.VISIBLE else View.GONE
             liveChargingGauge?.update(battery.chargingPowerW?.let { "%.1f W".format(it) } ?: "—",
                 battery.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE ESTIMATE", battery.charging)
-            liveChargingGauge?.visibility = if (battery.pluggedIn) View.VISIBLE else View.GONE
+            liveChargingGauge?.visibility = if (battery.chargingPowerW != null) View.VISIBLE else View.GONE
             liveVoltageGauge?.update(battery.voltageMv?.let { "%.2f V".format(it / 1000.0) } ?: "—",
                 battery.voltageMv?.let { ((it - 3000) / 1500f).coerceIn(0f, 1f) }, "BATTERY TERMINAL")
             liveCurrentGauge?.update(battery.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "—",
@@ -2585,6 +2597,12 @@ class MainActivity : Activity() {
             liveEnergyGauge?.update(battery.energyWh?.let { "%.1f Wh".format(it) } ?: "—",
                 battery.energyWh?.let { (it / 25.0).toFloat().coerceIn(0f, 1f) }, "ENERGY COUNTER")
             liveEnergyGauge?.visibility = if (battery.energyWh != null) View.VISIBLE else View.GONE
+            liveTemperatureGauge?.parent?.let { (it as? View)?.visibility =
+                if (liveTemperatureGauge?.visibility == View.VISIBLE || liveVoltageGauge?.visibility == View.VISIBLE) View.VISIBLE else View.GONE }
+            liveCurrentGauge?.parent?.let { (it as? View)?.visibility =
+                if (liveCurrentGauge?.visibility == View.VISIBLE || liveChargingGauge?.visibility == View.VISIBLE) View.VISIBLE else View.GONE }
+            liveCapacityGauge?.parent?.let { (it as? View)?.visibility =
+                if (liveCapacityGauge?.visibility == View.VISIBLE || liveEnergyGauge?.visibility == View.VISIBLE) View.VISIBLE else View.GONE }
             val temperatureLabel = battery.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
             val voltageLabel = battery.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
             val chargePowerLabel = battery.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
