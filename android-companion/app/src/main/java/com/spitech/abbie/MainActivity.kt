@@ -3024,11 +3024,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     ?.singleOrNull()?.let { candidates += null to it }
             } catch (_: Exception) { }
         }
-        try {
-            extras?.getStringArray(android.app.Notification.EXTRA_PEOPLE)
-                ?.singleOrNull()?.let { candidates += null to it }
-        } catch (_: Exception) { }
-
         candidates.forEach { (candidateName, candidateUri) ->
             candidateUri?.let { findSavedContactByUri(it) }?.takeIf { it.isNotBlank() }?.let { return it }
             candidateName?.trim()?.takeIf { it.isNotBlank() }
