@@ -1371,7 +1371,7 @@ class MainActivity : Activity() {
                     val message = when {
                         release != null -> getString(R.string.abbie_update_available, version, installedVersion)
                         versionCode < currentCode ->
-                            "Installed Abbie $installedVersion (code $currentCode) is newer than the latest published release $version (code $versionCode). No update is available."
+                            getString(R.string.abbie_update_newer_than_latest, installedVersion, currentCode, version, versionCode)
                         else -> getString(R.string.abbie_update_up_to_date)
                     }
                     mainHandler.post {
