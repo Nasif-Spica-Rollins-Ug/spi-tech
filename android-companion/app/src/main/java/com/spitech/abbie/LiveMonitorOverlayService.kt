@@ -245,7 +245,7 @@ class LiveMonitorOverlayService : Service() {
             Intent(this, LiveMonitorOverlayService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_info_details)
+            .setSmallIcon(R.drawable.ic_abbie_notification)
             .setContentTitle(if (prefs.getBoolean(KEY_HIDDEN, false)) "Abbie aura is hidden" else "Abbie aura dashboard is active")
             .setContentText("Battery · mobile data since boot · cellular signal")
             .setContentIntent(openSettings)
