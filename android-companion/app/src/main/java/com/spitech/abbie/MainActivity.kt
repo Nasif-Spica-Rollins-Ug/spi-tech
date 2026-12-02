@@ -1526,11 +1526,15 @@ class MainActivity : Activity() {
         note(themeCard, "Scale applies to Abbie’s native layout dimensions. Individual component-level editing will build on this shared layout foundation.")
         sectionButton(themeCard, "Restore original Abbie layout") {
             AlertDialog.Builder(this).setTitle("Restore original layout?").setMessage("This restores Abbie’s original default appearance, interface scale, Floating Aura size and position. Pairing, voice, notification, privacy and other feature settings remain unchanged.").setNegativeButton("Cancel", null).setPositiveButton("Restore defaults") { _, _ ->
-                val edit = layoutPrefs.edit().remove("abbie_theme").remove("abbie_layout_scale").remove("abbie_layout_preset").remove("abbie_settings_category")
+                val edit = layoutPrefs.edit().remove("abbie_theme").remove("abbie_layout_scale").remove("abbie_layout_preset").remove("abbie_settings_category").remove("abbie_font_scale").remove("abbie_icon_scale").remove("abbie_card_radius").remove("abbie_card_spacing").remove("abbie_card_padding")
                 layoutPrefs.all.keys.filter { it.startsWith("abbie_aura_") }.forEach { edit.remove(it) }
                 edit.putString("abbie_theme", "hybrid").putFloat("abbie_layout_scale", 1.0f).putString("abbie_layout_preset", "balanced").apply()
-                getSharedPreferences("floating_aura", MODE_PRIVATE).edit().remove("x").remove("y").remove("size_mode").remove("show_battery_hand").remove("show_data_hand").remove("show_signal_hand").remove("show_ring_aura").apply()
-                selectedTheme = "hybrid"; refreshFloatingAura(); render()
+                val floating = getSharedPreferences("floating_aura", MODE_PRIVATE)
+                val auraWasActive = floating.getBoolean(LiveMonitorOverlayService.KEY_ACTIVE, false)
+                floating.edit().remove("x").remove("y").remove("size_mode").remove("show_battery_hand").remove("show_data_hand").remove("show_signal_hand").remove("show_ring_aura").apply()
+                selectedTheme = "hybrid"
+                if (auraWasActive) startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_RESET_LAYOUT))
+                render()
             }.show()
         }
         val remoteSettings = card(settingsGroups["connections"]!!)
