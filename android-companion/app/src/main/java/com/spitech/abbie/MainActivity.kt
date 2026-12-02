@@ -1585,7 +1585,14 @@ class MainActivity : Activity() {
                     textSize = if (rail) 18f else 19f
                     gravity = android.view.Gravity.CENTER
                     setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
-                }, if (rail) LinearLayout.LayoutParams(dp(28), dp(28)) else LinearLayout.LayoutParams(-2, -2))
+                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(0xFF3A4E5C.toInt(), 0xFF172630.toInt())).apply {
+                        cornerRadius = dp(10).toFloat()
+                        setStroke(dp(1), 0x887A9AA9.toInt())
+                    }
+                    elevation = dp(4).toFloat()
+                    setShadowLayer(1.5f, 0f, 1f, 0xAA000000.toInt())
+                }, if (rail) LinearLayout.LayoutParams(dp(32), dp(32)) else LinearLayout.LayoutParams(dp(32), dp(32)))
                 addView(TextView(this@MainActivity).apply {
                     text = label
                     textSize = if (rail) 12f else 10f
