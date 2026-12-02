@@ -108,7 +108,7 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
             paint.strokeWidth = 1.1f * density
             bounds.set(cx - outer * .78f, cy - outer * .30f, cx + outer * .78f, cy + outer * .30f)
             canvas.drawOval(bounds, paint)
-            paint.color = 0x66A9C0C9.toInt()
+            paint.color = 0x66A9C0C9
             bounds.inset(0f, outer * .07f)
             canvas.drawOval(bounds, paint)
         }

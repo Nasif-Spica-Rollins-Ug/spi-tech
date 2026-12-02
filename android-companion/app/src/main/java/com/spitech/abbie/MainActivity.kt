@@ -559,19 +559,19 @@ class MainActivity : Activity() {
         settingSwitch(voiceCard, "Hands-free voice activation", "Keep Abbie listening for her name in the background. Uses Android speech recognition and may use battery; offline availability depends on the phone's speech service.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) { enabled ->
             setAlwaysListeningEnabled(enabled)
         }
-        settingSwitch(voiceCard, "Spoken notifications", "Abbie announces app names and notification types only. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
+        settingSwitch(voiceCard, "Spoken notifications", "Abbie announces every app name and the saved sender name, or Unknown. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", enabled).apply()
         }
         settingSwitch(voiceCard, "Calls and alarms", "Announce urgent call and alarm notifications immediately.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_calls_alarms", enabled).apply()
         }
-        settingSwitch(voiceCard, "Messages and social apps", "Announce message and social notification types without reading previews.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) { enabled ->
+        settingSwitch(voiceCard, "Messages and social apps", "Announce saved sender names, or Unknown, without reading message previews.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_messages_social", enabled).apply()
         }
-        settingSwitch(voiceCard, "Email and calendar", "Announce email and event reminder types.", getPreferences(MODE_PRIVATE).getBoolean("notify_email_events", true)) { enabled ->
+        settingSwitch(voiceCard, "Email and calendar", "Announce email and event alerts with saved sender names, or Unknown.", getPreferences(MODE_PRIVATE).getBoolean("notify_email_events", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_email_events", enabled).apply()
         }
-        settingSwitch(voiceCard, "System and other apps", "Announce system status, downloads, updates and other app notification types.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) { enabled ->
+        settingSwitch(voiceCard, "System and other apps", "Announce system and other app alerts with saved sender names when available, or Unknown.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_system_other", enabled).apply()
         }
         settingSwitch(voiceCard, "Hourly aura greetings", "Abbie speaks a fresh, personal greeting at the start of every hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) { enabled ->
@@ -2973,19 +2973,15 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         val packageName = sbn.packageName ?: return
         if (packageName == this.packageName) return
         val notification = sbn.notification ?: return
-        if ((notification.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return
         if ((notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
 
-        // Read only the notification title as a possible sender name for message/social alerts.
-        // Never inspect message body, MessagingStyle, inbox lines, or big-text fields.
+        // Announce app and sender identity only. Never inspect notification body or message text.
         val appName = try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
         } catch (_: Exception) {
             packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
         }
         val category = notification.category.orEmpty()
-        val urgent = category == android.app.Notification.CATEGORY_CALL ||
-            category == android.app.Notification.CATEGORY_ALARM
         if (!notificationCategoryEnabled(category)) return
         val type = when (category) {
             android.app.Notification.CATEGORY_CALL -> "incoming call alert"
@@ -3002,18 +2998,92 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             android.app.Notification.CATEGORY_STATUS -> "status update"
             else -> "notification"
         }
-        val senderName = if (category == android.app.Notification.CATEGORY_MESSAGE || category == android.app.Notification.CATEGORY_SOCIAL) {
-            sanitizeNotificationName(notification.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE))
-        } else null
-        announceAppNotification(sbn, appName, type, urgent, senderName)
+        val senderName = resolveSavedSenderName(notification)
+        announceAppNotification(sbn, appName, type, senderName)
+    }
+
+    /**
+     * Resolve sender metadata to an exact saved-contact name. Message bodies and previews
+     * are never read. If Contacts permission is missing or no exact contact match exists,
+     * the announcement uses "Unknown".
+     */
+    private fun resolveSavedSenderName(notification: android.app.Notification): String {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return "Unknown"
+        }
+        val extras = notification.extras
+        val candidates = mutableListOf<Pair<String?, String?>>()
+        // The title is the most common sender field. It is spoken only if it exactly matches
+        // a saved contact, so generic titles such as "New message" resolve to Unknown.
+        candidates += extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() to null
+        // People metadata can represent a whole group, not necessarily the sender. Use it only
+        // when Android exposes exactly one person, avoiding guesses about group participants.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                extras?.getStringArrayList(android.app.Notification.EXTRA_PEOPLE_LIST)
+                    ?.singleOrNull()?.let { candidates += null to it }
+            } catch (_: Exception) { }
+        }
+        candidates.forEach { (candidateName, candidateUri) ->
+            candidateUri?.let { findSavedContactByUri(it) }?.takeIf { it.isNotBlank() }?.let { return it }
+            candidateName?.trim()?.takeIf { it.isNotBlank() }
+                ?.let { findSavedContactByName(it) }?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return "Unknown"
+    }
+
+    private fun findSavedContactByUri(rawUri: String): String? {
+        return try {
+            val uri = Uri.parse(rawUri)
+            val lookupUri: Uri? = when (uri.scheme?.lowercase(Locale.ROOT)) {
+                "content" -> android.provider.ContactsContract.Contacts.lookupContact(contentResolver, uri)
+                "tel" -> android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI
+                    .buildUpon().appendPath(uri.schemeSpecificPart).build()
+                "mailto" -> android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_FILTER_URI
+                    .buildUpon().appendPath(uri.schemeSpecificPart).build()
+                else -> null
+            }
+            lookupUri?.let { querySavedContactDisplayName(it) }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun querySavedContactDisplayName(uri: Uri): String? {
+        return contentResolver.query(
+            uri,
+            arrayOf(android.provider.ContactsContract.Contacts.DISPLAY_NAME),
+            null, null, null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+        }
+    }
+
+    private fun findSavedContactByName(candidate: String): String? {
+        return try {
+            contentResolver.query(
+                android.provider.ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.Contacts.DISPLAY_NAME),
+                "${android.provider.ContactsContract.Contacts.DISPLAY_NAME} = ? COLLATE NOCASE",
+                arrayOf(candidate),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+            }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun announceAppNotification(
         sbn: android.service.notification.StatusBarNotification,
         appName: String,
         type: String,
-        urgent: Boolean,
-        senderName: String?
+        senderName: String
     ) {
         val now = System.currentTimeMillis()
         val eventKey = sbn.key + "|" + sbn.postTime
@@ -3021,11 +3091,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         if (previousEvent != null && now - previousEvent < 60_000L) return
         lastMessageAnnouncements[eventKey] = now
 
-        // Collapse bursts from one app. Calls and alarms are never delayed by this cooldown.
-        val appKey = "app:" + sbn.packageName
-        val previousApp = lastMessageAnnouncements[appKey] ?: 0L
-        if (!urgent && now - previousApp < 8_000L) return
-        lastMessageAnnouncements[appKey] = now
+        // Do not drop distinct notifications from the same app. The single-thread executor
+        // queues every accepted notification and speaks them in arrival order.
         if (lastMessageAnnouncements.size > 160) {
             val iterator = lastMessageAnnouncements.entries.iterator()
             while (lastMessageAnnouncements.size > 110 && iterator.hasNext()) {
@@ -3033,8 +3100,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 iterator.remove()
             }
         }
-        val cleanAppName = sanitizeNotificationName(appName, sbn.packageName)
-        val speech = if (senderName != null) "$cleanAppName. From $senderName: $type." else "$cleanAppName: $type."
+        val speech = AbbieNotificationAnnouncement.compose(appName, senderName, type)
         val category = when {
             type.contains("call") -> "app_call"
             type.contains("alarm") -> "app_alarm"
@@ -3047,19 +3113,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         announce(speech, category)
     }
 
-    private fun sanitizeNotificationName(value: CharSequence?, fallbackPackage: String? = null): String {
-        fun readableWords(raw: String): String = raw
-            .filter { it.isLetter() || it.isWhitespace() }
-            .trim()
-            .split(' ')
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
-        val label = readableWords(value?.toString().orEmpty())
-        if (label.isNotBlank()) return label
-        val fallback = readableWords(fallbackPackage?.substringAfterLast('.')
-            ?.replace('_', ' ')?.replace('-', ' ') ?: "")
-        return fallback.ifBlank { "unknown" }
-    }
     private fun announceDeduplicated(key: String, message: String) {
         val now = System.currentTimeMillis()
         val previous = lastMessageAnnouncements[key] ?: 0L
