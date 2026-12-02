@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private var selectedTheme: String = "hybrid"
     private var lastRenderedTab: String = "home"
     private var renderedPage: ScrollView? = null
+    private var renderedScrollTab: String? = null
     private var homePortrait: AbbieLivePortraitView? = null
     private var homeScene: AbbieCinematicSceneView? = null
     private var voiceAura: AuraOrbView? = null
@@ -204,7 +205,7 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
-        val previousScrollY = renderedPage?.scrollY ?: 0
+        val previousScrollY = if (renderedScrollTab == selectedTab) renderedPage?.scrollY ?: 0 else 0
         val layoutScale = getPreferences(MODE_PRIVATE).getFloat("abbie_layout_scale", 1.0f).coerceIn(0.80f, 1.20f)
         fun dp(v: Int) = (v * resources.displayMetrics.density * layoutScale).toInt()
         val page = ScrollView(this).apply {
@@ -1172,7 +1173,7 @@ class MainActivity : Activity() {
         fun selectSettingsCategory(key: String) {
             settingsGroups.forEach { (groupKey, group) -> group.visibility = if (groupKey == key) View.VISIBLE else View.GONE }
             getPreferences(MODE_PRIVATE).edit().putString("abbie_settings_category", key).apply()
-            categoryButtons.forEach { (buttonKey, button) -> val active = buttonKey == key; button.setTextColor(if (active) uiColor("accent") else uiColor("muted")); button.background = GradientDrawable().apply { setColor(if (active) (uiColor("accent") and 0x263FFFFFF) else uiColor("tile")); cornerRadius = dp(18).toFloat(); setStroke(dp(1), if (active) uiColor("accent") else uiColor("border")) } }
+            categoryButtons.forEach { (buttonKey, button) -> val active = buttonKey == key; button.setTextColor(if (active) uiColor("accent") else uiColor("muted")); button.background = GradientDrawable().apply { setColor(if (active) (uiColor("accent") and 0x263FFFFF) else uiColor("tile")); cornerRadius = dp(18).toFloat(); setStroke(dp(1), if (active) uiColor("accent") else uiColor("border")) } }
         }
         categoryLabels.forEach { (key, label) -> val button = TextView(this).apply { text = label; textSize = 12f; gravity = android.view.Gravity.CENTER; setPadding(dp(14), dp(10), dp(14), dp(10)); isFocusable = true; setOnClickListener { selectSettingsCategory(key) } }; categoryButtons[key] = button; settingsCategoryRow.addView(button, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(7) }) }
         settingsCategoryBar.addView(settingsCategoryRow); settings.addView(settingsCategoryBar); settings.addView(settingsGroupHost)
@@ -1687,6 +1688,7 @@ class MainActivity : Activity() {
         }
         setContentView(shell)
         renderedPage = page
+        renderedScrollTab = selectedTab
         page.post { page.scrollTo(0, previousScrollY) }
         window.statusBarColor = uiColor("background")
         window.navigationBarColor = uiColor("background")
