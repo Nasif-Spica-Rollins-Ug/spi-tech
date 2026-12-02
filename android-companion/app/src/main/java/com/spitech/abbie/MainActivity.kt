@@ -2545,15 +2545,30 @@ class MainActivity : Activity() {
                 if (battery.charging) "⚡ CHARGING" else "ON BATTERY", battery.charging)
             liveTemperatureGauge?.update(battery.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
                 battery.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP")
-            liveChargingGauge?.update(battery.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
-                battery.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE EST.", battery.charging)
+            liveChargingGauge?.update(battery.chargingPowerW?.let { "%.1f W".format(it) } ?: "—",
+                battery.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE ESTIMATE", battery.charging)
+            liveChargingGauge?.visibility = if (battery.pluggedIn) View.VISIBLE else View.GONE
+            liveVoltageGauge?.update(battery.voltageMv?.let { "%.2f V".format(it / 1000.0) } ?: "—",
+                battery.voltageMv?.let { ((it - 3000) / 1500f).coerceIn(0f, 1f) }, "BATTERY TERMINAL")
+            liveCurrentGauge?.update(battery.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "—",
+                battery.currentMicroA?.let { (kotlin.math.abs(it.toLong()) / 4_000_000f).coerceIn(0f, 1f) }, "LIVE CURRENT · SIGNED")
             val percentLabel = if (battery.percent >= 0) getString(R.string.abbie_percent_value, battery.percent) else getString(R.string.abbie_battery_unknown)
             val temperatureLabel = battery.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
             val voltageLabel = battery.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
             val chargePowerLabel = battery.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
             val chargingLabel = if (battery.charging) getString(R.string.abbie_charging) else getString(R.string.abbie_not_charging)
-            liveBatteryDetails?.text = getString(R.string.abbie_battery_details, percentLabel, temperatureLabel, battery.health, chargingLabel, voltageLabel, chargePowerLabel, battery.thermalStatus)
+            liveBatteryDetails?.text = "Battery health   ${battery.health}\n" +
+                "Charging state   $chargingLabel\n" +
+                "Power source     ${if (battery.pluggedIn) "Connected" else "Unplugged"}\n" +
+                "Temperature      $temperatureLabel\n" +
+                "Cell voltage     $voltageLabel\n" +
+                "Battery current  ${battery.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "Unavailable"}\n" +
+                "Charge power     $chargePowerLabel\nThermal status   ${battery.thermalStatus}"
             val now = System.currentTimeMillis()
+            if (battery.percent >= 0 && (lastBatteryGraphSampleAt == 0L || now - lastBatteryGraphSampleAt >= 60_000L)) {
+                liveBatteryGraph?.addSample(battery.percent)
+                lastBatteryGraphSampleAt = now
+            }
             val rx = TrafficStats.getTotalRxBytes()
             val tx = TrafficStats.getTotalTxBytes()
             val elapsed = ((now - lastTrafficSampleAt).coerceAtLeast(1L)) / 1000.0
@@ -3146,7 +3161,8 @@ class ArcGaugeView(
     initialFraction: Float?,
     initialSubtitle: String,
     private val accent: Int,
-    private var charging: Boolean = false
+    private var charging: Boolean = false,
+    private val riskHigh: Boolean = false
 ) : View(context) {
     constructor(context: android.content.Context) : this(context, "", "", null, "", android.graphics.Color.WHITE)
     constructor(context: android.content.Context, attrs: android.util.AttributeSet?) : this(context, "", "", null, "", android.graphics.Color.WHITE)
@@ -3157,41 +3173,148 @@ class ArcGaugeView(
     private var subtitle = initialSubtitle
     private val density = resources.displayMetrics.density
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val arcBounds = android.graphics.RectF()
+    private val bounds = android.graphics.RectF()
+
+    init {
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        contentDescription = "$heading instrument"
+    }
+
     fun update(newValue: String, newFraction: Float?, newSubtitle: String, isCharging: Boolean = charging) {
         value = newValue
-        fraction = newFraction
+        fraction = newFraction?.coerceIn(0f, 1f)
         subtitle = newSubtitle
         charging = isCharging
+        contentDescription = "$heading: $value. $subtitle"
         invalidate()
     }
+
+    private fun zoneColor(position: Float): Int {
+        val p = position.coerceIn(0f, 1f)
+        val colors = if (riskHigh) intArrayOf(
+            0xFF35C98A.toInt(), 0xFFB9CF55.toInt(), 0xFFFFB34D.toInt(), 0xFFE94E55.toInt()
+        ) else intArrayOf(
+            0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFFFFD15A.toInt(), 0xFF35C98A.toInt()
+        )
+        val scaled = p * (colors.size - 1)
+        val index = scaled.toInt().coerceIn(0, colors.size - 2)
+        val t = scaled - index
+        fun channel(shift: Int): Int {
+            val a = (colors[index] ushr shift) and 0xFF
+            val b = (colors[index + 1] ushr shift) and 0xFF
+            return (a + (b - a) * t).toInt().coerceIn(0, 255)
+        }
+        return android.graphics.Color.argb(255, channel(16), channel(8), channel(0))
+    }
+
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
-        val cx = width / 2f
-        val cy = height * .58f
-        val radius = minOf(width * .34f, height * .36f)
-        arcBounds.set(cx-radius, cy-radius, cx+radius, cy+radius)
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeWidth = 12f * density
-        paint.strokeCap = android.graphics.Paint.Cap.ROUND
-        paint.color = 0x44FFFFFF
-        canvas.drawArc(arcBounds, 135f, 270f, false, paint)
-        if (fraction != null) {
-            paint.color = if (charging) 0xFF72E7B4.toInt() else accent
-            canvas.drawArc(arcBounds, 135f, 270f * fraction!!.coerceIn(0f,1f), false, paint)
-        }
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val cx = w / 2f
+        val cy = h * .57f
+        val radius = minOf(w * .39f, h * .34f).coerceAtLeast(1f)
+        val sweep = 270f
+        val start = 135f
+        bounds.set(cx - radius, cy - radius, cx + radius, cy + radius)
+
         paint.style = android.graphics.Paint.Style.FILL
-        paint.color = 0xFFEDE7FF.toInt()
+        paint.shader = android.graphics.RadialGradient(
+            cx - radius * .22f, cy - radius * .32f, radius * 1.7f,
+            intArrayOf(0xFF344657.toInt(), 0xFF172430.toInt(), 0xFF080F18.toInt()),
+            null, android.graphics.Shader.TileMode.CLAMP
+        )
+        paint.setShadowLayer(9f * density, 0f, 5f * density, 0xAA000000.toInt())
+        canvas.drawCircle(cx, cy, radius * 1.12f, paint)
+        paint.clearShadowLayer()
+        paint.shader = null
+
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 5f * density
+        paint.color = 0xFF8496A5.toInt()
+        canvas.drawCircle(cx, cy, radius * 1.07f, paint)
+        paint.strokeWidth = 2f * density
+        paint.color = 0xFF263B4A.toInt()
+        canvas.drawCircle(cx, cy, radius * 1.01f, paint)
+
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.shader = android.graphics.RadialGradient(
+            cx - radius * .18f, cy - radius * .24f, radius * 1.15f,
+            intArrayOf(0xFF253746.toInt(), 0xFF101B26.toInt(), 0xFF0A111A.toInt()),
+            null, android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, radius, paint)
+        paint.shader = null
+
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeCap = android.graphics.Paint.Cap.BUTT
+        paint.strokeWidth = 8f * density
+        for (segment in 0 until 3) {
+            paint.color = zoneColor((segment + .5f) / 3f)
+            canvas.drawArc(bounds, start + segment * (sweep / 3f), sweep / 3f - 2f, false, paint)
+        }
+        paint.strokeWidth = 1.2f * density
+        paint.color = 0xFFCFD9E0.toInt()
+        for (tick in 0..40) {
+            val angle = Math.toRadians((start + sweep * tick / 40f).toDouble())
+            val major = tick % 5 == 0
+            val inner = radius * if (major) .78f else .83f
+            val outer = radius * .91f
+            val x1 = cx + kotlin.math.cos(angle).toFloat() * inner
+            val y1 = cy + kotlin.math.sin(angle).toFloat() * inner
+            val x2 = cx + kotlin.math.cos(angle).toFloat() * outer
+            val y2 = cy + kotlin.math.sin(angle).toFloat() * outer
+            paint.strokeWidth = if (major) 1.8f * density else .8f * density
+            canvas.drawLine(x1, y1, x2, y2, paint)
+        }
+
+        paint.style = android.graphics.Paint.Style.FILL
         paint.textAlign = android.graphics.Paint.Align.CENTER
         paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-        paint.textSize = 10f * density
-        canvas.drawText(heading, cx, 18f*density, paint)
-        paint.color = android.graphics.Color.WHITE
-        paint.textSize = 24f*density
-        canvas.drawText(value, cx, cy+8f*density, paint)
-        paint.color = 0xFFEDE7FF.toInt()
-        paint.textSize = 9f*density
-        paint.typeface = android.graphics.Typeface.DEFAULT
-        canvas.drawText(subtitle, cx, height-7f*density, paint)
+        paint.textSize = 9f * density
+        paint.color = 0xFFCFDCE5.toInt()
+        canvas.drawText(heading, cx, 15f * density, paint)
+
+        val f = fraction
+        if (f != null) {
+            val angle = Math.toRadians((start + sweep * f).toDouble())
+            val tipX = cx + kotlin.math.cos(angle).toFloat() * radius * .76f
+            val tipY = cy + kotlin.math.sin(angle).toFloat() * radius * .76f
+            paint.color = 0x77000000
+            paint.strokeWidth = 5f * density
+            paint.strokeCap = android.graphics.Paint.Cap.ROUND
+            canvas.drawLine(cx + 2f * density, cy + 3f * density, tipX + 2f * density, tipY + 3f * density, paint)
+            paint.color = zoneColor(f)
+            paint.strokeWidth = 3.2f * density
+            canvas.drawLine(cx, cy, tipX, tipY, paint)
+            paint.color = 0xFFE8F0F5.toInt()
+            paint.strokeWidth = 1f * density
+            canvas.drawLine(cx, cy, tipX, tipY, paint)
+        }
+
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.shader = android.graphics.RadialGradient(
+            cx - 2f * density, cy - 2f * density, 10f * density,
+            intArrayOf(0xFFFFFFFF.toInt(), 0xFF9DAFBC.toInt(), 0xFF273744.toInt()),
+            null, android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, 7f * density, paint)
+        paint.shader = null
+
+        paint.color = 0xFFF3F7FA.toInt()
+        paint.textSize = 21f * density
+        paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        canvas.drawText(value, cx, cy + radius * .36f, paint)
+        paint.color = 0xFF9FB2C0.toInt()
+        paint.textSize = 7.5f * density
+        paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        canvas.drawText(subtitle.uppercase(), cx, h - 5f * density, paint)
+
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 1.2f * density
+        paint.color = 0x55FFFFFF
+        val glass = android.graphics.RectF(cx - radius * .92f, cy - radius * .92f, cx + radius * .92f, cy + radius * .92f)
+        canvas.drawArc(glass, 205f, 125f, false, paint)
     }
 }
