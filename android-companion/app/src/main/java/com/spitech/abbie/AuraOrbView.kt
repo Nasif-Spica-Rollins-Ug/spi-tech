@@ -72,7 +72,7 @@ class AuraOrbView @JvmOverloads constructor(
         val maxRadius = minDimension * 0.322f
         haloShader = RadialGradient(
             cx, cy, maxRadius * 1.80f,
-            intArrayOf(0x667D5CFF, 0x3373DFFF, 0x0073DFFF),
+            intArrayOf(0x6670D9C8, 0x337099A5, 0x0073DFFF),
             floatArrayOf(0f, 0.58f, 1f),
             Shader.TileMode.CLAMP
         )
@@ -81,13 +81,13 @@ class AuraOrbView @JvmOverloads constructor(
         val coreRadius = maxRadius * 1.5f
         val stops = floatArrayOf(0f, 0.28f, 0.68f, 1f)
         coreShaders["listening"] = RadialGradient(coreCenterX, coreCenterY, coreRadius,
-            intArrayOf(0xFFF0FFFF.toInt(), 0xFF8FE9E3.toInt(), 0xFF329BB5.toInt(), 0xFF153E69.toInt()), stops, Shader.TileMode.CLAMP)
+            intArrayOf(0xFFEAF7F5.toInt(), 0xFF9AE8DB.toInt(), 0xFF6599A5.toInt(), 0xFF183B45.toInt()), stops, Shader.TileMode.CLAMP)
         coreShaders["thinking"] = RadialGradient(coreCenterX, coreCenterY, coreRadius,
-            intArrayOf(0xFFF7F0FF.toInt(), 0xFFD1BFFF.toInt(), 0xFF8066D8.toInt(), 0xFF35265F.toInt()), stops, Shader.TileMode.CLAMP)
+            intArrayOf(0xFFE8F0F2.toInt(), 0xFFB8C9D0.toInt(), 0xFF8299A7.toInt(), 0xFF273A45.toInt()), stops, Shader.TileMode.CLAMP)
         coreShaders["speaking"] = RadialGradient(coreCenterX, coreCenterY, coreRadius,
-            intArrayOf(0xFFF0FFF8.toInt(), 0xFF9BE8C8.toInt(), 0xFF389E83.toInt(), 0xFF164B48.toInt()), stops, Shader.TileMode.CLAMP)
+            intArrayOf(0xFFF0FAF7.toInt(), 0xFF9AE8DB.toInt(), 0xFF4C9F91.toInt(), 0xFF183B45.toInt()), stops, Shader.TileMode.CLAMP)
         coreShaders["idle"] = RadialGradient(coreCenterX, coreCenterY, coreRadius,
-            intArrayOf(0xFFF7F0FF.toInt(), 0xFFBDA7FF.toInt(), 0xFF6D55D9.toInt(), 0xFF153E69.toInt()), stops, Shader.TileMode.CLAMP)
+            intArrayOf(0xFFE8F0F2.toInt(), 0xFFB8C9D0.toInt(), 0xFF8299A7.toInt(), 0xFF183B45.toInt()), stops, Shader.TileMode.CLAMP)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -101,16 +101,16 @@ class AuraOrbView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, haloRadius, glow)
 
         val primary = when (mood) {
-            "listening" -> 0xFF58D6D0.toInt()
-            "thinking" -> 0xFFB49AFF.toInt()
-            "speaking" -> 0xFF75E0B5.toInt()
-            else -> 0xFF8C83F4.toInt()
+            "listening" -> 0xFF70D9C8.toInt()
+            "thinking" -> 0xFFA9C0C9.toInt()
+            "speaking" -> 0xFF8AE0C9.toInt()
+            else -> 0xFF9BB8C8.toInt()
         }
         val secondary = when (mood) {
-            "listening" -> 0xFF63B8F2.toInt()
-            "thinking" -> 0xFF8B72DB.toInt()
-            "speaking" -> 0xFF4BAF91.toInt()
-            else -> 0xFF73BDE0.toInt()
+            "listening" -> 0xFF6599A5.toInt()
+            "thinking" -> 0xFF8299A7.toInt()
+            "speaking" -> 0xFF70B7A4.toInt()
+            else -> 0xFF8299A7.toInt()
         }
         ring.color = primary
         ring.alpha = (100 + phase * 45 + audioLevel * 65).toInt()
