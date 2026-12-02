@@ -206,7 +206,13 @@ class MainActivity : Activity() {
 
     private fun render() {
         val previousScrollY = if (renderedScrollTab == selectedTab) renderedPage?.scrollY ?: 0 else 0
-        val layoutScale = getPreferences(MODE_PRIVATE).getFloat("abbie_layout_scale", 1.0f).coerceIn(0.80f, 1.20f)
+        val layoutPrefs = getPreferences(MODE_PRIVATE)
+        val layoutScale = layoutPrefs.getFloat("abbie_layout_scale", 1.0f).coerceIn(0.80f, 1.20f)
+        val fontScale = layoutPrefs.getInt("abbie_font_scale", 100).coerceIn(85, 120) / 100f
+        val iconScale = layoutPrefs.getInt("abbie_icon_scale", 100).coerceIn(80, 130) / 100f
+        val cardRadius = layoutPrefs.getInt("abbie_card_radius", 22).coerceIn(12, 32).toFloat()
+        val cardSpacing = layoutPrefs.getInt("abbie_card_spacing", 14).coerceIn(6, 28)
+        val cardPaddingScale = layoutPrefs.getInt("abbie_card_padding", 100).coerceIn(80, 120) / 100f
         fun dp(v: Int) = (v * resources.displayMetrics.density * layoutScale).toInt()
         val page = ScrollView(this).apply {
             background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
@@ -221,26 +227,27 @@ class MainActivity : Activity() {
         fun card(parent: LinearLayout, padding: Int = 18): LinearLayout {
             val view = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
-                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 24f)
+                val scaledPadding = (padding * cardPaddingScale).toInt()
+                setPadding(dp(scaledPadding), dp(scaledPadding), dp(scaledPadding), dp(scaledPadding))
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, cardRadius)
                 elevation = dp(5).toFloat()
             }
             val params = LinearLayout.LayoutParams(-1, -2)
-            params.bottomMargin = dp(14)
+            params.bottomMargin = dp(cardSpacing)
             parent.addView(view, params)
             return view
         }
         fun heading(parent: LinearLayout, value: String, subtitle: String? = null) {
             parent.addView(TextView(this).apply {
                 text = value
-                textSize = 18f
+                textSize = 18f * fontScale
                 letterSpacing = .01f
                 setTextColor(uiColor("text"))
                 setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD), android.graphics.Typeface.BOLD)
             })
             if (subtitle != null) parent.addView(TextView(this).apply {
                 text = subtitle
-                textSize = 12f
+                textSize = 12f * fontScale
                 setTextColor(uiColor("muted"))
                 setPadding(0, dp(4), 0, dp(10))
             })
@@ -248,7 +255,7 @@ class MainActivity : Activity() {
         fun note(parent: LinearLayout, value: String, size: Float = 13f): TextView {
             return TextView(this).apply {
                 text = value
-                textSize = size
+                textSize = size * fontScale
                 setTextColor(uiColor("muted"))
                 setLineSpacing(dp(3).toFloat(), 1f)
                 parent.addView(this)
@@ -262,13 +269,13 @@ class MainActivity : Activity() {
                 background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
                 setOnClickListener { action() }
             }
-            view.addView(AbbieIconView(this@MainActivity, label), LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+            view.addView(AbbieIconView(this@MainActivity, label), LinearLayout.LayoutParams(dp((30 * iconScale).toInt()), dp((30 * iconScale).toInt())).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 bottomMargin = dp(3)
             })
             view.addView(TextView(this).apply {
                 text = label
-                textSize = 12f
+                textSize = 12f * fontScale
                 gravity = android.view.Gravity.CENTER
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -276,7 +283,7 @@ class MainActivity : Activity() {
             })
             view.addView(TextView(this).apply {
                 text = detail
-                textSize = 10f
+                textSize = 10f * fontScale
                 gravity = android.view.Gravity.CENTER
                 setTextColor(uiColor("muted"))
             })
@@ -306,13 +313,13 @@ class MainActivity : Activity() {
             val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             copy.addView(TextView(this).apply {
                 text = title
-                textSize = 14f
+                textSize = 14f * fontScale
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
             })
             copy.addView(TextView(this).apply {
                 text = description
-                textSize = 11f
+                textSize = 11f * fontScale
                 setTextColor(uiColor("muted"))
                 setPadding(0, dp(3), dp(8), 0)
             })
@@ -1469,6 +1476,25 @@ class MainActivity : Activity() {
         themeCard.addView(scaleLabel)
         val scaleControl = SeekBar(this).apply { max = 40; progress = ((layoutPrefs.getFloat("abbie_layout_scale", 1.0f).coerceIn(0.80f, 1.20f) - 0.80f) * 100).toInt(); progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); thumbTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { scaleLabel.text = "Interface scale · " + (80 + value) + "%" }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) { val scale = (80 + (seekBar?.progress ?: 20)) / 100f; layoutPrefs.edit().putFloat("abbie_layout_scale", scale).putString("abbie_layout_preset", "custom").apply(); render() } }) }
         themeCard.addView(scaleControl, LinearLayout.LayoutParams(-1, dp(48)))
+        fun addLayoutSlider(title: String, key: String, minimum: Int, maximum: Int, defaultValue: Int, suffix: String) {
+            val current = layoutPrefs.getInt(key, defaultValue).coerceIn(minimum, maximum)
+            val label = TextView(this).apply { text = title + " · " + current + suffix; textSize = 13f * fontScale; setTextColor(uiColor("text")); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(10), 0, dp(3)) }
+            themeCard.addView(label)
+            themeCard.addView(SeekBar(this).apply {
+                max = maximum - minimum; progress = current - minimum
+                progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); thumbTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { label.text = title + " · " + (minimum + value) + suffix }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) { layoutPrefs.edit().putInt(key, minimum + (seekBar?.progress ?: current - minimum)).apply(); render() }
+                })
+            }, LinearLayout.LayoutParams(-1, dp(44)))
+        }
+        addLayoutSlider("Text size", "abbie_font_scale", 85, 120, 100, "%")
+        addLayoutSlider("Icon size", "abbie_icon_scale", 80, 130, 100, "%")
+        addLayoutSlider("Card corner radius", "abbie_card_radius", 12, 32, 22, " dp")
+        addLayoutSlider("Card spacing", "abbie_card_spacing", 6, 28, 14, " dp")
+        addLayoutSlider("Card padding", "abbie_card_padding", 80, 120, 100, "%")
         note(themeCard, "Scale applies to Abbie’s native layout dimensions. Individual component-level editing will build on this shared layout foundation.")
         sectionButton(themeCard, "Restore original Abbie layout") {
             AlertDialog.Builder(this).setTitle("Restore original layout?").setMessage("This restores Abbie’s original default appearance, interface scale, Floating Aura size and position. Pairing, voice, notification, privacy and other feature settings remain unchanged.").setNegativeButton("Cancel", null).setPositiveButton("Restore defaults") { _, _ ->
@@ -1587,10 +1613,10 @@ class MainActivity : Activity() {
                 addView(AbbieIconView(this@MainActivity, iconKind).apply {
                     alpha = if (selected) 1f else 0.72f
                     contentDescription = label
-                }, LinearLayout.LayoutParams(dp(34), dp(34)))
+                }, LinearLayout.LayoutParams(dp((34 * iconScale).toInt()), dp((34 * iconScale).toInt())))
                 addView(TextView(this@MainActivity).apply {
                     text = label
-                    textSize = if (rail) 12f else 10f
+                    textSize = (if (rail) 12f else 10f) * fontScale
                     gravity = android.view.Gravity.CENTER
                     setPadding(if (rail) dp(10) else 0, if (rail) 0 else dp(3), 0, 0)
                     setTextColor(if (selected) uiColor("text") else uiColor("muted"))
