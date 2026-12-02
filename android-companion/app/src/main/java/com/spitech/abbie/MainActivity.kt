@@ -3231,10 +3231,41 @@ class ArcGaugeView(
     private val density = resources.displayMetrics.density
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val bounds = android.graphics.RectF()
+    private val glassBounds = android.graphics.RectF()
+    private val outerGradientColors = intArrayOf(0xFF344657.toInt(), 0xFF172430.toInt(), 0xFF080F18.toInt())
+    private val faceGradientColors = intArrayOf(0xFF253746.toInt(), 0xFF101B26.toInt(), 0xFF0A111A.toInt())
+    private val hubGradientColors = intArrayOf(0xFFFFFFFF.toInt(), 0xFF9DAFBC.toInt(), 0xFF273744.toInt())
+    private val batteryZoneColors = intArrayOf(0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFFFFD15A.toInt(), 0xFF35C98A.toInt())
+    private val riskZoneColors = intArrayOf(0xFF35C98A.toInt(), 0xFFB9CF55.toInt(), 0xFFFFB34D.toInt(), 0xFFE94E55.toInt())
+    private val centerZoneColors = intArrayOf(0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFF35C98A.toInt(), 0xFFFF9848.toInt(), 0xFFE94E55.toInt())
+    private var outerGradient: android.graphics.RadialGradient? = null
+    private var faceGradient: android.graphics.RadialGradient? = null
+    private var hubGradient: android.graphics.RadialGradient? = null
 
     init {
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         contentDescription = "$heading instrument"
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0 || h <= 0) return
+        val cx = w / 2f
+        val cy = h * .57f
+        val radius = minOf(w * .39f, h * .34f).coerceAtLeast(1f)
+        outerGradient = android.graphics.RadialGradient(
+            cx - radius * .22f, cy - radius * .32f, radius * 1.7f,
+            outerGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+        )
+        faceGradient = android.graphics.RadialGradient(
+            cx - radius * .18f, cy - radius * .24f, radius * 1.15f,
+            faceGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+        )
+        hubGradient = android.graphics.RadialGradient(
+            cx - 2f * density, cy - 2f * density, 10f * density,
+            hubGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+        )
+        glassBounds.set(cx - radius * .92f, cy - radius * .92f, cx + radius * .92f, cy + radius * .92f)
     }
 
     fun update(newValue: String, newFraction: Float?, newSubtitle: String, isCharging: Boolean = charging) {
@@ -3248,13 +3279,11 @@ class ArcGaugeView(
 
     private fun zoneColor(position: Float): Int {
         val p = position.coerceIn(0f, 1f)
-        val colors = if (centerHealthy) intArrayOf(
-            0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFF35C98A.toInt(), 0xFFFF9848.toInt(), 0xFFE94E55.toInt()
-        ) else if (riskHigh) intArrayOf(
-            0xFF35C98A.toInt(), 0xFFB9CF55.toInt(), 0xFFFFB34D.toInt(), 0xFFE94E55.toInt()
-        ) else intArrayOf(
-            0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFFFFD15A.toInt(), 0xFF35C98A.toInt()
-        )
+        val colors = when {
+            centerHealthy -> centerZoneColors
+            riskHigh -> riskZoneColors
+            else -> batteryZoneColors
+        }
         val scaled = p * (colors.size - 1)
         val index = scaled.toInt().coerceIn(0, colors.size - 2)
         val t = scaled - index
@@ -3279,11 +3308,7 @@ class ArcGaugeView(
         bounds.set(cx - radius, cy - radius, cx + radius, cy + radius)
 
         paint.style = android.graphics.Paint.Style.FILL
-        paint.shader = android.graphics.RadialGradient(
-            cx - radius * .22f, cy - radius * .32f, radius * 1.7f,
-            intArrayOf(0xFF344657.toInt(), 0xFF172430.toInt(), 0xFF080F18.toInt()),
-            null, android.graphics.Shader.TileMode.CLAMP
-        )
+        paint.shader = outerGradient
         paint.setShadowLayer(9f * density, 0f, 5f * density, 0xAA000000.toInt())
         canvas.drawCircle(cx, cy, radius * 1.12f, paint)
         paint.clearShadowLayer()
@@ -3298,11 +3323,7 @@ class ArcGaugeView(
         canvas.drawCircle(cx, cy, radius * 1.01f, paint)
 
         paint.style = android.graphics.Paint.Style.FILL
-        paint.shader = android.graphics.RadialGradient(
-            cx - radius * .18f, cy - radius * .24f, radius * 1.15f,
-            intArrayOf(0xFF253746.toInt(), 0xFF101B26.toInt(), 0xFF0A111A.toInt()),
-            null, android.graphics.Shader.TileMode.CLAMP
-        )
+        paint.shader = faceGradient
         canvas.drawCircle(cx, cy, radius, paint)
         paint.shader = null
 
@@ -3353,11 +3374,7 @@ class ArcGaugeView(
         }
 
         paint.style = android.graphics.Paint.Style.FILL
-        paint.shader = android.graphics.RadialGradient(
-            cx - 2f * density, cy - 2f * density, 10f * density,
-            intArrayOf(0xFFFFFFFF.toInt(), 0xFF9DAFBC.toInt(), 0xFF273744.toInt()),
-            null, android.graphics.Shader.TileMode.CLAMP
-        )
+        paint.shader = hubGradient
         canvas.drawCircle(cx, cy, 7f * density, paint)
         paint.shader = null
 
@@ -3373,7 +3390,6 @@ class ArcGaugeView(
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = 1.2f * density
         paint.color = 0x55FFFFFF
-        val glass = android.graphics.RectF(cx - radius * .92f, cy - radius * .92f, cx + radius * .92f, cy + radius * .92f)
-        canvas.drawArc(glass, 205f, 125f, false, paint)
+        canvas.drawArc(glassBounds, 205f, 125f, false, paint)
     }
 }
