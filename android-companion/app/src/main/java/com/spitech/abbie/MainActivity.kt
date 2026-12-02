@@ -397,7 +397,8 @@ class MainActivity : Activity() {
                 })
             }
             row.addView(slider, LinearLayout.LayoutParams(-1, dp(42)))
-            parent.addView(row)            parent.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
+            parent.addView(row)
+            parent.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
         }
         fun accentPanel(parent: LinearLayout, content: LinearLayout.() -> Unit): LinearLayout {
             val panel = LinearLayout(this).apply {
@@ -558,19 +559,19 @@ class MainActivity : Activity() {
         settingSwitch(voiceCard, "Hands-free voice activation", "Keep Abbie listening for her name in the background. Uses Android speech recognition and may use battery; offline availability depends on the phone's speech service.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) { enabled ->
             setAlwaysListeningEnabled(enabled)
         }
-        settingSwitch(voiceCard, "Spoken notifications", "Abbie announces app names and notification types only. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
+        settingSwitch(voiceCard, "Spoken notifications", "Abbie announces every app name and the saved sender name, or Unknown. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", enabled).apply()
         }
         settingSwitch(voiceCard, "Calls and alarms", "Announce urgent call and alarm notifications immediately.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_calls_alarms", enabled).apply()
         }
-        settingSwitch(voiceCard, "Messages and social apps", "Announce message and social notification types without reading previews.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) { enabled ->
+        settingSwitch(voiceCard, "Messages and social apps", "Announce saved sender names, or Unknown, without reading message previews.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_messages_social", enabled).apply()
         }
-        settingSwitch(voiceCard, "Email and calendar", "Announce email and event reminder types.", getPreferences(MODE_PRIVATE).getBoolean("notify_email_events", true)) { enabled ->
+        settingSwitch(voiceCard, "Email and calendar", "Announce email and event alerts with saved sender names, or Unknown.", getPreferences(MODE_PRIVATE).getBoolean("notify_email_events", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_email_events", enabled).apply()
         }
-        settingSwitch(voiceCard, "System and other apps", "Announce system status, downloads, updates and other app notification types.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) { enabled ->
+        settingSwitch(voiceCard, "System and other apps", "Announce system and other app alerts with saved sender names when available, or Unknown.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_system_other", enabled).apply()
         }
         settingSwitch(voiceCard, "Hourly aura greetings", "Abbie speaks a fresh, personal greeting at the start of every hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) { enabled ->
@@ -796,7 +797,8 @@ class MainActivity : Activity() {
                     } catch (_: Exception) { }
                 }
             }
-        }        refreshBluetoothDevices()
+        }
+        refreshBluetoothDevices()
         sectionButton(bluetoothCard, "Refresh paired devices") { refreshBluetoothDevices() }
         sectionButton(bluetoothCard, "Search nearby Bluetooth devices") {
             val adapter = getSystemService(BluetoothManager::class.java)?.adapter
@@ -1195,7 +1197,8 @@ class MainActivity : Activity() {
             settingsGroups[key] = group; settingsGroupHost.addView(group, LinearLayout.LayoutParams(-1, -2))
         }
         addSettingsGroup("appearance", "Appearance & Layout Studio", "Choose a professional preset, then fine-tune the interface.")
-        addSettingsGroup("floating", "Floating Aura", "Manage the floating dashboard, its controls and position.")        addSettingsGroup("voice", "Voice & Notifications", "Control speech, announcements and sound.")
+        addSettingsGroup("floating", "Floating Aura", "Manage the floating dashboard, its controls and position.")
+        addSettingsGroup("voice", "Voice & Notifications", "Control speech, announcements and sound.")
         addSettingsGroup("connections", "Connections", "Manage Spi_tech pairing and remote-control behaviour.")
         addSettingsGroup("system", "System & Maintenance", "Updates, device usage and app maintenance.")
         addSettingsGroup("privacy", "Permissions & Privacy", "Review and manage Android access.")
@@ -1594,6 +1597,7 @@ class MainActivity : Activity() {
             listOf(Triple("⚙", "Settings", "Appearance & access"), Triple("☁", "Spi_tech", "Cloud connection")),
             listOf({ selectedTab = "settings"; render() }, { selectedTab = "connection"; render() }))
         note(card(more), "Some features require Android permissions or system approval. Features marked unavailable are not silently treated as working.")
+
         val tabOrder = tabs.keys.toList()
         val oldIndex = tabOrder.indexOf(lastRenderedTab).coerceAtLeast(0)
         val newIndex = tabOrder.indexOf(selectedTab).coerceAtLeast(0)
@@ -1993,7 +1997,8 @@ class MainActivity : Activity() {
         }
         val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         if (spoken.isBlank()) {
-            voiceStatus.text = getString(R.string.abbie_ui_fe74b10c)            return
+            voiceStatus.text = getString(R.string.abbie_ui_fe74b10c)
+            return
         }
         voiceStatus.text = getString(R.string.abbie_you_said, spoken)
         handleVoiceCommand(spoken)
@@ -2392,6 +2397,7 @@ class MainActivity : Activity() {
         }
 
     private fun uiColor(role: String): Int = AbbieDesignSystem.color(role, selectedTheme)
+
     private fun beginPairing() {
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) return
         pairingInProgress = true
@@ -2791,7 +2797,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     announceDeduplicated("bluetooth_disconnected:" + (device?.address ?: "device"),
                         if (name != null) "$name disconnected from Bluetooth." else "A Bluetooth device disconnected.")
                 }
-                BluetoothAdapter.ACTION_DISCOVERY_STARTED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))                    announceDeduplicated("bluetooth_search", "Searching for nearby Bluetooth devices.")
+                BluetoothAdapter.ACTION_DISCOVERY_STARTED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))
+                    announceDeduplicated("bluetooth_search", "Searching for nearby Bluetooth devices.")
                 BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))
                     announceDeduplicated("bluetooth_search", "Bluetooth device search finished.")
             }
@@ -3248,7 +3255,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         try {
             networkManager = getSystemService(android.net.ConnectivityManager::class.java)
             val manager = networkManager ?: return
-            wasOnline = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false            val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            wasOnline = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false
+            val callback = object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) {
                     val previous = wasOnline
                     wasOnline = true
