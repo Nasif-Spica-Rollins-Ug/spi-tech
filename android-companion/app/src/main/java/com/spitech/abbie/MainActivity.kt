@@ -103,6 +103,10 @@ class MainActivity : Activity() {
     private var liveBatteryGauge: ArcGaugeView? = null
     private var liveTemperatureGauge: ArcGaugeView? = null
     private var liveChargingGauge: ArcGaugeView? = null
+    private var liveVoltageGauge: ArcGaugeView? = null
+    private var liveCurrentGauge: ArcGaugeView? = null
+    private var liveBatteryGraph: BatteryHistoryGraphView? = null
+    private var lastBatteryGraphSampleAt = 0L
     private var liveBatteryDetails: TextView? = null
     private var liveSpeedText: TextView? = null
     private var lastTrafficRx = TrafficStats.getTotalRxBytes()
@@ -609,59 +613,83 @@ class MainActivity : Activity() {
 
         val batteryPage = pages["battery"]!!
         val batterySnapshot = PhoneControlManager.batterySnapshot(this)
-        val batteryGauge = ArcGaugeView(this, "BATTERY",
+        val batteryGauge = ArcGaugeView(this, "BATTERY LEVEL",
             if (batterySnapshot.percent >= 0) batterySnapshot.percent.toString() + "%" else "—",
             if (batterySnapshot.percent >= 0) batterySnapshot.percent / 100f else null,
-            if (batterySnapshot.charging) "⚡ CHARGING" else "ON BATTERY", 0xFF72E7B4.toInt(), batterySnapshot.charging)
-        val temperatureGauge = ArcGaugeView(this, "TEMPERATURE",
-            batterySnapshot.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
+            if (batterySnapshot.charging) "EXTERNAL POWER CONNECTED" else "RUNNING ON BATTERY",
+            0xFF63D8C6.toInt(), batterySnapshot.charging)
+        val temperatureGauge = ArcGaugeView(this, "CELL TEMPERATURE",
+            batterySnapshot.temperatureC?.let { "%.1f°".format(it) } ?: "—",
             batterySnapshot.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) },
-            "BATTERY TEMP", 0xFFFFB45C.toInt())
+            "BATTERY THERMAL", 0xFFFFB45C.toInt(), false, true)
+        val voltageGauge = ArcGaugeView(this, "CELL VOLTAGE",
+            batterySnapshot.voltageMv?.let { "%.2f V".format(it / 1000.0) } ?: "—",
+            batterySnapshot.voltageMv?.let { ((it - 3000) / 1500f).coerceIn(0f, 1f) },
+            "BATTERY TERMINAL", 0xFF78BDF4.toInt(), false, true)
+        val currentGauge = ArcGaugeView(this, "BATTERY CURRENT",
+            batterySnapshot.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "—",
+            batterySnapshot.currentMicroA?.let { (kotlin.math.abs(it.toLong()) / 4_000_000f).coerceIn(0f, 1f) },
+            "LIVE CURRENT · SIGNED", 0xFF78BDF4.toInt(), false, true)
         val chargingGauge = ArcGaugeView(this, "CHARGE POWER",
-            batterySnapshot.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
+            batterySnapshot.chargingPowerW?.let { "%.1f W".format(it) } ?: "—",
             batterySnapshot.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) },
-            "BATTERY-SIDE EST.", 0xFF75C9FF.toInt(), batterySnapshot.charging)
+            "BATTERY-SIDE ESTIMATE", 0xFF63D8C6.toInt(), batterySnapshot.charging, true)
         liveBatteryGauge = batteryGauge
         liveTemperatureGauge = temperatureGauge
+        liveVoltageGauge = voltageGauge
+        liveCurrentGauge = currentGauge
         liveChargingGauge = chargingGauge
         val batteryPanel = accentPanel(batteryPage) {
-            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(190)))
-            val gauges = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            gauges.addView(temperatureGauge, LinearLayout.LayoutParams(0, dp(160), 1f))
-            gauges.addView(chargingGauge, LinearLayout.LayoutParams(0, dp(160), 1f))
-            addView(gauges)
+            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(220)))
+            fun instrumentRow(first: View, second: View) {
+                val row = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER
+                }
+                row.addView(first, LinearLayout.LayoutParams(0, dp(178), 1f).apply { rightMargin = dp(5) })
+                row.addView(second, LinearLayout.LayoutParams(0, dp(178), 1f).apply { leftMargin = dp(5) })
+                addView(row)
+            }
+            instrumentRow(temperatureGauge, voltageGauge)
+            instrumentRow(currentGauge, chargingGauge)
+            chargingGauge.visibility = if (batterySnapshot.pluggedIn) View.VISIBLE else View.GONE
         }
+        val historyCard = card(batteryPage)
+        heading(historyCard, "Live battery telemetry", "Session trend · samples collected while Abbie is open")
+        val batteryGraph = BatteryHistoryGraphView(this)
+        batteryGraph.addSample(batterySnapshot.percent)
+        liveBatteryGraph = batteryGraph
+        historyCard.addView(batteryGraph, LinearLayout.LayoutParams(-1, dp(150)))
+        note(historyCard, "The graph uses real battery percentage samples collected during this session. It does not invent historical readings.")
         val batteryInfo = card(batteryPage)
-        heading(batteryInfo, "Battery details", "Live readings from Android")
+        heading(batteryInfo, "Battery diagnostics", "Live readings exposed by Android")
         val batteryDetails = note(batteryInfo,
-            "Temperature     " + (batterySnapshot.temperatureC?.toString() ?: "Unavailable") + " °C\n" +
             "Battery health   " + batterySnapshot.health + "\n" +
             "Charging state   " + (if (batterySnapshot.charging) "Charging" else "Not charging") + "\n" +
-            "Voltage          " + (batterySnapshot.voltageMv?.let { it.toString() + " mV" } ?: "Unavailable") + "\n" +
+            "Power source     " + (if (batterySnapshot.pluggedIn) "Connected" else "Unplugged") + "\n" +
+            "Temperature      " + (batterySnapshot.temperatureC?.let { "%.1f °C".format(it) } ?: "Unavailable") + "\n" +
+            "Cell voltage     " + (batterySnapshot.voltageMv?.let { "%.3f V".format(it / 1000.0) } ?: "Unavailable") + "\n" +
+            "Battery current  " + (batterySnapshot.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "Unavailable") + "\n" +
             "Charge power     " + (batterySnapshot.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") + "\n" +
             "Thermal status   " + batterySnapshot.thermalStatus, 13f)
         liveBatteryDetails = batteryDetails
-        sectionButton(batteryInfo, "↻  Refresh battery information") {
-            val fresh = PhoneControlManager.batterySnapshot(this)
-            batteryGauge.update(
-                if (fresh.percent >= 0) fresh.percent.toString() + "%" else "—",
-                if (fresh.percent >= 0) fresh.percent / 100f else null,
-                if (fresh.charging) "⚡ CHARGING" else "ON BATTERY",
-                fresh.charging)
-            temperatureGauge.update(fresh.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
-                fresh.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP", false)
-            chargingGauge.update(fresh.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
-                fresh.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE EST.", fresh.charging)
-            val percentLabel = if (fresh.percent >= 0) getString(R.string.abbie_percent_value, fresh.percent) else getString(R.string.abbie_battery_unknown)
-            val temperatureLabel = fresh.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
-            val voltageLabel = fresh.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
-            val chargePowerLabel = fresh.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
-            val chargingLabel = if (fresh.charging) getString(R.string.abbie_charging) else getString(R.string.abbie_not_charging)
-            batteryDetails.text = getString(R.string.abbie_battery_details, percentLabel, temperatureLabel, fresh.health, chargingLabel, voltageLabel, chargePowerLabel, fresh.thermalStatus)
+        sectionButton(batteryInfo, "↻  Refresh battery instruments") {
+            updateLiveMetrics()
+        }
+        val appPowerCard = card(batteryPage)
+        heading(appPowerCard, "App-by-app power usage", "Android battery attribution · all installed apps")
+        note(appPowerCard, "Android restricts direct per-app battery statistics for ordinary apps. Abbie opens the system's own battery-usage view so you can inspect app drain without displaying guessed or fabricated rankings.")
+        sectionButton(appPowerCard, "Open Android app battery usage") {
+            try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        sectionButton(appPowerCard, "Open Android app usage access") {
+            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
         val batteryTip = card(batteryPage)
-        heading(batteryTip, "Power information")
-        note(batteryTip, "Battery health and temperature are reported by your phone. Android may limit which battery details third-party apps can read.")
+        heading(batteryTip, "Power-analysis instruments")
+        note(batteryTip, "Charging-only instruments appear when external power is connected. Unsupported measurements remain unavailable. Per-app battery attribution is provided by Android's system battery screen because the underlying statistics are protected on standard devices.")
 
         val network = pages["network"]!!
         heading(card(network), "Network & connections", "Live throughput, cellular radio type and nearby Bluetooth devices.")
