@@ -1108,7 +1108,7 @@ class MainActivity : Activity() {
                         periodStats.forEach { (period, view) ->
                             val totals = summaryByPeriod[period] ?: JSONObject()
                             val received = totals.optInt("received")
-                            view.text = getQuantityString(R.plurals.abbie_monitoring_received, received, received) +
+                            view.text = resources.getQuantityString(R.plurals.abbie_monitoring_received, received, received) +
                                 "\n" + getString(
                                     R.string.abbie_monitoring_sent_errors,
                                     totals.optInt("sent"),
