@@ -142,7 +142,7 @@ jobs:
           cp "$APK" app/build/outputs/apk/release/abbie-release.apk
 
       - name: Publish signed GitHub Release
-        if: github.ref == 'refs/tags/abbie-v0.9.3'
+        if: github.ref == 'refs/tags/abbie-v0.9.4'
         uses: softprops/action-gh-release@v2
         with:
           name: Abbie 0.9.4
