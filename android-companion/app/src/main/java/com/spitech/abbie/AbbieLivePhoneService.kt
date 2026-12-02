@@ -291,7 +291,7 @@ class AbbieLivePhoneService : Service() {
         super.onCreate()
         createChannel()
         val notification = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_abbie_notification)
             .setContentTitle("Abbie is here")
             .setContentText("Quietly keeping an eye on your phone's activity")
             .setOngoing(true)
