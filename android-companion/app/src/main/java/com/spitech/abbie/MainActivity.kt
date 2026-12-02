@@ -397,8 +397,7 @@ class MainActivity : Activity() {
                 })
             }
             row.addView(slider, LinearLayout.LayoutParams(-1, dp(42)))
-            parent.addView(row)
-            parent.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
+            parent.addView(row)            parent.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
         }
         fun accentPanel(parent: LinearLayout, content: LinearLayout.() -> Unit): LinearLayout {
             val panel = LinearLayout(this).apply {
@@ -797,8 +796,7 @@ class MainActivity : Activity() {
                     } catch (_: Exception) { }
                 }
             }
-        }
-        refreshBluetoothDevices()
+        }        refreshBluetoothDevices()
         sectionButton(bluetoothCard, "Refresh paired devices") { refreshBluetoothDevices() }
         sectionButton(bluetoothCard, "Search nearby Bluetooth devices") {
             val adapter = getSystemService(BluetoothManager::class.java)?.adapter
@@ -1197,8 +1195,7 @@ class MainActivity : Activity() {
             settingsGroups[key] = group; settingsGroupHost.addView(group, LinearLayout.LayoutParams(-1, -2))
         }
         addSettingsGroup("appearance", "Appearance & Layout Studio", "Choose a professional preset, then fine-tune the interface.")
-        addSettingsGroup("floating", "Floating Aura", "Manage the floating dashboard, its controls and position.")
-        addSettingsGroup("voice", "Voice & Notifications", "Control speech, announcements and sound.")
+        addSettingsGroup("floating", "Floating Aura", "Manage the floating dashboard, its controls and position.")        addSettingsGroup("voice", "Voice & Notifications", "Control speech, announcements and sound.")
         addSettingsGroup("connections", "Connections", "Manage Spi_tech pairing and remote-control behaviour.")
         addSettingsGroup("system", "System & Maintenance", "Updates, device usage and app maintenance.")
         addSettingsGroup("privacy", "Permissions & Privacy", "Review and manage Android access.")
@@ -1597,7 +1594,6 @@ class MainActivity : Activity() {
             listOf(Triple("⚙", "Settings", "Appearance & access"), Triple("☁", "Spi_tech", "Cloud connection")),
             listOf({ selectedTab = "settings"; render() }, { selectedTab = "connection"; render() }))
         note(card(more), "Some features require Android permissions or system approval. Features marked unavailable are not silently treated as working.")
-
         val tabOrder = tabs.keys.toList()
         val oldIndex = tabOrder.indexOf(lastRenderedTab).coerceAtLeast(0)
         val newIndex = tabOrder.indexOf(selectedTab).coerceAtLeast(0)
@@ -1997,8 +1993,7 @@ class MainActivity : Activity() {
         }
         val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         if (spoken.isBlank()) {
-            voiceStatus.text = getString(R.string.abbie_ui_fe74b10c)
-            return
+            voiceStatus.text = getString(R.string.abbie_ui_fe74b10c)            return
         }
         voiceStatus.text = getString(R.string.abbie_you_said, spoken)
         handleVoiceCommand(spoken)
@@ -2397,7 +2392,6 @@ class MainActivity : Activity() {
         }
 
     private fun uiColor(role: String): Int = AbbieDesignSystem.color(role, selectedTheme)
-
     private fun beginPairing() {
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) return
         pairingInProgress = true
@@ -2797,8 +2791,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     announceDeduplicated("bluetooth_disconnected:" + (device?.address ?: "device"),
                         if (name != null) "$name disconnected from Bluetooth." else "A Bluetooth device disconnected.")
                 }
-                BluetoothAdapter.ACTION_DISCOVERY_STARTED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))
-                    announceDeduplicated("bluetooth_search", "Searching for nearby Bluetooth devices.")
+                BluetoothAdapter.ACTION_DISCOVERY_STARTED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))                    announceDeduplicated("bluetooth_search", "Searching for nearby Bluetooth devices.")
                 BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))
                     announceDeduplicated("bluetooth_search", "Bluetooth device search finished.")
             }
@@ -2973,19 +2966,15 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         val packageName = sbn.packageName ?: return
         if (packageName == this.packageName) return
         val notification = sbn.notification ?: return
-        if ((notification.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return
         if ((notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
 
-        // Read only the notification title as a possible sender name for message/social alerts.
-        // Never inspect message body, MessagingStyle, inbox lines, or big-text fields.
+        // Announce app and sender identity only. Never inspect notification body or message text.
         val appName = try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
         } catch (_: Exception) {
             packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
         }
         val category = notification.category.orEmpty()
-        val urgent = category == android.app.Notification.CATEGORY_CALL ||
-            category == android.app.Notification.CATEGORY_ALARM
         if (!notificationCategoryEnabled(category)) return
         val type = when (category) {
             android.app.Notification.CATEGORY_CALL -> "incoming call alert"
@@ -3002,18 +2991,97 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             android.app.Notification.CATEGORY_STATUS -> "status update"
             else -> "notification"
         }
-        val senderName = if (category == android.app.Notification.CATEGORY_MESSAGE || category == android.app.Notification.CATEGORY_SOCIAL) {
-            sanitizeNotificationName(notification.extras?.getCharSequence(android.app.Notification.EXTRA_TITLE))
-        } else null
-        announceAppNotification(sbn, appName, type, urgent, senderName)
+        val senderName = resolveSavedSenderName(notification)
+        announceAppNotification(sbn, appName, type, senderName)
+    }
+
+    /**
+     * Resolve sender metadata to an exact saved-contact name. Message bodies and previews
+     * are never read. If Contacts permission is missing or no exact contact match exists,
+     * the announcement uses "Unknown".
+     */
+    private fun resolveSavedSenderName(notification: android.app.Notification): String {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return "Unknown"
+        }
+        val extras = notification.extras
+        val candidates = mutableListOf<Pair<String?, String?>>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val style = android.app.Notification.MessagingStyle.extractMessagingStyleFromNotification(notification)
+                val person = style?.messages?.lastOrNull()?.senderPerson
+                candidates += person?.name?.toString() to person?.uri
+                extras?.getStringArrayList(android.app.Notification.EXTRA_PEOPLE_LIST)
+                    ?.forEach { candidates += null to it }
+            } catch (_: Exception) { }
+        }
+        try {
+            extras?.getStringArray(android.app.Notification.EXTRA_PEOPLE)
+                ?.forEach { candidates += null to it }
+        } catch (_: Exception) { }
+        // A title is only a hint. It is spoken only when it exactly matches a saved contact.
+        candidates += extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() to null
+
+        candidates.forEach { (candidateName, candidateUri) ->
+            candidateUri?.let { findSavedContactByUri(it) }?.takeIf { it.isNotBlank() }?.let { return it }
+            candidateName?.trim()?.takeIf { it.isNotBlank() }
+                ?.let { findSavedContactByName(it) }?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return "Unknown"
+    }
+
+    private fun findSavedContactByUri(rawUri: String): String? {
+        return try {
+            val uri = Uri.parse(rawUri)
+            val lookupUri: Uri? = when (uri.scheme?.lowercase(Locale.ROOT)) {
+                "content" -> android.provider.ContactsContract.Contacts.lookupContact(contentResolver, uri)
+                "tel" -> android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI
+                    .buildUpon().appendPath(uri.schemeSpecificPart).build()
+                "mailto" -> android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_FILTER_URI
+                    .buildUpon().appendPath(uri.schemeSpecificPart).build()
+                else -> null
+            }
+            lookupUri?.let { querySavedContactDisplayName(it) }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun querySavedContactDisplayName(uri: Uri): String? {
+        return contentResolver.query(
+            uri,
+            arrayOf(android.provider.ContactsContract.Contacts.DISPLAY_NAME),
+            null, null, null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+        }
+    }
+
+    private fun findSavedContactByName(candidate: String): String? {
+        return try {
+            contentResolver.query(
+                android.provider.ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(android.provider.ContactsContract.Contacts.DISPLAY_NAME),
+                "${android.provider.ContactsContract.Contacts.DISPLAY_NAME} = ? COLLATE NOCASE",
+                arrayOf(candidate),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+            }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun announceAppNotification(
         sbn: android.service.notification.StatusBarNotification,
         appName: String,
         type: String,
-        urgent: Boolean,
-        senderName: String?
+        senderName: String
     ) {
         val now = System.currentTimeMillis()
         val eventKey = sbn.key + "|" + sbn.postTime
@@ -3021,11 +3089,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         if (previousEvent != null && now - previousEvent < 60_000L) return
         lastMessageAnnouncements[eventKey] = now
 
-        // Collapse bursts from one app. Calls and alarms are never delayed by this cooldown.
-        val appKey = "app:" + sbn.packageName
-        val previousApp = lastMessageAnnouncements[appKey] ?: 0L
-        if (!urgent && now - previousApp < 8_000L) return
-        lastMessageAnnouncements[appKey] = now
+        // Do not drop distinct notifications from the same app. The single-thread executor
+        // queues every accepted notification and speaks them in arrival order.
         if (lastMessageAnnouncements.size > 160) {
             val iterator = lastMessageAnnouncements.entries.iterator()
             while (lastMessageAnnouncements.size > 110 && iterator.hasNext()) {
@@ -3033,8 +3098,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 iterator.remove()
             }
         }
-        val cleanAppName = sanitizeNotificationName(appName, sbn.packageName)
-        val speech = if (senderName != null) "$cleanAppName. From $senderName: $type." else "$cleanAppName: $type."
+        val speech = AbbieNotificationAnnouncement.compose(appName, senderName, type)
         val category = when {
             type.contains("call") -> "app_call"
             type.contains("alarm") -> "app_alarm"
@@ -3047,19 +3111,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         announce(speech, category)
     }
 
-    private fun sanitizeNotificationName(value: CharSequence?, fallbackPackage: String? = null): String {
-        fun readableWords(raw: String): String = raw
-            .filter { it.isLetter() || it.isWhitespace() }
-            .trim()
-            .split(' ')
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
-        val label = readableWords(value?.toString().orEmpty())
-        if (label.isNotBlank()) return label
-        val fallback = readableWords(fallbackPackage?.substringAfterLast('.')
-            ?.replace('_', ' ')?.replace('-', ' ') ?: "")
-        return fallback.ifBlank { "unknown" }
-    }
     private fun announceDeduplicated(key: String, message: String) {
         val now = System.currentTimeMillis()
         val previous = lastMessageAnnouncements[key] ?: 0L
@@ -3197,8 +3248,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         try {
             networkManager = getSystemService(android.net.ConnectivityManager::class.java)
             val manager = networkManager ?: return
-            wasOnline = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false
-            val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            wasOnline = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false            val callback = object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) {
                     val previous = wasOnline
                     wasOnline = true
