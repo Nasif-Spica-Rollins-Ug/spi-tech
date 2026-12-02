@@ -185,4 +185,7 @@
         <item quantity="one">%d error</item>
         <item quantity="other">%d errors</item>
     </plurals>
+    <string name="abbie_interface_scale">Interface scale · %1$d%%</string>
+    <string name="abbie_layout_slider_value">%1$s · %2$d%3$s</string>
+    <string name="abbie_update_newer_than_latest">Installed Abbie %1$s (code %2$d) is newer than the latest published release %3$s (code %4$d). No update is available.</string>
 </resources>

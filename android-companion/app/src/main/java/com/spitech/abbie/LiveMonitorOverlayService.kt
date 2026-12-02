@@ -47,6 +47,9 @@ class LiveMonitorOverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
+        if (action == ACTION_RESET_LAYOUT) {
+            prefs.edit().putInt("x", 16).putInt("y", 140).putInt("size_mode", 1).apply()
+        }
         if (action == ACTION_STOP) {
             prefs.edit().putBoolean(KEY_ACTIVE, false).putBoolean(KEY_HIDDEN, false).apply()
             stopSelf()
@@ -102,6 +105,10 @@ class LiveMonitorOverlayService : Service() {
                 val mode = prefs.getInt("size_mode", 1).coerceIn(0, 2)
                 panel?.setSizeMode(mode)
                 layoutParams?.let { params ->
+                    if (action == ACTION_RESET_LAYOUT) {
+                        params.x = prefs.getInt("x", 16)
+                        params.y = prefs.getInt("y", 140)
+                    }
                     panel?.let { view -> try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) {} }
                 }
                 updatePanel()
@@ -245,7 +252,7 @@ class LiveMonitorOverlayService : Service() {
             Intent(this, LiveMonitorOverlayService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_info_details)
+            .setSmallIcon(R.drawable.ic_abbie_notification)
             .setContentTitle(if (prefs.getBoolean(KEY_HIDDEN, false)) "Abbie aura is hidden" else "Abbie aura dashboard is active")
             .setContentText("Battery · mobile data since boot · cellular signal")
             .setContentIntent(openSettings)
@@ -288,6 +295,7 @@ class LiveMonitorOverlayService : Service() {
         const val ACTION_HIDE = "com.spitech.abbie.action.HIDE_LIVE_MONITOR"
         const val ACTION_SHOW = "com.spitech.abbie.action.SHOW_LIVE_MONITOR"
         const val ACTION_REFRESH = "com.spitech.abbie.action.REFRESH_LIVE_MONITOR"
+        const val ACTION_RESET_LAYOUT = "com.spitech.abbie.action.RESET_LIVE_MONITOR_LAYOUT"
         const val EXTRA_SIZE_MODE = "size_mode"
         const val KEY_ACTIVE = "active"
         const val KEY_HIDDEN = "hidden"

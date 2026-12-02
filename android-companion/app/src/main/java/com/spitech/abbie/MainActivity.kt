@@ -79,6 +79,8 @@ class MainActivity : Activity() {
     private var selectedTab: String = "home"
     private var selectedTheme: String = "hybrid"
     private var lastRenderedTab: String = "home"
+    private var renderedPage: ScrollView? = null
+    private var renderedScrollTab: String? = null
     private var homePortrait: AbbieLivePortraitView? = null
     private var homeScene: AbbieCinematicSceneView? = null
     private var voiceAura: AuraOrbView? = null
@@ -203,7 +205,15 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
-        fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+        val previousScrollY = if (renderedScrollTab == selectedTab) renderedPage?.scrollY ?: 0 else 0
+        val layoutPrefs = getPreferences(MODE_PRIVATE)
+        val layoutScale = layoutPrefs.getFloat("abbie_layout_scale", 1.0f).coerceIn(0.80f, 1.20f)
+        val fontScale = layoutPrefs.getInt("abbie_font_scale", 100).coerceIn(85, 120) / 100f
+        val iconScale = layoutPrefs.getInt("abbie_icon_scale", 100).coerceIn(80, 130) / 100f
+        val cardRadius = layoutPrefs.getInt("abbie_card_radius", 22).coerceIn(12, 32).toFloat()
+        val cardSpacing = layoutPrefs.getInt("abbie_card_spacing", 14).coerceIn(6, 28)
+        val cardPaddingScale = layoutPrefs.getInt("abbie_card_padding", 100).coerceIn(80, 120) / 100f
+        fun dp(v: Int) = (v * resources.displayMetrics.density * layoutScale).toInt()
         val page = ScrollView(this).apply {
             background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
             isFillViewport = true
@@ -217,26 +227,27 @@ class MainActivity : Activity() {
         fun card(parent: LinearLayout, padding: Int = 18): LinearLayout {
             val view = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
-                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 24f)
+                val scaledPadding = (padding * cardPaddingScale).toInt()
+                setPadding(dp(scaledPadding), dp(scaledPadding), dp(scaledPadding), dp(scaledPadding))
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, cardRadius)
                 elevation = dp(5).toFloat()
             }
             val params = LinearLayout.LayoutParams(-1, -2)
-            params.bottomMargin = dp(14)
+            params.bottomMargin = dp(cardSpacing)
             parent.addView(view, params)
             return view
         }
         fun heading(parent: LinearLayout, value: String, subtitle: String? = null) {
             parent.addView(TextView(this).apply {
                 text = value
-                textSize = 18f
+                textSize = 18f * fontScale
                 letterSpacing = .01f
                 setTextColor(uiColor("text"))
                 setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD), android.graphics.Typeface.BOLD)
             })
             if (subtitle != null) parent.addView(TextView(this).apply {
                 text = subtitle
-                textSize = 12f
+                textSize = 12f * fontScale
                 setTextColor(uiColor("muted"))
                 setPadding(0, dp(4), 0, dp(10))
             })
@@ -244,7 +255,7 @@ class MainActivity : Activity() {
         fun note(parent: LinearLayout, value: String, size: Float = 13f): TextView {
             return TextView(this).apply {
                 text = value
-                textSize = size
+                textSize = size * fontScale
                 setTextColor(uiColor("muted"))
                 setLineSpacing(dp(3).toFloat(), 1f)
                 parent.addView(this)
@@ -258,13 +269,13 @@ class MainActivity : Activity() {
                 background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
                 setOnClickListener { action() }
             }
-            view.addView(AbbieIconView(this@MainActivity, label), LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+            view.addView(AbbieIconView(this@MainActivity, label), LinearLayout.LayoutParams(dp((30 * iconScale).toInt()), dp((30 * iconScale).toInt())).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 bottomMargin = dp(3)
             })
             view.addView(TextView(this).apply {
                 text = label
-                textSize = 12f
+                textSize = 12f * fontScale
                 gravity = android.view.Gravity.CENTER
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -272,7 +283,7 @@ class MainActivity : Activity() {
             })
             view.addView(TextView(this).apply {
                 text = detail
-                textSize = 10f
+                textSize = 10f * fontScale
                 gravity = android.view.Gravity.CENTER
                 setTextColor(uiColor("muted"))
             })
@@ -302,13 +313,13 @@ class MainActivity : Activity() {
             val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             copy.addView(TextView(this).apply {
                 text = title
-                textSize = 14f
+                textSize = 14f * fontScale
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
             })
             copy.addView(TextView(this).apply {
                 text = description
-                textSize = 11f
+                textSize = 11f * fontScale
                 setTextColor(uiColor("muted"))
                 setPadding(0, dp(3), dp(8), 0)
             })
@@ -448,69 +459,50 @@ class MainActivity : Activity() {
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = AbbieDesignSystem.statusPill(this@MainActivity, selectedTheme)
         })
+        header.addView(TextView(this).apply {
+            text = "⋮"
+            textSize = 25f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(uiColor("text"))
+            setPadding(dp(10), 0, dp(10), dp(2))
+            contentDescription = "More options"
+            isFocusable = true
+            setOnClickListener {
+                val menu = android.widget.PopupMenu(this@MainActivity, this)
+                menu.menu.add("Appearance & layout").setOnMenuItemClickListener {
+                    selectedTab = "settings"
+                    getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).putString("abbie_settings_category", "appearance").apply()
+                    render()
+                    true
+                }
+                menu.menu.add("Settings").setOnMenuItemClickListener {
+                    selectedTab = "settings"
+                    getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+                    render()
+                    true
+                }
+                menu.menu.add("About Abbie").setOnMenuItemClickListener {
+                    AlertDialog.Builder(this@MainActivity).setTitle("Abbie").setMessage("Your personal companion. Customize its appearance, layout and behaviour from Settings.").setPositiveButton("Close", null).show()
+                    true
+                }
+                menu.show()
+            }
+        }, LinearLayout.LayoutParams(dp(40), dp(44)))
         root.addView(header)
 
         val home = pages["home"]!!
-        val openVoiceFromHome = {
-            selectedTab = "voice"
-            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
-            render()
-            startVoiceInput()
-        }
-        val portraitScene = AbbieCinematicSceneView(this@MainActivity).apply {
-            setOnClickListener { openVoiceFromHome() }
-            isFocusable = true
-            contentDescription = "Abbie home scene. Tap anywhere to start voice input."
-        }
-        homeScene = portraitScene
-        val portrait = AbbieLivePortraitView(this@MainActivity)
-        homePortrait = portrait
-        portraitScene.addView(portrait, android.widget.FrameLayout.LayoutParams(dp(122), dp(152),
-            android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(126)
-        })
-        home.addView(portraitScene, LinearLayout.LayoutParams(-1, dp(520)).apply {
-            bottomMargin = dp(12)
-        })
-        home.addView(actionButton("🎙   TALK TO ABBIE") {
-            openVoiceFromHome()
-        }, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(14) })
-
-        val auraCard = card(home)
-        heading(auraCard, "✧ Aura Controls", "These switches control the holograms in the Home scene.")
-        val auraOptions = listOf(
-            Triple("Left Hand", "Show the blue Earth hologram", "left-hand"),
-            Triple("Right Hand", "Show the floating pink heart", "right-hand"),
-            Triple("Heart Aura", "Show the small heart near her chest", "heart"),
-            Triple("Ring Aura", "Show the static energy-ring interface", "rings")
-        )
-        auraOptions.forEach { option ->
-            val key = "abbie_aura_${option.third.replace('-', '_')}"
-            val enabled = getPreferences(MODE_PRIVATE).getBoolean(key, true)
-            portraitScene.setAuraEnabled(option.third, enabled)
-            settingSwitch(auraCard, option.first, option.second, enabled) { value ->
-                getPreferences(MODE_PRIVATE).edit().putBoolean(key, value).apply()
-                portraitScene.setAuraEnabled(option.third, value)
-            }
-        }
-        heading(card(home), "Your phone at a glance", "Live device tools and companion features.")
-        val shortcuts = card(home)
-        tileRow(shortcuts,
-            listOf(Triple("🔋", "Battery", "Power & health"), Triple("⌁", "Network", "Wi-Fi & Bluetooth")),
-            listOf({ selectedTab = "battery"; render() }, { selectedTab = "network"; render() }))
-        tileRow(shortcuts,
-            listOf(Triple("📱", "Phone", "Phone tools"), Triple("🔐", "Security", "Lock screen")),
-            listOf({ selectedTab = "phone"; render() }, { selectedTab = "security"; render() }))
-        tileRow(shortcuts,
-            listOf(Triple("☁", "Spi_tech", "Connection"), Triple("⚙", "Settings", "Personalise")),
-            listOf({ selectedTab = "connection"; render() }, { selectedTab = "settings"; render() }))
-        tileRow(shortcuts,
-            listOf(Triple("🎙", "Abbie", "Voice assistant"), Triple("▥", "Activity", "Phone status")),
-            listOf({ selectedTab = "voice"; render() }, { selectedTab = "activity"; render() }))
-        val homeAbout = card(home)
-        heading(homeAbout, "Made to work with you")
-        note(homeAbout, "Your voice-first companion for everyday help and phone controls, with a connection to Spi_tech. You stay in control of permissions and device access.")
-
+        val homeWelcome = card(home)
+        heading(homeWelcome, "Abbie", "Your companion, ready when you are")
+        note(homeWelcome, "A focused home screen with quick access to the things you use. Customize its layout and appearance in Settings.")
+        home.addView(actionButton("START TALKING") { selectedTab = "voice"; getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply(); render(); startVoiceInput() }, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
+        val homeShortcuts = card(home)
+        heading(homeShortcuts, "Quick access", "Your phone and Abbie at a glance")
+        tileRow(homeShortcuts, listOf(Triple("battery", "Battery", "Power & health"), Triple("network", "Network", "Connectivity")), listOf({ selectedTab = "battery"; render() }, { selectedTab = "network"; render() }))
+        tileRow(homeShortcuts, listOf(Triple("phone", "Phone", "Phone tools"), Triple("security", "Security", "Lock screen")), listOf({ selectedTab = "phone"; render() }, { selectedTab = "security"; render() }))
+        tileRow(homeShortcuts, listOf(Triple("spi_tech", "Spi_tech", "Cloud connection"), Triple("settings", "Settings", "Full control")), listOf({ selectedTab = "connection"; render() }, { selectedTab = "settings"; render() }))
+        val homeStatus = card(home)
+        heading(homeStatus, "Device overview")
+        note(homeStatus, "Battery, network and phone status are available from the Dashboard and Tools tabs.")
         val voice = pages["voice"]!!
         val voiceHero = accentPanel(voice) {
             val orb = AuraOrbView(this@MainActivity)
@@ -1195,11 +1187,36 @@ class MainActivity : Activity() {
 
         val settings = pages["settings"]!!
         val settingsIntro = card(settings)
-        heading(settingsIntro, "Settings & personalisation", "A focused control centre for the things you can customise, manage and configure.")
-        note(settingsIntro, "Features live in their own sections. Settings is reserved for preferences, permissions, accessibility and app maintenance.")
+        heading(settingsIntro, "Settings", "Your control centre for Abbie")
+        note(settingsIntro, "Choose a category to manage appearance, layout, Floating Aura, voice, notifications, connections and permissions.")
+        val settingsGroupHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val settingsGroups = linkedMapOf<String, LinearLayout>()
+        fun addSettingsGroup(key: String, title: String, description: String) {
+            val group = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+            val groupHeading = card(group); heading(groupHeading, title, description)
+            settingsGroups[key] = group; settingsGroupHost.addView(group, LinearLayout.LayoutParams(-1, -2))
+        }
+        addSettingsGroup("appearance", "Appearance & Layout Studio", "Choose a professional preset, then fine-tune the interface.")
+        addSettingsGroup("floating", "Floating Aura", "Manage the floating dashboard, its controls and position.")
+        addSettingsGroup("voice", "Voice & Notifications", "Control speech, announcements and sound.")
+        addSettingsGroup("connections", "Connections", "Manage Spi_tech pairing and remote-control behaviour.")
+        addSettingsGroup("system", "System & Maintenance", "Updates, device usage and app maintenance.")
+        addSettingsGroup("privacy", "Permissions & Privacy", "Review and manage Android access.")
+        val settingsCategoryBar = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipToPadding = false; setPadding(0, dp(4), 0, dp(10)) }
+        val settingsCategoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val categoryLabels = listOf("appearance" to "Appearance", "floating" to "Floating Aura", "voice" to "Voice", "connections" to "Connections", "system" to "System", "privacy" to "Privacy")
+        val categoryButtons = linkedMapOf<String, TextView>()
+        fun selectSettingsCategory(key: String) {
+            settingsGroups.forEach { (groupKey, group) -> group.visibility = if (groupKey == key) View.VISIBLE else View.GONE }
+            getPreferences(MODE_PRIVATE).edit().putString("abbie_settings_category", key).apply()
+            categoryButtons.forEach { (buttonKey, button) -> val active = buttonKey == key; button.setTextColor(if (active) uiColor("accent") else uiColor("muted")); button.background = GradientDrawable().apply { setColor(if (active) (uiColor("accent") and 0x263FFFFF) else uiColor("tile")); cornerRadius = dp(18).toFloat(); setStroke(dp(1), if (active) uiColor("accent") else uiColor("border")) } }
+        }
+        categoryLabels.forEach { (key, label) -> val button = TextView(this).apply { text = label; textSize = 12f; gravity = android.view.Gravity.CENTER; setPadding(dp(14), dp(10), dp(14), dp(10)); isFocusable = true; setOnClickListener { selectSettingsCategory(key) } }; categoryButtons[key] = button; settingsCategoryRow.addView(button, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(7) }) }
+        settingsCategoryBar.addView(settingsCategoryRow); settings.addView(settingsCategoryBar); settings.addView(settingsGroupHost)
+        selectSettingsCategory(getPreferences(MODE_PRIVATE).getString("abbie_settings_category", "appearance") ?: "appearance")
 
         val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
-        val overlayCard = card(pages["battery"]!!)
+        val overlayCard = card(settingsGroups["floating"]!!)
         heading(overlayCard, "Floating aura controls", "Show, hide or stop Abbie's live circular dashboard.")
         val overlayStatus = note(overlayCard, if (Settings.canDrawOverlays(this)) "Overlay permission: enabled" else "Overlay permission: off — Android must approve display over other apps.")
         sectionButton(overlayCard, "Allow display over other apps") {
@@ -1228,7 +1245,7 @@ class MainActivity : Activity() {
             overlayStatus.text = getString(R.string.abbie_aura_stopped)
         }
 
-        val overlaySettings = card(settings)
+        val overlaySettings = card(settingsGroups["floating"]!!)
         heading(overlaySettings, "Device & floating panel", "Configure the aura dashboard and its persistent behaviour.")
         settingSwitch(overlaySettings, "Restore aura after phone restart", "Automatically restore the dashboard after reboot when Android's overlay permission is still enabled.",
             auraPrefs.getBoolean("launch_on_boot", false)) { enabled ->
@@ -1255,7 +1272,7 @@ class MainActivity : Activity() {
         sectionButton(overlaySettings, "Medium · 144 dp") { setFloatingAuraSize(1, overlaySettingsStatus) }
         sectionButton(overlaySettings, "Large · 168 dp") { setFloatingAuraSize(2, overlaySettingsStatus) }
 
-        val soundCard = card(settings)
+        val soundCard = card(settingsGroups["voice"]!!)
         heading(soundCard, "Voice & sound", "Personalise Abbie’s speech and event sound intensity. Android and speaker hardware remain the final output limits.")
         settingSlider(soundCard, "Abbie voice boost", "0–500% software gain request for replies, hands-free responses and greetings.", AbbieAudio.VOICE_VOLUME, 200)
         settingSlider(soundCard, "Notification announcement boost", "0–500% software gain request for spoken alerts and event cues.", AbbieAudio.NOTIFICATION_VOLUME, 200)
@@ -1283,7 +1300,7 @@ class MainActivity : Activity() {
             }
         }
 
-        val updateCard = card(settings)
+        val updateCard = card(settingsGroups["system"]!!)
         heading(updateCard, "Updates & maintenance", "Check GitHub for signed Abbie releases. The update is downloaded into temporary cache, verified, and removed after Android receives it. Android 10 may ask you to allow Abbie to install updates.")
         val updateStatus = note(updateCard, "Update status has not been checked yet.", 12f)
         var availableAbbieRelease: AbbieUpdateManager.Release? = null
@@ -1348,16 +1365,15 @@ class MainActivity : Activity() {
                         checksum.matches(Regex("[a-fA-F0-9]{64}"))) {
                         "The published update manifest has an invalid download URL or checksum."
                     }
-                    if (versionCode <= currentCode && version != installedVersion) {
-                        throw IllegalStateException(
-                            "Release $version (Android code $versionCode) is not newer than installed $installedVersion (code $currentCode)."
-                        )
-                    }
                     val release = if (versionCode > currentCode) {
                         AbbieUpdateManager.Release(version, manifest.optString("notes"), downloadUrl, versionCode, checksum)
                     } else null
-                    val message = if (release != null) getString(R.string.abbie_update_available, version, installedVersion)
-                        else getString(R.string.abbie_update_up_to_date)
+                    val message = when {
+                        release != null -> getString(R.string.abbie_update_available, version, installedVersion)
+                        versionCode < currentCode ->
+                            getString(R.string.abbie_update_newer_than_latest, installedVersion, currentCode, version, versionCode)
+                        else -> getString(R.string.abbie_update_up_to_date)
+                    }
                     mainHandler.post {
                         availableAbbieRelease = release
                         updateStatus.text = release?.notes?.takeIf { it.isNotBlank() }
@@ -1377,7 +1393,7 @@ class MainActivity : Activity() {
         updateCard.addView(installUpdate, LinearLayout.LayoutParams(-1, dp(48)))
         note(updateCard, "Updates use the official public release feed and retain the installed signing certificate. No pairing is required. Android always controls the final installation confirmation.")
 
-        val notificationSettings = card(settings)
+        val notificationSettings = card(settingsGroups["voice"]!!)
         heading(notificationSettings, "Notifications & alerts", "Choose what Abbie announces and when.")
         settingSwitch(notificationSettings, "Spoken notifications", "Announce app names and alert types only; never read message previews.",
             getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) {
@@ -1428,13 +1444,13 @@ class MainActivity : Activity() {
             getPreferences(MODE_PRIVATE).edit().putBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, it).apply()
         }
 
-        val backgroundSettings = card(settings)
+        val backgroundSettings = card(settingsGroups["voice"]!!)
         heading(backgroundSettings, "Voice activation & interaction")
         settingSwitch(backgroundSettings, "Hands-free voice activation", "Keep listening for Abbie when enabled; uses microphone and battery.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) {
             setAlwaysListeningEnabled(it)
         }
 
-        val appUsageCard = card(settings)
+        val appUsageCard = card(settingsGroups["system"]!!)
         heading(appUsageCard, "App data & battery usage", "Use Android's own per-app usage attribution.")
         note(appUsageCard, "Abbie does not request the protected PACKAGE_USAGE_STATS permission. Release lint flags it as a protected permission for third-party apps, and I will not suppress that finding. Android's system screens provide the authoritative per-app mobile-data and battery-usage views.")
         sectionButton(appUsageCard, "Open Android mobile data usage") {
@@ -1446,9 +1462,9 @@ class MainActivity : Activity() {
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
 
-        val themeCard = card(settings)
-        heading(themeCard, "Appearance & personalisation", "Choose Abbie’s Heart-Tech identity and interface colours.")
-        listOf("hybrid" to "Heart-Tech · bright rose · violet · cyan", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
+        val themeCard = card(settingsGroups["appearance"]!!)
+        heading(themeCard, "Appearance & Layout Studio", "Select a professional preset, then adjust the overall interface scale.")
+        listOf("hybrid" to "Graphite · teal · mist", "professional" to "Graphite · steel · teal", "dark" to "Graphite · silver · slate", "samsung" to "Graphite · ice blue · teal").forEach { choice ->
             val selected = selectedTheme == choice.first
             val themeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1479,25 +1495,48 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             themeCard.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
-        val homeAppearance = card(settings)
-        heading(homeAppearance, "Home appearance", "Customise Abbie's holographic scene and glowing heart details.")
-        val homeAuraOptions = listOf(
-            Triple("Left-hand Earth projection", "Show or hide the blue Earth hologram.", "left_hand"),
-            Triple("Right-hand heart projection", "Show or hide the floating pink heart.", "right_hand"),
-            Triple("Chest heart accent", "Show or hide the small heart near Abbie's chest.", "heart"),
-            Triple("Energy-ring frame", "Show or hide the static energy-ring frame.", "rings")
-        )
-        homeAuraOptions.forEach { option ->
-            val effect = option.third.replace('_', '-')
-            val key = "abbie_aura_" + option.third
-            val enabled = getPreferences(MODE_PRIVATE).getBoolean(key, true)
-            settingSwitch(homeAppearance, option.first, option.second, enabled) { value ->
-                getPreferences(MODE_PRIVATE).edit().putBoolean(key, value).apply()
-                homeScene?.setAuraEnabled(effect, value)
-            }
+        note(themeCard, "Current preset: " + (layoutPrefs.getString("abbie_layout_preset", "balanced") ?: "balanced").replaceFirstChar { it.uppercase() })
+        sectionButton(themeCard, "Compact preset") { layoutPrefs.edit().putString("abbie_layout_preset", "compact").putFloat("abbie_layout_scale", 0.90f).apply(); render() }
+        sectionButton(themeCard, "Balanced preset") { layoutPrefs.edit().putString("abbie_layout_preset", "balanced").putFloat("abbie_layout_scale", 1.00f).apply(); render() }
+        sectionButton(themeCard, "Spacious preset") { layoutPrefs.edit().putString("abbie_layout_preset", "spacious").putFloat("abbie_layout_scale", 1.10f).apply(); render() }
+        val scaleLabel = TextView(this).apply { text = getString(R.string.abbie_interface_scale, (layoutPrefs.getFloat("abbie_layout_scale", 1.0f) * 100).toInt()); textSize = 14f; setTextColor(uiColor("text")); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(12), 0, dp(4)) }
+        themeCard.addView(scaleLabel)
+        val scaleControl = SeekBar(this).apply { max = 40; progress = ((layoutPrefs.getFloat("abbie_layout_scale", 1.0f).coerceIn(0.80f, 1.20f) - 0.80f) * 100).toInt(); progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); thumbTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { scaleLabel.text = getString(R.string.abbie_interface_scale, 80 + value) }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) { val scale = (80 + (seekBar?.progress ?: 20)) / 100f; layoutPrefs.edit().putFloat("abbie_layout_scale", scale).putString("abbie_layout_preset", "custom").apply(); render() } }) }
+        themeCard.addView(scaleControl, LinearLayout.LayoutParams(-1, dp(48)))
+        fun addLayoutSlider(title: String, key: String, minimum: Int, maximum: Int, defaultValue: Int, suffix: String) {
+            val current = layoutPrefs.getInt(key, defaultValue).coerceIn(minimum, maximum)
+            val label = TextView(this).apply { text = getString(R.string.abbie_layout_slider_value, title, current, suffix); textSize = 13f * fontScale; setTextColor(uiColor("text")); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(10), 0, dp(3)) }
+            themeCard.addView(label)
+            themeCard.addView(SeekBar(this).apply {
+                max = maximum - minimum; progress = current - minimum
+                progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); thumbTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { label.text = getString(R.string.abbie_layout_slider_value, title, minimum + value, suffix) }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) { layoutPrefs.edit().putInt(key, minimum + (seekBar?.progress ?: current - minimum)).apply(); render() }
+                })
+            }, LinearLayout.LayoutParams(-1, dp(44)))
         }
-
-        val remoteSettings = card(settings)
+        addLayoutSlider("Text size", "abbie_font_scale", 85, 120, 100, "%")
+        addLayoutSlider("Icon size", "abbie_icon_scale", 80, 130, 100, "%")
+        addLayoutSlider("Card corner radius", "abbie_card_radius", 12, 32, 22, " dp")
+        addLayoutSlider("Card spacing", "abbie_card_spacing", 6, 28, 14, " dp")
+        addLayoutSlider("Card padding", "abbie_card_padding", 80, 120, 100, "%")
+        note(themeCard, "Scale applies to Abbie’s native layout dimensions. Individual component-level editing will build on this shared layout foundation.")
+        sectionButton(themeCard, "Restore original Abbie layout") {
+            AlertDialog.Builder(this).setTitle("Restore original layout?").setMessage("This restores Abbie’s original default appearance, interface scale, Floating Aura size and position. Pairing, voice, notification, privacy and other feature settings remain unchanged.").setNegativeButton("Cancel", null).setPositiveButton("Restore defaults") { _, _ ->
+                val edit = layoutPrefs.edit().remove("abbie_theme").remove("abbie_layout_scale").remove("abbie_layout_preset").remove("abbie_settings_category").remove("abbie_font_scale").remove("abbie_icon_scale").remove("abbie_card_radius").remove("abbie_card_spacing").remove("abbie_card_padding")
+                layoutPrefs.all.keys.filter { it.startsWith("abbie_aura_") }.forEach { edit.remove(it) }
+                edit.putString("abbie_theme", "hybrid").putFloat("abbie_layout_scale", 1.0f).putString("abbie_layout_preset", "balanced").apply()
+                val floating = getSharedPreferences("floating_aura", MODE_PRIVATE)
+                val auraWasActive = floating.getBoolean(LiveMonitorOverlayService.KEY_ACTIVE, false)
+                floating.edit().remove("x").remove("y").remove("size_mode").remove("show_battery_hand").remove("show_data_hand").remove("show_signal_hand").remove("show_ring_aura").apply()
+                selectedTheme = "hybrid"
+                if (auraWasActive) startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_RESET_LAYOUT))
+                render()
+            }.show()
+        }
+        val remoteSettings = card(settingsGroups["connections"]!!)
         heading(remoteSettings, "Connections & remote control", "Control whether this paired phone receives authorized commands from your Spi_tech owner account.")
         settingSwitch(remoteSettings, "Allow remote commands", "Turn off to stop the phone's background command connection. Pairing details remain saved.",
             getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true)) { enabled ->
@@ -1506,7 +1545,7 @@ class MainActivity : Activity() {
             else stopService(Intent(this, RemoteCommandService::class.java))
         }
 
-        val permissions = card(settings)
+        val permissions = card(settingsGroups["privacy"]!!)
         heading(permissions, "Permissions & privacy", "Abbie asks only when a feature needs access.")
         CapabilityRegistry.snapshot(this).forEach { capability ->
             val row = LinearLayout(this).apply {
@@ -1580,7 +1619,7 @@ class MainActivity : Activity() {
         fun isMoreDestination(): Boolean = selectedTab in setOf(
             "more", "network", "phone", "security", "activity", "battery", "voice"
         )
-        fun navigationItem(key: String, label: String, glyph: String, rail: Boolean): View {
+        fun navigationItem(key: String, label: String, rail: Boolean): View {
             val selected = when (key) {
                 "more" -> if (rail) isMoreDestination() else selectedTab in setOf(
                     "more", "network", "phone", "security", "activity"
@@ -1596,22 +1635,19 @@ class MainActivity : Activity() {
                     cornerRadius = dp(15).toFloat()
                     if (selected) setStroke(dp(1), uiColor("accent"))
                 }
-                addView(TextView(this@MainActivity).apply {
-                    text = glyph
-                    textSize = if (rail) 18f else 19f
-                    gravity = android.view.Gravity.CENTER
-                    setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
-                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(0xFF3A4E5C.toInt(), 0xFF172630.toInt())).apply {
-                        cornerRadius = dp(10).toFloat()
-                        setStroke(dp(1), 0x887A9AA9.toInt())
-                    }
-                    elevation = dp(4).toFloat()
-                    setShadowLayer(1.5f, 0f, 1f, 0xAA000000.toInt())
-                }, if (rail) LinearLayout.LayoutParams(dp(32), dp(32)) else LinearLayout.LayoutParams(dp(32), dp(32)))
+                val iconKind = when (key) {
+                    "connection" -> "spi_tech"
+                    "battery" -> "dashboard"
+                    "more" -> "apps"
+                    else -> key
+                }
+                addView(AbbieIconView(this@MainActivity, iconKind).apply {
+                    alpha = if (selected) 1f else 0.72f
+                    contentDescription = label
+                }, LinearLayout.LayoutParams(dp((34 * iconScale).toInt()), dp((34 * iconScale).toInt())))
                 addView(TextView(this@MainActivity).apply {
                     text = label
-                    textSize = if (rail) 12f else 10f
+                    textSize = (if (rail) 12f else 10f) * fontScale
                     gravity = android.view.Gravity.CENTER
                     setPadding(if (rail) dp(10) else 0, if (rail) 0 else dp(3), 0, 0)
                     setTextColor(if (selected) uiColor("text") else uiColor("muted"))
@@ -1650,7 +1686,7 @@ class MainActivity : Activity() {
                 Triple("settings", "Settings", "⚙"),
                 Triple("more", "More", "⊞")
             ).forEach { item ->
-                rail.addView(navigationItem(item.first, item.second, item.third, true),
+                rail.addView(navigationItem(item.first, item.second, true),
                     LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
             }
             shell.addView(rail, LinearLayout.LayoutParams(dp(178), -1))
@@ -1671,7 +1707,7 @@ class MainActivity : Activity() {
                 Triple("battery", "Dashboard", "▦"),
                 Triple("more", "Apps", "⊞")
             ).forEach { item ->
-                topNav.addView(navigationItem(item.first, item.second, item.third, false),
+                topNav.addView(navigationItem(item.first, item.second, false),
                     LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
             }
             mainColumn.addView(topNav, LinearLayout.LayoutParams(-1, -2).apply {
@@ -1697,7 +1733,7 @@ class MainActivity : Activity() {
                 Triple("battery", "Dashboard", "▦"),
                 Triple("more", "Apps", "⊞")
             ).forEach { item ->
-                nav.addView(navigationItem(item.first, item.second, item.third, false),
+                nav.addView(navigationItem(item.first, item.second, false),
                     LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
             }
             shell.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
@@ -1708,6 +1744,9 @@ class MainActivity : Activity() {
             })
         }
         setContentView(shell)
+        renderedPage = page
+        renderedScrollTab = selectedTab
+        page.post { page.scrollTo(0, previousScrollY) }
         refreshStatus()
         val pairedId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
         pairingStatus.text = if (pairedId == null) getString(R.string.abbie_ui_ff7761cf) else getString(R.string.abbie_phone_paired, pairedId)
