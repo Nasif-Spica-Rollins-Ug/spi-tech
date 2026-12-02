@@ -3013,18 +3013,21 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         }
         val extras = notification.extras
         val candidates = mutableListOf<Pair<String?, String?>>()
+        // The title is the most common sender field. It is spoken only if it exactly matches
+        // a saved contact, so generic titles such as "New message" resolve to Unknown.
+        candidates += extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() to null
+        // People metadata can represent a whole group, not necessarily the sender. Use it only
+        // when Android exposes exactly one person, avoiding guesses about group participants.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
                 extras?.getStringArrayList(android.app.Notification.EXTRA_PEOPLE_LIST)
-                    ?.forEach { candidates += null to it }
+                    ?.singleOrNull()?.let { candidates += null to it }
             } catch (_: Exception) { }
         }
         try {
             extras?.getStringArray(android.app.Notification.EXTRA_PEOPLE)
-                ?.forEach { candidates += null to it }
+                ?.singleOrNull()?.let { candidates += null to it }
         } catch (_: Exception) { }
-        // A title is only a hint. It is spoken only when it exactly matches a saved contact.
-        candidates += extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() to null
 
         candidates.forEach { (candidateName, candidateUri) ->
             candidateUri?.let { findSavedContactByUri(it) }?.takeIf { it.isNotBlank() }?.let { return it }
