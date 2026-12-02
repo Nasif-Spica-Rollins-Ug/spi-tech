@@ -1,5 +1,9 @@
 # Abbie Companion for Android
 
+**Latest project version: Abbie 0.9.6 (versionCode 23).**
+
+The 0.9.6 APK was supplied separately. The Gradle version metadata and release workflow are aligned to this version; publishing still runs the existing package and signing-certificate checks against the 0.8.5 release.
+
 A native Android companion for the existing Spi_tech / Abbie system. Initial target: Sharp A001SH running Android 10 (API 29).
 
 ## Current implementation
