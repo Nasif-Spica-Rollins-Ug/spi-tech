@@ -106,6 +106,7 @@ class MainActivity : Activity() {
     private var liveVoltageGauge: ArcGaugeView? = null
     private var liveCurrentGauge: ArcGaugeView? = null
     private var liveBatteryGraph: BatteryHistoryGraphView? = null
+    private val batteryHistorySamples = ArrayDeque<Int>()
     private var lastBatteryGraphSampleAt = 0L
     private var liveBatteryDetails: TextView? = null
     private var liveSpeedText: TextView? = null
@@ -657,7 +658,8 @@ class MainActivity : Activity() {
         val historyCard = card(batteryPage)
         heading(historyCard, "Live battery telemetry", "Session trend · samples collected while Abbie is open")
         val batteryGraph = BatteryHistoryGraphView(this)
-        batteryGraph.addSample(batterySnapshot.percent)
+        batteryHistorySamples.forEach { batteryGraph.addSample(it) }
+        if (batteryHistorySamples.isEmpty()) batteryGraph.addSample(batterySnapshot.percent)
         liveBatteryGraph = batteryGraph
         historyCard.addView(batteryGraph, LinearLayout.LayoutParams(-1, dp(150)))
         note(historyCard, "The graph uses real battery percentage samples collected during this session. It does not invent historical readings.")
@@ -2566,6 +2568,10 @@ class MainActivity : Activity() {
                 "Charge power     $chargePowerLabel\nThermal status   ${battery.thermalStatus}"
             val now = System.currentTimeMillis()
             if (battery.percent >= 0 && (lastBatteryGraphSampleAt == 0L || now - lastBatteryGraphSampleAt >= 60_000L)) {
+                if (batteryHistorySamples.lastOrNull() != battery.percent) {
+                    batteryHistorySamples.addLast(battery.percent)
+                    while (batteryHistorySamples.size > 60) batteryHistorySamples.removeFirst()
+                }
                 liveBatteryGraph?.addSample(battery.percent)
                 lastBatteryGraphSampleAt = now
             }
