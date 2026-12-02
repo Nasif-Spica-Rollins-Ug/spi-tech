@@ -103,6 +103,13 @@ class MainActivity : Activity() {
     private var liveBatteryGauge: ArcGaugeView? = null
     private var liveTemperatureGauge: ArcGaugeView? = null
     private var liveChargingGauge: ArcGaugeView? = null
+    private var liveVoltageGauge: ArcGaugeView? = null
+    private var liveCurrentGauge: ArcGaugeView? = null
+    private var liveCapacityGauge: ArcGaugeView? = null
+    private var liveEnergyGauge: ArcGaugeView? = null
+    private var liveBatteryGraph: BatteryHistoryGraphView? = null
+    private val batteryHistorySamples = ArrayDeque<Int>()
+    private var lastBatteryGraphSampleAt = 0L
     private var liveBatteryDetails: TextView? = null
     private var liveSpeedText: TextView? = null
     private var lastTrafficRx = TrafficStats.getTotalRxBytes()
@@ -609,59 +616,98 @@ class MainActivity : Activity() {
 
         val batteryPage = pages["battery"]!!
         val batterySnapshot = PhoneControlManager.batterySnapshot(this)
-        val batteryGauge = ArcGaugeView(this, "BATTERY",
+        val batteryGauge = ArcGaugeView(this, "BATTERY LEVEL",
             if (batterySnapshot.percent >= 0) batterySnapshot.percent.toString() + "%" else "—",
             if (batterySnapshot.percent >= 0) batterySnapshot.percent / 100f else null,
-            if (batterySnapshot.charging) "⚡ CHARGING" else "ON BATTERY", 0xFF72E7B4.toInt(), batterySnapshot.charging)
-        val temperatureGauge = ArcGaugeView(this, "TEMPERATURE",
-            batterySnapshot.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
+            if (batterySnapshot.charging) "EXTERNAL POWER CONNECTED" else "RUNNING ON BATTERY",
+            0xFF63D8C6.toInt(), batterySnapshot.charging)
+        val temperatureGauge = ArcGaugeView(this, "CELL TEMPERATURE",
+            batterySnapshot.temperatureC?.let { "%.1f°".format(it) } ?: "—",
             batterySnapshot.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) },
-            "BATTERY TEMP", 0xFFFFB45C.toInt())
+            "BATTERY THERMAL", 0xFFFFB45C.toInt(), false, true, true)
+        val voltageGauge = ArcGaugeView(this, "CELL VOLTAGE",
+            batterySnapshot.voltageMv?.let { "%.2f V".format(it / 1000.0) } ?: "—",
+            batterySnapshot.voltageMv?.let { ((it - 3000) / 1500f).coerceIn(0f, 1f) },
+            "BATTERY TERMINAL", 0xFF78BDF4.toInt(), false, true, true)
+        val currentGauge = ArcGaugeView(this, "BATTERY CURRENT",
+            batterySnapshot.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "—",
+            batterySnapshot.currentMicroA?.let { (kotlin.math.abs(it.toLong()) / 4_000_000f).coerceIn(0f, 1f) },
+            "LIVE CURRENT · SIGNED", 0xFF78BDF4.toInt(), false, true)
         val chargingGauge = ArcGaugeView(this, "CHARGE POWER",
-            batterySnapshot.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
+            batterySnapshot.chargingPowerW?.let { "%.1f W".format(it) } ?: "—",
             batterySnapshot.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) },
-            "BATTERY-SIDE EST.", 0xFF75C9FF.toInt(), batterySnapshot.charging)
+            "BATTERY-SIDE ESTIMATE", 0xFF63D8C6.toInt(), batterySnapshot.charging, true)
+        val capacityGauge = ArcGaugeView(this, "REMAINING CHARGE",
+            batterySnapshot.chargeCounterMah?.let { "$it mAh" } ?: "—",
+            batterySnapshot.chargeCounterMah?.let { (it / 6000f).coerceIn(0f, 1f) },
+            "CHARGE COUNTER", 0xFF78BDF4.toInt())
+        val energyGauge = ArcGaugeView(this, "ENERGY RESERVE",
+            batterySnapshot.energyWh?.let { "%.1f Wh".format(it) } ?: "—",
+            batterySnapshot.energyWh?.let { (it / 25.0).toFloat().coerceIn(0f, 1f) },
+            "ENERGY COUNTER", 0xFF78BDF4.toInt())
         liveBatteryGauge = batteryGauge
         liveTemperatureGauge = temperatureGauge
+        liveVoltageGauge = voltageGauge
+        liveCurrentGauge = currentGauge
+        liveCapacityGauge = capacityGauge
+        liveEnergyGauge = energyGauge
         liveChargingGauge = chargingGauge
         val batteryPanel = accentPanel(batteryPage) {
-            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(190)))
-            val gauges = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            gauges.addView(temperatureGauge, LinearLayout.LayoutParams(0, dp(160), 1f))
-            gauges.addView(chargingGauge, LinearLayout.LayoutParams(0, dp(160), 1f))
-            addView(gauges)
+            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(220)))
+            fun instrumentRow(first: View, second: View) {
+                val row = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER
+                }
+                row.addView(first, LinearLayout.LayoutParams(0, dp(178), 1f).apply { rightMargin = dp(5) })
+                row.addView(second, LinearLayout.LayoutParams(0, dp(178), 1f).apply { leftMargin = dp(5) })
+                addView(row)
+            }
+            instrumentRow(temperatureGauge, voltageGauge)
+            instrumentRow(currentGauge, chargingGauge)
+            instrumentRow(capacityGauge, energyGauge)
+            temperatureGauge.visibility = if (batterySnapshot.temperatureC != null) View.VISIBLE else View.GONE
+            voltageGauge.visibility = if (batterySnapshot.voltageMv != null) View.VISIBLE else View.GONE
+            currentGauge.visibility = if (batterySnapshot.currentMicroA != null) View.VISIBLE else View.GONE
+            chargingGauge.visibility = if (batterySnapshot.chargingPowerW != null) View.VISIBLE else View.GONE
+            capacityGauge.visibility = if (batterySnapshot.chargeCounterMah != null) View.VISIBLE else View.GONE
+            energyGauge.visibility = if (batterySnapshot.energyWh != null) View.VISIBLE else View.GONE
+            (temperatureGauge.parent as? View)?.visibility =
+                if (temperatureGauge.visibility == View.VISIBLE || voltageGauge.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+            (currentGauge.parent as? View)?.visibility =
+                if (currentGauge.visibility == View.VISIBLE || chargingGauge.visibility == View.VISIBLE) View.VISIBLE else View.GONE
+            (capacityGauge.parent as? View)?.visibility =
+                if (capacityGauge.visibility == View.VISIBLE || energyGauge.visibility == View.VISIBLE) View.VISIBLE else View.GONE
         }
+        val historyCard = card(batteryPage)
+        heading(historyCard, "Live battery telemetry", "Session trend · samples collected while Abbie is open")
+        val batteryGraph = BatteryHistoryGraphView(this)
+        batteryHistorySamples.forEach { batteryGraph.addSample(it) }
+        if (batteryHistorySamples.isEmpty()) batteryGraph.addSample(batterySnapshot.percent)
+        liveBatteryGraph = batteryGraph
+        historyCard.addView(batteryGraph, LinearLayout.LayoutParams(-1, dp(150)))
+        note(historyCard, "The graph uses real battery percentage samples collected during this session. It does not invent historical readings.")
         val batteryInfo = card(batteryPage)
-        heading(batteryInfo, "Battery details", "Live readings from Android")
-        val batteryDetails = note(batteryInfo,
-            "Temperature     " + (batterySnapshot.temperatureC?.toString() ?: "Unavailable") + " °C\n" +
-            "Battery health   " + batterySnapshot.health + "\n" +
-            "Charging state   " + (if (batterySnapshot.charging) "Charging" else "Not charging") + "\n" +
-            "Voltage          " + (batterySnapshot.voltageMv?.let { it.toString() + " mV" } ?: "Unavailable") + "\n" +
-            "Charge power     " + (batterySnapshot.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") + "\n" +
-            "Thermal status   " + batterySnapshot.thermalStatus, 13f)
+        heading(batteryInfo, "Battery diagnostics", "Live readings exposed by Android")
+        val batteryDetails = note(batteryInfo, formatBatteryDetails(batterySnapshot), 13f)
         liveBatteryDetails = batteryDetails
-        sectionButton(batteryInfo, "↻  Refresh battery information") {
-            val fresh = PhoneControlManager.batterySnapshot(this)
-            batteryGauge.update(
-                if (fresh.percent >= 0) fresh.percent.toString() + "%" else "—",
-                if (fresh.percent >= 0) fresh.percent / 100f else null,
-                if (fresh.charging) "⚡ CHARGING" else "ON BATTERY",
-                fresh.charging)
-            temperatureGauge.update(fresh.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
-                fresh.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP", false)
-            chargingGauge.update(fresh.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
-                fresh.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE EST.", fresh.charging)
-            val percentLabel = if (fresh.percent >= 0) getString(R.string.abbie_percent_value, fresh.percent) else getString(R.string.abbie_battery_unknown)
-            val temperatureLabel = fresh.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
-            val voltageLabel = fresh.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
-            val chargePowerLabel = fresh.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
-            val chargingLabel = if (fresh.charging) getString(R.string.abbie_charging) else getString(R.string.abbie_not_charging)
-            batteryDetails.text = getString(R.string.abbie_battery_details, percentLabel, temperatureLabel, fresh.health, chargingLabel, voltageLabel, chargePowerLabel, fresh.thermalStatus)
+        sectionButton(batteryInfo, "↻  Refresh battery instruments") {
+            updateLiveMetrics()
+        }
+        val appPowerCard = card(batteryPage)
+        heading(appPowerCard, "App-by-app power usage", "Android battery attribution · all installed apps")
+        note(appPowerCard, "Android restricts direct per-app battery statistics for ordinary apps. Abbie opens the system's own battery-usage view so you can inspect app drain without displaying guessed or fabricated rankings.")
+        sectionButton(appPowerCard, "Open Android app battery usage") {
+            try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        sectionButton(appPowerCard, "Open Android app usage access") {
+            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
         val batteryTip = card(batteryPage)
-        heading(batteryTip, "Power information")
-        note(batteryTip, "Battery health and temperature are reported by your phone. Android may limit which battery details third-party apps can read.")
+        heading(batteryTip, "Power-analysis instruments")
+        note(batteryTip, "Charging-only instruments appear when external power is connected. Unsupported measurements remain unavailable. Per-app battery attribution is provided by Android's system battery screen because the underlying statistics are protected on standard devices.")
 
         val network = pages["network"]!!
         heading(card(network), "Network & connections", "Live throughput, cellular radio type and nearby Bluetooth devices.")
@@ -1555,7 +1601,14 @@ class MainActivity : Activity() {
                     textSize = if (rail) 18f else 19f
                     gravity = android.view.Gravity.CENTER
                     setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
-                }, if (rail) LinearLayout.LayoutParams(dp(28), dp(28)) else LinearLayout.LayoutParams(-2, -2))
+                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(0xFF3A4E5C.toInt(), 0xFF172630.toInt())).apply {
+                        cornerRadius = dp(10).toFloat()
+                        setStroke(dp(1), 0x887A9AA9.toInt())
+                    }
+                    elevation = dp(4).toFloat()
+                    setShadowLayer(1.5f, 0f, 1f, 0xAA000000.toInt())
+                }, if (rail) LinearLayout.LayoutParams(dp(32), dp(32)) else LinearLayout.LayoutParams(dp(32), dp(32)))
                 addView(TextView(this@MainActivity).apply {
                     text = label
                     textSize = if (rail) 12f else 10f
@@ -2509,23 +2562,61 @@ class MainActivity : Activity() {
         return JSONObject(response)
     }
 
+    private fun formatBatteryDetails(snapshot: PhoneControlManager.BatterySnapshot): String {
+        val unavailable = getString(R.string.abbie_unavailable)
+        val chargeCounter = snapshot.chargeCounterMah?.let { getString(R.string.abbie_charge_counter_value, it) } ?: unavailable
+        val energyCounter = snapshot.energyWh?.let { getString(R.string.abbie_energy_counter_value, it) } ?: unavailable
+        val temperature = snapshot.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: unavailable
+        val voltage = snapshot.voltageMv?.let { getString(R.string.abbie_cell_voltage_value, it / 1000.0) } ?: unavailable
+        val current = snapshot.currentMicroA?.let { getString(R.string.abbie_current_value, it / 1000.0) } ?: unavailable
+        val chargePower = snapshot.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: unavailable
+        return getString(
+            R.string.abbie_battery_details,
+            snapshot.health, snapshot.status, snapshot.powerSource, snapshot.technology,
+            chargeCounter, energyCounter, temperature, voltage, current, chargePower, snapshot.thermalStatus
+        )
+    }
+
     private fun updateLiveMetrics() {
         try {
             val battery = PhoneControlManager.batterySnapshot(this)
             liveBatteryGauge?.update(if (battery.percent >= 0) "${battery.percent}%" else "—",
                 if (battery.percent >= 0) battery.percent / 100f else null,
                 if (battery.charging) "⚡ CHARGING" else "ON BATTERY", battery.charging)
-            liveTemperatureGauge?.update(battery.temperatureC?.let { "%.1f°".format(it) } ?: "N/A",
+            liveTemperatureGauge?.update(battery.temperatureC?.let { "%.1f°".format(it) } ?: "—",
                 battery.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP")
-            liveChargingGauge?.update(battery.chargingPowerW?.let { "%.1f W".format(it) } ?: "N/A",
-                battery.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE EST.", battery.charging)
-            val percentLabel = if (battery.percent >= 0) getString(R.string.abbie_percent_value, battery.percent) else getString(R.string.abbie_battery_unknown)
-            val temperatureLabel = battery.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
-            val voltageLabel = battery.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
-            val chargePowerLabel = battery.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
-            val chargingLabel = if (battery.charging) getString(R.string.abbie_charging) else getString(R.string.abbie_not_charging)
-            liveBatteryDetails?.text = getString(R.string.abbie_battery_details, percentLabel, temperatureLabel, battery.health, chargingLabel, voltageLabel, chargePowerLabel, battery.thermalStatus)
+            liveTemperatureGauge?.visibility = if (battery.temperatureC != null) View.VISIBLE else View.GONE
+            liveVoltageGauge?.visibility = if (battery.voltageMv != null) View.VISIBLE else View.GONE
+            liveCurrentGauge?.visibility = if (battery.currentMicroA != null) View.VISIBLE else View.GONE
+            liveChargingGauge?.update(battery.chargingPowerW?.let { "%.1f W".format(it) } ?: "—",
+                battery.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE ESTIMATE", battery.charging)
+            liveChargingGauge?.visibility = if (battery.chargingPowerW != null) View.VISIBLE else View.GONE
+            liveVoltageGauge?.update(battery.voltageMv?.let { "%.2f V".format(it / 1000.0) } ?: "—",
+                battery.voltageMv?.let { ((it - 3000) / 1500f).coerceIn(0f, 1f) }, "BATTERY TERMINAL")
+            liveCurrentGauge?.update(battery.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "—",
+                battery.currentMicroA?.let { (kotlin.math.abs(it.toLong()) / 4_000_000f).coerceIn(0f, 1f) }, "LIVE CURRENT · SIGNED")
+            liveCapacityGauge?.update(battery.chargeCounterMah?.let { "$it mAh" } ?: "—",
+                battery.chargeCounterMah?.let { (it / 6000f).coerceIn(0f, 1f) }, "CHARGE COUNTER")
+            liveCapacityGauge?.visibility = if (battery.chargeCounterMah != null) View.VISIBLE else View.GONE
+            liveEnergyGauge?.update(battery.energyWh?.let { "%.1f Wh".format(it) } ?: "—",
+                battery.energyWh?.let { (it / 25.0).toFloat().coerceIn(0f, 1f) }, "ENERGY COUNTER")
+            liveEnergyGauge?.visibility = if (battery.energyWh != null) View.VISIBLE else View.GONE
+            liveTemperatureGauge?.parent?.let { (it as? View)?.visibility =
+                if (liveTemperatureGauge?.visibility == View.VISIBLE || liveVoltageGauge?.visibility == View.VISIBLE) View.VISIBLE else View.GONE }
+            liveCurrentGauge?.parent?.let { (it as? View)?.visibility =
+                if (liveCurrentGauge?.visibility == View.VISIBLE || liveChargingGauge?.visibility == View.VISIBLE) View.VISIBLE else View.GONE }
+            liveCapacityGauge?.parent?.let { (it as? View)?.visibility =
+                if (liveCapacityGauge?.visibility == View.VISIBLE || liveEnergyGauge?.visibility == View.VISIBLE) View.VISIBLE else View.GONE }
+            liveBatteryDetails?.text = formatBatteryDetails(battery)
             val now = System.currentTimeMillis()
+            if (battery.percent >= 0 && (lastBatteryGraphSampleAt == 0L || now - lastBatteryGraphSampleAt >= 60_000L)) {
+                if (batteryHistorySamples.lastOrNull() != battery.percent) {
+                    batteryHistorySamples.addLast(battery.percent)
+                    while (batteryHistorySamples.size > 60) batteryHistorySamples.removeFirst()
+                }
+                liveBatteryGraph?.addSample(battery.percent)
+                lastBatteryGraphSampleAt = now
+            }
             val rx = TrafficStats.getTotalRxBytes()
             val tx = TrafficStats.getTotalTxBytes()
             val elapsed = ((now - lastTrafficSampleAt).coerceAtLeast(1L)) / 1000.0
@@ -3118,7 +3209,9 @@ class ArcGaugeView(
     initialFraction: Float?,
     initialSubtitle: String,
     private val accent: Int,
-    private var charging: Boolean = false
+    private var charging: Boolean = false,
+    private val riskHigh: Boolean = false,
+    private val centerHealthy: Boolean = false
 ) : View(context) {
     constructor(context: android.content.Context) : this(context, "", "", null, "", android.graphics.Color.WHITE)
     constructor(context: android.content.Context, attrs: android.util.AttributeSet?) : this(context, "", "", null, "", android.graphics.Color.WHITE)
@@ -3129,41 +3222,166 @@ class ArcGaugeView(
     private var subtitle = initialSubtitle
     private val density = resources.displayMetrics.density
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val arcBounds = android.graphics.RectF()
+    private val bounds = android.graphics.RectF()
+    private val glassBounds = android.graphics.RectF()
+    private val outerGradientColors = intArrayOf(0xFF344657.toInt(), 0xFF172430.toInt(), 0xFF080F18.toInt())
+    private val faceGradientColors = intArrayOf(0xFF253746.toInt(), 0xFF101B26.toInt(), 0xFF0A111A.toInt())
+    private val hubGradientColors = intArrayOf(0xFFFFFFFF.toInt(), 0xFF9DAFBC.toInt(), 0xFF273744.toInt())
+    private val batteryZoneColors = intArrayOf(0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFFFFD15A.toInt(), 0xFF35C98A.toInt())
+    private val riskZoneColors = intArrayOf(0xFF35C98A.toInt(), 0xFFB9CF55.toInt(), 0xFFFFB34D.toInt(), 0xFFE94E55.toInt())
+    private val centerZoneColors = intArrayOf(0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFF35C98A.toInt(), 0xFFFF9848.toInt(), 0xFFE94E55.toInt())
+    private var outerGradient: android.graphics.RadialGradient? = null
+    private var faceGradient: android.graphics.RadialGradient? = null
+    private var hubGradient: android.graphics.RadialGradient? = null
+
+    init {
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        contentDescription = "$heading instrument"
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0 || h <= 0) return
+        val cx = w / 2f
+        val cy = h * .57f
+        val radius = minOf(w * .39f, h * .34f).coerceAtLeast(1f)
+        outerGradient = android.graphics.RadialGradient(
+            cx - radius * .22f, cy - radius * .32f, radius * 1.7f,
+            outerGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+        )
+        faceGradient = android.graphics.RadialGradient(
+            cx - radius * .18f, cy - radius * .24f, radius * 1.15f,
+            faceGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+        )
+        hubGradient = android.graphics.RadialGradient(
+            cx - 2f * density, cy - 2f * density, 10f * density,
+            hubGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+        )
+        glassBounds.set(cx - radius * .92f, cy - radius * .92f, cx + radius * .92f, cy + radius * .92f)
+    }
+
     fun update(newValue: String, newFraction: Float?, newSubtitle: String, isCharging: Boolean = charging) {
         value = newValue
-        fraction = newFraction
+        fraction = newFraction?.coerceIn(0f, 1f)
         subtitle = newSubtitle
         charging = isCharging
+        contentDescription = "$heading: $value. $subtitle"
         invalidate()
     }
+
+    private fun zoneColor(position: Float): Int {
+        val p = position.coerceIn(0f, 1f)
+        val colors = when {
+            centerHealthy -> centerZoneColors
+            riskHigh -> riskZoneColors
+            else -> batteryZoneColors
+        }
+        val scaled = p * (colors.size - 1)
+        val index = scaled.toInt().coerceIn(0, colors.size - 2)
+        val t = scaled - index
+        fun channel(shift: Int): Int {
+            val a = (colors[index] ushr shift) and 0xFF
+            val b = (colors[index + 1] ushr shift) and 0xFF
+            return (a + (b - a) * t).toInt().coerceIn(0, 255)
+        }
+        return android.graphics.Color.argb(255, channel(16), channel(8), channel(0))
+    }
+
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
-        val cx = width / 2f
-        val cy = height * .58f
-        val radius = minOf(width * .34f, height * .36f)
-        arcBounds.set(cx-radius, cy-radius, cx+radius, cy+radius)
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeWidth = 12f * density
-        paint.strokeCap = android.graphics.Paint.Cap.ROUND
-        paint.color = 0x44FFFFFF
-        canvas.drawArc(arcBounds, 135f, 270f, false, paint)
-        if (fraction != null) {
-            paint.color = if (charging) 0xFF72E7B4.toInt() else accent
-            canvas.drawArc(arcBounds, 135f, 270f * fraction!!.coerceIn(0f,1f), false, paint)
-        }
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val cx = w / 2f
+        val cy = h * .57f
+        val radius = minOf(w * .39f, h * .34f).coerceAtLeast(1f)
+        val sweep = 270f
+        val start = 135f
+        bounds.set(cx - radius, cy - radius, cx + radius, cy + radius)
+
         paint.style = android.graphics.Paint.Style.FILL
-        paint.color = 0xFFEDE7FF.toInt()
+        paint.shader = outerGradient
+        paint.setShadowLayer(9f * density, 0f, 5f * density, 0xAA000000.toInt())
+        canvas.drawCircle(cx, cy, radius * 1.12f, paint)
+        paint.clearShadowLayer()
+        paint.shader = null
+
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 5f * density
+        paint.color = if (charging) accent else 0xFF8496A5.toInt()
+        canvas.drawCircle(cx, cy, radius * 1.07f, paint)
+        paint.strokeWidth = 2f * density
+        paint.color = 0xFF263B4A.toInt()
+        canvas.drawCircle(cx, cy, radius * 1.01f, paint)
+
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.shader = faceGradient
+        canvas.drawCircle(cx, cy, radius, paint)
+        paint.shader = null
+
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeCap = android.graphics.Paint.Cap.BUTT
+        paint.strokeWidth = 8f * density
+        for (segment in 0 until 3) {
+            paint.color = zoneColor((segment + .5f) / 3f)
+            canvas.drawArc(bounds, start + segment * (sweep / 3f), sweep / 3f - 2f, false, paint)
+        }
+        paint.strokeWidth = 1.2f * density
+        paint.color = 0xFFCFD9E0.toInt()
+        for (tick in 0..40) {
+            val angle = Math.toRadians((start + sweep * tick / 40f).toDouble())
+            val major = tick % 5 == 0
+            val inner = radius * if (major) .78f else .83f
+            val outer = radius * .91f
+            val x1 = cx + kotlin.math.cos(angle).toFloat() * inner
+            val y1 = cy + kotlin.math.sin(angle).toFloat() * inner
+            val x2 = cx + kotlin.math.cos(angle).toFloat() * outer
+            val y2 = cy + kotlin.math.sin(angle).toFloat() * outer
+            paint.strokeWidth = if (major) 1.8f * density else .8f * density
+            canvas.drawLine(x1, y1, x2, y2, paint)
+        }
+
+        paint.style = android.graphics.Paint.Style.FILL
         paint.textAlign = android.graphics.Paint.Align.CENTER
         paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-        paint.textSize = 10f * density
-        canvas.drawText(heading, cx, 18f*density, paint)
-        paint.color = android.graphics.Color.WHITE
-        paint.textSize = 24f*density
-        canvas.drawText(value, cx, cy+8f*density, paint)
-        paint.color = 0xFFEDE7FF.toInt()
-        paint.textSize = 9f*density
-        paint.typeface = android.graphics.Typeface.DEFAULT
-        canvas.drawText(subtitle, cx, height-7f*density, paint)
+        paint.textSize = 9f * density
+        paint.color = 0xFFCFDCE5.toInt()
+        canvas.drawText(heading, cx, 15f * density, paint)
+
+        val f = fraction
+        if (f != null) {
+            val angle = Math.toRadians((start + sweep * f).toDouble())
+            val tipX = cx + kotlin.math.cos(angle).toFloat() * radius * .76f
+            val tipY = cy + kotlin.math.sin(angle).toFloat() * radius * .76f
+            paint.color = 0x77000000
+            paint.strokeWidth = 5f * density
+            paint.strokeCap = android.graphics.Paint.Cap.ROUND
+            canvas.drawLine(cx + 2f * density, cy + 3f * density, tipX + 2f * density, tipY + 3f * density, paint)
+            paint.color = zoneColor(f)
+            paint.strokeWidth = 3.2f * density
+            canvas.drawLine(cx, cy, tipX, tipY, paint)
+            paint.color = 0xFFE8F0F5.toInt()
+            paint.strokeWidth = 1f * density
+            canvas.drawLine(cx, cy, tipX, tipY, paint)
+        }
+
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.shader = hubGradient
+        canvas.drawCircle(cx, cy, 7f * density, paint)
+        paint.shader = null
+
+        paint.color = 0xFFF3F7FA.toInt()
+        paint.textSize = 21f * density
+        paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        canvas.drawText(value, cx, cy + radius * .36f, paint)
+        paint.color = 0xFF9FB2C0.toInt()
+        paint.textSize = 7.5f * density
+        paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        canvas.drawText(subtitle.uppercase(), cx, h - 5f * density, paint)
+
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeWidth = 1.2f * density
+        paint.color = 0x55FFFFFF
+        canvas.drawArc(glassBounds, 205f, 125f, false, paint)
     }
 }

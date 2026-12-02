@@ -38,6 +38,11 @@ object PhoneControlManager {
         val voltageMv: Int?,
         val currentMicroA: Int?,
         val chargingPowerW: Double?,
+        val chargeCounterMah: Int?,
+        val energyWh: Double?,
+        val technology: String,
+        val powerSource: String,
+        val status: String,
         val health: String,
         val thermalStatus: String
     )
@@ -121,11 +126,30 @@ object PhoneControlManager {
         val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val current = try { batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) } catch (_: Exception) { Int.MIN_VALUE }
         val usableCurrent = if (current == Int.MIN_VALUE || current == 0) null else current
+        val chargeCounter = try { batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) } catch (_: Exception) { Int.MIN_VALUE }
+        val energyCounter = try { batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER) } catch (_: Exception) { Long.MIN_VALUE }
         val powerWatts = if (charging && usableCurrent != null && voltage > 0)
             kotlin.math.abs(usableCurrent.toLong()) * voltage / 1_000_000_000.0 else null
+        val powerSource = when (intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) {
+            BatteryManager.BATTERY_PLUGGED_AC -> "AC adapter"
+            BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+            BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless"
+            else -> if (plugged) "External power" else "Battery"
+        }
+        val statusLabel = when (state) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> "Discharging"
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Not charging"
+            BatteryManager.BATTERY_STATUS_FULL -> "Full"
+            else -> "Unknown"
+        }
         return BatterySnapshot(
             percent, charging, plugged, if (temp >= 0) temp / 10.0 else null,
-            if (voltage >= 0) voltage else null, usableCurrent, powerWatts, health, thermal
+            if (voltage >= 0) voltage else null, usableCurrent, powerWatts,
+            if (chargeCounter == Int.MIN_VALUE || chargeCounter < 0) null else chargeCounter / 1000,
+            if (energyCounter == Long.MIN_VALUE || energyCounter < 0L) null else energyCounter / 1_000_000_000.0,
+            intent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.takeIf { it.isNotBlank() } ?: "Unavailable",
+            powerSource, statusLabel, health, thermal
         )
     }
 
