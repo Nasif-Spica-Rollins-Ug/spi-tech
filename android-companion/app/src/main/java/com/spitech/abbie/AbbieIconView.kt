@@ -22,7 +22,7 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
         strokeWidth = 2.2f * density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = 0xFF63D8C6.toInt()
+        color = 0xFF70D9C8.toInt()
     }
     private val shellGradient = android.graphics.RadialGradient(
         10f, 8f, 28f,
@@ -31,7 +31,7 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
     )
     private val iconGradient = android.graphics.LinearGradient(
         5f, 4f, 27f, 28f,
-        intArrayOf(0xFFF5FCFF.toInt(), 0xFF70E3D0.toInt(), 0xFF4E9BAE.toInt()),
+        intArrayOf(0xFFF5FCFF.toInt(), 0xFF9AE8DB.toInt(), 0xFF6599A5.toInt()),
         null, android.graphics.Shader.TileMode.CLAMP
     )
     private val highlightRect = RectF(3f, 3f, 29f, 29f)
@@ -67,6 +67,32 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
         paint.shader = iconGradient
         paint.setShadowLayer(1.2f, 0f, 1f, 0x99000000.toInt())
         when (kind.lowercase()) {
+            "home" -> {
+                securityPath.reset()
+                securityPath.moveTo(4f, 15f); securityPath.lineTo(16f, 5f); securityPath.lineTo(28f, 15f)
+                securityPath.lineTo(25f, 15f); securityPath.lineTo(25f, 27f); securityPath.lineTo(18f, 27f)
+                securityPath.lineTo(18f, 19f); securityPath.lineTo(14f, 19f); securityPath.lineTo(14f, 27f)
+                securityPath.lineTo(7f, 27f); securityPath.lineTo(7f, 15f); securityPath.close()
+                canvas.drawPath(securityPath, paint)
+            }
+            "voice" -> {
+                rect.set(10f, 5f, 22f, 20f); canvas.drawRoundRect(rect, 6f, 6f, paint)
+                canvas.drawArc(RectF(6f, 9f, 26f, 27f), 0f, 180f, false, paint)
+                canvas.drawLine(16f, 27f, 16f, 30f, paint); canvas.drawLine(11f, 30f, 21f, 30f, paint)
+            }
+            "dashboard" -> {
+                rect.set(4f, 4f, 28f, 28f); canvas.drawRoundRect(rect, 3f, 3f, paint)
+                canvas.drawLine(16f, 5f, 16f, 27f, paint); canvas.drawLine(5f, 16f, 27f, 16f, paint)
+                canvas.drawCircle(16f, 16f, 4f, paint)
+            }
+            "apps", "more" -> {
+                for (y in 0..2) for (x in 0..2) canvas.drawRoundRect(x * 9f + 4f, y * 9f + 4f, x * 9f + 9f, y * 9f + 9f, 1.5f, 1.5f, paint)
+            }
+            "activity" -> {
+                canvas.drawLine(4f, 17f, 9f, 17f, paint); canvas.drawLine(9f, 17f, 13f, 8f, paint)
+                canvas.drawLine(13f, 8f, 18f, 25f, paint); canvas.drawLine(18f, 25f, 22f, 14f, paint)
+                canvas.drawLine(22f, 14f, 28f, 14f, paint)
+            }
             "battery" -> {
                 rect.set(5f, 9f, 27f, 24f)
                 canvas.drawRoundRect(rect, 3f, 3f, paint)
