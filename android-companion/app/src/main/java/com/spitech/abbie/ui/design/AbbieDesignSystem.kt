@@ -22,7 +22,7 @@ internal object AbbieDesignSystem {
             "dark" -> 0xFF6FCBFF.toInt()
             else -> 0xFF16BFEA.toInt()
         }
-        mapOf(
+        val values = mapOf(
             "background" to 0xFF080F17.toInt(),
             "surface" to 0xF21A2732.toInt(),
             "text" to 0xFFF0F5F8.toInt(),
