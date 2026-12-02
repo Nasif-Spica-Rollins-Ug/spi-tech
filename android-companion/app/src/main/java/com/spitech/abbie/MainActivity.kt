@@ -126,8 +126,8 @@ class MainActivity : Activity() {
         AbbieLivePhoneService.start(this)
         selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings"
             else getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
-        val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "hybrid") ?: "hybrid"
-        selectedTheme = if (savedTheme == "futuristic") "hybrid" else savedTheme
+        val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "abbie-bright") ?: "abbie-bright"
+        selectedTheme = if (savedTheme == "futuristic") "abbie-bright" else savedTheme
         if (selectedTheme != savedTheme) getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
@@ -491,9 +491,45 @@ class MainActivity : Activity() {
         root.addView(header)
 
         val home = pages["home"]!!
-        val homeWelcome = card(home)
+        val homeWelcome = card(home, 16)
+        val portraitStage = android.widget.FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFFFFE0ED.toInt(), 0xFFFFF7FB.toInt(), 0xFFEFE3FF.toInt())
+            ).apply {
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0xFFFFB8D3.toInt())
+            }
+            clipChildren = false
+            clipToPadding = false
+            elevation = dp(2).toFloat()
+        }
+        val livePortrait = AbbieLivePortraitView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            contentDescription = "Abbie's live portrait. Gently animated with natural breathing and blinking."
+        }
+        homePortrait = livePortrait
+        portraitStage.addView(livePortrait, android.widget.FrameLayout.LayoutParams(dp(176), dp(224), android.view.Gravity.CENTER).apply {
+            setMargins(dp(8), dp(8), dp(8), dp(8))
+        })
+        fun floatingHeart(glyph: String, color: Int, gravity: Int, size: Int) {
+            portraitStage.addView(TextView(this).apply {
+                text = glyph
+                textSize = size.toFloat()
+                setTextColor(color)
+                setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x55D94D8A)
+                gravity = android.view.Gravity.CENTER
+                contentDescription = "Decorative heart"
+            }, android.widget.FrameLayout.LayoutParams(dp(36), dp(36), gravity))
+        }
+        floatingHeart("♥", 0xFFE84D91.toInt(), android.view.Gravity.TOP or android.view.Gravity.END, 24)
+        floatingHeart("♡", 0xFFD94D9A.toInt(), android.view.Gravity.TOP or android.view.Gravity.START, 28)
+        floatingHeart("♥", 0xFFB56AE8.toInt(), android.view.Gravity.BOTTOM or android.view.Gravity.END, 20)
+        homeWelcome.addView(portraitStage, LinearLayout.LayoutParams(-1, dp(244)).apply {
+            bottomMargin = dp(14)
+        })
         heading(homeWelcome, "Abbie", "Your companion, ready when you are")
-        note(homeWelcome, "A focused home screen with quick access to the things you use. Customize its layout and appearance in Settings.")
+        note(homeWelcome, "I'm right here. Tap below and let's talk.")
         home.addView(actionButton("START TALKING") { selectedTab = "voice"; getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply(); render(); startVoiceInput() }, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
         val homeShortcuts = card(home)
         heading(homeShortcuts, "Quick access", "Your phone and Abbie at a glance")
