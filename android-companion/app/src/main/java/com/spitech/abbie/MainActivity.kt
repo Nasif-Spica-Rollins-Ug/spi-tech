@@ -935,6 +935,28 @@ class MainActivity : Activity() {
             setPadding(0, dp(5), 0, dp(10))
         }
         val monitoringStatus = monitoringText("Connecting to Spi_tech monitoring…")
+        val monitoringLiveBadge = TextView(this).apply {
+            text = "SYNC"
+            textSize = 9f
+            letterSpacing = .12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFD27A.toInt())
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(0x22FFD27A)
+                setStroke(dp(1), 0x66FFD27A)
+            }
+        }
+        fun setMonitoringBadge(label: String, color: Int) {
+            monitoringLiveBadge.text = label
+            monitoringLiveBadge.setTextColor(color)
+            monitoringLiveBadge.background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor((color and 0x00FFFFFF) or 0x22000000)
+                setStroke(dp(1), (color and 0x00FFFFFF) or 0x66000000)
+            }
+        }
         val monitoringVersions = monitoringText(getString(R.string.abbie_monitoring_initial_versions))
         val monitoringDetails = monitoringText(getString(R.string.abbie_monitoring_initial_summary))
         val monitoringEvents = monitoringText(getString(R.string.abbie_monitoring_initial_events))
@@ -953,19 +975,7 @@ class MainActivity : Activity() {
                 elevation = dp(5).toFloat()
             }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { rightMargin = dp(8) })
             addView(monitoringStatus, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(TextView(this@MainActivity).apply {
-                text = "LIVE"
-                textSize = 9f
-                letterSpacing = .12f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(0xFF57E7C2.toInt())
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(12).toFloat()
-                    setColor(0x2257E7C2)
-                    setStroke(dp(1), 0x6657E7C2)
-                }
-            })
+            addView(monitoringLiveBadge)
         })
         val periodStats = linkedMapOf<String, TextView>()
         val periodStrip = LinearLayout(this).apply {
@@ -1018,6 +1028,7 @@ class MainActivity : Activity() {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             if (deviceId.isNullOrBlank()) {
                 monitoringStatus.text = getString(R.string.abbie_monitoring_pair_required)
+                setMonitoringBadge("PAIR", 0xFFFFD27A.toInt())
                 val installed = packageManager.getPackageInfo(packageName, 0)
                 monitoringVersions.text = getString(
                     R.string.abbie_monitoring_abbie_unpaired,
@@ -1032,6 +1043,7 @@ class MainActivity : Activity() {
             }
             monitoringRefreshInProgress = true
             monitoringStatus.text = getString(R.string.abbie_monitoring_syncing)
+            setMonitoringBadge("SYNC", 0xFFFFD27A.toInt())
             worker.execute {
                 try {
                     val versions = signedRequest("GET", "/api/device/spi-tech/monitoring/versions", null, deviceId)
@@ -1092,6 +1104,7 @@ class MainActivity : Activity() {
                     mainHandler.post {
                         val updatedAt = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date())
                         monitoringStatus.text = getString(R.string.abbie_monitoring_live_updated, updatedAt)
+                        setMonitoringBadge("LIVE", 0xFF57E7C2.toInt())
                         periodStats.forEach { (period, view) ->
                             val totals = summaryByPeriod[period] ?: JSONObject()
                             view.text = getString(
