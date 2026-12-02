@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.LinearGradient
 import android.graphics.Shader
+import android.util.TypedValue
 import android.view.View
 import kotlin.math.max
 import kotlin.math.min
@@ -29,7 +30,7 @@ internal class SpiTechMonitoringGraphView(context: Context) : View(context) {
     private val topPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF9EABC8.toInt()
-        textSize = 10f * resources.displayMetrics.scaledDensity
+        textSize = sp(10f)
     }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF65E8FF.toInt()
@@ -37,6 +38,7 @@ internal class SpiTechMonitoringGraphView(context: Context) : View(context) {
     }
     private var points: List<SpiTechMonitoringPoint> = emptyList()
     private val density = resources.displayMetrics.density
+    private fun sp(value: Float): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
 
     fun setPoints(value: List<SpiTechMonitoringPoint>) {
         points = value.takeLast(31)
@@ -64,12 +66,12 @@ internal class SpiTechMonitoringGraphView(context: Context) : View(context) {
 
         val pulse = .55f + .35f * kotlin.math.sin(System.currentTimeMillis() / 650.0).toFloat()
         glowPaint.alpha = (150 + 100 * pulse).toInt().coerceIn(0, 255)
-        canvas.drawCircle(right - 3f * density, 9f * density, (3f + pulse * density).toFloat(), glowPaint)
-        textPaint.textSize = 9f * resources.displayMetrics.scaledDensity
+        canvas.drawCircle(right - 3f * density, 9f * density, 3f + pulse * density, glowPaint)
+        textPaint.textSize = sp(9f)
         canvas.drawText("DAILY ACTIVITY  ·  RECEIVED / SENT / ERRORS", left, 12f * density, textPaint)
 
         if (points.isEmpty()) {
-            textPaint.textSize = 11f * resources.displayMetrics.scaledDensity
+            textPaint.textSize = sp(11f)
             canvas.drawText("Waiting for the first operational records…", left, top + chartHeight / 2f, textPaint)
             postInvalidateDelayed(1200L)
             return
@@ -126,7 +128,7 @@ internal class SpiTechMonitoringGraphView(context: Context) : View(context) {
                 canvas.drawPath(cap, topPaint)
             }
             if (points.size <= 10 || index % 5 == 0 || index == points.lastIndex) {
-                textPaint.textSize = 8f * resources.displayMetrics.scaledDensity
+                textPaint.textSize = sp(8f)
                 val label = point.label.takeLast(2)
                 val labelWidth = textPaint.measureText(label)
                 canvas.drawText(label, center - labelWidth / 2f, height - 7f * density, textPaint)
