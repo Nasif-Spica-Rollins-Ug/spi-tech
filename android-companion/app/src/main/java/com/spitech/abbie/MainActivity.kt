@@ -914,7 +914,7 @@ class MainActivity : Activity() {
         refreshServerDashboard()
 
         val monitoringCard = card(connection)
-        heading(monitoringCard, "Spi_tech Monitoring Centre", "Operational records and reports only. WhatsApp message contents, participant identities and chat identifiers are never displayed or stored here.")
+        heading(monitoringCard, "Spi_tech Monitoring Centre", "LIVE OPERATIONS · Automatically synchronised · Metadata-only records")
         fun monitoringText(value: String): TextView = TextView(this).apply {
             text = value
             textSize = 12f
@@ -922,14 +922,87 @@ class MainActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(0, dp(5), 0, dp(10))
         }
-        val monitoringStatus = monitoringText(getString(R.string.abbie_monitoring_initial_status))
+        val monitoringStatus = monitoringText("Connecting to Spi_tech monitoring…")
         val monitoringVersions = monitoringText(getString(R.string.abbie_monitoring_initial_versions))
-        val monitoringSummary = monitoringText(getString(R.string.abbie_monitoring_initial_summary))
-        val monitoringReport = monitoringText(getString(R.string.abbie_monitoring_initial_report))
+        val monitoringDetails = monitoringText(getString(R.string.abbie_monitoring_initial_summary))
         val monitoringEvents = monitoringText(getString(R.string.abbie_monitoring_initial_events))
-        var selectedMonitoringPeriod = "day"
-        fun refreshSpiTechMonitoring(period: String) {
-            selectedMonitoringPeriod = period
+        val monitoringGraph = SpiTechMonitoringGraphView(this).apply {
+            setPoints(emptyList())
+            contentDescription = "Live three-dimensional Spi_tech activity chart"
+        }
+        monitoringCard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(View(this@MainActivity).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0xFF57E7C2.toInt())
+                }
+                elevation = dp(5).toFloat()
+            }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { rightMargin = dp(8) })
+            addView(monitoringStatus, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(this@MainActivity).apply {
+                text = "LIVE"
+                textSize = 9f
+                letterSpacing = .12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(0xFF57E7C2.toInt())
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+                    setColor(0x2257E7C2)
+                    setStroke(dp(1), 0x6657E7C2)
+                }
+            })
+        })
+        val periodStats = linkedMapOf<String, TextView>()
+        val periodStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+        }
+        listOf("day" to "TODAY", "week" to "THIS WEEK", "month" to "THIS MONTH").forEach { (period, label) ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(13), dp(8), dp(13))
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
+                elevation = dp(7).toFloat()
+            }
+            tile.addView(TextView(this).apply {
+                text = label
+                textSize = 9f
+                letterSpacing = .08f
+                setTextColor(uiColor("accent"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            val stats = TextView(this).apply {
+                text = "—"
+                textSize = 11f
+                setTextColor(uiColor("text"))
+                setPadding(0, dp(7), 0, 0)
+                setLineSpacing(dp(2).toFloat(), 1f)
+            }
+            periodStats[period] = stats
+            tile.addView(stats)
+            periodStrip.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                setMargins(dp(3), dp(5), dp(3), dp(8))
+            })
+        }
+        monitoringCard.addView(periodStrip)
+        heading(monitoringCard, "Live activity visualisation", "3D event volume · Received, sent and errors · Kampala time")
+        monitoringCard.addView(monitoringGraph, LinearLayout.LayoutParams(-1, dp(210)).apply {
+            bottomMargin = dp(10)
+        })
+        heading(monitoringCard, "Operational health")
+        monitoringCard.addView(monitoringDetails)
+        heading(monitoringCard, "Recent event stream", "Newest records first · Refreshes automatically")
+        monitoringCard.addView(monitoringEvents)
+        heading(monitoringCard, "Version identification")
+        monitoringCard.addView(monitoringVersions)
+        monitoringCard.addView(monitoringText(getString(R.string.abbie_monitoring_privacy_retention)))
+
+        var monitoringRefreshInProgress = false
+        fun refreshSpiTechMonitoring() {
+            if (monitoringRefreshInProgress) return
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             if (deviceId.isNullOrBlank()) {
                 monitoringStatus.text = getString(R.string.abbie_monitoring_pair_required)
@@ -939,28 +1012,33 @@ class MainActivity : Activity() {
                     installed.versionName.orEmpty(),
                     AbbieUpdateManager.versionCode(installed)
                 )
-                monitoringSummary.text = getString(R.string.abbie_monitoring_no_data_until_pairing)
+                monitoringDetails.text = getString(R.string.abbie_monitoring_no_data_until_pairing)
+                periodStats.values.forEach { it.text = "PAIR TO STREAM" }
+                monitoringEvents.text = getString(R.string.abbie_monitoring_no_events)
+                monitoringGraph.setPoints(emptyList())
                 return
             }
+            monitoringRefreshInProgress = true
             monitoringStatus.text = getString(R.string.abbie_monitoring_syncing)
             worker.execute {
                 try {
                     val versions = signedRequest("GET", "/api/device/spi-tech/monitoring/versions", null, deviceId)
-                    val summary = signedRequest("GET", "/api/device/spi-tech/monitoring/summary?period=$period", null, deviceId)
-                    val report = signedRequest("GET", "/api/device/spi-tech/monitoring/reports?period=$period", null, deviceId)
+                    val summaries = listOf("day", "week", "month").associateWith { period ->
+                        signedRequest("GET", "/api/device/spi-tech/monitoring/summary?period=$period", null, deviceId)
+                    }
+                    val monthlyReport = signedRequest("GET", "/api/device/spi-tech/monitoring/reports?period=month", null, deviceId)
                     val eventsResponse = signedRequest("GET", "/api/device/spi-tech/monitoring/events?limit=20", null, deviceId)
                     val installed = packageManager.getPackageInfo(packageName, 0)
-                    val appVersion = installed.versionName.orEmpty()
-                    val appVersionCode = AbbieUpdateManager.versionCode(installed)
                     val bot = versions.optJSONObject("spiTech") ?: JSONObject()
-                    val totals = summary.optJSONObject("totals") ?: JSONObject()
-                    val reportTotals = report.optJSONObject("totals") ?: JSONObject()
-                    val trend = report.optJSONArray("dailyTrend") ?: JSONArray()
-                    val trendLines = (0 until trend.length()).mapNotNull { index ->
+                    val dailyTotals = summaries["day"]?.optJSONObject("totals") ?: JSONObject()
+                    val weeklyTotals = summaries["week"]?.optJSONObject("totals") ?: JSONObject()
+                    val monthlyTotals = summaries["month"]?.optJSONObject("totals") ?: JSONObject()
+                    val summaryByPeriod = mapOf("day" to dailyTotals, "week" to weeklyTotals, "month" to monthlyTotals)
+                    val trend = monthlyReport.optJSONArray("dailyTrend") ?: JSONArray()
+                    val graphPoints = (0 until trend.length()).mapNotNull { index ->
                         val item = trend.optJSONObject(index) ?: return@mapNotNull null
-                        getString(
-                            R.string.abbie_monitoring_trend_line,
-                            item.optString("day"),
+                        SpiTechMonitoringPoint(
+                            item.optString("day").takeLast(2),
                             item.optInt("received"),
                             item.optInt("sent"),
                             item.optInt("errors")
@@ -972,47 +1050,50 @@ class MainActivity : Activity() {
                         val type = item.optString("eventType").replace('_', ' ')
                         val scope = item.optString("scope")
                         val outcome = item.optString("outcome")
+                        val component = item.optString("component")
+                        val duration = item.optInt("durationMs", -1).takeIf { it >= 0 }?.let { " · ${it}ms" }.orEmpty()
                         val time = item.optString("createdAt").replace('T', ' ').take(19)
-                        getString(R.string.abbie_monitoring_event_line, time, type, scope, outcome)
+                        getString(R.string.abbie_monitoring_event_line, time, type, scope, "$outcome · $component$duration")
                     }
-                    val summaryText = getString(
-                        R.string.abbie_monitoring_summary,
-                        totals.optInt("received"),
-                        totals.optInt("processed"),
-                        totals.optInt("sent"),
-                        totals.optInt("errors"),
-                        totals.optInt("groupMessages"),
-                        totals.optInt("privateMessages"),
-                        totals.optInt("averageProcessingMs"),
-                        totals.optInt("connectionChanges")
-                    )
-                    val reportText = getString(
-                        R.string.abbie_monitoring_report,
-                        report.optString("period"),
-                        reportTotals.optInt("received"),
-                        reportTotals.optInt("processed"),
-                        reportTotals.optInt("sent"),
-                        reportTotals.optInt("errors"),
-                        if (trendLines.isEmpty()) getString(R.string.abbie_monitoring_no_trend) else trendLines.joinToString("\n")
-                    )
-                    val eventText = if (eventLines.isEmpty()) getString(R.string.abbie_monitoring_no_events)
-                        else eventLines.joinToString("\n")
                     val versionText = getString(
                         R.string.abbie_monitoring_versions,
-                        appVersion,
-                        appVersionCode,
+                        installed.versionName.orEmpty(),
+                        AbbieUpdateManager.versionCode(installed),
                         bot.optString("version", "unknown"),
                         bot.optString("build", "unknown"),
                         versions.optString("monitoringApiVersion", "unknown"),
                         versions.optInt("schemaVersion", 0)
                     )
+                    val detailText = getString(
+                        R.string.abbie_monitoring_detail,
+                        monthlyTotals.optInt("received"),
+                        monthlyTotals.optInt("processed"),
+                        monthlyTotals.optInt("sent"),
+                        monthlyTotals.optInt("errors"),
+                        monthlyTotals.optInt("groupMessages"),
+                        monthlyTotals.optInt("privateMessages"),
+                        monthlyTotals.optInt("averageProcessingMs"),
+                        monthlyTotals.optInt("connectionChanges")
+                    )
+                    val eventText = if (eventLines.isEmpty()) getString(R.string.abbie_monitoring_no_events)
+                        else eventLines.joinToString("\n")
                     mainHandler.post {
                         val updatedAt = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date())
-                        monitoringStatus.text = getString(R.string.abbie_monitoring_updated, updatedAt)
-                        monitoringVersions.text = versionText
-                        monitoringSummary.text = summaryText
-                        monitoringReport.text = reportText
+                        monitoringStatus.text = getString(R.string.abbie_monitoring_live_updated, updatedAt)
+                        periodStats.forEach { (period, view) ->
+                            val totals = summaryByPeriod[period] ?: JSONObject()
+                            view.text = getString(
+                                R.string.abbie_monitoring_period_stats,
+                                totals.optInt("received"),
+                                totals.optInt("sent"),
+                                totals.optInt("errors")
+                            )
+                        }
+                        monitoringGraph.setPoints(graphPoints)
+                        monitoringDetails.text = detailText
                         monitoringEvents.text = eventText
+                        monitoringVersions.text = versionText
+                        monitoringRefreshInProgress = false
                     }
                 } catch (error: Exception) {
                     mainHandler.post {
@@ -1020,32 +1101,13 @@ class MainActivity : Activity() {
                             R.string.abbie_monitoring_sync_failed,
                             error.message ?: getString(R.string.abbie_monitoring_service_unavailable)
                         )
-                        monitoringEvents.text = getString(R.string.abbie_monitoring_previous_unavailable)
+                        monitoringRefreshInProgress = false
                     }
                 }
             }
         }
-        monitoringCard.addView(monitoringStatus)
-        val monitoringPeriods = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER
-        }
-        listOf("day" to "Daily", "week" to "Weekly", "month" to "Monthly").forEach { (period, label) ->
-            monitoringPeriods.addView(actionButton(label) { refreshSpiTechMonitoring(period) },
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(8), dp(3), dp(8)) })
-        }
-        monitoringCard.addView(monitoringPeriods)
-        sectionButton(monitoringCard, "Refresh monitoring records") { refreshSpiTechMonitoring(selectedMonitoringPeriod) }
-        heading(monitoringCard, "Live operational totals")
-        monitoringCard.addView(monitoringSummary)
-        heading(monitoringCard, "Report and trend analysis")
-        monitoringCard.addView(monitoringReport)
-        heading(monitoringCard, "Recent event history")
-        monitoringCard.addView(monitoringEvents)
-        heading(monitoringCard, "Version identification")
-        monitoringCard.addView(monitoringVersions)
-        monitoringCard.addView(monitoringText(getString(R.string.abbie_monitoring_privacy_retention)))
-        refreshSpiTechMonitoring("day")
+        monitoringRefreshAction = ::refreshSpiTechMonitoring
+        refreshSpiTechMonitoring()
 
         val activity = pages["activity"]!!
         heading(card(activity), "Activity & permissions", "A transparent view of Abbie's current access.")
