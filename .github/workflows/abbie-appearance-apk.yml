@@ -3,7 +3,7 @@ name: Abbie appearance update APK
 on:
   push:
     branches:
-      - fix/abbie-cinematic-home-appearance
+      - release/abbie-v0.9.6
   workflow_dispatch:
 
 permissions:
@@ -73,7 +73,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v7
         with:
-          name: abbie-appearance-update-v0.8.3
+          name: abbie-v0.9.6
           path: android-companion/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
