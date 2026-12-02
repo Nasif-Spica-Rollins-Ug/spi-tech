@@ -107,6 +107,10 @@
     <string name="abbie_percent_value">%1$d%%</string>
     <string name="abbie_temperature_value">%1$.1f °C</string>
     <string name="abbie_unavailable">Unavailable</string>
+    <string name="abbie_charge_counter_value">%1$d mAh</string>
+    <string name="abbie_energy_counter_value">%1$.2f Wh</string>
+    <string name="abbie_current_value">%1$.0f mA</string>
+    <string name="abbie_cell_voltage_value">%1$.3f V</string>
     <string name="abbie_voltage_value">%1$d mV</string>
     <string name="abbie_charge_power_value">%1$.2f W (battery-side estimate)</string>
     <string name="abbie_bluetooth_headset">Headset / hands-free</string>
