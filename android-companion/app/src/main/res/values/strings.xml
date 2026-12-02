@@ -161,8 +161,8 @@
     <string name="abbie_monitoring_state_live">LIVE</string>
     <string name="abbie_monitoring_state_offline">OFFLINE</string>
     <string name="abbie_monitoring_state_pair">PAIR</string>
+    <string name="abbie_monitoring_period_stats">%1$s\n%2$s · %3$s</string>
     <string name="abbie_monitoring_pair_stream">PAIR TO STREAM</string>
-    <string name="abbie_monitoring_sent_errors">%1$d sent · %2$d errors</string>
     <string name="abbie_monitoring_detail">MONTH-TO-DATE\nReceived: %1$d · Processed: %2$d · Sent: %3$d · Errors: %4$d\nGroup: %5$d · Private: %6$d\nAverage processing: %7$d ms · Connection changes: %8$d</string>
     <string name="abbie_monitoring_initial_events">Recent activity records will appear here.</string>
     <string name="abbie_monitoring_pair_required">Monitoring requires this phone to be securely paired with Spi_tech.</string>
@@ -174,10 +174,21 @@
     <string name="abbie_monitoring_versions">Abbie Android: %1$s (versionCode %2$d)\nSpi_tech bot: %3$s\nBackend build: %4$s\nMonitoring API: %5$s · schema %6$d</string>
     <string name="abbie_monitoring_sync_failed">Monitoring sync failed: %1$s</string>
     <string name="abbie_monitoring_service_unavailable">service unavailable</string>
-    <string name="abbie_monitoring_previous_unavailable">The previous report remains unavailable until a secure connection is restored.</string>
     <string name="abbie_monitoring_privacy_retention">Records contain event type, group/private scope, outcome, component, duration and timestamp only. Records are retained for up to 90 days. The API also supports custom report ranges up to 90 days.</string>
     <plurals name="abbie_monitoring_received">
         <item quantity="one">%d received</item>
         <item quantity="other">%d received</item>
+    </plurals>
+    <plurals name="abbie_monitoring_received">
+        <item quantity="one">%d received</item>
+        <item quantity="other">%d received</item>
+    </plurals>
+    <plurals name="abbie_monitoring_sent">
+        <item quantity="one">%d sent</item>
+        <item quantity="other">%d sent</item>
+    </plurals>
+    <plurals name="abbie_monitoring_errors">
+        <item quantity="one">%d error</item>
+        <item quantity="other">%d errors</item>
     </plurals>
 </resources>
