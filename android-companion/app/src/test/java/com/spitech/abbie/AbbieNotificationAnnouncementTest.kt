@@ -13,16 +13,16 @@ class AbbieNotificationAnnouncementTest {
     }
 
     @Test
-    fun missingSenderUsesUnknown() {
+    fun missingSenderUsesUnknownNotificationPhrase() {
         assertEquals(
-            "Gmail. From Unknown. email notification.",
+            "Gmail. Unknown notification.",
             AbbieNotificationAnnouncement.compose("Gmail", null, "email notification")
         )
     }
 
     @Test
-    fun blankSenderUsesUnknown() {
-        assertEquals("Instagram. From Unknown. notification.",
+    fun blankSenderUsesUnknownNotificationPhrase() {
+        assertEquals("Instagram. Unknown notification.",
             AbbieNotificationAnnouncement.compose("Instagram", "  ", ""))
     }
 
@@ -30,5 +30,11 @@ class AbbieNotificationAnnouncementTest {
     fun trimsIdentityAndType() {
         assertEquals("Messages. From Mum. new message.",
             AbbieNotificationAnnouncement.compose(" Messages ", " Mum ", " new message "))
+    }
+
+    @Test
+    fun blankAppUsesFallbackName() {
+        assertEquals("Unknown app. Unknown notification.",
+            AbbieNotificationAnnouncement.compose("  ", null, "notification"))
     }
 }
