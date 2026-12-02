@@ -15,6 +15,7 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
     constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : this(context, "abbie")
     private val density = resources.displayMetrics.density
     private val rect = RectF()
+    private val arcBounds = RectF()
     private val securityPath = Path()
     private val filesPath = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -77,7 +78,7 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
             }
             "voice" -> {
                 rect.set(10f, 5f, 22f, 20f); canvas.drawRoundRect(rect, 6f, 6f, paint)
-                canvas.drawArc(RectF(6f, 9f, 26f, 27f), 0f, 180f, false, paint)
+                arcBounds.set(6f, 9f, 26f, 27f); canvas.drawArc(arcBounds, 0f, 180f, false, paint)
                 canvas.drawLine(16f, 27f, 16f, 30f, paint); canvas.drawLine(11f, 30f, 21f, 30f, paint)
             }
             "dashboard" -> {
