@@ -133,8 +133,8 @@ jobs:
           cat > app/build/outputs/apk/release/abbie-update.json <<EOF
           {
             "version": "0.9.3",
-            "versionCode": 19,
-            "notes": "Unified graphite instrument-grade visual system across Abbie, realistic 3D battery gauges, contextual charging instruments and live battery telemetry.",
+            "versionCode": 20,
+            "notes": "Redesigned Abbie home and Settings, graphite visual system, customizable layout presets and controls, and dedicated notification icon.",
             "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.9.3/abbie-release.apk",
             "sha256": "$SHA256"
           }
