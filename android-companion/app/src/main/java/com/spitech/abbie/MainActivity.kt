@@ -459,6 +459,35 @@ class MainActivity : Activity() {
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = AbbieDesignSystem.statusPill(this@MainActivity, selectedTheme)
         })
+        header.addView(TextView(this).apply {
+            text = "⋮"
+            textSize = 25f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(uiColor("text"))
+            setPadding(dp(10), 0, dp(10), dp(2))
+            contentDescription = "More options"
+            isFocusable = true
+            setOnClickListener {
+                val menu = android.widget.PopupMenu(this@MainActivity, this)
+                menu.menu.add("Appearance & layout").setOnMenuItemClickListener {
+                    selectedTab = "settings"
+                    getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).putString("abbie_settings_category", "appearance").apply()
+                    render()
+                    true
+                }
+                menu.menu.add("Settings").setOnMenuItemClickListener {
+                    selectedTab = "settings"
+                    getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+                    render()
+                    true
+                }
+                menu.menu.add("About Abbie").setOnMenuItemClickListener {
+                    AlertDialog.Builder(this@MainActivity).setTitle("Abbie").setMessage("Your personal companion. Customize its appearance, layout and behaviour from Settings.").setPositiveButton("Close", null).show()
+                    true
+                }
+                menu.show()
+            }
+        }, LinearLayout.LayoutParams(dp(40), dp(44)))
         root.addView(header)
 
         val home = pages["home"]!!
@@ -1467,7 +1496,6 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             themeCard.addView(themeRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
-        val layoutPrefs = getPreferences(MODE_PRIVATE)
         note(themeCard, "Current preset: " + (layoutPrefs.getString("abbie_layout_preset", "balanced") ?: "balanced").replaceFirstChar { it.uppercase() })
         sectionButton(themeCard, "Compact preset") { layoutPrefs.edit().putString("abbie_layout_preset", "compact").putFloat("abbie_layout_scale", 0.90f).apply(); render() }
         sectionButton(themeCard, "Balanced preset") { layoutPrefs.edit().putString("abbie_layout_preset", "balanced").putFloat("abbie_layout_scale", 1.00f).apply(); render() }
