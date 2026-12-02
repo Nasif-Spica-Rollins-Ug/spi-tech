@@ -134,7 +134,7 @@ jobs:
           {
             "version": "0.9.2",
             "versionCode": 18,
-            "notes": "Abbie Heart-Tech visual identity with bright blush, lilac and cyan surfaces, luminous heart motifs and futuristic controls; includes the live phone companion.",
+            "notes": "Unified graphite instrument-grade visual system across Abbie, realistic 3D battery gauges, contextual charging instruments and live battery telemetry.",
             "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.9.2/abbie-release.apk",
             "sha256": "$SHA256"
           }
