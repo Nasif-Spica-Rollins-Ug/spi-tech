@@ -93,6 +93,13 @@ class MainActivity : Activity() {
     @Volatile private var pairingInProgress = false
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var monitoringRefreshAction: (() -> Unit)? = null
+    private val monitoringPoll = object : Runnable {
+        override fun run() {
+            monitoringRefreshAction?.invoke()
+            mainHandler.postDelayed(this, 30_000L)
+        }
+    }
     private var liveBatteryGauge: ArcGaugeView? = null
     private var liveTemperatureGauge: ArcGaugeView? = null
     private var liveChargingGauge: ArcGaugeView? = null
@@ -107,6 +114,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AbbieLivePhoneService.start(this)
         selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings"
             else getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
         val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "hybrid") ?: "hybrid"
@@ -143,8 +151,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        AbbieLivePhoneService.start(this) // Re-check optional camera permission after returning from Settings.
         if (::status.isInitialized) render()
         mainHandler.removeCallbacks(liveMetricsPoll)
+        mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.post(monitoringPoll)
         lastTrafficRx = TrafficStats.getTotalRxBytes()
         lastTrafficTx = TrafficStats.getTotalTxBytes()
         lastTrafficSampleAt = System.currentTimeMillis()
@@ -166,12 +177,15 @@ class MainActivity : Activity() {
     override fun onPause() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
+        mainHandler.removeCallbacks(monitoringPoll)
         super.onPause()
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
+        mainHandler.removeCallbacks(monitoringPoll)
+        monitoringRefreshAction = null
         worker.shutdownNow()
         stopFindMyPhone()
         try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
@@ -184,7 +198,7 @@ class MainActivity : Activity() {
     private fun render() {
         fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
         val page = ScrollView(this).apply {
-            setBackgroundColor(uiColor("background"))
+            background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
@@ -234,13 +248,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
                 setPadding(dp(8), dp(13), dp(8), dp(13))
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(0xD91A2340.toInt(), 0xC90D1428.toInt())
-                ).apply {
-                    cornerRadius = dp(18).toFloat()
-                    setStroke(dp(1), uiColor("border"))
-                }
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
                 setOnClickListener { action() }
             }
             view.addView(AbbieIconView(this@MainActivity, label), LinearLayout.LayoutParams(dp(30), dp(30)).apply {
@@ -311,11 +319,12 @@ class MainActivity : Activity() {
                 isClickable = true
                 fun refreshState() {
                     text = if (enabled) getString(R.string.abbie_ui_88c2fffe) else getString(R.string.abbie_ui_122dd385)
-                    setTextColor(if (enabled) uiColor("accent") else uiColor("muted"))
+                    val activeTint = uiColor("accent")
+                    setTextColor(if (enabled) activeTint else uiColor("muted"))
                     background = GradientDrawable().apply {
-                        setColor(if (enabled) 0x33FF79C8 else uiColor("tile"))
+                        setColor(if (enabled) (activeTint and 0x33FFFFFF) else uiColor("tile"))
                         cornerRadius = dp(18).toFloat()
-                        setStroke(dp(1), if (enabled) uiColor("accent") else uiColor("border"))
+                        setStroke(dp(1), if (enabled) activeTint else uiColor("border"))
                     }
                     contentDescription = title + ", " + (if (enabled) "enabled" else "disabled") + ". Double tap to change."
                 }
@@ -412,7 +421,7 @@ class MainActivity : Activity() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = getString(R.string.abbie_ui_81f38cf2)
+            text = getString(R.string.abbie_brand_title, getString(R.string.abbie_ui_81f38cf2))
             textSize = 29f
             setTextColor(uiColor("text"))
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -916,6 +925,219 @@ class MainActivity : Activity() {
         sectionButton(serverDashboard, "Refresh server dashboard") { refreshServerDashboard() }
         refreshServerDashboard()
 
+        val monitoringCard = card(connection)
+        heading(monitoringCard, "Spi_tech Monitoring Centre", "LIVE OPERATIONS · Automatically synchronised · Metadata-only records")
+        fun monitoringText(value: String): TextView = TextView(this).apply {
+            text = value
+            textSize = 12f
+            setTextColor(uiColor("muted"))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(0, dp(5), 0, dp(10))
+        }
+        val monitoringStatus = monitoringText(getString(R.string.abbie_monitoring_syncing))
+        val monitoringLiveBadge = TextView(this).apply {
+            text = getString(R.string.abbie_monitoring_state_sync)
+            textSize = 9f
+            letterSpacing = .12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFD27A.toInt())
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(0x22FFD27A)
+                setStroke(dp(1), 0x66FFD27A)
+            }
+        }
+        fun setMonitoringBadge(labelRes: Int, color: Int) {
+            monitoringLiveBadge.text = getString(labelRes)
+            monitoringLiveBadge.setTextColor(color)
+            monitoringLiveBadge.background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor((color and 0x00FFFFFF) or 0x22000000)
+                setStroke(dp(1), (color and 0x00FFFFFF) or 0x66000000)
+            }
+        }
+        val monitoringVersions = monitoringText(getString(R.string.abbie_monitoring_initial_versions))
+        val monitoringDetails = monitoringText(getString(R.string.abbie_monitoring_initial_summary))
+        val monitoringEvents = monitoringText(getString(R.string.abbie_monitoring_initial_events))
+        val monitoringGraph = SpiTechMonitoringGraphView(this).apply {
+            setPoints(emptyList())
+            contentDescription = "Live three-dimensional Spi_tech activity chart"
+        }
+        monitoringCard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(View(this@MainActivity).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0xFF57E7C2.toInt())
+                }
+                elevation = dp(5).toFloat()
+            }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { rightMargin = dp(8) })
+            addView(monitoringStatus, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(monitoringLiveBadge)
+        })
+        val periodStats = linkedMapOf<String, TextView>()
+        val periodStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+        }
+        listOf("day" to "TODAY", "week" to "THIS WEEK", "month" to "THIS MONTH").forEach { (period, label) ->
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(13), dp(8), dp(13))
+                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
+                elevation = dp(7).toFloat()
+            }
+            tile.addView(TextView(this).apply {
+                text = label
+                textSize = 9f
+                letterSpacing = .08f
+                setTextColor(uiColor("accent"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            val stats = TextView(this).apply {
+                text = "—"
+                textSize = 11f
+                setTextColor(uiColor("text"))
+                setPadding(0, dp(7), 0, 0)
+                setLineSpacing(dp(2).toFloat(), 1f)
+            }
+            periodStats[period] = stats
+            tile.addView(stats)
+            periodStrip.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                setMargins(dp(3), dp(5), dp(3), dp(8))
+            })
+        }
+        monitoringCard.addView(periodStrip)
+        heading(monitoringCard, "Live activity visualisation", "3D event volume · Received, sent and errors · Kampala time")
+        monitoringCard.addView(monitoringGraph, LinearLayout.LayoutParams(-1, dp(210)).apply {
+            bottomMargin = dp(10)
+        })
+        heading(monitoringCard, "Operational health")
+        monitoringCard.addView(monitoringDetails)
+        heading(monitoringCard, "Recent event stream", "Newest records first · Refreshes automatically")
+        monitoringCard.addView(monitoringEvents)
+        heading(monitoringCard, "Version identification")
+        monitoringCard.addView(monitoringVersions)
+        monitoringCard.addView(monitoringText(getString(R.string.abbie_monitoring_privacy_retention)))
+
+        var monitoringRefreshInProgress = false
+        fun refreshSpiTechMonitoring() {
+            if (monitoringRefreshInProgress) return
+            val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
+            if (deviceId.isNullOrBlank()) {
+                monitoringStatus.text = getString(R.string.abbie_monitoring_pair_required)
+                setMonitoringBadge(R.string.abbie_monitoring_state_pair, 0xFFFFD27A.toInt())
+                val installed = packageManager.getPackageInfo(packageName, 0)
+                monitoringVersions.text = getString(
+                    R.string.abbie_monitoring_abbie_unpaired,
+                    installed.versionName.orEmpty(),
+                    AbbieUpdateManager.versionCode(installed)
+                )
+                monitoringDetails.text = getString(R.string.abbie_monitoring_no_data_until_pairing)
+                periodStats.values.forEach { it.text = getString(R.string.abbie_monitoring_pair_stream) }
+                monitoringEvents.text = getString(R.string.abbie_monitoring_no_events)
+                monitoringGraph.setPoints(emptyList())
+                return
+            }
+            monitoringRefreshInProgress = true
+            monitoringStatus.text = getString(R.string.abbie_monitoring_syncing)
+            setMonitoringBadge(R.string.abbie_monitoring_state_sync, 0xFFFFD27A.toInt())
+            worker.execute {
+                try {
+                    val versions = signedRequest("GET", "/api/device/spi-tech/monitoring/versions", null, deviceId)
+                    val summaries = listOf("day", "week", "month").associateWith { period ->
+                        signedRequest("GET", "/api/device/spi-tech/monitoring/summary?period=$period", null, deviceId)
+                    }
+                    val monthlyReport = signedRequest("GET", "/api/device/spi-tech/monitoring/reports?period=month", null, deviceId)
+                    val eventsResponse = signedRequest("GET", "/api/device/spi-tech/monitoring/events?limit=20", null, deviceId)
+                    val installed = packageManager.getPackageInfo(packageName, 0)
+                    val bot = versions.optJSONObject("spiTech") ?: JSONObject()
+                    val dailyTotals = summaries["day"]?.optJSONObject("totals") ?: JSONObject()
+                    val weeklyTotals = summaries["week"]?.optJSONObject("totals") ?: JSONObject()
+                    val monthlyTotals = summaries["month"]?.optJSONObject("totals") ?: JSONObject()
+                    val summaryByPeriod = mapOf("day" to dailyTotals, "week" to weeklyTotals, "month" to monthlyTotals)
+                    val trend = monthlyReport.optJSONArray("dailyTrend") ?: JSONArray()
+                    val graphPoints = (0 until trend.length()).mapNotNull { index ->
+                        val item = trend.optJSONObject(index) ?: return@mapNotNull null
+                        SpiTechMonitoringPoint(
+                            item.optString("day").takeLast(2),
+                            item.optInt("received"),
+                            item.optInt("sent"),
+                            item.optInt("errors")
+                        )
+                    }
+                    val eventArray = eventsResponse.optJSONArray("events") ?: JSONArray()
+                    val eventLines = (0 until eventArray.length()).mapNotNull { index ->
+                        val item = eventArray.optJSONObject(index) ?: return@mapNotNull null
+                        val type = item.optString("eventType").replace('_', ' ')
+                        val scope = item.optString("scope")
+                        val outcome = item.optString("outcome")
+                        val component = item.optString("component")
+                        val duration = item.optInt("durationMs", -1).takeIf { it >= 0 }?.let { " · ${it}ms" }.orEmpty()
+                        val time = item.optString("createdAt").replace('T', ' ').take(19)
+                        getString(R.string.abbie_monitoring_event_line, time, type, scope, "$outcome · $component$duration")
+                    }
+                    val versionText = getString(
+                        R.string.abbie_monitoring_versions,
+                        installed.versionName.orEmpty(),
+                        AbbieUpdateManager.versionCode(installed),
+                        bot.optString("version", "unknown"),
+                        bot.optString("build", "unknown"),
+                        versions.optString("monitoringApiVersion", "unknown"),
+                        versions.optInt("schemaVersion", 0)
+                    )
+                    val detailText = getString(
+                        R.string.abbie_monitoring_detail,
+                        monthlyTotals.optInt("received"),
+                        monthlyTotals.optInt("processed"),
+                        monthlyTotals.optInt("sent"),
+                        monthlyTotals.optInt("errors"),
+                        monthlyTotals.optInt("groupMessages"),
+                        monthlyTotals.optInt("privateMessages"),
+                        monthlyTotals.optInt("averageProcessingMs"),
+                        monthlyTotals.optInt("connectionChanges")
+                    )
+                    val eventText = if (eventLines.isEmpty()) getString(R.string.abbie_monitoring_no_events)
+                        else eventLines.joinToString("\n")
+                    mainHandler.post {
+                        val updatedAt = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date())
+                        monitoringStatus.text = getString(R.string.abbie_monitoring_live_updated, updatedAt)
+                        setMonitoringBadge(R.string.abbie_monitoring_state_live, 0xFF57E7C2.toInt())
+                        periodStats.forEach { (period, view) ->
+                            val totals = summaryByPeriod[period] ?: JSONObject()
+                            val received = totals.optInt("received")
+                            val sent = totals.optInt("sent")
+                            val errors = totals.optInt("errors")
+                            view.text = getString(
+                                R.string.abbie_monitoring_period_stats,
+                                resources.getQuantityString(R.plurals.abbie_monitoring_received, received, received),
+                                resources.getQuantityString(R.plurals.abbie_monitoring_sent, sent, sent),
+                                resources.getQuantityString(R.plurals.abbie_monitoring_errors, errors, errors)
+                            )
+                        }
+                        monitoringGraph.setPoints(graphPoints)
+                        monitoringDetails.text = detailText
+                        monitoringEvents.text = eventText
+                        monitoringVersions.text = versionText
+                        monitoringRefreshInProgress = false
+                    }
+                } catch (error: Exception) {
+                    mainHandler.post {
+                        monitoringStatus.text = getString(
+                            R.string.abbie_monitoring_sync_failed,
+                            error.message ?: getString(R.string.abbie_monitoring_service_unavailable)
+                        )
+                        setMonitoringBadge(R.string.abbie_monitoring_state_offline, 0xFFFF829B.toInt())
+                        monitoringRefreshInProgress = false
+                    }
+                }
+            }
+        }
+        monitoringRefreshAction = ::refreshSpiTechMonitoring
+        refreshSpiTechMonitoring()
+
         val activity = pages["activity"]!!
         heading(card(activity), "Activity & permissions", "A transparent view of Abbie's current access.")
         val activityStatus = card(activity)
@@ -1166,16 +1388,28 @@ class MainActivity : Activity() {
             setAlwaysListeningEnabled(it)
         }
 
+        val appUsageCard = card(settings)
+        heading(appUsageCard, "App data & battery usage", "Use Android's own per-app usage attribution.")
+        note(appUsageCard, "Abbie does not request the protected PACKAGE_USAGE_STATS permission. Release lint flags it as a protected permission for third-party apps, and I will not suppress that finding. Android's system screens provide the authoritative per-app mobile-data and battery-usage views.")
+        sectionButton(appUsageCard, "Open Android mobile data usage") {
+            try { startActivity(Intent("android.settings.DATA_USAGE_SETTINGS")) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        sectionButton(appUsageCard, "Open Android battery usage") {
+            try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+
         val themeCard = card(settings)
-        heading(themeCard, "Appearance & personalisation", "Choose Abbie’s visual identity and interface accents.")
-        listOf("hybrid" to "Hybrid luxury · neon rose · violet · cyan", "futuristic" to "Electric cyan · violet", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
+        heading(themeCard, "Appearance & personalisation", "Choose Abbie’s Heart-Tech identity and interface colours.")
+        listOf("hybrid" to "Heart-Tech · bright rose · violet · cyan", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
             val selected = selectedTheme == choice.first
             val themeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) uiColor("tile") else uiColor("surface"))
+                    setColor(if (selected) (uiColor("accent") and 0x22FFFFFF) else uiColor("surface"))
                     cornerRadius = dp(13).toFloat()
                     setStroke(dp(1), if (selected) uiColor("accent") else uiColor("border"))
                 }
@@ -1295,7 +1529,7 @@ class MainActivity : Activity() {
         val wideLayout = resources.configuration.screenWidthDp >= 600
         val shell = LinearLayout(this).apply {
             orientation = if (wideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            setBackgroundColor(uiColor("background"))
+            background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
         }
         fun isMoreDestination(): Boolean = selectedTab in setOf(
             "more", "network", "phone", "security", "activity", "battery", "voice"
@@ -1312,7 +1546,7 @@ class MainActivity : Activity() {
                 gravity = android.view.Gravity.CENTER
                 setPadding(if (rail) dp(12) else dp(3), dp(10), if (rail) dp(10) else dp(3), dp(10))
                 background = GradientDrawable().apply {
-                    setColor(if (selected) 0x33FF79C8 else Color.TRANSPARENT)
+                    setColor(if (selected) (uiColor("accent") and 0x33FFFFFF) else Color.TRANSPARENT)
                     cornerRadius = dp(15).toFloat()
                     if (selected) setStroke(dp(1), uiColor("accent"))
                 }
@@ -1346,7 +1580,7 @@ class MainActivity : Activity() {
                 setPadding(dp(10), dp(18), dp(10), dp(18))
                 background = GradientDrawable().apply {
                     setColor(0xE90B1020.toInt())
-                    setStroke(dp(1), 0x664C5C7D)
+                    setStroke(dp(1), uiColor("border"))
                 }
             }
             rail.addView(TextView(this).apply {
@@ -1369,7 +1603,7 @@ class MainActivity : Activity() {
             shell.addView(rail, LinearLayout.LayoutParams(dp(178), -1))
             val mainColumn = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundColor(uiColor("background"))
+                background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
             }
             val topNav = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1570,6 +1804,7 @@ class MainActivity : Activity() {
         homePortrait?.setMood("listening")
         voiceAura?.setState("listening")
         voiceWaveform?.setListening(true)
+        voiceAura?.setAudioLevel(0f)
         resumeHandsFreeAfterVoice = getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)
         if (resumeHandsFreeAfterVoice) stopService(Intent(this, AlwaysListeningService::class.java))
         try {
@@ -1585,7 +1820,10 @@ class MainActivity : Activity() {
                         voiceStatus.text = getString(R.string.abbie_ui_35de267d)
                         voiceTranscript.text = getString(R.string.abbie_ui_c7b03301)
                     }
-                    override fun onRmsChanged(rmsdB: Float) { voiceWaveform?.setRmsLevel(rmsdB) }
+                    override fun onRmsChanged(rmsdB: Float) {
+                        voiceWaveform?.setRmsLevel(rmsdB)
+                        voiceAura?.setAudioLevel(((rmsdB + 2f) / 14f).coerceIn(0f, 1f))
+                    }
                     override fun onBufferReceived(buffer: ByteArray?) { }
                     override fun onEndOfSpeech() {
                         voiceStatus.text = getString(R.string.abbie_ui_4f685e48)
@@ -1649,6 +1887,7 @@ class MainActivity : Activity() {
 
     private fun finishVoiceCapture() {
         voiceWaveform?.setListening(false)
+        voiceAura?.setAudioLevel(0f)
         try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
         voiceRecognizer = null
         if (resumeHandsFreeAfterVoice) {
@@ -1952,29 +2191,102 @@ class MainActivity : Activity() {
         try {
             homePortrait?.setMood("speaking")
             voiceAura?.setState("speaking")
+            voiceWaveform?.setSpeaking(true)
+            voiceAura?.setAudioLevel(0f)
             AbbieAudio.applyMaximumSpeechStream(this)
             restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
             mainHandler.postDelayed({ try { restoreDnd?.invoke() } catch (_: Exception) { } }, 60_000L)
             engine.setAudioAttributes(AbbieAudio.attributes())
             engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
+                private var synthesisAudioFormat = android.media.AudioFormat.ENCODING_PCM_16BIT
+
                 private fun idle() {
                     try { restoreDnd?.invoke() } catch (_: Exception) { }
-                    mainHandler.post { homePortrait?.setMood("idle"); voiceAura?.setState("idle") }
+                    mainHandler.post {
+                        homePortrait?.setMood("idle")
+                        voiceAura?.setState("idle")
+                        voiceAura?.setAudioLevel(0f)
+                        voiceWaveform?.setSpeaking(false)
+                    }
                 }
-                override fun onStart(utteranceId: String?) { }
+
+                override fun onBeginSynthesis(
+                    utteranceId: String?,
+                    sampleRateInHz: Int,
+                    audioFormat: Int,
+                    channelCount: Int
+                ) {
+                    synthesisAudioFormat = audioFormat
+                }
+
+                override fun onAudioAvailable(utteranceId: String?, audio: ByteArray?) {
+                    if (audio == null || audio.isEmpty()) return
+                    val level = calculateTtsAudioLevel(audio, synthesisAudioFormat)
+                    mainHandler.post {
+                        voiceWaveform?.setTtsAudioLevel(level)
+                        voiceAura?.setAudioLevel(level)
+                    }
+                }
+
+                override fun onStart(utteranceId: String?) {
+                    mainHandler.post { voiceWaveform?.setSpeaking(true) }
+                }
                 override fun onDone(utteranceId: String?) { idle() }
-                
                 override fun onError(utteranceId: String?, errorCode: Int) { idle() }
-                
                 override fun onStop(utteranceId: String?, interrupted: Boolean) { idle() }
             })
             val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
-            if (result == TextToSpeech.ERROR) restoreDnd?.invoke()
+            if (result == TextToSpeech.ERROR) {
+                voiceWaveform?.setSpeaking(false)
+                voiceAura?.setAudioLevel(0f)
+                restoreDnd?.invoke()
+            }
         } catch (_: Exception) {
             try { restoreDnd?.invoke() } catch (_: Exception) { }
+            voiceWaveform?.setSpeaking(false)
+            voiceAura?.setAudioLevel(0f)
             homePortrait?.setMood("idle")
             voiceAura?.setState("idle")
         }
+    }
+
+    private fun calculateTtsAudioLevel(audio: ByteArray, encoding: Int): Float {
+        if (audio.isEmpty()) return 0f
+        var sumSquares = 0.0
+        var samples = 0
+        when (encoding) {
+            android.media.AudioFormat.ENCODING_PCM_16BIT -> {
+                var index = 0
+                while (index + 1 < audio.size) {
+                    val low = audio[index].toInt() and 0xFF
+                    val high = audio[index + 1].toInt()
+                    val sample = ((high shl 8) or low).toShort().toInt() / 32768.0
+                    sumSquares += sample * sample
+                    samples++
+                    index += 2
+                }
+            }
+            android.media.AudioFormat.ENCODING_PCM_8BIT -> {
+                audio.forEach { byte ->
+                    val sample = ((byte.toInt() and 0xFF) - 128) / 128.0
+                    sumSquares += sample * sample
+                    samples++
+                }
+            }
+            android.media.AudioFormat.ENCODING_PCM_FLOAT -> {
+                val buffer = java.nio.ByteBuffer.wrap(audio)
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                while (buffer.hasRemaining()) {
+                    val sample = buffer.get().toDouble().coerceIn(-1.0, 1.0)
+                    sumSquares += sample * sample
+                    samples++
+                }
+            }
+            else -> return 0f
+        }
+        if (samples == 0) return 0f
+        val rms = kotlin.math.sqrt(sumSquares / samples).toFloat()
+        return (rms * 3.5f).coerceIn(0f, 1f)
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
@@ -2493,10 +2805,10 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         fallbackTts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) fallbackTts?.language = Locale.US
         }
+        // Device awareness runs in AbbieLivePhoneService, independently of notification access.
     }
 
-    override fun onListenerConnected() {
-        super.onListenerConnected()
+    private fun startDeviceEventMonitoring() {
         try {
             val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
             filter.addAction(Intent.ACTION_POWER_CONNECTED)
@@ -2520,6 +2832,10 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                 deviceEventsRegistered = true
             } catch (_: Exception) { }
         }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
     }
 
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
@@ -2773,16 +3089,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     }
 
     override fun onListenerDisconnected() {
-        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
-        if (deviceEventsRegistered) {
-            try { unregisterReceiver(deviceEventReceiver) } catch (_: Exception) { }
-            deviceEventsRegistered = false
-        }
-        try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
-        networkCallback = null
-        fullChargeHandler.removeCallbacks(fullChargeReminder)
-        fullChargeStartedAt = 0L
-        unregisterTorchReactions()
+        // Keep device monitoring alive. This callback only means notification access
+        // temporarily disconnected; it is not the service's destruction callback.
         super.onListenerDisconnected()
     }
 
@@ -2800,6 +3108,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         speechExecutor.shutdown()
         super.onDestroy()
     }
+
 }
 
 class ArcGaugeView(

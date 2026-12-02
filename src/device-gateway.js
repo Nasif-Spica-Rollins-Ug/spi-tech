@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, createPublicKey, verify } from 'nod
 import { Pool } from 'pg';
 import { generateAIText } from './brain.js';
 import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
+import { SPI_TECH_MONITORING_API_VERSION, SPI_TECH_MONITORING_SCHEMA_VERSION, sanitizeSpiTechMonitoringEvent, normalizeMonitoringPeriod, monitoringRange, normalizeMonitoringLimit } from './spi-tech-monitoring.js';
 
 let pool = null;
 let tablesReady = null;
@@ -90,12 +91,53 @@ async function ensureTables(db) {
       await db.query(`ALTER TABLE public.spi_tech_device_commands ADD COLUMN IF NOT EXISTS payload jsonb`);
       await db.query(`ALTER TABLE public.spi_tech_device_commands DROP CONSTRAINT IF EXISTS spi_tech_device_commands_command_check`);
       await db.query(`ALTER TABLE public.spi_tech_device_commands ADD CONSTRAINT spi_tech_device_commands_command_check CHECK (command IN ('phone_status','phone_action'))`);
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS public.spi_tech_monitoring_events (
+          id bigserial PRIMARY KEY,
+          event_type text NOT NULL,
+          scope text NOT NULL CHECK (scope IN ('group','private','system')),
+          outcome text NOT NULL,
+          component text NOT NULL,
+          duration_ms integer,
+          created_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await db.query('CREATE INDEX IF NOT EXISTS spi_tech_monitoring_events_created_idx ON public.spi_tech_monitoring_events (created_at DESC, id DESC)');
+      await db.query('CREATE INDEX IF NOT EXISTS spi_tech_monitoring_events_type_created_idx ON public.spi_tech_monitoring_events (event_type, created_at DESC)');
     })().catch((error) => {
       tablesReady = null;
       throw error;
     });
   }
   return tablesReady;
+}
+
+let lastMonitoringCleanupAt = 0;
+let lastMonitoringStorageWarningAt = 0;
+
+export async function recordSpiTechEvent(input) {
+  const event = sanitizeSpiTechMonitoringEvent(input);
+  if (!event) return false;
+  try {
+    const db = database();
+    await ensureTables(db);
+    await db.query(
+      'INSERT INTO public.spi_tech_monitoring_events (event_type, scope, outcome, component, duration_ms) VALUES ($1, $2, $3, $4, $5)',
+      [event.eventType, event.scope, event.outcome, event.component, event.durationMs]
+    );
+    if (Date.now() - lastMonitoringCleanupAt > 24 * 60 * 60 * 1000) {
+      lastMonitoringCleanupAt = Date.now();
+      void db.query("DELETE FROM public.spi_tech_monitoring_events WHERE created_at < now() - interval '90 days'")
+        .catch((error) => console.warn('Spi_tech monitoring retention cleanup failed:', error.message));
+    }
+    return true;
+  } catch (error) {
+    if (Date.now() - lastMonitoringStorageWarningAt > 60 * 1000) {
+      lastMonitoringStorageWarningAt = Date.now();
+      console.warn('Spi_tech monitoring storage is unavailable:', error.message);
+    }
+    return false;
+  }
 }
 
 function allowStart(ip) {
@@ -130,6 +172,178 @@ export function registerDeviceGateway(app) {
     } catch (error) {
       console.error('Abbie update manifest failed:', error.message);
       return res.status(503).json({ error: 'Abbie update service is temporarily unavailable.' });
+    }
+  });
+
+  const authorizeMonitoringRequest = async (req, res) => {
+    const auth = await authenticateDeviceRequest(req, 'GET', req.originalUrl, '');
+    if (!auth.ok) {
+      res.status(auth.status).json({ error: auth.error });
+      return null;
+    }
+    return auth.deviceId;
+  };
+
+  app.get('/api/device/spi-tech/monitoring/versions', async (req, res) => {
+    try {
+      if (!(await authorizeMonitoringRequest(req, res))) return;
+      const build = String(process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || '').slice(0, 12) || 'unknown';
+      return res.json({
+        monitoringApiVersion: SPI_TECH_MONITORING_API_VERSION,
+        schemaVersion: SPI_TECH_MONITORING_SCHEMA_VERSION,
+        spiTech: { version: String(process.env.SPI_TECH_VERSION || process.env.npm_package_version || '0.1.1').slice(0, 40), build },
+        server: { startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString() }
+      });
+    } catch (error) {
+      console.error('Spi_tech monitoring version lookup failed:', error.message);
+      return res.status(503).json({ error: 'Monitoring version information is temporarily unavailable.' });
+    }
+  });
+
+  app.get('/api/device/spi-tech/monitoring/summary', async (req, res) => {
+    try {
+      if (!(await authorizeMonitoringRequest(req, res))) return;
+      const range = monitoringRange(req.query.period || 'day');
+      if (!range) return res.status(400).json({ error: 'Period must be day, week or month.' });
+      const db = database();
+      await ensureTables(db);
+      const result = await db.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE event_type = 'message_received')::int AS received,
+          COUNT(*) FILTER (WHERE event_type = 'message_processed')::int AS processed,
+          COUNT(*) FILTER (WHERE event_type = 'message_sent')::int AS sent,
+          COUNT(*) FILTER (WHERE event_type IN ('runtime_error','message_processing_failed','message_send_failed','phone_command_failed'))::int AS errors,
+          COUNT(*) FILTER (WHERE event_type = 'connection_changed')::int AS connection_changes,
+          COALESCE(ROUND(AVG(duration_ms) FILTER (WHERE event_type = 'message_processed')), 0)::int AS average_processing_ms,
+          COUNT(*) FILTER (WHERE event_type = 'message_received' AND scope = 'group')::int AS group_messages,
+          COUNT(*) FILTER (WHERE event_type = 'message_received' AND scope = 'private')::int AS private_messages,
+          MAX(created_at) AS last_event_at
+        FROM public.spi_tech_monitoring_events
+        WHERE created_at >= $1 AND created_at < $2
+      `, [range.from, range.to]);
+      const row = result.rows[0] || {};
+      return res.json({
+        period: range.period,
+        from: range.from,
+        to: range.to,
+        totals: {
+          received: row.received || 0,
+          processed: row.processed || 0,
+          sent: row.sent || 0,
+          errors: row.errors || 0,
+          connectionChanges: row.connection_changes || 0,
+          averageProcessingMs: row.average_processing_ms || 0,
+          groupMessages: row.group_messages || 0,
+          privateMessages: row.private_messages || 0,
+          lastEventAt: row.last_event_at || null
+        }
+      });
+    } catch (error) {
+      console.error('Spi_tech monitoring summary failed:', error.message);
+      return res.status(503).json({ error: 'Monitoring summary is temporarily unavailable.' });
+    }
+  });
+
+  app.get('/api/device/spi-tech/monitoring/events', async (req, res) => {
+    try {
+      if (!(await authorizeMonitoringRequest(req, res))) return;
+      const limit = normalizeMonitoringLimit(req.query.limit);
+      const before = req.query.before ? new Date(String(req.query.before)) : null;
+      if (before && Number.isNaN(before.getTime())) return res.status(400).json({ error: 'Invalid event cursor.' });
+      const db = database();
+      await ensureTables(db);
+      const result = await db.query(`
+        SELECT id, event_type, scope, outcome, component, duration_ms, created_at
+        FROM public.spi_tech_monitoring_events
+        WHERE ($2::timestamptz IS NULL OR created_at < $2)
+        ORDER BY created_at DESC, id DESC
+        LIMIT $1
+      `, [limit, before ? before.toISOString() : null]);
+      return res.json({
+        events: result.rows.map((row) => ({
+          id: String(row.id),
+          eventType: row.event_type,
+          scope: row.scope,
+          outcome: row.outcome,
+          component: row.component,
+          durationMs: row.duration_ms,
+          createdAt: row.created_at
+        }))
+      });
+    } catch (error) {
+      console.error('Spi_tech monitoring events failed:', error.message);
+      return res.status(503).json({ error: 'Monitoring activity records are temporarily unavailable.' });
+    }
+  });
+
+  app.get('/api/device/spi-tech/monitoring/reports', async (req, res) => {
+    try {
+      if (!(await authorizeMonitoringRequest(req, res))) return;
+      let range;
+      if (req.query.from || req.query.to) {
+        if (!req.query.from || !req.query.to) return res.status(400).json({ error: 'Both from and to dates are required.' });
+        const from = new Date(String(req.query.from));
+        const to = new Date(String(req.query.to));
+        if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) ||
+            to.getTime() <= from.getTime() || to.getTime() - from.getTime() > 90 * 24 * 60 * 60 * 1000) {
+          return res.status(400).json({ error: 'Custom reports must cover a valid range of up to 90 days.' });
+        }
+        range = { period: 'custom', from: from.toISOString(), to: to.toISOString() };
+      } else {
+        range = monitoringRange(req.query.period || 'day');
+        if (!range) return res.status(400).json({ error: 'Period must be day, week or month.' });
+      }
+      const db = database();
+      await ensureTables(db);
+      const totalsResult = await db.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE event_type = 'message_received')::int AS received,
+          COUNT(*) FILTER (WHERE event_type = 'message_processed')::int AS processed,
+          COUNT(*) FILTER (WHERE event_type = 'message_sent')::int AS sent,
+          COUNT(*) FILTER (WHERE event_type IN ('runtime_error','message_processing_failed','message_send_failed','phone_command_failed'))::int AS errors,
+          COUNT(*) FILTER (WHERE event_type = 'connection_changed')::int AS connection_changes,
+          COALESCE(ROUND(AVG(duration_ms) FILTER (WHERE event_type = 'message_processed')), 0)::int AS average_processing_ms,
+          COUNT(*) FILTER (WHERE event_type = 'message_received' AND scope = 'group')::int AS group_messages,
+          COUNT(*) FILTER (WHERE event_type = 'message_received' AND scope = 'private')::int AS private_messages
+        FROM public.spi_tech_monitoring_events
+        WHERE created_at >= $1 AND created_at < $2
+      `, [range.from, range.to]);
+      const trendResult = await db.query(`
+        SELECT
+          to_char(created_at AT TIME ZONE 'Africa/Kampala', 'YYYY-MM-DD') AS day,
+          COUNT(*) FILTER (WHERE event_type = 'message_received')::int AS received,
+          COUNT(*) FILTER (WHERE event_type = 'message_sent')::int AS sent,
+          COUNT(*) FILTER (WHERE event_type IN ('runtime_error','message_processing_failed','message_send_failed','phone_command_failed'))::int AS errors
+        FROM public.spi_tech_monitoring_events
+        WHERE created_at >= $1 AND created_at < $2
+        GROUP BY day
+        ORDER BY day ASC
+      `, [range.from, range.to]);
+      const row = totalsResult.rows[0] || {};
+      return res.json({
+        period: range.period,
+        from: range.from,
+        to: range.to,
+        totals: {
+          received: row.received || 0,
+          processed: row.processed || 0,
+          sent: row.sent || 0,
+          errors: row.errors || 0,
+          connectionChanges: row.connection_changes || 0,
+          averageProcessingMs: row.average_processing_ms || 0,
+          groupMessages: row.group_messages || 0,
+          privateMessages: row.private_messages || 0
+        },
+        dailyTrend: trendResult.rows.map((item) => ({
+          day: item.day,
+          received: item.received,
+          sent: item.sent,
+          errors: item.errors
+        }))
+      });
+    } catch (error) {
+      console.error('Spi_tech monitoring report failed:', error.message);
+      return res.status(503).json({ error: 'Monitoring report is temporarily unavailable.' });
     }
   });
 
@@ -288,6 +502,7 @@ If a question needs current web information, say you cannot verify it from this 
         RETURNING id
       `, [commandId, auth.deviceId, JSON.stringify(resultData), commandType === 'phone_status' || resultData.success ? 'completed' : 'failed']);
       if (!result.rowCount) return res.status(404).json({ error: 'Command not found or expired.' });
+      if (commandType === 'phone_action') void recordSpiTechEvent({ eventType: resultData.success ? 'phone_command_completed' : 'phone_command_failed', scope: 'system', outcome: resultData.success ? 'completed' : 'failed', component: 'device_gateway' });
       await db.query('UPDATE public.spi_tech_android_devices SET last_seen_at = now() WHERE id = $1', [auth.deviceId]);
       return res.json({ accepted: true });
     } catch (error) {
@@ -371,6 +586,7 @@ export async function queuePhoneActionCommand(action, value = '') {
     LIMIT 1
     RETURNING id
   `, [id, JSON.stringify({ action, value: safeValue })]);
+  if (result.rowCount) void recordSpiTechEvent({ eventType: 'phone_command_queued', scope: 'system', outcome: 'queued', component: 'device_gateway' });
   return result.rowCount ? id : null;
 }
 

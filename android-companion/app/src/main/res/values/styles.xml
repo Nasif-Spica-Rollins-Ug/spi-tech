@@ -2,11 +2,11 @@
 <resources>
     <style name="Theme.Abbie" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#5ADFFF</item>
-        <item name="android:statusBarColor">#070A16</item>
-        <item name="android:navigationBarColor">#070A16</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowBackground">#070A16</item>
+        <item name="android:colorAccent">#FF2998</item>
+        <item name="android:statusBarColor">#FFFFEAF6</item>
+        <item name="android:navigationBarColor">#170D24</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#FFFFF2FA</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 </resources>

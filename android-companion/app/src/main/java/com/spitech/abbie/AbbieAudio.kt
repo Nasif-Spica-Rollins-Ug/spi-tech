@@ -37,7 +37,7 @@ internal object AbbieAudio {
             category.contains("critical") || category.contains("health") -> ToneGenerator.TONE_SUP_ERROR
             category.contains("call") || category.contains("alarm") -> ToneGenerator.TONE_SUP_RINGTONE
             category.contains("charger") || category.contains("charge") || category.contains("full") -> ToneGenerator.TONE_PROP_ACK
-            category.contains("network") || category.contains("bluetooth") -> ToneGenerator.TONE_PROP_BEEP
+            category.contains("network") || category.contains("wifi") || category.contains("bluetooth") -> ToneGenerator.TONE_PROP_BEEP
             category.contains("flashlight") -> ToneGenerator.TONE_PROP_PROMPT
             category.contains("message") || category.contains("email") || category.contains("social") -> ToneGenerator.TONE_PROP_BEEP2
             else -> ToneGenerator.TONE_PROP_BEEP2

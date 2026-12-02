@@ -137,7 +137,13 @@ internal object AbbieHourlyComposer {
                 "It's a quiet $dayKind night, $weekday. Slow down, breathe, and let tomorrow wait."
             )
         }
-        val index = Math.floorMod(hour + calendar.get(Calendar.DAY_OF_YEAR), options.size)
+        // Rotate naturally rather than repeating the same deterministic greeting every day.
+        // Persist the last choice per time-of-day and avoid immediate repetition across restarts.
+        val optionKey = "hourly_aura_last_option_$period"
+        val previousOption = preferences.getInt(optionKey, -1)
+        val candidates = options.indices.filter { it != previousOption }
+        val index = candidates.random()
+        preferences.edit().putInt(optionKey, index).apply()
         val weekendNote = if (weekend) {
             "It's the weekend, so make a little room for rest and the things you enjoy."
         } else {

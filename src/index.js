@@ -10,7 +10,7 @@ import { closeStore, getBotSettings, updateBotSettings } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
 import { acquireWhatsAppInstanceLock } from './whatsapp-instance-lock.js';
 import { createOutgoingMessageCache } from './outgoing-message-cache.js';
-import { registerDeviceGateway, closeDeviceGateway } from './device-gateway.js';
+import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from './device-gateway.js';
 
 import {
   handleMessage,
@@ -92,6 +92,7 @@ function recordRuntimeError(area, error) {
   runtimeErrorCount += 1;
   lastRuntimeError = { area, at: new Date().toISOString() };
   console.error(area + ':', error?.message || error);
+  void recordSpiTechEvent({ eventType: 'runtime_error', scope: 'system', outcome: 'failed', component: area });
 }
 
 app.get('/', (req, res) => {
@@ -126,6 +127,7 @@ registerDashboardRoutes(
 
 const server = app.listen(PORT, () => {
   console.log(`Spi_tech server listening on port ${PORT}`);
+  void recordSpiTechEvent({ eventType: 'bot_started', scope: 'system', outcome: 'started', component: 'runtime' });
 });
 
 // Resume 24-hour suspensions from persistent storage after deploys/restarts.
@@ -422,9 +424,21 @@ async function startWhatsApp() {
     // can then resend it if the recipient reports a decryption/delivery issue.
     const originalSendMessage = currentSock.sendMessage.bind(currentSock);
     currentSock.sendMessage = async (...args) => {
-      const sent = await originalSendMessage(...args);
-      outgoingMessageCache.remember(sent);
-      return sent;
+      try {
+        const sent = await originalSendMessage(...args);
+        outgoingMessageCache.remember(sent);
+        const recipient = args[0];
+        const scope = typeof recipient === 'string'
+          ? (recipient.endsWith('@g.us') ? 'group' : 'private')
+          : 'system';
+        void recordSpiTechEvent({ eventType: 'message_sent', scope, outcome: 'sent', component: 'whatsapp' });
+        return sent;
+      } catch (error) {
+        const recipient = args[0];
+        const scope = typeof recipient === 'string' && recipient.endsWith('@g.us') ? 'group' : 'private';
+        void recordSpiTechEvent({ eventType: 'message_send_failed', scope, outcome: 'failed', component: 'whatsapp' });
+        throw error;
+      }
     };
 
     sock = currentSock;
@@ -472,6 +486,7 @@ async function startWhatsApp() {
         reconnectAttempts = 0;
         isConnected = true;
         console.log('Spi_tech WhatsApp connection: OPEN');
+        void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'connected', component: 'whatsapp' });
       }
 
       if (connection === 'close') {
@@ -482,6 +497,7 @@ async function startWhatsApp() {
         const statusCode =
           lastDisconnect?.error?.output?.statusCode;
 
+        void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'disconnected', component: 'whatsapp' });
         console.error(
           'WhatsApp connection closed. Status:',
           statusCode || 'unknown'

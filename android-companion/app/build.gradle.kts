@@ -19,13 +19,13 @@ if (releaseSigningReady && !releaseStoreFile.exists()) {
 
 android {
     namespace = "com.spitech.abbie"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.spitech.abbie"
         minSdk = 26
         targetSdk = 33
-        versionCode = 14
-        versionName = "0.8.6"
+        versionCode = 18
+        versionName = "0.9.1"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

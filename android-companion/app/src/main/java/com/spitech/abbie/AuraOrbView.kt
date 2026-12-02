@@ -24,11 +24,18 @@ class AuraOrbView @JvmOverloads constructor(
         strokeWidth = dp(1.2f)
     }
     private var phase = 0f
+    private var audioLevel = 0f
     private var mood = "idle"
     private var animator: ValueAnimator? = null
 
     fun setState(value: String) {
         mood = value
+        invalidate()
+    }
+
+    /** Live microphone or TTS amplitude; zero means no active audio input. */
+    fun setAudioLevel(value: Float) {
+        audioLevel = value.coerceIn(0f, 1f)
         invalidate()
     }
 
@@ -52,6 +59,7 @@ class AuraOrbView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         animator?.cancel()
         animator = null
+        audioLevel = 0f
         super.onDetachedFromWindow()
     }
 
@@ -86,8 +94,8 @@ class AuraOrbView @JvmOverloads constructor(
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f
-        val radius = minOf(width, height) * (0.31f + phase * 0.012f)
-        val haloRadius = radius * (1.72f + phase * 0.08f)
+        val radius = minOf(width, height) * (0.31f + phase * 0.012f + audioLevel * 0.035f)
+        val haloRadius = radius * (1.72f + phase * 0.08f + audioLevel * 0.16f)
 
         glow.shader = haloShader
         canvas.drawCircle(cx, cy, haloRadius, glow)
@@ -105,14 +113,14 @@ class AuraOrbView @JvmOverloads constructor(
             else -> 0xFF73BDE0.toInt()
         }
         ring.color = primary
-        ring.alpha = (100 + phase * 45).toInt()
+        ring.alpha = (100 + phase * 45 + audioLevel * 65).toInt()
         canvas.drawCircle(cx, cy, radius * 1.48f, ring)
         ring.color = secondary
         ring.alpha = 115
         canvas.drawCircle(cx, cy, radius * 1.25f, ring)
 
         core.shader = coreShaders[mood] ?: coreShaders["idle"]
-        canvas.drawCircle(cx, cy, radius, core)
+        canvas.drawCircle(cx, cy, radius * (1f + audioLevel * .035f), core)
         ring.color = 0x99FFFFFF.toInt()
         ring.alpha = 130
         ring.strokeWidth = dp(1f)

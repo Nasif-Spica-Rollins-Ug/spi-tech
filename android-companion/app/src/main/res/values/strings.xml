@@ -152,4 +152,39 @@
     <string name="abbie_aura_size_updated">Aura size updated.</string>
     <string name="abbie_aura_size_failed">Could not update the running aura size.</string>
     <string name="abbie_aura_size_saved">Saved. The next time the aura starts, it will use this size.</string>
+
+    <string name="abbie_brand_title">♡  %1$s</string>
+    <string name="abbie_monitoring_initial_versions">Version information will appear here.</string>
+    <string name="abbie_monitoring_initial_summary">No monitoring summary loaded yet.</string>
+    <string name="abbie_monitoring_live_updated">Live stream connected · last sync %1$s · auto-refresh 30s</string>
+    <string name="abbie_monitoring_state_sync">SYNC</string>
+    <string name="abbie_monitoring_state_live">LIVE</string>
+    <string name="abbie_monitoring_state_offline">OFFLINE</string>
+    <string name="abbie_monitoring_state_pair">PAIR</string>
+    <string name="abbie_monitoring_period_stats">%1$s\n%2$s · %3$s</string>
+    <string name="abbie_monitoring_pair_stream">PAIR TO STREAM</string>
+    <string name="abbie_monitoring_detail">MONTH-TO-DATE\nReceived: %1$d · Processed: %2$d · Sent: %3$d · Errors: %4$d\nGroup: %5$d · Private: %6$d\nAverage processing: %7$d ms · Connection changes: %8$d</string>
+    <string name="abbie_monitoring_initial_events">Recent activity records will appear here.</string>
+    <string name="abbie_monitoring_pair_required">Monitoring requires this phone to be securely paired with Spi_tech.</string>
+    <string name="abbie_monitoring_abbie_unpaired">Abbie Android: %1$s (versionCode %2$d)\nSpi_tech bot: not connected\nBackend build: unavailable\nMonitoring API: unavailable</string>
+    <string name="abbie_monitoring_no_data_until_pairing">No monitoring data is available until pairing is complete.</string>
+    <string name="abbie_monitoring_syncing">Synchronising secure monitoring records…</string>
+    <string name="abbie_monitoring_event_line">%1$s · %2$s · %3$s · %4$s</string>
+    <string name="abbie_monitoring_no_events">No activity records have been recorded yet.</string>
+    <string name="abbie_monitoring_versions">Abbie Android: %1$s (versionCode %2$d)\nSpi_tech bot: %3$s\nBackend build: %4$s\nMonitoring API: %5$s · schema %6$d</string>
+    <string name="abbie_monitoring_sync_failed">Monitoring sync failed: %1$s</string>
+    <string name="abbie_monitoring_service_unavailable">service unavailable</string>
+    <string name="abbie_monitoring_privacy_retention">Records contain event type, group/private scope, outcome, component, duration and timestamp only. Records are retained for up to 90 days. The API also supports custom report ranges up to 90 days.</string>
+    <plurals name="abbie_monitoring_received">
+        <item quantity="one">%d received</item>
+        <item quantity="other">%d received</item>
+    </plurals>
+    <plurals name="abbie_monitoring_sent">
+        <item quantity="one">%d sent</item>
+        <item quantity="other">%d sent</item>
+    </plurals>
+    <plurals name="abbie_monitoring_errors">
+        <item quantity="one">%d error</item>
+        <item quantity="other">%d errors</item>
+    </plurals>
 </resources>

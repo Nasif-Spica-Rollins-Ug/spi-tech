@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  sanitizeSpiTechMonitoringEvent,
+  normalizeMonitoringPeriod,
+  monitoringRange,
+  normalizeMonitoringLimit
+} from '../src/spi-tech-monitoring.js';
+
+test('monitoring events keep only allowlisted operational metadata', () => {
+  const event = sanitizeSpiTechMonitoringEvent({
+    eventType: 'message_received',
+    scope: 'group',
+    outcome: 'ok',
+    component: 'message handler',
+    durationMs: 25,
+    message: 'must never be stored',
+    jid: '123@g.us',
+    participant: '456@s.whatsapp.net'
+  });
+
+  assert.deepEqual(event, {
+    eventType: 'message_received',
+    scope: 'group',
+    outcome: 'ok',
+    component: 'message_handler',
+    durationMs: 25
+  });
+  assert.equal(Object.hasOwn(event, 'message'), false);
+  assert.equal(Object.hasOwn(event, 'jid'), false);
+});
+
+test('unknown event types and malformed records are rejected', () => {
+  assert.equal(sanitizeSpiTechMonitoringEvent(null), null);
+  assert.equal(sanitizeSpiTechMonitoringEvent({ eventType: 'message_body_saved' }), null);
+});
+
+test('monitoring period windows are bounded and deterministic', () => {
+  const now = Date.parse('2026-12-15T12:00:00.000Z');
+  assert.equal(normalizeMonitoringPeriod('year'), null);
+  assert.equal(monitoringRange('day', now).from, '2026-12-14T21:00:00.000Z');
+  assert.equal(monitoringRange('week', now).from, '2026-12-13T21:00:00.000Z');
+  assert.equal(monitoringRange('month', now).from, '2026-11-30T21:00:00.000Z');
+});
+
+test('event page size is clamped', () => {
+  assert.equal(normalizeMonitoringLimit('500'), 100);
+  assert.equal(normalizeMonitoringLimit('-4'), 1);
+  assert.equal(normalizeMonitoringLimit('invalid'), 30);
+});

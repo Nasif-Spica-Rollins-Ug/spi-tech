@@ -66,7 +66,7 @@ object AbbieUpdateManager {
                     android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(context.packageName)
                 sessionId = installer.createSession(params)
-                installer.openSession(sessionId!!).use { session ->
+                installer.openSession(sessionId).use { session ->
                     session.openWrite("abbie-update.apk", 0, apk.length()).use { output ->
                         apk.inputStream().use { input -> input.copyTo(output) }
                         session.fsync(output)
@@ -75,7 +75,7 @@ object AbbieUpdateManager {
                     val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                         android.app.PendingIntent.FLAG_MUTABLE else 0
                     val pending = android.app.PendingIntent.getBroadcast(
-                        context, sessionId!!, intent,
+                        context, sessionId, intent,
                         android.app.PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag)
                     session.commit(pending.intentSender)
                 }
