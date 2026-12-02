@@ -624,11 +624,11 @@ class MainActivity : Activity() {
         val temperatureGauge = ArcGaugeView(this, "CELL TEMPERATURE",
             batterySnapshot.temperatureC?.let { "%.1f°".format(it) } ?: "—",
             batterySnapshot.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) },
-            "BATTERY THERMAL", 0xFFFFB45C.toInt(), false, true)
+            "BATTERY THERMAL", 0xFFFFB45C.toInt(), false, true, true)
         val voltageGauge = ArcGaugeView(this, "CELL VOLTAGE",
             batterySnapshot.voltageMv?.let { "%.2f V".format(it / 1000.0) } ?: "—",
             batterySnapshot.voltageMv?.let { ((it - 3000) / 1500f).coerceIn(0f, 1f) },
-            "BATTERY TERMINAL", 0xFF78BDF4.toInt(), false, true)
+            "BATTERY TERMINAL", 0xFF78BDF4.toInt(), false, true, true)
         val currentGauge = ArcGaugeView(this, "BATTERY CURRENT",
             batterySnapshot.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "—",
             batterySnapshot.currentMicroA?.let { (kotlin.math.abs(it.toLong()) / 4_000_000f).coerceIn(0f, 1f) },
@@ -3202,7 +3202,8 @@ class ArcGaugeView(
     initialSubtitle: String,
     private val accent: Int,
     private var charging: Boolean = false,
-    private val riskHigh: Boolean = false
+    private val riskHigh: Boolean = false,
+    private val centerHealthy: Boolean = false
 ) : View(context) {
     constructor(context: android.content.Context) : this(context, "", "", null, "", android.graphics.Color.WHITE)
     constructor(context: android.content.Context, attrs: android.util.AttributeSet?) : this(context, "", "", null, "", android.graphics.Color.WHITE)
@@ -3231,7 +3232,9 @@ class ArcGaugeView(
 
     private fun zoneColor(position: Float): Int {
         val p = position.coerceIn(0f, 1f)
-        val colors = if (riskHigh) intArrayOf(
+        val colors = if (centerHealthy) intArrayOf(
+            0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFF35C98A.toInt(), 0xFFFF9848.toInt(), 0xFFE94E55.toInt()
+        ) else if (riskHigh) intArrayOf(
             0xFF35C98A.toInt(), 0xFFB9CF55.toInt(), 0xFFFFB34D.toInt(), 0xFFE94E55.toInt()
         ) else intArrayOf(
             0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFFFFD15A.toInt(), 0xFF35C98A.toInt()
@@ -3272,7 +3275,7 @@ class ArcGaugeView(
 
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = 5f * density
-        paint.color = 0xFF8496A5.toInt()
+        paint.color = if (charging) accent else 0xFF8496A5.toInt()
         canvas.drawCircle(cx, cy, radius * 1.07f, paint)
         paint.strokeWidth = 2f * density
         paint.color = 0xFF263B4A.toInt()
