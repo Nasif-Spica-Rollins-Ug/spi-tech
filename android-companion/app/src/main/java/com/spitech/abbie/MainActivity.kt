@@ -518,7 +518,7 @@ class MainActivity : Activity() {
                 textSize = size.toFloat()
                 setTextColor(color)
                 setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x55D94D8A)
-                gravity = android.view.Gravity.CENTER
+                this.gravity = android.view.Gravity.CENTER
                 contentDescription = "Decorative heart"
             }, android.widget.FrameLayout.LayoutParams(dp(36), dp(36), gravity))
         }
