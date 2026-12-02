@@ -76,10 +76,10 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         val cx = w / 2f
         val cy = h / 2f
         outerGlowShader = RadialGradient(cx, cy, outer * 1.25f,
-            intArrayOf(0x553B4DFF, 0x3322CFFF, 0x003D1D80),
+            intArrayOf(0x5566CFC0, 0x333C7E86, 0x003D1D20),
             floatArrayOf(0f, .66f, 1f), Shader.TileMode.CLAMP)
         centerGlowShader = RadialGradient(cx - outer * .04f, cy - outer * .05f, outer * .20f,
-            intArrayOf(0xFFF9F5FF.toInt(), 0xFFB78CFF.toInt(), 0xFF4B55C8.toInt()),
+            intArrayOf(0xFFEAF7F5.toInt(), 0xFF70D9C8.toInt(), 0xFF365B65.toInt()),
             null, Shader.TileMode.CLAMP)
     }
 
@@ -93,22 +93,22 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         paint.shader = outerGlowShader
         canvas.drawCircle(cx, cy, outer * 1.25f, paint)
         paint.shader = null
-        paint.color = 0xE9081024.toInt()
+        paint.color = 0xE9081018.toInt()
         canvas.drawCircle(cx, cy, outer, paint)
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.2f * density
-        paint.color = 0xFF8B4DFF.toInt()
+        paint.color = 0xFF70D9C8.toInt()
         canvas.drawCircle(cx, cy, outer * .96f, paint)
-        paint.color = 0xAA28E7FF.toInt()
+        paint.color = 0xAAA9C0C9.toInt()
         canvas.drawCircle(cx, cy, outer * .84f, paint)
 
         if (prefs.getBoolean("show_ring_aura", true)) {
-            paint.color = 0xAA26DFFF.toInt()
+            paint.color = 0xAA70D9C8.toInt()
             paint.strokeWidth = 1.1f * density
             bounds.set(cx - outer * .78f, cy - outer * .30f, cx + outer * .78f, cy + outer * .30f)
             canvas.drawOval(bounds, paint)
-            paint.color = 0x887C4DFF.toInt()
+            paint.color = 0x66A9C0C9.toInt()
             bounds.inset(0f, outer * .07f)
             canvas.drawOval(bounds, paint)
         }
@@ -154,11 +154,11 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         paint.textAlign = Paint.Align.CENTER
         paint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
         paint.textSize = outer * .19f
-        paint.color = 0xFF10142B.toInt()
+        paint.color = 0xFF101820.toInt()
         canvas.drawText("A", cx, cy + outer * .07f, paint)
 
         paint.textSize = outer * .15f
-        paint.color = 0xFFF2F2FF.toInt()
+        paint.color = 0xFFEAF2F4.toInt()
         canvas.drawText("ABBIE", cx, cy - outer * .57f, paint)
 
         val legendY = cy + outer * .55f
@@ -184,7 +184,7 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         paint.style = Paint.Style.FILL
         paint.color = color
         canvas.drawCircle(x - dp(11f), y - dp(3f), dp(2.4f), paint)
-        paint.color = 0xFFE6E9FF.toInt()
+        paint.color = 0xFFE0E9ED.toInt()
         paint.textAlign = Paint.Align.CENTER
         canvas.drawText(label, x + dp(3f), y, paint)
     }
@@ -229,8 +229,8 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
 
     companion object {
         private const val BYTES_PER_GIGABYTE = 1024L * 1024L * 1024L
-        private const val COLOR_BATTERY = 0xFFFFC36B.toInt()
-        private const val COLOR_DATA = 0xFF35E5FF.toInt()
-        private const val COLOR_SIGNAL = 0xFFC38AFF.toInt()
+        private const val COLOR_BATTERY = 0xFFFFB45C.toInt()
+        private const val COLOR_DATA = 0xFF70D9C8.toInt()
+        private const val COLOR_SIGNAL = 0xFFA9C0C9.toInt()
     }
 }
