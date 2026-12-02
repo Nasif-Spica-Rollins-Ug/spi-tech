@@ -666,7 +666,7 @@ class MainActivity : Activity() {
             instrumentRow(temperatureGauge, voltageGauge)
             instrumentRow(currentGauge, chargingGauge)
             instrumentRow(capacityGauge, energyGauge)
-            chargingGauge.visibility = if (batterySnapshot.pluggedIn) View.VISIBLE else View.GONE
+            chargingGauge.visibility = if (batterySnapshot.charging) View.VISIBLE else View.GONE
             capacityGauge.visibility = if (batterySnapshot.chargeCounterMah != null) View.VISIBLE else View.GONE
             energyGauge.visibility = if (batterySnapshot.energyWh != null) View.VISIBLE else View.GONE
         }
@@ -2585,11 +2585,9 @@ class MainActivity : Activity() {
             liveEnergyGauge?.update(battery.energyWh?.let { "%.1f Wh".format(it) } ?: "—",
                 battery.energyWh?.let { (it / 25.0).toFloat().coerceIn(0f, 1f) }, "ENERGY COUNTER")
             liveEnergyGauge?.visibility = if (battery.energyWh != null) View.VISIBLE else View.GONE
-            val percentLabel = if (battery.percent >= 0) getString(R.string.abbie_percent_value, battery.percent) else getString(R.string.abbie_battery_unknown)
             val temperatureLabel = battery.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
             val voltageLabel = battery.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
             val chargePowerLabel = battery.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
-            val chargingLabel = if (battery.charging) getString(R.string.abbie_charging) else getString(R.string.abbie_not_charging)
             liveBatteryDetails?.text = "Battery health   ${battery.health}\n" +
                 "Charging state   ${battery.status}\n" +
                 "Power source     ${battery.powerSource}\n" +
