@@ -1500,19 +1500,19 @@ class MainActivity : Activity() {
         sectionButton(themeCard, "Compact preset") { layoutPrefs.edit().putString("abbie_layout_preset", "compact").putFloat("abbie_layout_scale", 0.90f).apply(); render() }
         sectionButton(themeCard, "Balanced preset") { layoutPrefs.edit().putString("abbie_layout_preset", "balanced").putFloat("abbie_layout_scale", 1.00f).apply(); render() }
         sectionButton(themeCard, "Spacious preset") { layoutPrefs.edit().putString("abbie_layout_preset", "spacious").putFloat("abbie_layout_scale", 1.10f).apply(); render() }
-        val scaleLabel = TextView(this).apply { text = "Interface scale · " + (layoutPrefs.getFloat("abbie_layout_scale", 1.0f) * 100).toInt() + "%"; textSize = 14f; setTextColor(uiColor("text")); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(12), 0, dp(4)) }
+        val scaleLabel = TextView(this).apply { text = getString(R.string.abbie_interface_scale, (layoutPrefs.getFloat("abbie_layout_scale", 1.0f) * 100).toInt()); textSize = 14f; setTextColor(uiColor("text")); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(12), 0, dp(4)) }
         themeCard.addView(scaleLabel)
-        val scaleControl = SeekBar(this).apply { max = 40; progress = ((layoutPrefs.getFloat("abbie_layout_scale", 1.0f).coerceIn(0.80f, 1.20f) - 0.80f) * 100).toInt(); progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); thumbTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { scaleLabel.text = "Interface scale · " + (80 + value) + "%" }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) { val scale = (80 + (seekBar?.progress ?: 20)) / 100f; layoutPrefs.edit().putFloat("abbie_layout_scale", scale).putString("abbie_layout_preset", "custom").apply(); render() } }) }
+        val scaleControl = SeekBar(this).apply { max = 40; progress = ((layoutPrefs.getFloat("abbie_layout_scale", 1.0f).coerceIn(0.80f, 1.20f) - 0.80f) * 100).toInt(); progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); thumbTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { scaleLabel.text = getString(R.string.abbie_interface_scale, 80 + value) }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) { val scale = (80 + (seekBar?.progress ?: 20)) / 100f; layoutPrefs.edit().putFloat("abbie_layout_scale", scale).putString("abbie_layout_preset", "custom").apply(); render() } }) }
         themeCard.addView(scaleControl, LinearLayout.LayoutParams(-1, dp(48)))
         fun addLayoutSlider(title: String, key: String, minimum: Int, maximum: Int, defaultValue: Int, suffix: String) {
             val current = layoutPrefs.getInt(key, defaultValue).coerceIn(minimum, maximum)
-            val label = TextView(this).apply { text = title + " · " + current + suffix; textSize = 13f * fontScale; setTextColor(uiColor("text")); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(10), 0, dp(3)) }
+            val label = TextView(this).apply { text = getString(R.string.abbie_layout_slider_value, title, current, suffix); textSize = 13f * fontScale; setTextColor(uiColor("text")); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(10), 0, dp(3)) }
             themeCard.addView(label)
             themeCard.addView(SeekBar(this).apply {
                 max = maximum - minimum; progress = current - minimum
                 progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); thumbTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { label.text = title + " · " + (minimum + value) + suffix }
+                    override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { label.text = getString(R.string.abbie_layout_slider_value, title, minimum + value, suffix) }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) { layoutPrefs.edit().putInt(key, minimum + (seekBar?.progress ?: current - minimum)).apply(); render() }
                 })
