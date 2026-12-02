@@ -211,7 +211,7 @@ class RemoteCommandService : Service() {
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         val open = launch?.let { PendingIntent.getActivity(this, 11, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
         val builder = Notification.Builder(this, CHANNEL_ID)
-        return builder.setSmallIcon(android.R.drawable.ic_menu_send)
+        return builder.setSmallIcon(R.drawable.ic_abbie_notification)
             .setContentTitle("Abbie remote control is active")
             .setContentText("Spi_tech can send approved commands to this phone")
             .setOngoing(true).setContentIntent(open)
