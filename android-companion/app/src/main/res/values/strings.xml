@@ -158,6 +158,9 @@
     <string name="abbie_monitoring_initial_versions">Version information will appear here.</string>
     <string name="abbie_monitoring_initial_summary">No monitoring summary loaded yet.</string>
     <string name="abbie_monitoring_initial_report">Choose a reporting period to view daily, weekly or monthly analysis.</string>
+    <string name="abbie_monitoring_live_updated">Live stream connected · last sync %1$s · auto-refresh 30s</string>
+    <string name="abbie_monitoring_period_stats">%1$d received\n%2$d sent · %3$d errors</string>
+    <string name="abbie_monitoring_detail">MONTH-TO-DATE\nReceived: %1$d · Processed: %2$d · Sent: %3$d · Errors: %4$d\nGroup: %5$d · Private: %6$d\nAverage processing: %7$d ms · Connection changes: %8$d</string>
     <string name="abbie_monitoring_initial_events">Recent activity records will appear here.</string>
     <string name="abbie_monitoring_pair_required">Monitoring requires this phone to be securely paired with Spi_tech.</string>
     <string name="abbie_monitoring_abbie_unpaired">Abbie Android: %1$s (versionCode %2$d)\nSpi_tech bot: not connected\nBackend build: unavailable\nMonitoring API: unavailable</string>
