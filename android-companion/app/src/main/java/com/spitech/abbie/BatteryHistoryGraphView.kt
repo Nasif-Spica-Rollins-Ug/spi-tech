@@ -11,6 +11,7 @@ class BatteryHistoryGraphView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val samples = ArrayDeque<Int>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val graphPath = Path()
 
     fun addSample(percent: Int) {
         if (percent !in 0..100) return
@@ -46,21 +47,21 @@ class BatteryHistoryGraphView(context: Context) : View(context) {
             canvas.drawText("Waiting for measured battery samples", width / 2f, height / 2f, paint)
             return
         }
-        val points = samples.toList()
-        val path = Path()
-        points.forEachIndexed { index, value ->
-            val x = if (points.size == 1) (left + right) / 2f else left + (right - left) * index / (points.size - 1f)
+        val count = samples.size
+        graphPath.reset()
+        samples.forEachIndexed { index, value ->
+            val x = if (count == 1) (left + right) / 2f else left + (right - left) * index / (count - 1f)
             val y = bottom - (bottom - top) * value / 100f
-            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            if (index == 0) graphPath.moveTo(x, y) else graphPath.lineTo(x, y)
         }
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2.8f * density
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
         paint.color = 0xFF63D8C6.toInt()
-        canvas.drawPath(path, paint)
-        val last = points.last()
-        val x = if (points.size == 1) (left + right) / 2f else right
+        canvas.drawPath(graphPath, paint)
+        val last = samples.last()
+        val x = if (count == 1) (left + right) / 2f else right
         val y = bottom - (bottom - top) * last / 100f
         paint.style = Paint.Style.FILL
         paint.color = 0xFF63D8C6.toInt()
