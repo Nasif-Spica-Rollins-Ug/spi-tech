@@ -689,18 +689,7 @@ class MainActivity : Activity() {
         note(historyCard, "The graph uses real battery percentage samples collected during this session. It does not invent historical readings.")
         val batteryInfo = card(batteryPage)
         heading(batteryInfo, "Battery diagnostics", "Live readings exposed by Android")
-        val batteryDetails = note(batteryInfo,
-            "Battery health   " + batterySnapshot.health + "\n" +
-            "Charging state   " + batterySnapshot.status + "\n" +
-            "Power source     " + batterySnapshot.powerSource + "\n" +
-            "Battery type     " + batterySnapshot.technology + "\n" +
-            "Charge counter   " + (batterySnapshot.chargeCounterMah?.let { "$it mAh" } ?: "Unavailable") + "\n" +
-            "Energy counter   " + (batterySnapshot.energyWh?.let { "%.2f Wh".format(it) } ?: "Unavailable") + "\n" +
-            "Temperature      " + (batterySnapshot.temperatureC?.let { "%.1f °C".format(it) } ?: "Unavailable") + "\n" +
-            "Cell voltage     " + (batterySnapshot.voltageMv?.let { "%.3f V".format(it / 1000.0) } ?: "Unavailable") + "\n" +
-            "Battery current  " + (batterySnapshot.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "Unavailable") + "\n" +
-            "Charge power     " + (batterySnapshot.chargingPowerW?.let { "%.2f W (battery-side estimate)".format(it) } ?: "Unavailable") + "\n" +
-            "Thermal status   " + batterySnapshot.thermalStatus, 13f)
+        val batteryDetails = note(batteryInfo, formatBatteryDetails(batterySnapshot), 13f)
         liveBatteryDetails = batteryDetails
         sectionButton(batteryInfo, "↻  Refresh battery instruments") {
             updateLiveMetrics()
@@ -2573,6 +2562,21 @@ class MainActivity : Activity() {
         return JSONObject(response)
     }
 
+    private fun formatBatteryDetails(snapshot: PhoneControlManager.BatterySnapshot): String {
+        val unavailable = getString(R.string.abbie_unavailable)
+        val chargeCounter = snapshot.chargeCounterMah?.let { getString(R.string.abbie_charge_counter_value, it) } ?: unavailable
+        val energyCounter = snapshot.energyWh?.let { getString(R.string.abbie_energy_counter_value, it) } ?: unavailable
+        val temperature = snapshot.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: unavailable
+        val voltage = snapshot.voltageMv?.let { getString(R.string.abbie_cell_voltage_value, it / 1000.0) } ?: unavailable
+        val current = snapshot.currentMicroA?.let { getString(R.string.abbie_current_value, it / 1000.0) } ?: unavailable
+        val chargePower = snapshot.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: unavailable
+        return getString(
+            R.string.abbie_battery_details,
+            snapshot.health, snapshot.status, snapshot.powerSource, snapshot.technology,
+            chargeCounter, energyCounter, temperature, voltage, current, chargePower, snapshot.thermalStatus
+        )
+    }
+
     private fun updateLiveMetrics() {
         try {
             val battery = PhoneControlManager.batterySnapshot(this)
@@ -2603,19 +2607,7 @@ class MainActivity : Activity() {
                 if (liveCurrentGauge?.visibility == View.VISIBLE || liveChargingGauge?.visibility == View.VISIBLE) View.VISIBLE else View.GONE }
             liveCapacityGauge?.parent?.let { (it as? View)?.visibility =
                 if (liveCapacityGauge?.visibility == View.VISIBLE || liveEnergyGauge?.visibility == View.VISIBLE) View.VISIBLE else View.GONE }
-            val temperatureLabel = battery.temperatureC?.let { getString(R.string.abbie_temperature_value, it) } ?: getString(R.string.abbie_unavailable)
-            val voltageLabel = battery.voltageMv?.let { getString(R.string.abbie_voltage_value, it) } ?: getString(R.string.abbie_unavailable)
-            val chargePowerLabel = battery.chargingPowerW?.let { getString(R.string.abbie_charge_power_value, it) } ?: getString(R.string.abbie_unavailable)
-            liveBatteryDetails?.text = "Battery health   ${battery.health}\n" +
-                "Charging state   ${battery.status}\n" +
-                "Power source     ${battery.powerSource}\n" +
-                "Battery type     ${battery.technology}\n" +
-                "Charge counter   ${battery.chargeCounterMah?.let { "$it mAh" } ?: "Unavailable"}\n" +
-                "Energy counter   ${battery.energyWh?.let { "%.2f Wh".format(it) } ?: "Unavailable"}\n" +
-                "Temperature      $temperatureLabel\n" +
-                "Cell voltage     $voltageLabel\n" +
-                "Battery current  ${battery.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "Unavailable"}\n" +
-                "Charge power     $chargePowerLabel\nThermal status   ${battery.thermalStatus}"
+            liveBatteryDetails?.text = formatBatteryDetails(battery)
             val now = System.currentTimeMillis()
             if (battery.percent >= 0 && (lastBatteryGraphSampleAt == 0L || now - lastBatteryGraphSampleAt >= 60_000L)) {
                 if (batteryHistorySamples.lastOrNull() != battery.percent) {
