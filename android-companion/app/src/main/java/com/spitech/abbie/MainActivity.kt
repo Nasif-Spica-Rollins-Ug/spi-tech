@@ -1365,16 +1365,15 @@ class MainActivity : Activity() {
                         checksum.matches(Regex("[a-fA-F0-9]{64}"))) {
                         "The published update manifest has an invalid download URL or checksum."
                     }
-                    if (versionCode <= currentCode && version != installedVersion) {
-                        throw IllegalStateException(
-                            "Release $version (Android code $versionCode) is not newer than installed $installedVersion (code $currentCode)."
-                        )
-                    }
                     val release = if (versionCode > currentCode) {
                         AbbieUpdateManager.Release(version, manifest.optString("notes"), downloadUrl, versionCode, checksum)
                     } else null
-                    val message = if (release != null) getString(R.string.abbie_update_available, version, installedVersion)
-                        else getString(R.string.abbie_update_up_to_date)
+                    val message = when {
+                        release != null -> getString(R.string.abbie_update_available, version, installedVersion)
+                        versionCode < currentCode ->
+                            "Installed Abbie $installedVersion (code $currentCode) is newer than the latest published release $version (code $versionCode). No update is available."
+                        else -> getString(R.string.abbie_update_up_to_date)
+                    }
                     mainHandler.post {
                         availableAbbieRelease = release
                         updateStatus.text = release?.notes?.takeIf { it.isNotBlank() }
