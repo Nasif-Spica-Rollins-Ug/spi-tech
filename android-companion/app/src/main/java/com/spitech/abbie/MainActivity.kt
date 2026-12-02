@@ -1108,12 +1108,14 @@ class MainActivity : Activity() {
                         periodStats.forEach { (period, view) ->
                             val totals = summaryByPeriod[period] ?: JSONObject()
                             val received = totals.optInt("received")
-                            view.text = resources.getQuantityString(R.plurals.abbie_monitoring_received, received, received) +
-                                "\n" + getString(
-                                    R.string.abbie_monitoring_sent_errors,
-                                    totals.optInt("sent"),
-                                    totals.optInt("errors")
-                                )
+                            val sent = totals.optInt("sent")
+                            val errors = totals.optInt("errors")
+                            view.text = getString(
+                                R.string.abbie_monitoring_period_stats,
+                                resources.getQuantityString(R.plurals.abbie_monitoring_received, received, received),
+                                resources.getQuantityString(R.plurals.abbie_monitoring_sent, sent, sent),
+                                resources.getQuantityString(R.plurals.abbie_monitoring_errors, errors, errors)
+                            )
                         }
                         monitoringGraph.setPoints(graphPoints)
                         monitoringDetails.text = detailText
@@ -1127,6 +1129,7 @@ class MainActivity : Activity() {
                             R.string.abbie_monitoring_sync_failed,
                             error.message ?: getString(R.string.abbie_monitoring_service_unavailable)
                         )
+                        setMonitoringBadge(R.string.abbie_monitoring_state_offline, 0xFFFF829B.toInt())
                         monitoringRefreshInProgress = false
                     }
                 }
