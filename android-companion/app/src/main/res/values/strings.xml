@@ -101,18 +101,14 @@
     <string name="abbie_abbie_heard">Abbie heard you: %1$s</string>
     <string name="abbie_phone_paired">Phone pairing: paired (%1$s)</string>
     <string name="abbie_pairing_code">Pairing code: %1$s\nSend this from your owner WhatsApp chat:\n!pair-device %1$s\nWaiting for confirmation…</string>
-    <string name="abbie_pairing_failed">Pairing failed: %1$s</string>
-<string name="abbie_battery_unknown">Unknown</string>
-    <string name="abbie_network_unknown">Not reported</string>
+    <string name="abbie_pairing_failed">Pairing failed: %1$s</string>    <string name="abbie_network_unknown">Not reported</string>
     <string name="abbie_percent_value">%1$d%%</string>
     <string name="abbie_temperature_value">%1$.1f °C</string>
     <string name="abbie_unavailable">Unavailable</string>
     <string name="abbie_charge_counter_value">%1$d mAh</string>
     <string name="abbie_energy_counter_value">%1$.2f Wh</string>
     <string name="abbie_current_value">%1$.0f mA</string>
-    <string name="abbie_cell_voltage_value">%1$.3f V</string>
-    <string name="abbie_voltage_value">%1$d mV</string>
-    <string name="abbie_charge_power_value">%1$.2f W (battery-side estimate)</string>
+    <string name="abbie_cell_voltage_value">%1$.3f V</string>    <string name="abbie_charge_power_value">%1$.2f W (battery-side estimate)</string>
     <string name="abbie_bluetooth_headset">Headset / hands-free</string>
     <string name="abbie_bluetooth_audio_streaming">Audio streaming</string>
     <string name="abbie_bluetooth_le_gatt">Bluetooth LE / GATT</string>
