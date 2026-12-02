@@ -83,7 +83,7 @@
     <string name="abbie_ui_82e33ef8" formatted="false">Remote control service requested. Check its notification.</string>
     <string name="abbie_ui_6534d4ab" formatted="false">Phone status sent securely to Spi_tech.</string>
     <string name="abbie_ui_eeda06a8" formatted="false">waiting</string>
-<string name="abbie_battery_details">Battery level    %1$s\nTemperature     %2$s\nBattery health   %3$s\nCharging state   %4$s\nVoltage          %5$s\nCharge power     %6$s\nThermal status   %7$s</string>
+<string name="abbie_battery_details">Battery health   %1$s\nCharging state   %2$s\nPower source     %3$s\nBattery type     %4$s\nCharge counter   %5$s\nEnergy counter   %6$s\nTemperature      %7$s\nCell voltage     %8$s\nBattery current  %9$s\nCharge power     %10$s\nThermal status   %11$s</string>
 <string name="abbie_bluetooth_device">%1$s\n    Address: %2$s\n    Paired · Android 10 does not expose battery percentage for most accessories</string>
     <string name="abbie_bluetooth_profile">%1$s\n    %2$s\n    Profile: %3$s\n    Battery: not reported by Android</string>
     <string name="abbie_bluetooth_found_device">%1$s\n    %2$s\n    Type: %3$s\n    Bond: %4$s\n    Battery: %5$s</string>
@@ -107,8 +107,6 @@
     <string name="abbie_percent_value">%1$d%%</string>
     <string name="abbie_temperature_value">%1$.1f °C</string>
     <string name="abbie_unavailable">Unavailable</string>
-    <string name="abbie_charging">Charging</string>
-    <string name="abbie_not_charging">Not charging</string>
     <string name="abbie_voltage_value">%1$d mV</string>
     <string name="abbie_charge_power_value">%1$.2f W (battery-side estimate)</string>
     <string name="abbie_bluetooth_headset">Headset / hands-free</string>
