@@ -179,10 +179,6 @@
         <item quantity="one">%d received</item>
         <item quantity="other">%d received</item>
     </plurals>
-    <plurals name="abbie_monitoring_received">
-        <item quantity="one">%d received</item>
-        <item quantity="other">%d received</item>
-    </plurals>
     <plurals name="abbie_monitoring_sent">
         <item quantity="one">%d sent</item>
         <item quantity="other">%d sent</item>
