@@ -10,7 +10,6 @@ import android.graphics.drawable.GradientDrawable
  */
 internal object AbbieDesignSystem {
     fun color(role: String, theme: String): Int {
-        val hybrid = theme == "hybrid"
         val accent = when (theme) {
             "professional" -> 0xFF9BB8C8.toInt()
             "dark" -> 0xFFC1CBD2.toInt()
