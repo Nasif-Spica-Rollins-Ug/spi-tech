@@ -1750,7 +1750,6 @@ class MainActivity : Activity() {
         page.post { page.scrollTo(0, previousScrollY) }
         window.statusBarColor = uiColor("background")
         window.navigationBarColor = uiColor("background")
-        window.decorView.systemUiVisibility = 0
         refreshStatus()
         val pairedId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
         pairingStatus.text = if (pairedId == null) getString(R.string.abbie_ui_ff7761cf) else getString(R.string.abbie_phone_paired, pairedId)
