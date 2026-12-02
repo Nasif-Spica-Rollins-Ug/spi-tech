@@ -1428,7 +1428,7 @@ class MainActivity : Activity() {
 
         val themeCard = card(settingsGroups["appearance"]!!)
         heading(themeCard, "Appearance & Layout Studio", "Select a professional preset, then adjust the overall interface scale.")
-        listOf("hybrid" to "Heart-Tech · bright rose · violet · cyan", "professional" to "Aurora teal · cyan", "dark" to "Deep violet · blue", "samsung" to "Neon rose · purple").forEach { choice ->
+        listOf("hybrid" to "Graphite · teal · mist", "professional" to "Graphite · steel · teal", "dark" to "Graphite · silver · slate", "samsung" to "Graphite · ice blue · teal").forEach { choice ->
             val selected = selectedTheme == choice.first
             val themeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1561,7 +1561,7 @@ class MainActivity : Activity() {
         fun isMoreDestination(): Boolean = selectedTab in setOf(
             "more", "network", "phone", "security", "activity", "battery", "voice"
         )
-        fun navigationItem(key: String, label: String, glyph: String, rail: Boolean): View {
+        fun navigationItem(key: String, label: String, rail: Boolean): View {
             val selected = when (key) {
                 "more" -> if (rail) isMoreDestination() else selectedTab in setOf(
                     "more", "network", "phone", "security", "activity"
@@ -1577,19 +1577,16 @@ class MainActivity : Activity() {
                     cornerRadius = dp(15).toFloat()
                     if (selected) setStroke(dp(1), uiColor("accent"))
                 }
-                addView(TextView(this@MainActivity).apply {
-                    text = glyph
-                    textSize = if (rail) 18f else 19f
-                    gravity = android.view.Gravity.CENTER
-                    setTextColor(if (selected) uiColor("accent") else uiColor("muted"))
-                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(0xFF3A4E5C.toInt(), 0xFF172630.toInt())).apply {
-                        cornerRadius = dp(10).toFloat()
-                        setStroke(dp(1), 0x887A9AA9.toInt())
-                    }
-                    elevation = dp(4).toFloat()
-                    setShadowLayer(1.5f, 0f, 1f, 0xAA000000.toInt())
-                }, if (rail) LinearLayout.LayoutParams(dp(32), dp(32)) else LinearLayout.LayoutParams(dp(32), dp(32)))
+                val iconKind = when (key) {
+                    "connection" -> "spi_tech"
+                    "battery" -> "dashboard"
+                    "more" -> "apps"
+                    else -> key
+                }
+                addView(AbbieIconView(this@MainActivity, iconKind).apply {
+                    alpha = if (selected) 1f else 0.72f
+                    contentDescription = label
+                }, LinearLayout.LayoutParams(dp(34), dp(34)))
                 addView(TextView(this@MainActivity).apply {
                     text = label
                     textSize = if (rail) 12f else 10f
@@ -1631,7 +1628,7 @@ class MainActivity : Activity() {
                 Triple("settings", "Settings", "⚙"),
                 Triple("more", "More", "⊞")
             ).forEach { item ->
-                rail.addView(navigationItem(item.first, item.second, item.third, true),
+                rail.addView(navigationItem(item.first, item.second, true),
                     LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
             }
             shell.addView(rail, LinearLayout.LayoutParams(dp(178), -1))
@@ -1652,7 +1649,7 @@ class MainActivity : Activity() {
                 Triple("battery", "Dashboard", "▦"),
                 Triple("more", "Apps", "⊞")
             ).forEach { item ->
-                topNav.addView(navigationItem(item.first, item.second, item.third, false),
+                topNav.addView(navigationItem(item.first, item.second, false),
                     LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
             }
             mainColumn.addView(topNav, LinearLayout.LayoutParams(-1, -2).apply {
