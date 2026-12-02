@@ -93,6 +93,13 @@ class MainActivity : Activity() {
     @Volatile private var pairingInProgress = false
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var monitoringRefreshAction: (() -> Unit)? = null
+    private val monitoringPoll = object : Runnable {
+        override fun run() {
+            monitoringRefreshAction?.invoke()
+            mainHandler.postDelayed(this, 30_000L)
+        }
+    }
     private var liveBatteryGauge: ArcGaugeView? = null
     private var liveTemperatureGauge: ArcGaugeView? = null
     private var liveChargingGauge: ArcGaugeView? = null
@@ -147,6 +154,8 @@ class MainActivity : Activity() {
         AbbieLivePhoneService.start(this) // Re-check optional camera permission after returning from Settings.
         if (::status.isInitialized) render()
         mainHandler.removeCallbacks(liveMetricsPoll)
+        mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.post(monitoringPoll)
         lastTrafficRx = TrafficStats.getTotalRxBytes()
         lastTrafficTx = TrafficStats.getTotalTxBytes()
         lastTrafficSampleAt = System.currentTimeMillis()
@@ -168,12 +177,15 @@ class MainActivity : Activity() {
     override fun onPause() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
+        mainHandler.removeCallbacks(monitoringPoll)
         super.onPause()
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
+        mainHandler.removeCallbacks(monitoringPoll)
+        monitoringRefreshAction = null
         worker.shutdownNow()
         stopFindMyPhone()
         try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
