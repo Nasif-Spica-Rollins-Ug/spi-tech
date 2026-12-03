@@ -42,7 +42,7 @@ export function sanitizeSpiTechMonitoringEvent(input) {
       : null,
     // Operational diagnostic only: never accept message text, phone numbers,
     // JIDs, pairing codes, tokens, or arbitrary exception contents.
-    detail: typeof input.detail === 'string' && /^[a-zA-Z0-9_=; .:-]{1,120}$/.test(input.detail)
+    detail: typeof input.detail === 'string' && /^(?:status=(?:[0-9]{3}|unknown);reason=(?:logged_out|transient_or_unknown)|owner_opt_in=true|manual_repair_required)$/.test(input.detail)
       ? input.detail
       : null
   };
