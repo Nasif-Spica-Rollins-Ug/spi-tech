@@ -24,7 +24,8 @@ test('monitoring events keep only allowlisted operational metadata', () => {
     scope: 'group',
     outcome: 'ok',
     component: 'message_handler',
-    durationMs: 25
+    durationMs: 25,
+    detail: null
   });
   assert.equal(Object.hasOwn(event, 'message'), false);
   assert.equal(Object.hasOwn(event, 'jid'), false);
