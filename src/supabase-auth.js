@@ -97,6 +97,10 @@ export async function useSupabaseAuthState(pool, folder = './auth_info') {
  * WhatsApp auth state; the table itself and its schema remain untouched.
  */
 export async function clearSupabaseAuthState(pool) {
-  const result = await pool.query('DELETE FROM public.whatsapp_auth');
-  return result.rowCount ?? 0;
+  // Serialize the destructive reset behind every pending credential write. This
+  // prevents an in-flight creds/key update from racing with a session reset.
+  return serializeAuthWrite(async () => {
+    const result = await pool.query('DELETE FROM public.whatsapp_auth');
+    return result.rowCount ?? 0;
+  });
 }
