@@ -104,6 +104,7 @@ async function ensureTables(db) {
       `);
       await db.query('CREATE INDEX IF NOT EXISTS spi_tech_monitoring_events_created_idx ON public.spi_tech_monitoring_events (created_at DESC, id DESC)');
       await db.query('CREATE INDEX IF NOT EXISTS spi_tech_monitoring_events_type_created_idx ON public.spi_tech_monitoring_events (event_type, created_at DESC)');
+      await db.query('ALTER TABLE public.spi_tech_monitoring_events ADD COLUMN IF NOT EXISTS detail text');
     })().catch((error) => {
       tablesReady = null;
       throw error;
@@ -122,8 +123,8 @@ export async function recordSpiTechEvent(input) {
     const db = database();
     await ensureTables(db);
     await db.query(
-      'INSERT INTO public.spi_tech_monitoring_events (event_type, scope, outcome, component, duration_ms) VALUES ($1, $2, $3, $4, $5)',
-      [event.eventType, event.scope, event.outcome, event.component, event.durationMs]
+      'INSERT INTO public.spi_tech_monitoring_events (event_type, scope, outcome, component, duration_ms, detail) VALUES ($1, $2, $3, $4, $5, $6)',
+      [event.eventType, event.scope, event.outcome, event.component, event.durationMs, event.detail]
     );
     if (Date.now() - lastMonitoringCleanupAt > 24 * 60 * 60 * 1000) {
       lastMonitoringCleanupAt = Date.now();
@@ -253,7 +254,7 @@ export function registerDeviceGateway(app) {
       const db = database();
       await ensureTables(db);
       const result = await db.query(`
-        SELECT id, event_type, scope, outcome, component, duration_ms, created_at
+        SELECT id, event_type, scope, outcome, component, duration_ms, detail, created_at
         FROM public.spi_tech_monitoring_events
         WHERE ($2::timestamptz IS NULL OR created_at < $2)
         ORDER BY created_at DESC, id DESC
@@ -267,6 +268,7 @@ export function registerDeviceGateway(app) {
           outcome: row.outcome,
           component: row.component,
           durationMs: row.duration_ms,
+          detail: row.detail || null,
           createdAt: row.created_at
         }))
       });

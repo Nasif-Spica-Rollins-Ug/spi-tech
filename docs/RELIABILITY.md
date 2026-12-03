@@ -63,6 +63,15 @@ Free services and third-party free quotas can change, sleep, throttle, or become
 - Prefer additive changes and migration-safe defaults.
 - Do not merge or deploy a change that resets WhatsApp auth, deletes persistent data, changes the Render health-check contract, or changes Android signing identity without explicit verification.
 
+## WhatsApp logged-out recovery and connection diagnostics
+
+- A Baileys `loggedOut` (401) disconnect is recorded with a sanitized status/reason detail. By default the service preserves all `public.whatsapp_auth` rows and stops automatic pairing attempts; this avoids silently deleting session evidence or looping through repeated pair requests.
+- For an owner-approved fresh pairing only, set `WHATSAPP_CLEAR_AUTH_ON_LOGGED_OUT=true` temporarily and restart the service once. On the next explicit logged-out event, the service serializes the auth-table reset behind pending credential writes and requests a fresh pairing. After successful pairing, immediately remove the variable or set it to `false`. Do not leave it enabled.
+- Keep `WHATSAPP_PAIRING_CODE_LOGGING=false` except for a short, owner-controlled pairing window. Pairing codes are credentials; never share screenshots or logs containing them.
+- A 401 should be investigated before opting into reset. Check the exact disconnect status, the installed Baileys version, negotiated WhatsApp Web version, whether another client/deployment owns the account, and the phone's Linked Devices list. Do not assume a 408/503/network error requires credential deletion.
+- Monitoring event details are allowlisted operational strings only. Do not add message content, phone numbers, JIDs, pairing codes, tokens, or exception text to the monitoring event schema. The Android event stream displays these safe details.
+- Monitoring schema version 2 adds an optional `detail` field; startup performs an additive `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` migration and does not delete existing monitoring records.
+
 ## Persistent database state
 
 - The shared public.spi_tech_store JSONB record is updated inside a PostgreSQL transaction protected by a transaction-scoped advisory lock. This serializes read-modify-write operations across overlapping application instances and prevents one instance from silently overwriting another's newer state. Preserve this transaction boundary and lock when changing the store.

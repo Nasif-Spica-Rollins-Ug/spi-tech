@@ -497,29 +497,33 @@ async function startWhatsApp() {
         const statusCode =
           lastDisconnect?.error?.output?.statusCode;
 
-        void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'disconnected', component: 'whatsapp' });
+        void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'disconnected', component: 'whatsapp', detail: `status=${Number.isInteger(statusCode) ? statusCode : 'unknown'};reason=${statusCode === DisconnectReason.loggedOut ? 'logged_out' : 'transient_or_unknown'}` });
         console.error(
           'WhatsApp connection closed. Status:',
           statusCode || 'unknown'
         );
 
         if (statusCode === DisconnectReason.loggedOut) {
-          console.error(
-            'WhatsApp logged out. Clearing only the saved WhatsApp auth records before requesting a new pairing.'
-          );
+          console.error('WhatsApp reported loggedOut (401). Saved authentication is being preserved for diagnosis.');
 
-          if (process.env.DATABASE_URL && globalThis.spiTechSupabasePool) {
+          // A 401 is a definitive logged-out signal from Baileys, but automatic
+          // deletion can destroy useful session evidence and create endless
+          // pair/clear loops. Require an explicit, temporary owner opt-in.
+          if (process.env.WHATSAPP_CLEAR_AUTH_ON_LOGGED_OUT === 'true' &&
+              process.env.DATABASE_URL && globalThis.spiTechSupabasePool) {
             try {
               const deleted = await clearSupabaseAuthState(globalThis.spiTechSupabasePool);
-              console.log(`Cleared ${deleted} saved WhatsApp auth record(s). A fresh pairing will be requested.`);
+              console.warn(`Owner-enabled auth reset cleared ${deleted} WhatsApp auth record(s). A fresh pairing will be requested.`);
               pairingCodeRequested = false;
+              void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'auth_reset', component: 'whatsapp', detail: 'owner_opt_in=true' });
               scheduleReconnect(1500);
             } catch (error) {
               console.error('Could not clear logged-out WhatsApp auth records:', error.message);
-              console.error('Automatic re-pairing stopped to avoid repeatedly using an invalid session.');
+              console.error('Automatic re-pairing stopped; saved authentication was not intentionally reset.');
             }
           } else {
-            console.error('No Supabase auth store is configured; manual WhatsApp re-pairing is required.');
+            console.error('Automatic auth deletion is disabled. Preserve the current database records; inspect the disconnect and enable WHATSAPP_CLEAR_AUTH_ON_LOGGED_OUT=true only for an intentional re-pair.');
+            void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'auth_preserved', component: 'whatsapp', detail: 'manual_repair_required' });
           }
           return;
         }

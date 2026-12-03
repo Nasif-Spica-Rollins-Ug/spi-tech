@@ -1,5 +1,5 @@
-export const SPI_TECH_MONITORING_API_VERSION = '1.0.0';
-export const SPI_TECH_MONITORING_SCHEMA_VERSION = 1;
+export const SPI_TECH_MONITORING_API_VERSION = '1.1.0';
+export const SPI_TECH_MONITORING_SCHEMA_VERSION = 2;
 
 const EVENT_TYPES = new Set([
   'message_received',
@@ -39,6 +39,11 @@ export function sanitizeSpiTechMonitoringEvent(input) {
     component,
     durationMs: Number.isFinite(duration) && Number.isInteger(duration) && duration >= 0 && duration <= 600000
       ? duration
+      : null,
+    // Operational diagnostic only: never accept message text, phone numbers,
+    // JIDs, pairing codes, tokens, or arbitrary exception contents.
+    detail: typeof input.detail === 'string' && /^(?:status=(?:[0-9]{3}|unknown);reason=(?:logged_out|transient_or_unknown)|owner_opt_in=true|manual_repair_required)$/.test(input.detail)
+      ? input.detail
       : null
   };
 }

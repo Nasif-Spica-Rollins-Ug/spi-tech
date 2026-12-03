@@ -24,7 +24,8 @@ test('monitoring events keep only allowlisted operational metadata', () => {
     scope: 'group',
     outcome: 'ok',
     component: 'message_handler',
-    durationMs: 25
+    durationMs: 25,
+    detail: null
   });
   assert.equal(Object.hasOwn(event, 'message'), false);
   assert.equal(Object.hasOwn(event, 'jid'), false);
@@ -47,4 +48,17 @@ test('event page size is clamped', () => {
   assert.equal(normalizeMonitoringLimit('500'), 100);
   assert.equal(normalizeMonitoringLimit('-4'), 1);
   assert.equal(normalizeMonitoringLimit('invalid'), 30);
+});
+
+test('monitoring diagnostics accept only short non-sensitive operational metadata', () => {
+  const event = sanitizeSpiTechMonitoringEvent({
+    eventType: 'connection_changed', scope: 'system', outcome: 'disconnected',
+    component: 'whatsapp', detail: 'status=401;reason=logged_out',
+    message: 'private message', jid: '123@s.whatsapp.net'
+  });
+  assert.equal(event.detail, 'status=401;reason=logged_out');
+  const unsafe = sanitizeSpiTechMonitoringEvent({
+    eventType: 'connection_changed', detail: 'pairing code 12345678'
+  });
+  assert.equal(unsafe.detail, null);
 });
