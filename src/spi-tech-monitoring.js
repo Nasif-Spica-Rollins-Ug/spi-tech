@@ -1,5 +1,5 @@
-export const SPI_TECH_MONITORING_API_VERSION = '1.0.0';
-export const SPI_TECH_MONITORING_SCHEMA_VERSION = 1;
+export const SPI_TECH_MONITORING_API_VERSION = '1.1.0';
+export const SPI_TECH_MONITORING_SCHEMA_VERSION = 2;
 
 const EVENT_TYPES = new Set([
   'message_received',
