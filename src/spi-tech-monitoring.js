@@ -39,6 +39,11 @@ export function sanitizeSpiTechMonitoringEvent(input) {
     component,
     durationMs: Number.isFinite(duration) && Number.isInteger(duration) && duration >= 0 && duration <= 600000
       ? duration
+      : null,
+    // Operational diagnostic only: never accept message text, phone numbers,
+    // JIDs, pairing codes, tokens, or arbitrary exception contents.
+    detail: typeof input.detail === 'string' && /^[a-zA-Z0-9_=; .:-]{1,120}$/.test(input.detail)
+      ? input.detail
       : null
   };
 }
