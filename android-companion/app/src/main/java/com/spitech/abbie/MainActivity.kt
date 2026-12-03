@@ -1150,8 +1150,9 @@ class MainActivity : Activity() {
                         val outcome = item.optString("outcome")
                         val component = item.optString("component")
                         val duration = item.optInt("durationMs", -1).takeIf { it >= 0 }?.let { " · ${it}ms" }.orEmpty()
+                        val detail = item.optString("detail").takeIf { it.isNotBlank() && it != "null" }?.let { " · $it" }.orEmpty()
                         val time = item.optString("createdAt").replace('T', ' ').take(19)
-                        getString(R.string.abbie_monitoring_event_line, time, type, scope, "$outcome · $component$duration")
+                        getString(R.string.abbie_monitoring_event_line, time, type, scope, "$outcome · $component$duration$detail")
                     }
                     val versionText = getString(
                         R.string.abbie_monitoring_versions,
