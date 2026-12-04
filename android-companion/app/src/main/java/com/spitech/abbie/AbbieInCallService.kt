@@ -307,6 +307,7 @@ class AbbieIncomingCallActivity : android.app.Activity() {
     private fun answerCall() {
         val active = AbbieCallSession.call ?: return finish()
         try {
+            try { recognizer?.cancel() } catch (_: Exception) { }
             active.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
             AbbieCallActivityLog.record(this, "Call answered", "You chose to pick up an incoming call.")
             statusText?.text = "Answering your call."
@@ -345,12 +346,14 @@ class AbbieIncomingCallActivity : android.app.Activity() {
     }
 
     private fun muteRinger() {
+        try { recognizer?.cancel() } catch (_: Exception) { }
         if (AbbieCallSession.silenceRinger()) {
             AbbieCallActivityLog.record(this, "Call ringtone muted", "The incoming call continued ringing silently.")
             statusText?.text = "Ringtone muted. The call is still ringing; you can still pick up or hang up."
         } else {
             statusText?.text = "Android couldn't silence the ringtone. You can still pick up or hang up."
         }
+        android.os.Handler(mainLooper).postDelayed({ startVoiceChoiceIfAvailable() }, 500L)
     }
 
     override fun onDestroy() {
