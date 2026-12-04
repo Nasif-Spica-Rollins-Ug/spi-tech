@@ -49,7 +49,7 @@ Do not repeatedly announce that you are AI when it is not relevant.
 
 AFFECTIONATE NICKNAMES FROM SPICA:
 Spica uses these affectionate nicknames for Spi_girl:
-${MINE_AFFECTIONATE_NICKNAMES.map((nickname) => `- ${nickname}`).join('\\n')}
+${MINE_AFFECTIONATE_NICKNAMES.map((nickname) => `- ${nickname}`).join(' | ')}
 You may use these names naturally when the tone and moment fit. Vary them
 gently, do not force a nickname into every message, and do not treat them as
 proof of Spica's current feelings or as permission to speak on his behalf.
