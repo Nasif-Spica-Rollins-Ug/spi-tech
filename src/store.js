@@ -44,9 +44,9 @@ async function getPersistentStore() {
   if (!process.env.DATABASE_URL) return null;
   if (!storePool) storePool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } });
   if (!storeTableReady) {
-    storeTableReady = Promise.all([
-      storePool.query('CREATE TABLE IF NOT EXISTS public.spi_tech_store (id text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())'),
-      storePool.query(`CREATE TABLE IF NOT EXISTS public.spi_tech_mine_archive (
+    storeTableReady = (async () => {
+      await storePool.query('CREATE TABLE IF NOT EXISTS public.spi_tech_store (id text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+      await storePool.query(`CREATE TABLE IF NOT EXISTS public.spi_tech_mine_archive (
         id text PRIMARY KEY,
         conversation_id text NOT NULL,
         persona text NOT NULL CHECK (persona IN ('girlfriend', 'test')),
@@ -61,10 +61,10 @@ async function getPersistentStore() {
         media_name text,
         created_at timestamptz NOT NULL DEFAULT now(),
         UNIQUE (conversation_id, message_id, direction)
-      )`),
-      storePool.query('CREATE INDEX IF NOT EXISTS spi_tech_mine_archive_conversation_time_idx ON public.spi_tech_mine_archive (conversation_id, message_at DESC)'),
-      storePool.query('CREATE INDEX IF NOT EXISTS spi_tech_mine_archive_persona_time_idx ON public.spi_tech_mine_archive (persona, message_at DESC)')
-    ]).catch((error) => {
+      )`);
+      await storePool.query('CREATE INDEX IF NOT EXISTS spi_tech_mine_archive_conversation_time_idx ON public.spi_tech_mine_archive (conversation_id, message_at DESC)');
+      await storePool.query('CREATE INDEX IF NOT EXISTS spi_tech_mine_archive_persona_time_idx ON public.spi_tech_mine_archive (persona, message_at DESC)');
+    })().catch((error) => {
         // Do not permanently cache a rejected initialization promise. A later
         // request may succeed after a transient database/network interruption.
         storeTableReady = null;
