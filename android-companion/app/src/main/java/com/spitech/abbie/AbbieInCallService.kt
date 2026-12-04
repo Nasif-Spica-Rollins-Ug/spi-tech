@@ -1,7 +1,6 @@
 package com.spitech.abbie
 
 import android.content.Intent
-import android.os.Build
 import android.telecom.Call
 import android.telecom.InCallService
 
@@ -13,7 +12,14 @@ class AbbieInCallService : InCallService() {
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         AbbieCallSession.attach(this, call)
-        if (call.state == Call.STATE_RINGING) {
+        val callback = object : Call.Callback() {
+            override fun onStateChanged(changedCall: Call, state: Int) {
+                if (state == Call.STATE_ACTIVE) AbbieIncomingCallActivity.showOngoingCallScreen(this@AbbieInCallService)
+            }
+        }
+        call.registerCallback(callback)
+        AbbieCallSession.registerCallback(call, callback)
+        if (call.state == Call.STATE_RINGING || call.state == Call.STATE_ACTIVE) {
             val screen = Intent(this, AbbieIncomingCallActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
@@ -23,6 +29,7 @@ class AbbieInCallService : InCallService() {
 
     override fun onCallRemoved(call: Call) {
         super.onCallRemoved(call)
+        AbbieCallSession.unregisterCallback(call)
         AbbieCallSession.detach(call)
     }
 
@@ -37,6 +44,15 @@ internal object AbbieCallSession {
         private set
     @Volatile var call: Call? = null
         private set
+    private val callbacks = java.util.WeakHashMap<Call, Call.Callback>()
+
+    @Synchronized fun registerCallback(activeCall: Call, callback: Call.Callback) {
+        callbacks[activeCall] = callback
+    }
+
+    @Synchronized fun unregisterCallback(activeCall: Call) {
+        callbacks.remove(activeCall)?.let { try { activeCall.unregisterCallback(it) } catch (_: Exception) { } }
+    }
 
     @Synchronized fun attach(owner: AbbieInCallService, activeCall: Call) {
         service = owner
@@ -56,7 +72,8 @@ internal object AbbieCallSession {
 
     fun silenceRinger(): Boolean = try {
         val owner = service ?: return false
-        owner.silenceRinger()
+        val telecom = owner.getSystemService(android.telecom.TelecomManager::class.java) ?: return false
+        telecom.silenceRinger()
         true
     } catch (_: Exception) { false }
 }
