@@ -73,3 +73,24 @@ export function isMineCheckinDue({ lastActivityAt, lastCheckinAt, now = new Date
     && current - activity >= MINE_CHECKIN_INACTIVITY_MS
     && current - sent >= MINE_CHECKIN_COOLDOWN_MS;
 }
+
+export const MINE_TEST_MODE_TTL_MS = 60 * 60 * 1000;
+
+export function enableMineTestMode(previous = {}, now = new Date()) {
+  const startedAt = new Date(now);
+  return {
+    enabled: true,
+    startedAt: startedAt.toISOString(),
+    expiresAt: new Date(startedAt.getTime() + MINE_TEST_MODE_TTL_MS).toISOString()
+  };
+}
+
+export function disableMineTestMode() {
+  return { enabled: false, startedAt: null, expiresAt: null };
+}
+
+export function isMineTestModeActive(state = {}, now = new Date()) {
+  if (state.enabled !== true || !state.expiresAt) return false;
+  const expiresAt = new Date(state.expiresAt).getTime();
+  return Number.isFinite(expiresAt) && new Date(now).getTime() < expiresAt;
+}
