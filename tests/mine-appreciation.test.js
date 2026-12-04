@@ -56,7 +56,8 @@ test('delivery claims before sending and marks a successful send once', async ()
     {
       getHistory: async () => [],
       claim: async (text) => ({ claimed: true, entry: { id: 'claim-1', text } }),
-      markDelivered: async (id) => calls.push({ delivered: id })
+      markDelivered: async (id) => calls.push({ delivered: id }),
+      recordEvent: async () => {}
     }
   );
   assert.equal(result.sent, true);
@@ -75,7 +76,8 @@ test('an uncertain WhatsApp send is not retried by the delivery helper', async (
       claimed = true;
       return { claimed: true, entry: { id: 'claim-2', text } };
     },
-    markDelivered: async () => true
+    markDelivered: async () => true,
+    recordEvent: async () => {}
   };
   const sock = { sendMessage: async () => { sends += 1; throw new Error('connection lost'); } };
   const first = await sendMineAppreciationOnce(sock, 'recipient@s.whatsapp.net', dependencies);
