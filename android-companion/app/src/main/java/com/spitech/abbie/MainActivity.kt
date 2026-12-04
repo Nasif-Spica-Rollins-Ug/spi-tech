@@ -224,7 +224,7 @@ class MainActivity : Activity() {
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
                 val installedVoices = speechOutput?.voices.orEmpty()
-                val savedVoiceName = getPreferences(MODE_PRIVATE).getString("abbie_tts_voice_name", null)
+                val savedVoiceName = getSharedPreferences(MainActivity::class.java.simpleName, Context.MODE_PRIVATE).getString("abbie_tts_voice_name", null)
                 val selectedVoice = installedVoices.firstOrNull { it.name == savedVoiceName }
                     ?: installedVoices.firstOrNull { it.locale.language == Locale.getDefault().language &&
                         (it.name.contains("female", true) || it.name.contains("woman", true)) }
