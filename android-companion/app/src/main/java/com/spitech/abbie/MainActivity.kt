@@ -1149,6 +1149,18 @@ class MainActivity : Activity() {
         val serverDashboard = card(connection)
         heading(serverDashboard, "Spi_tech live dashboard", "Server health and WhatsApp connection information.")
         val serverHealth = note(serverDashboard, "Waiting for server status…", 12f)
+        val spiTechLed = View(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFFFB74D.toInt()) }
+            elevation = dp(7).toFloat()
+            contentDescription = "Spi_tech connection indicator"
+        }
+        val spiTechLedLabel = TextView(this).apply { text = "PAIRING / CONNECTION"; textSize = 10f; setTextColor(uiColor("muted")) }
+        serverDashboard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(spiTechLed, LinearLayout.LayoutParams(dp(14), dp(14)).apply { rightMargin = dp(10) })
+            addView(spiTechLedLabel)
+        }, LinearLayout.LayoutParams(-1, dp(34)))
         fun refreshServerDashboard() {
             serverHealth.text = getString(R.string.abbie_ui_9e797fe)
             worker.execute {
@@ -1164,7 +1176,15 @@ class MainActivity : Activity() {
                         "\nUptime: " + (if (days > 0) "${days}d " else "") + "${hours}h ${minutes}m" +
                         "\nRuntime errors: " + health.optInt("runtimeErrorCount", 0) +
                         "\nLast incoming activity: " + activityAt
-                    mainHandler.post { serverHealth.text = message }
+                    mainHandler.post {
+                        serverHealth.text = message
+                        val online = health.optString("whatsapp") == "connected"
+                        val paired = getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)
+                        val pairedColor = getPreferences(MODE_PRIVATE).getInt("spitech_led_paired_color", 0xFF57E7C2.toInt())
+                        val pairingColor = getPreferences(MODE_PRIVATE).getInt("spitech_led_pairing_color", 0xFFFFB74D.toInt())
+                        spiTechLed.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (paired && online) pairedColor else pairingColor) }
+                        spiTechLedLabel.text = when { !paired -> "PAIRING REQUIRED"; online -> "SPI_TECH CONNECTED"; else -> "SPI_TECH DISCONNECTED" }
+                    }
                 } catch (error: Exception) {
                     mainHandler.post { serverHealth.text = getString(R.string.abbie_server_unavailable, error.message ?: getString(R.string.abbie_ui_22ce1fef)) }
                 }
@@ -1847,6 +1867,25 @@ class MainActivity : Activity() {
                 selectedTheme = "hybrid"
                 if (auraWasActive) startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_RESET_LAYOUT))
                 render()
+            }.show()
+        }
+        val ledSettings = card(settingsGroups["connections"]!!)
+        heading(ledSettings, "Spi_tech pairing LED", "Configure the paired and pairing-required colours and automatic pulse interval.")
+        val ledPrefs = getPreferences(MODE_PRIVATE)
+        val ledPalette = arrayOf("Violet" to 0xFF9B7BFF.toInt(), "Cyan" to 0xFF45D7E8.toInt(), "Green" to 0xFF57E7C2.toInt(), "Amber" to 0xFFFFB74D.toInt(), "Red" to 0xFFFF667D.toInt(), "White" to 0xFFFFFFFF.toInt())
+        fun chooseLedColor(title: String, key: String) {
+            AlertDialog.Builder(this).setTitle(title).setItems(ledPalette.map { it.first }.toTypedArray()) { _, which ->
+                ledPrefs.edit().putInt(key, ledPalette[which].second).apply()
+                refreshServerDashboard()
+            }.show()
+        }
+        sectionButton(ledSettings, "Paired colour") { chooseLedColor("Paired colour", "spitech_led_paired_color") }
+        sectionButton(ledSettings, "Pairing / disconnected colour") { chooseLedColor("Pairing colour", "spitech_led_pairing_color") }
+        sectionButton(ledSettings, "Blink interval") {
+            val intervals = arrayOf("0.5 seconds", "1 second", "2 seconds", "3 seconds")
+            val values = intArrayOf(500, 1000, 2000, 3000)
+            AlertDialog.Builder(this).setTitle("LED pulse interval").setItems(intervals) { _, which ->
+                ledPrefs.edit().putInt("spitech_led_interval_ms", values[which]).apply()
             }.show()
         }
         val remoteSettings = card(settingsGroups["connections"]!!)
