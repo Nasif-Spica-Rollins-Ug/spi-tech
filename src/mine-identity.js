@@ -9,6 +9,7 @@ export const MINE_IDENTITY = Object.freeze({
 });
 
 export const MINE_FIRST_GREETING = 'Hi lovie 🥰❤️, how are you doing?';
+export const MINE_CHECKIN_MESSAGE = 'Hey lovie 🥰😘, just checking in. How are you doing?';
 export const MINE_CONVERSATION_PREFIX = 'mine:';
 
 export function getMineConversationKey(jid) {
