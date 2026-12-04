@@ -224,7 +224,7 @@ class MainActivity : Activity() {
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
                 val installedVoices = speechOutput?.voices.orEmpty()
-                val savedVoiceName = getSharedPreferences(MainActivity::class.java.simpleName, Context.MODE_PRIVATE).getString("abbie_tts_voice_name", null)
+                val savedVoiceName = getSharedPreferences(MainActivity::class.java.simpleName, MODE_PRIVATE).getString("abbie_tts_voice_name", null)
                 val selectedVoice = installedVoices.firstOrNull { it.name == savedVoiceName }
                     ?: installedVoices.firstOrNull { it.locale.language == Locale.getDefault().language &&
                         (it.name.contains("female", true) || it.name.contains("woman", true)) }
@@ -3393,7 +3393,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         fallbackTts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 fallbackTts?.language = Locale.getDefault()
-                val savedVoiceName = getPreferences(MODE_PRIVATE).getString("abbie_tts_voice_name", null)
+                val savedVoiceName = getSharedPreferences(MainActivity::class.java.simpleName, MODE_PRIVATE).getString("abbie_tts_voice_name", null)
                 val fallbackVoices = fallbackTts?.voices.orEmpty()
                 val preferredVoice = fallbackVoices.firstOrNull { it.name == savedVoiceName }
                     ?: fallbackVoices.firstOrNull { it.locale.language == Locale.getDefault().language &&
