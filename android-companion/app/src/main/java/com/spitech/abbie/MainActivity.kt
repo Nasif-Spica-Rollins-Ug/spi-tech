@@ -271,6 +271,7 @@ class MainActivity : Activity() {
                 "Phone pairing: paired ($deviceId)"
             }
             pairButton.isEnabled = deviceId == null
+            spiTechStatusLed?.setConnectionState(deviceId != null, false)
         }
     }
 
@@ -1143,12 +1144,13 @@ class MainActivity : Activity() {
         heading(card(connection), "Spi_tech connection", "Connect this phone to your assistant network.")
         val pairing = card(connection)
         val ledRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-        spiTechStatusLed = SpiTechStatusLedView(this).apply {
+        val statusLed = SpiTechStatusLedView(this).apply {
             val prefs = getPreferences(MODE_PRIVATE)
             configure(prefs.getInt("spitech_led_paired_color", 0xFF55E6B8.toInt()), prefs.getInt("spitech_led_pair_color", 0xFFFFB84D.toInt()), prefs.getLong("spitech_led_blink_ms", 900L))
             setConnectionState(getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID), false)
         }
-        ledRow.addView(spiTechStatusLed, LinearLayout.LayoutParams(dp(32), dp(32)))
+        spiTechStatusLed = statusLed
+        ledRow.addView(statusLed, LinearLayout.LayoutParams(dp(32), dp(32)))
         ledRow.addView(TextView(this).apply { text = "SPI_TECH LINK"; textSize = 10f; letterSpacing = .12f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(uiColor("muted")) })
         pairing.addView(ledRow)
         pairingStatus = note(pairing, "Checking pairing status…")
@@ -1231,6 +1233,19 @@ class MainActivity : Activity() {
             setPoints(emptyList())
             contentDescription = "Live three-dimensional Spi_tech activity chart"
         }
+        val spiTechCpuLabel = monitoringText("SERVICE CPU · —")
+        val spiTechMemoryLabel = monitoringText("PROCESS MEMORY · —")
+        val spiTechCpuBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF8F75FF.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x334A4560)
+        }
+        val spiTechMemoryBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF42D9F5.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x334A4560)
+        }
+
         monitoringCard.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -1277,6 +1292,11 @@ class MainActivity : Activity() {
             })
         }
         monitoringCard.addView(periodStrip)
+        heading(monitoringCard, "Spi_tech service telemetry", "Live server-process measurements · No Android hardware metrics")
+        monitoringCard.addView(spiTechCpuLabel)
+        monitoringCard.addView(spiTechCpuBar, LinearLayout.LayoutParams(-1, dp(8)).apply { bottomMargin = dp(9) })
+        monitoringCard.addView(spiTechMemoryLabel)
+        monitoringCard.addView(spiTechMemoryBar, LinearLayout.LayoutParams(-1, dp(8)).apply { bottomMargin = dp(12) })
         heading(monitoringCard, "Live activity visualisation", "3D event volume · Received, sent and errors · Kampala time")
         monitoringCard.addView(monitoringGraph, LinearLayout.LayoutParams(-1, dp(210)).apply {
             bottomMargin = dp(10)
@@ -1387,6 +1407,17 @@ class MainActivity : Activity() {
                                 resources.getQuantityString(R.plurals.abbie_monitoring_errors, errors, errors)
                             )
                         }
+                        val processMetrics = healthMetrics.optJSONObject("process") ?: JSONObject()
+                        val cpuPercent = processMetrics.optDouble("cpuPercent", 0.0).coerceIn(0.0, 100.0)
+                        val heapUsed = processMetrics.optLong("heapUsedBytes", 0L).coerceAtLeast(0L)
+                        val heapTotal = processMetrics.optLong("heapTotalBytes", 0L).coerceAtLeast(0L)
+                        val rssMb = processMetrics.optLong("rssBytes", 0L) / (1024L * 1024L)
+                        val heapUsedMb = heapUsed / (1024L * 1024L)
+                        val heapTotalMb = heapTotal / (1024L * 1024L)
+                        spiTechCpuLabel.text = "SERVICE CPU · " + String.format(Locale.US, "%.1f%%", cpuPercent)
+                        spiTechCpuBar.progress = cpuPercent.toInt()
+                        spiTechMemoryLabel.text = "NODE HEAP · ${heapUsedMb} / ${heapTotalMb} MB  · RSS ${rssMb} MB"
+                        spiTechMemoryBar.progress = if (heapTotal > 0L) ((heapUsed * 100L) / heapTotal).toInt().coerceIn(0, 100) else 0
                         monitoringGraph.setPoints(graphPoints)
                         monitoringDetails.text = detailText
                         monitoringEvents.text = eventText
