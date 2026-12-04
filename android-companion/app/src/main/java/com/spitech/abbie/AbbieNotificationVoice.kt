@@ -7,31 +7,8 @@ import java.util.Locale
 
 /** Shared, restrained personality layer for every spoken notification and greeting. */
 internal object AbbieAnnouncementVoice {
-    private val names = listOf("Nasif", "Spyca", "Rollins")
-
-    fun compose(context: Context, message: String, category: String): String {
-        val preferences = context.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
-        val key = category.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").take(48)
-        val variantKey = "abbie_voice_variant_$key"
-        val variant = (preferences.getInt(variantKey, -1) + 1) % 4
-        val nameIndex = (preferences.getInt("abbie_voice_name_index", -1) + 1) % names.size
-        val name = names[nameIndex]
-        preferences.edit()
-            .putInt(variantKey, variant)
-            .putInt("abbie_voice_name_index", nameIndex)
-            .apply()
-
-        val cleanMessage = message.trim().replace(
-            Regex("(?i)^(nasif|spyca|rollins|master)[,!:—-]?\\s*"),
-            ""
-        ).ifBlank { "I'm here and ready." }
-        return when (variant) {
-            0 -> "$name, $cleanMessage"
-            1 -> "Hey $name — $cleanMessage"
-            2 -> "$cleanMessage, $name."
-            else -> "$name, just so you know: $cleanMessage"
-        }
-    }
+    fun compose(context: Context, message: String, category: String): String =
+        message.trim().ifBlank { "I'm here and ready." }
 }
 
 /** Ordered battery milestones, including the user's intentionally non-monotonic checkpoints. */
