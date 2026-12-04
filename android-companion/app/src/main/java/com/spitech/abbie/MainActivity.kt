@@ -3038,6 +3038,10 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         if (packageName == this.packageName) return
         val notification = sbn.notification ?: return
         if ((notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
+        // Ignore persistent media/foreground rows that update continuously (e.g. Phoenix Player).
+        if (sbn.isOngoing ||
+            (notification.flags and (android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE)) != 0 ||
+            notification.category == android.app.Notification.CATEGORY_TRANSPORT) return
         // Persistent media/foreground notifications refresh repeatedly; they are not new alerts.
         if (sbn.isOngoing ||
             (notification.flags and (android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE)) != 0 ||
