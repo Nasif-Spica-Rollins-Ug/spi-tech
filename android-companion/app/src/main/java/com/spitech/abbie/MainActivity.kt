@@ -172,9 +172,14 @@ class MainActivity : Activity() {
     private var monitoringRefreshAction: (() -> Unit)? = null
     private val monitoringPoll = object : Runnable {
         override fun run() {
-            spiTechHealthRefreshAction?.invoke()
             monitoringRefreshAction?.invoke()
             mainHandler.postDelayed(this, 30_000L)
+        }
+    }
+    private val spiTechHealthPoll = object : Runnable {
+        override fun run() {
+            spiTechHealthRefreshAction?.invoke()
+            mainHandler.postDelayed(this, 5_000L)
         }
     }
     private val batteryGaugeSamples = mutableMapOf<String, ArrayDeque<Double>>()
@@ -255,7 +260,9 @@ class MainActivity : Activity() {
         if (::status.isInitialized) render()
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechHealthPoll)
         mainHandler.post(monitoringPoll)
+        mainHandler.post(spiTechHealthPoll)
         lastTrafficRx = TrafficStats.getTotalRxBytes()
         lastTrafficTx = TrafficStats.getTotalTxBytes()
         lastTrafficSampleAt = System.currentTimeMillis()
@@ -279,6 +286,7 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechHealthPoll)
         super.onPause()
     }
 
@@ -286,6 +294,7 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechHealthPoll)
         monitoringRefreshAction = null
         spiTechHealthRefreshAction = null
         worker.shutdownNow()
