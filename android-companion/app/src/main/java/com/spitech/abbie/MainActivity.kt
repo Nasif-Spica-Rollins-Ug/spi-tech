@@ -142,6 +142,8 @@ private class PremiumPillSwitch(
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var pairingStatus: TextView
+    private var spiTechStatusLed: SpiTechStatusLedView? = null
+    private var spiTechHealthRefreshAction: (() -> Unit)? = null
     private lateinit var pairButton: Button
     private lateinit var deviceCommandStatus: TextView
     private lateinit var voiceStatus: TextView
@@ -172,6 +174,12 @@ class MainActivity : Activity() {
         override fun run() {
             monitoringRefreshAction?.invoke()
             mainHandler.postDelayed(this, 30_000L)
+        }
+    }
+    private val spiTechHealthPoll = object : Runnable {
+        override fun run() {
+            spiTechHealthRefreshAction?.invoke()
+            mainHandler.postDelayed(this, 5_000L)
         }
     }
     private val batteryGaugeSamples = mutableMapOf<String, ArrayDeque<Double>>()
@@ -252,7 +260,9 @@ class MainActivity : Activity() {
         if (::status.isInitialized) render()
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechHealthPoll)
         mainHandler.post(monitoringPoll)
+        mainHandler.post(spiTechHealthPoll)
         lastTrafficRx = TrafficStats.getTotalRxBytes()
         lastTrafficTx = TrafficStats.getTotalTxBytes()
         lastTrafficSampleAt = System.currentTimeMillis()
@@ -268,6 +278,7 @@ class MainActivity : Activity() {
                 "Phone pairing: paired ($deviceId)"
             }
             pairButton.isEnabled = deviceId == null
+            spiTechStatusLed?.setConnectionState(deviceId != null, false)
         }
     }
 
@@ -275,6 +286,7 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechHealthPoll)
         super.onPause()
     }
 
@@ -282,7 +294,9 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechHealthPoll)
         monitoringRefreshAction = null
+        spiTechHealthRefreshAction = null
         worker.shutdownNow()
         stopFindMyPhone()
         try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
@@ -1138,11 +1152,20 @@ class MainActivity : Activity() {
         val connection = pages["connection"]!!
         heading(card(connection), "Spi_tech connection", "Connect this phone to your assistant network.")
         val pairing = card(connection)
+        val ledRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        val statusLed = SpiTechStatusLedView(this).apply {
+            val prefs = getPreferences(MODE_PRIVATE)
+            configure(prefs.getInt("spitech_led_paired_color", 0xFF55E6B8.toInt()), prefs.getInt("spitech_led_pair_color", 0xFFFFB84D.toInt()), prefs.getLong("spitech_led_blink_ms", 900L))
+            setConnectionState(getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID), false)
+        }
+        spiTechStatusLed = statusLed
+        ledRow.addView(statusLed, LinearLayout.LayoutParams(dp(32), dp(32)))
+        ledRow.addView(TextView(this).apply { text = "SPI_TECH LINK"; textSize = 10f; letterSpacing = .12f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(uiColor("muted")) })
+        pairing.addView(ledRow)
         pairingStatus = note(pairing, "Checking pairing status…")
         pairButton = actionButton("Pair this phone") { beginPairing() }
         pairing.addView(pairButton, LinearLayout.LayoutParams(-1, dp(48)))
-        deviceCommandStatus = note(pairing, "Phone status requests: waiting for pairing", 12f)
-        sectionButton(pairing, "Check connection now") { pollForCommands() }
+        deviceCommandStatus = note(pairing, "Spi_tech command channel: awaiting connection", 12f)
         val connectionInfo = card(connection)
         heading(connectionInfo, "Secure device link")
         note(connectionInfo, "Pairing creates a secure device identity. Spi_tech can request phone status and send supported remote controls while this phone is online. Sensitive actions remain owner-only.")
@@ -1164,14 +1187,21 @@ class MainActivity : Activity() {
                         "\nUptime: " + (if (days > 0) "${days}d " else "") + "${hours}h ${minutes}m" +
                         "\nRuntime errors: " + health.optInt("runtimeErrorCount", 0) +
                         "\nLast incoming activity: " + activityAt
-                    mainHandler.post { serverHealth.text = message }
+                    mainHandler.post {
+                        serverHealth.text = message
+                        val paired = getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)
+                        spiTechStatusLed?.setConnectionState(paired, true)
+                    }
                 } catch (error: Exception) {
-                    mainHandler.post { serverHealth.text = getString(R.string.abbie_server_unavailable, error.message ?: getString(R.string.abbie_ui_22ce1fef)) }
+                    mainHandler.post {
+                        serverHealth.text = getString(R.string.abbie_server_unavailable, error.message ?: getString(R.string.abbie_ui_22ce1fef))
+                        spiTechStatusLed?.setConnectionState(getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID), false)
+                    }
                 }
             }
         }
-        sectionButton(serverDashboard, "Refresh server dashboard") { refreshServerDashboard() }
         refreshServerDashboard()
+        spiTechHealthRefreshAction = ::refreshServerDashboard
 
         val monitoringCard = card(connection)
         heading(monitoringCard, "Spi_tech Monitoring Centre", "LIVE OPERATIONS · Automatically synchronised · Metadata-only records")
@@ -1212,6 +1242,19 @@ class MainActivity : Activity() {
             setPoints(emptyList())
             contentDescription = "Live three-dimensional Spi_tech activity chart"
         }
+        val spiTechCpuLabel = monitoringText("SERVICE CPU · —")
+        val spiTechMemoryLabel = monitoringText("PROCESS MEMORY · —")
+        val spiTechCpuBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF8F75FF.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x334A4560)
+        }
+        val spiTechMemoryBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF42D9F5.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x334A4560)
+        }
+
         monitoringCard.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -1258,6 +1301,11 @@ class MainActivity : Activity() {
             })
         }
         monitoringCard.addView(periodStrip)
+        heading(monitoringCard, "Spi_tech service telemetry", "Live server-process measurements · No Android hardware metrics")
+        monitoringCard.addView(spiTechCpuLabel)
+        monitoringCard.addView(spiTechCpuBar, LinearLayout.LayoutParams(-1, dp(8)).apply { bottomMargin = dp(9) })
+        monitoringCard.addView(spiTechMemoryLabel)
+        monitoringCard.addView(spiTechMemoryBar, LinearLayout.LayoutParams(-1, dp(8)).apply { bottomMargin = dp(12) })
         heading(monitoringCard, "Live activity visualisation", "3D event volume · Received, sent and errors · Kampala time")
         monitoringCard.addView(monitoringGraph, LinearLayout.LayoutParams(-1, dp(210)).apply {
             bottomMargin = dp(10)
@@ -1294,6 +1342,7 @@ class MainActivity : Activity() {
             setMonitoringBadge(R.string.abbie_monitoring_state_sync, 0xFFFFD27A.toInt())
             worker.execute {
                 try {
+                    val healthMetrics = signedRequest("GET", "/api/device/spi-tech/monitoring/health", null, deviceId)
                     val versions = signedRequest("GET", "/api/device/spi-tech/monitoring/versions", null, deviceId)
                     val summaries = listOf("day", "week", "month").associateWith { period ->
                         signedRequest("GET", "/api/device/spi-tech/monitoring/summary?period=$period", null, deviceId)
@@ -1354,6 +1403,7 @@ class MainActivity : Activity() {
                         val updatedAt = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date())
                         monitoringStatus.text = getString(R.string.abbie_monitoring_live_updated, updatedAt)
                         setMonitoringBadge(R.string.abbie_monitoring_state_live, 0xFF57E7C2.toInt())
+                        spiTechStatusLed?.setConnectionState(true, true)
                         periodStats.forEach { (period, view) ->
                             val totals = summaryByPeriod[period] ?: JSONObject()
                             val received = totals.optInt("received")
@@ -1366,6 +1416,17 @@ class MainActivity : Activity() {
                                 resources.getQuantityString(R.plurals.abbie_monitoring_errors, errors, errors)
                             )
                         }
+                        val processMetrics = healthMetrics.optJSONObject("process") ?: JSONObject()
+                        val cpuPercent = processMetrics.optDouble("cpuPercent", 0.0).coerceIn(0.0, 100.0)
+                        val heapUsed = processMetrics.optLong("heapUsedBytes", 0L).coerceAtLeast(0L)
+                        val heapTotal = processMetrics.optLong("heapTotalBytes", 0L).coerceAtLeast(0L)
+                        val rssMb = processMetrics.optLong("rssBytes", 0L) / (1024L * 1024L)
+                        val heapUsedMb = heapUsed / (1024L * 1024L)
+                        val heapTotalMb = heapTotal / (1024L * 1024L)
+                        spiTechCpuLabel.text = "SERVICE CPU · " + String.format(Locale.US, "%.1f%%", cpuPercent)
+                        spiTechCpuBar.progress = cpuPercent.toInt()
+                        spiTechMemoryLabel.text = "NODE HEAP · ${heapUsedMb} / ${heapTotalMb} MB  · RSS ${rssMb} MB"
+                        spiTechMemoryBar.progress = if (heapTotal > 0L) ((heapUsed * 100L) / heapTotal).toInt().coerceIn(0, 100) else 0
                         monitoringGraph.setPoints(graphPoints)
                         monitoringDetails.text = detailText
                         monitoringEvents.text = eventText
@@ -1379,6 +1440,7 @@ class MainActivity : Activity() {
                             error.message ?: getString(R.string.abbie_monitoring_service_unavailable)
                         )
                         setMonitoringBadge(R.string.abbie_monitoring_state_offline, 0xFFFF829B.toInt())
+                        spiTechStatusLed?.setConnectionState(getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID), false)
                         monitoringRefreshInProgress = false
                     }
                 }
@@ -1791,6 +1853,37 @@ class MainActivity : Activity() {
             }.show()
         }
         val remoteSettings = card(settingsGroups["connections"]!!)
+        heading(remoteSettings, "Spi_tech status LED", "Choose the two link colours and automatic blink interval.")
+        fun chooseLedColor(title: String, key: String, fallback: Int) {
+            val colors = arrayOf("Violet", "Cyan", "Green", "Amber", "Red", "White")
+            val values = intArrayOf(0xFF9B7BFF.toInt(), 0xFF42D9F5.toInt(), 0xFF55E6B8.toInt(), 0xFFFFB84D.toInt(), 0xFFFF667A.toInt(), 0xFFFFFFFF.toInt())
+            val current = getPreferences(MODE_PRIVATE).getInt(key, fallback)
+            val selected = values.indexOf(current).coerceAtLeast(0)
+            android.app.AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(colors, selected) { dialog, which ->
+                getPreferences(MODE_PRIVATE).edit().putInt(key, values[which]).apply()
+                spiTechStatusLed?.configure(
+                    getPreferences(MODE_PRIVATE).getInt("spitech_led_paired_color", 0xFF55E6B8.toInt()),
+                    getPreferences(MODE_PRIVATE).getInt("spitech_led_pair_color", 0xFFFFB84D.toInt()),
+                    getPreferences(MODE_PRIVATE).getLong("spitech_led_blink_ms", 900L)
+                )
+                dialog.dismiss()
+            }.setNegativeButton("Cancel", null).show()
+        }
+        sectionButton(remoteSettings, "Paired / online colour") { chooseLedColor("Paired / online colour", "spitech_led_paired_color", 0xFF55E6B8.toInt()) }
+        sectionButton(remoteSettings, "Pair / offline colour") { chooseLedColor("Pair / offline colour", "spitech_led_pair_color", 0xFFFFB84D.toInt()) }
+        sectionButton(remoteSettings, "Blink interval") {
+            val labels = arrayOf("0.5 seconds", "0.9 seconds", "1.5 seconds", "2 seconds", "3 seconds", "5 seconds")
+            val values = longArrayOf(500L, 900L, 1500L, 2000L, 3000L, 5000L)
+            val selected = values.indexOf(getPreferences(MODE_PRIVATE).getLong("spitech_led_blink_ms", 900L)).coerceAtLeast(0)
+            android.app.AlertDialog.Builder(this).setTitle("LED blink interval").setSingleChoiceItems(labels, selected) { dialog, which ->
+                getPreferences(MODE_PRIVATE).edit().putLong("spitech_led_blink_ms", values[which]).apply()
+                spiTechStatusLed?.configure(
+                    getPreferences(MODE_PRIVATE).getInt("spitech_led_paired_color", 0xFF55E6B8.toInt()),
+                    getPreferences(MODE_PRIVATE).getInt("spitech_led_pair_color", 0xFFFFB84D.toInt()), values[which]
+                )
+                dialog.dismiss()
+            }.setNegativeButton("Cancel", null).show()
+        }
         heading(remoteSettings, "Connections & remote control", "Control whether this paired phone receives authorized commands from your Spi_tech owner account.")
         settingSwitch(remoteSettings, "Allow remote commands", "Turn off to stop the phone's background command connection. Pairing details remain saved.",
             getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true)) { enabled ->
