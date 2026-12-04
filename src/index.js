@@ -19,6 +19,8 @@ import {
   clearIdleTimers
 } from './message-handler.js';
 import { processProactiveCheckins } from './checkins.js';
+import { isMineCheckinDue } from './mine-experience.js';
+import { MINE_CHECKIN_MESSAGE } from './mine-identity.js';
 import { findOwnerPrivateChatJid, processOwnerGreeting, recordOwnerActivity } from './owner-greetings.js';
 import { processDueSuspensions } from './moderation.js';
 import { fetchTopUgandaNews, fetchUgandaBreakingNews, createUgandaNewsBriefing, createBreakingNewsAlert, articleFingerprint, isImportantUgandaStory } from './world-news.js';
@@ -175,6 +177,40 @@ const proactiveCheckinTimer = setInterval(async () => {
   }
 }, 30 * 60 * 1000);
 proactiveCheckinTimer.unref?.();
+
+// Mine has its own contact-specific inactivity timer and opt-out state.
+// It never shares Abbie's check-in recipients or global private-chat setting.
+let mineCheckinRunning = false;
+const mineCheckinTimer = setInterval(async () => {
+  if (!sock || !isConnected || mineCheckinRunning || shuttingDown) return;
+  if (String(process.env.MINE_ENABLED || '').toLowerCase() !== 'true') return;
+  mineCheckinRunning = true;
+  try {
+    const settings = await getBotSettings();
+    const mine = settings.mineExperience || {};
+    if (!mine.enabled || mine.optedOut || !mine.jid) return;
+    if (!isMineCheckinDue({ lastActivityAt: mine.lastActivityAt, lastCheckinAt: mine.lastCheckinAt })) return;
+
+    // Re-read immediately before sending so a new inbound message or opt-out wins.
+    const latest = await getBotSettings();
+    const current = latest.mineExperience || {};
+    if (!current.enabled || current.optedOut || !current.jid) return;
+    if (!isMineCheckinDue({ lastActivityAt: current.lastActivityAt, lastCheckinAt: current.lastCheckinAt })) return;
+
+    await sock.sendMessage(current.jid, { text: MINE_CHECKIN_MESSAGE });
+    const sentAt = new Date().toISOString();
+    await updateBotSettings((value) => ({
+      ...value,
+      mineExperience: { ...(value.mineExperience || {}), lastCheckinAt: sentAt }
+    }));
+    console.info('Mine sent a private inactivity check-in.');
+  } catch (error) {
+    recordRuntimeError('Mine check-in scheduler', error);
+  } finally {
+    mineCheckinRunning = false;
+  }
+}, 30 * 60 * 1000);
+mineCheckinTimer.unref?.();
 
 // Owner-only personal check-ins use a persisted randomized 36-hour-to-5-day
 // interval, and only send after at least 24 hours without an owner message.
