@@ -16,6 +16,7 @@ const emptyStore = () => ({
   wordCounts: {},
   bans: {},
   personalLearning: { messageCount: 0, avgWords: 0, emojiMessages: 0, questionMessages: 0, exclamationMessages: 0, categoryCounts: {}, shorthandCounts: {}, lastLearnedAt: null },
+  mineAppreciation: { history: [] },
   botSettings: {
     groupsEnabled: true,
     privateEnabled: false,
@@ -67,7 +68,7 @@ async function readStore() {
     if (queryMs > 250) console.warn(`Spi_tech timing: database store read took ${queryMs.toFixed(0)}ms.`);
     const parsed = result.rows[0]?.value;
     if (!parsed) return emptyStore();
-    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, personalLearning: parsed.personalLearning || emptyStore().personalLearning, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto', worldNews: { ...emptyStore().botSettings.worldNews, ...(parsed.botSettings?.worldNews || {}) } } };
+    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, personalLearning: parsed.personalLearning || emptyStore().personalLearning, mineAppreciation: { history: Array.isArray(parsed.mineAppreciation?.history) ? parsed.mineAppreciation.history : [] }, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto', worldNews: { ...emptyStore().botSettings.worldNews, ...(parsed.botSettings?.worldNews || {}) } } };
   }
   await fs.mkdir(DATA_DIR, { recursive: true });
 
@@ -81,6 +82,7 @@ async function readStore() {
       wordCounts: parsed.wordCounts || {},
       bans: parsed.bans || {},
       personalLearning: parsed.personalLearning || emptyStore().personalLearning,
+      mineAppreciation: { history: Array.isArray(parsed.mineAppreciation?.history) ? parsed.mineAppreciation.history : [] },
       botSettings: {
         ...emptyStore().botSettings,
         ...(parsed.botSettings || {}),
@@ -474,6 +476,42 @@ export async function getBans(groupId) {
 
 
 // Owner-controlled operating modes. These settings share the existing JSON store.
+// Keep every claimed appreciation message so the no-repeat guarantee survives restarts.
+export async function getMineAppreciationHistory() {
+  const db = await readStore();
+  return Array.isArray(db.mineAppreciation?.history) ? db.mineAppreciation.history : [];
+}
+
+export async function claimMineAppreciation(text, now = new Date()) {
+  const content = String(text || '').trim();
+  if (!content) return { claimed: false, reason: 'empty' };
+  return serialize(async () => {
+    const db = await readStore();
+    db.mineAppreciation ||= { history: [] };
+    db.mineAppreciation.history = Array.isArray(db.mineAppreciation.history) ? db.mineAppreciation.history : [];
+    const normalized = content.normalize('NFKC').toLocaleLowerCase('en')
+      .replace(/[\\p{Extended_Pictographic}\\uFE0F]/gu, ' ')
+      .replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
+    const duplicate = db.mineAppreciation.history.some((entry) => entry.normalized === normalized);
+    if (duplicate) return { claimed: false, reason: 'duplicate' };
+    const entry = { id: randomBytes(16).toString('hex'), text: content, normalized, status: 'claimed', claimedAt: new Date(now).toISOString(), deliveredAt: null };
+    db.mineAppreciation.history.push(entry);
+    await writeStore(db);
+    return { claimed: true, entry };
+  });
+}
+
+export async function markMineAppreciationDelivered(id, now = new Date()) {
+  return serialize(async () => {
+    const db = await readStore();
+    const entry = (db.mineAppreciation?.history || []).find((item) => item.id === id);
+    if (!entry || entry.status !== 'claimed') return false;
+    entry.status = 'delivered';
+    entry.deliveredAt = new Date(now).toISOString();
+    await writeStore(db);
+    return true;
+  });
+}
 export async function getBotSettings() {
   const db = await readStore();
   return db.botSettings || emptyStore().botSettings;
