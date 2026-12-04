@@ -934,7 +934,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
   if (!text.trim()) return null;
 
   // Private turns always reach the conversational model. Phrase lists and
-  // canned social fallbacks must not pre-empt Abbie's contextual judgment.
+  // canned social fallbacks must not pre-empt the selected persona's contextual judgment.
   addMessage(chatId, 'user', text);
   try {
     const turn = buildPrivateConversationTurn({
