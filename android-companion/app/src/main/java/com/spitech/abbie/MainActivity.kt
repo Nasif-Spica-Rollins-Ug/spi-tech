@@ -2335,12 +2335,12 @@ class MainActivity : Activity() {
     private fun speak(message: String) {
         val engine = speechOutput ?: return
         var restoreDnd: (() -> Unit)? = null
+        val speechFocus = AbbieAudio.requestDuckingFocus(this)
         try {
             homePortrait?.setMood("speaking")
             voiceAura?.setState("speaking")
             voiceWaveform?.setSpeaking(true)
             voiceAura?.setAudioLevel(0f)
-            AbbieAudio.applyMaximumSpeechStream(this)
             restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
             mainHandler.postDelayed({ try { restoreDnd?.invoke() } catch (_: Exception) { } }, 60_000L)
             engine.setAudioAttributes(AbbieAudio.attributes())
@@ -2349,6 +2349,7 @@ class MainActivity : Activity() {
 
                 private fun idle() {
                     try { restoreDnd?.invoke() } catch (_: Exception) { }
+                    AbbieAudio.abandonDuckingFocus(speechFocus)
                     mainHandler.post {
                         homePortrait?.setMood("idle")
                         voiceAura?.setState("idle")
@@ -2387,9 +2388,11 @@ class MainActivity : Activity() {
                 voiceWaveform?.setSpeaking(false)
                 voiceAura?.setAudioLevel(0f)
                 restoreDnd?.invoke()
+                AbbieAudio.abandonDuckingFocus(speechFocus)
             }
         } catch (_: Exception) {
             try { restoreDnd?.invoke() } catch (_: Exception) { }
+            AbbieAudio.abandonDuckingFocus(speechFocus)
             voiceWaveform?.setSpeaking(false)
             voiceAura?.setAudioLevel(0f)
             homePortrait?.setMood("idle")
