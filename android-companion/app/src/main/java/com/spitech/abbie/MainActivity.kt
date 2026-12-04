@@ -3392,11 +3392,16 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         super.onCreate()
         fallbackTts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                fallbackTts?.language = Locale.US
-                fallbackTts?.voices?.firstOrNull { it.locale.language == Locale.US.language &&
-                    (it.name.contains("female", true) || it.name.contains("woman", true)) }?.let { fallbackTts?.voice = it }
-                fallbackTts?.setSpeechRate(0.94f)
-                fallbackTts?.setPitch(1.12f)
+                fallbackTts?.language = Locale.getDefault()
+                val savedVoiceName = getPreferences(MODE_PRIVATE).getString("abbie_tts_voice_name", null)
+                val fallbackVoices = fallbackTts?.voices.orEmpty()
+                val preferredVoice = fallbackVoices.firstOrNull { it.name == savedVoiceName }
+                    ?: fallbackVoices.firstOrNull { it.locale.language == Locale.getDefault().language &&
+                        (it.name.contains("female", true) || it.name.contains("woman", true)) }
+                    ?: fallbackVoices.firstOrNull { it.locale.language == Locale.getDefault().language }
+                preferredVoice?.let { fallbackTts?.voice = it }
+                fallbackTts?.setSpeechRate(0.98f)
+                fallbackTts?.setPitch(1.18f)
             }
         }
         // Device awareness runs in AbbieLivePhoneService, independently of notification access.
