@@ -373,7 +373,7 @@ class AbbieIncomingCallActivity : android.app.Activity() {
 
     companion object {
         @Volatile private var instance: AbbieIncomingCallActivity? = null
-        fun closeIfOpen() { instance?.runOnUiThread { if (!it.isFinishing) it.finish() } }
+        fun closeIfOpen() { instance?.let { activity -> activity.runOnUiThread { if (!activity.isFinishing) activity.finish() } } }
         fun showOngoingCallScreen(context: Context) {
             val current = instance
             if (current != null) {
