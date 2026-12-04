@@ -943,15 +943,25 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       userText: text,
       isOwner
     });
-    const learnedStyle = summarizePersonalLearning(await getPersonalLearning());
+    const isMine = persona === 'mine';
+    const learnedStyle = isMine
+      ? String(approvedLearnedStyle || '')
+      : summarizePersonalLearning(await getPersonalLearning());
+    const identityContext = isMine
+      ? {
+          persona: { name: MINE_IDENTITY.displayName, serviceName: MINE_IDENTITY.serviceName },
+          creator: { name: MINE_IDENTITY.creatorName, relationshipToPersona: 'creator' },
+          currentSpeaker: { name: MINE_IDENTITY.recipientName, isVerifiedCreator: false }
+        }
+      : turn.identityContext;
     const rawDecision = await generateAIText({
-      systemPrompt: `${privateInstructions(isOwner, learnedStyle)}\n\n${PRIVATE_CORE_OUTPUT_CONTRACT}`,
+      systemPrompt: `${isMine ? minePrivateInstructions({ learnedStyle }) : privateInstructions(isOwner, learnedStyle)}\n\n${PRIVATE_CORE_OUTPUT_CONTRACT}`,
       userPrompt: JSON.stringify({
         task: 'Understand this private conversational turn, choose a response strategy, generate the reply, and update short-term context.',
         previousConversationState: turn.priorState,
         recentTranscript: turn.transcript,
         latestMessage: turn.currentMessage,
-        verifiedOwnerConversation: turn.isOwner,
+        verifiedOwnerConversation: isMine ? false : turn.isOwner,
         canonicalIdentityContext: identityContext
       }),
       maxOutputTokens: 700,
