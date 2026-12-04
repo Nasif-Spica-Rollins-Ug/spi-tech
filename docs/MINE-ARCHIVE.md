@@ -33,8 +33,9 @@ Do not rotate the key without first decrypting and re-encrypting the archive.
 Media downloads are bounded to 64 MiB per attachment by default. Configure
 `MINE_ARCHIVE_MAX_MEDIA_BYTES` to a value up to 128 MiB if the service has
 sufficient memory and database capacity. An attachment over the configured
-limit or a failed WhatsApp media download is recorded as an archive failure;
-the bot does not silently claim that it was saved.
+limit or a failed WhatsApp media download is recorded as an archive failure.
+The message record and original WhatsApp payload are still saved when possible,
+and the dashboard shows that its media bytes were not archived.
 
 ## Monitoring and selective deletion
 
