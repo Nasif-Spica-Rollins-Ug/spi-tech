@@ -114,6 +114,8 @@ async function ensureTables(db) {
 }
 
 let lastMonitoringCleanupAt = 0;
+let spiTechCpuSample = process.cpuUsage();
+let spiTechCpuSampleAt = Date.now();
 let lastMonitoringStorageWarningAt = 0;
 
 export async function recordSpiTechEvent(input) {
@@ -184,6 +186,36 @@ export function registerDeviceGateway(app) {
     }
     return auth.deviceId;
   };
+
+  app.get('/api/device/spi-tech/monitoring/health', async (req, res) => {
+    try {
+      if (!(await authorizeMonitoringRequest(req, res))) return;
+      const memory = process.memoryUsage();
+      const cpu = process.cpuUsage();
+      const now = Date.now();
+      const elapsedMs = Math.max(1, now - spiTechCpuSampleAt);
+      const cpuMicros = (cpu.user - spiTechCpuSample.user) + (cpu.system - spiTechCpuSample.system);
+      const cpuPercent = Math.min(100, Math.max(0, cpuMicros / (elapsedMs * 1000) * 100));
+      spiTechCpuSample = cpu;
+      spiTechCpuSampleAt = now;
+      return res.json({
+        service: 'Spi_tech',
+        whatsapp: globalThis.spiTechWhatsAppConnected === true,
+        uptimeSeconds: Math.floor(process.uptime()),
+        process: {
+          cpuPercent: Math.round(cpuPercent * 10) / 10,
+          rssBytes: memory.rss,
+          heapUsedBytes: memory.heapUsed,
+          heapTotalBytes: memory.heapTotal,
+          externalBytes: memory.external
+        },
+        sampledAt: new Date(now).toISOString()
+      });
+    } catch (error) {
+      console.error('Spi_tech monitoring health failed:', error.message);
+      return res.status(503).json({ error: 'Spi_tech health metrics are temporarily unavailable.' });
+    }
+  });
 
   app.get('/api/device/spi-tech/monitoring/versions', async (req, res) => {
     try {
