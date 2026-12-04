@@ -636,7 +636,9 @@ export async function archiveMineMessage({
 
 export async function getMineArchiveSummary() {
   const pool = await getPersistentStore();
-  if (!pool) return { configured: false, totalMessages: 0, totalBytes: 0, conversations: [] };
+  let encryptionConfigured = false;
+  try { getMineArchiveEncryptionKey(); encryptionConfigured = true; } catch {}
+  if (!pool) return { configured: false, databaseConfigured: false, encryptionConfigured, totalMessages: 0, totalBytes: 0, conversations: [] };
   const result = await pool.query(`
     SELECT persona, COUNT(*)::bigint AS messages, COALESCE(SUM(size_bytes),0)::bigint AS bytes,
       MIN(message_at) AS oldest_at, MAX(message_at) AS newest_at
@@ -647,7 +649,9 @@ export async function getMineArchiveSummary() {
     oldestAt: row.oldest_at, newestAt: row.newest_at
   }));
   return {
-    configured: true,
+    configured: encryptionConfigured,
+    databaseConfigured: true,
+    encryptionConfigured,
     totalMessages: conversations.reduce((sum, item) => sum + item.messages, 0),
     totalBytes: conversations.reduce((sum, item) => sum + item.bytes, 0),
     conversations
