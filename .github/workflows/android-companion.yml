@@ -43,7 +43,8 @@ jobs:
           path: android-companion/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Build signed release APK
+      - name: Build release APK
+        id: release_build
         working-directory: android-companion
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -52,10 +53,19 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
-            echo "::error::Release signing secrets are missing. Refusing to publish an APK that cannot update the installed app."
-            exit 1
+            if [ "$GITHUB_REF" = "refs/tags/abbie-v0.9.8" ]; then
+              echo "::error::Release signing secrets are missing. A signed 0.9.8 release cannot be published safely."
+              exit 1
+            fi
+            echo "::warning::Release signing secrets are unavailable in this validation run. Building an unsigned release APK; this file cannot update an existing installation."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            gradle --warning-mode all test lintRelease assembleRelease
+            test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          else
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            gradle --warning-mode all test lintRelease assembleRelease
+            test -s app/build/outputs/apk/release/app-release.apk
           fi
-          gradle --warning-mode all test lintRelease assembleRelease
       - name: Confirm Android lint report
         if: always()
         run: |
@@ -72,17 +82,22 @@ jobs:
           path: android-companion/app/build/reports/lint-results-release.html
           if-no-files-found: ignore
           retention-days: 7
-      - name: Verify release APK package, version and signature
+      - name: Verify release APK package and version
         env:
           JAVA_TOOL_OPTIONS: --enable-native-access=ALL-UNNAMED
         run: |
-          test -s android-companion/app/build/outputs/apk/release/app-release.apk
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ "${{ steps.release_build.outputs.signed }}" = "true" ]; then
+            APK="android-companion/app/build/outputs/apk/release/app-release.apk"
+            APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+            test -x "$APKSIGNER"
+            "$APKSIGNER" verify --verbose "$APK"
+          else
+            APK="android-companion/app/build/outputs/apk/release/app-release-unsigned.apk"
+          fi
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
-          test -x "$APKSIGNER"
+          test -s "$APK"
           test -x "$AAPT"
-          "$APKSIGNER" verify --verbose android-companion/app/build/outputs/apk/release/app-release.apk
-          "$AAPT" dump badging android-companion/app/build/outputs/apk/release/app-release.apk | grep -E "package: name='com.spitech.abbie' versionCode='25' versionName='0.9.8'"
+          "$AAPT" dump badging "$APK" | grep -E "package: name='com.spitech.abbie' versionCode='25' versionName='0.9.8'"
       - name: Verify update signing identity matches installed Abbie release
         env:
           JAVA_TOOL_OPTIONS: --enable-native-access=ALL-UNNAMED
@@ -123,6 +138,14 @@ jobs:
           path: android-companion/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Upload unsigned release APK for validation
+        if: steps.release_build.outputs.signed != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: abbie-companion-release-unsigned-apk
+          path: android-companion/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Prepare update manifest and checksum
         if: github.ref == 'refs/tags/abbie-v0.9.8'
         working-directory: android-companion
