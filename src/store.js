@@ -687,6 +687,7 @@ export async function deleteMineArchiveMessages(ids = []) {
   const pool = await getPersistentStore();
   if (!pool) throw new Error('Mine archive database is unavailable.');
   const result = await pool.query('DELETE FROM public.spi_tech_mine_archive WHERE id = ANY($1::text[])', [validIds]);
+  if (result.rowCount) await recordMineMonitoringEvent('archive_message_deleted', { outcome: 'deleted' });
   return result.rowCount || 0;
 }
 
