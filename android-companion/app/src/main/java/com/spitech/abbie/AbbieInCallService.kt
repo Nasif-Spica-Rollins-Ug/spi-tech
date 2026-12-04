@@ -35,6 +35,11 @@ class AbbieInCallService : InCallService() {
         AbbieCallSession.detach(call)
     }
 
+    override fun onBringToForeground(showDialpad: Boolean) {
+        super.onBringToForeground(showDialpad)
+        AbbieIncomingCallActivity.showOngoingCallScreen(this)
+    }
+
     override fun onDestroy() {
         AbbieCallSession.detachService(this)
         super.onDestroy()
