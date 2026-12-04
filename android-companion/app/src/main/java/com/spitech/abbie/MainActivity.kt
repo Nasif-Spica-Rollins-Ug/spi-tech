@@ -830,19 +830,30 @@ class MainActivity : Activity() {
         liveEnergyGauge = energyGauge
         liveChargingGauge = chargingGauge
         val batteryPanel = accentPanel(batteryPage) {
-            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(220)))
-            fun instrumentRow(first: View, second: View) {
+            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(238)).apply {
+                bottomMargin = dp(12)
+            })
+            fun instrumentSection(title: String, first: View, second: View) {
+                val sectionLabel = TextView(this@MainActivity).apply {
+                    text = title
+                    textSize = 10f
+                    letterSpacing = .13f
+                    setTextColor(0xFF9EAFBE.toInt())
+                    setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD))
+                    setPadding(dp(4), dp(10), dp(4), dp(7))
+                }
+                addView(sectionLabel, LinearLayout.LayoutParams(-1, -2))
                 val row = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER
                 }
-                row.addView(first, LinearLayout.LayoutParams(0, dp(178), 1f).apply { rightMargin = dp(5) })
-                row.addView(second, LinearLayout.LayoutParams(0, dp(178), 1f).apply { leftMargin = dp(5) })
-                addView(row)
+                row.addView(first, LinearLayout.LayoutParams(0, dp(174), 1f).apply { rightMargin = dp(6) })
+                row.addView(second, LinearLayout.LayoutParams(0, dp(174), 1f).apply { leftMargin = dp(6) })
+                addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
             }
-            instrumentRow(temperatureGauge, voltageGauge)
-            instrumentRow(currentGauge, chargingGauge)
-            instrumentRow(capacityGauge, energyGauge)
+            instrumentSection("THERMAL  /  ELECTRICAL", temperatureGauge, voltageGauge)
+            instrumentSection("LIVE POWER FLOW", currentGauge, chargingGauge)
+            instrumentSection("CAPACITY  /  ENERGY RESERVE", capacityGauge, energyGauge)
             temperatureGauge.visibility = if (batterySnapshot.temperatureC != null) View.VISIBLE else View.GONE
             voltageGauge.visibility = if (batterySnapshot.voltageMv != null) View.VISIBLE else View.GONE
             currentGauge.visibility = if (batterySnapshot.currentMicroA != null) View.VISIBLE else View.GONE
@@ -3663,11 +3674,36 @@ class ArcGaugeView(
         paint.shader = null
 
         paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeCap = android.graphics.Paint.Cap.BUTT
-        paint.strokeWidth = 8f * density
-        for (segment in 0 until 3) {
-            paint.color = zoneColor((segment + .5f) / 3f)
-            canvas.drawArc(bounds, start + segment * (sweep / 3f), sweep / 3f - 2f, false, paint)
+        paint.strokeCap = android.graphics.Paint.Cap.ROUND
+        paint.strokeWidth = 9f * density
+        val isBatteryLevel = heading == "BATTERY LEVEL"
+        if (isBatteryLevel) {
+            val zones = listOf(
+                Triple(0f, .20f, 0xFFFF4D57.toInt()),
+                Triple(.20f, .50f, 0xFFFFC247.toInt()),
+                Triple(.50f, 1f, 0xFF35D18A.toInt())
+            )
+            // The complete scale remains visible as a quiet guide; only the
+            // portion reached by the live pointer is illuminated.
+            zones.forEach { (from, to, color) ->
+                paint.color = (color and 0x00FFFFFF) or 0x44000000
+                canvas.drawArc(bounds, start + sweep * from, sweep * (to - from) - 1.5f, false, paint)
+            }
+            val progress = (fraction ?: 0f).coerceIn(0f, 1f)
+            zones.forEach { (from, to, color) ->
+                val reached = (progress - from).coerceIn(0f, to - from)
+                if (reached > 0f) {
+                    paint.color = color
+                    paint.setShadowLayer(10f * density, 0f, 0f, color)
+                    canvas.drawArc(bounds, start + sweep * from, sweep * reached, false, paint)
+                    paint.clearShadowLayer()
+                }
+            }
+        } else {
+            for (segment in 0 until 3) {
+                paint.color = zoneColor((segment + .5f) / 3f)
+                canvas.drawArc(bounds, start + segment * (sweep / 3f), sweep / 3f - 2f, false, paint)
+            }
         }
         paint.strokeWidth = 1.2f * density
         paint.color = 0xFFCFD9E0.toInt()
@@ -3696,16 +3732,41 @@ class ArcGaugeView(
             val angle = Math.toRadians((start + sweep * f).toDouble())
             val tipX = cx + kotlin.math.cos(angle).toFloat() * radius * .76f
             val tipY = cy + kotlin.math.sin(angle).toFloat() * radius * .76f
-            paint.color = 0x77000000
-            paint.strokeWidth = 5f * density
+            paint.color = 0x99000000.toInt()
+            paint.strokeWidth = 7f * density
             paint.strokeCap = android.graphics.Paint.Cap.ROUND
             canvas.drawLine(cx + 2f * density, cy + 3f * density, tipX + 2f * density, tipY + 3f * density, paint)
-            paint.color = zoneColor(f)
-            paint.strokeWidth = 3.2f * density
+            val needleColor = if (heading == "BATTERY LEVEL") {
+                when {
+                    f <= .20f -> 0xFFFF626B.toInt()
+                    f <= .50f -> 0xFFFFD166.toInt()
+                    else -> 0xFF63E6A5.toInt()
+                }
+            } else zoneColor(f)
+            paint.color = needleColor
+            paint.strokeWidth = 4.2f * density
+            paint.setShadowLayer(5f * density, 0f, 0f, needleColor)
             canvas.drawLine(cx, cy, tipX, tipY, paint)
-            paint.color = 0xFFE8F0F5.toInt()
-            paint.strokeWidth = 1f * density
+            paint.clearShadowLayer()
+            paint.color = 0xFFF8FCFF.toInt()
+            paint.strokeWidth = 1.15f * density
             canvas.drawLine(cx, cy, tipX, tipY, paint)
+            // Fine tapered pointer tip for a machined-instrument finish.
+            val angleRad = Math.toRadians((start + sweep * f).toDouble())
+            val sideX = kotlin.math.cos(angleRad + Math.PI / 2).toFloat() * 3.4f * density
+            val sideY = kotlin.math.sin(angleRad + Math.PI / 2).toFloat() * 3.4f * density
+            val pointer = android.graphics.Path().apply {
+                moveTo(tipX, tipY)
+                lineTo(tipX - sideX, tipY - sideY)
+                lineTo(tipX - kotlin.math.cos(angleRad).toFloat() * 12f * density,
+                    tipY - kotlin.math.sin(angleRad).toFloat() * 12f * density)
+                lineTo(tipX + sideX, tipY + sideY)
+                close()
+            }
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = 0xFFEAF2F8.toInt()
+            canvas.drawPath(pointer, paint)
+            paint.style = android.graphics.Paint.Style.STROKE
         }
 
         paint.style = android.graphics.Paint.Style.FILL
