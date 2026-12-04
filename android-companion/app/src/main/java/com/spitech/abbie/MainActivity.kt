@@ -168,6 +168,13 @@ class MainActivity : Activity() {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var monitoringRefreshAction: (() -> Unit)? = null
+    private var spiTechConnectionRefreshAction: (() -> Unit)? = null
+    private val spiTechConnectionPoll = object : Runnable {
+        override fun run() {
+            spiTechConnectionRefreshAction?.invoke()
+            mainHandler.postDelayed(this, 5_000L)
+        }
+    }
     private val monitoringPoll = object : Runnable {
         override fun run() {
             monitoringRefreshAction?.invoke()
@@ -252,7 +259,9 @@ class MainActivity : Activity() {
         if (::status.isInitialized) render()
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechConnectionPoll)
         mainHandler.post(monitoringPoll)
+        mainHandler.post(spiTechConnectionPoll)
         lastTrafficRx = TrafficStats.getTotalRxBytes()
         lastTrafficTx = TrafficStats.getTotalTxBytes()
         lastTrafficSampleAt = System.currentTimeMillis()
@@ -275,6 +284,7 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechConnectionPoll)
         super.onPause()
     }
 
@@ -282,7 +292,9 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechConnectionPoll)
         monitoringRefreshAction = null
+        spiTechConnectionRefreshAction = null
         worker.shutdownNow()
         stopFindMyPhone()
         try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
@@ -1182,6 +1194,16 @@ class MainActivity : Activity() {
             addView(spiTechLed, LinearLayout.LayoutParams(dp(14), dp(14)).apply { rightMargin = dp(10) })
             addView(spiTechLedLabel)
         }, LinearLayout.LayoutParams(-1, dp(34)))
+        spiTechConnectionRefreshAction = {
+            worker.execute {
+                try {
+                    val health = getJson("/health")
+                    mainHandler.post { updateSpiTechLed(health.optString("whatsapp") == "connected") }
+                } catch (_: Exception) {
+                    mainHandler.post { updateSpiTechLed(false) }
+                }
+            }
+        }
         fun refreshServerDashboard() {
             serverHealth.text = getString(R.string.abbie_ui_9e797fe)
             worker.execute {
