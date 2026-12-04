@@ -1850,7 +1850,7 @@ class MainActivity : Activity() {
             getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", it).apply()
         }
-        settingSwitch(notificationSettings, "Calls and alarms", "Urgent call and alarm alerts.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) {
+        settingSwitch(notificationSettings, "Alarm alerts", "Announce alarm notifications. Incoming calls are handled separately by Abbie's call assistant.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_calls_alarms", it).apply()
         }
         settingSwitch(notificationSettings, "Messages and social apps", "Announce sender name when readable, plus notification type.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) {
@@ -3591,6 +3591,10 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
         }
         val category = notification.category.orEmpty()
+        if (category == android.app.Notification.CATEGORY_CALL &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            getSystemService(android.app.role.RoleManager::class.java)
+                ?.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) == true) return
         if (!notificationCategoryEnabled(category)) return
         val type = when (category) {
             android.app.Notification.CATEGORY_CALL -> "incoming call alert"
@@ -3750,8 +3754,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     private fun notificationCategoryEnabled(category: String): Boolean {
         val prefs = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
         return when (category) {
-            android.app.Notification.CATEGORY_CALL, android.app.Notification.CATEGORY_ALARM ->
-                prefs.getBoolean("notify_calls_alarms", true)
+            android.app.Notification.CATEGORY_CALL -> true
+            android.app.Notification.CATEGORY_ALARM -> prefs.getBoolean("notify_calls_alarms", true)
             android.app.Notification.CATEGORY_MESSAGE, android.app.Notification.CATEGORY_SOCIAL ->
                 prefs.getBoolean("notify_messages_social", true)
             android.app.Notification.CATEGORY_EMAIL, android.app.Notification.CATEGORY_EVENT ->
