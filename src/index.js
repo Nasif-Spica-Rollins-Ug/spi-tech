@@ -592,6 +592,7 @@ async function startWhatsApp() {
     recordRuntimeError('WhatsApp startup', error);
 
     isConnected = false;
+    globalThis.spiTechWhatsAppConnected = false;
     sock = null;
     clearIdleTimers();
 
@@ -638,6 +639,7 @@ async function shutdown(signal) {
   }
   sock = null;
   isConnected = false;
+  globalThis.spiTechWhatsAppConnected = false;
   if (releaseWhatsAppInstanceLock) {
     const release = releaseWhatsAppInstanceLock;
     releaseWhatsAppInstanceLock = null;
