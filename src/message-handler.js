@@ -54,7 +54,6 @@ import { getLiveNewsContext } from './world-news.js';
 import { confirmDevicePairing, createPhoneStatusCommand, getPhoneStatusCommandResult, queuePhoneActionCommand, recordSpiTechEvent } from './device-gateway.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
-const publicPhoneControlWindows = new Map();
 
 // Privacy-safe diagnostics: log JID types only, never phone numbers or raw identifiers.
 const jidKind = (value) => {
@@ -299,10 +298,8 @@ async function handleMessageInternal(sock, message) {
       message.key?.participant,
       message.key?.participantAlt
     ].filter(Boolean).map((value) => normalizeLearningNumber(value));
-    const isLearningOwner = isPersonalLearningOwnerMessage(message);
-    const isOwner = Boolean(
-      (ownerDigits && senderAliases.includes(ownerDigits)) || isLearningOwner
-    );
+    const isLearningOwner = isPersonalLearningOwnerMessage(message, process.env.OWNER_PHONE_NUMBER);
+    const isOwner = Boolean(ownerDigits && senderAliases.includes(ownerDigits));
 
     // Remember the verified owner's exact routing JID for scheduled private
     // notifications during this process. Keep LID and PN identities distinct.
@@ -415,75 +412,12 @@ async function handleMessageInternal(sock, message) {
       }));
     }
 
-    if (!isOwner && privateText.startsWith(prefix) && /^phone\s+help$/i.test(privateText.slice(prefix.length).trim())) {
-      await sock.sendMessage(replyJid, { text: 'Safe phone controls: !phone ring, !phone stop, !phone lock, !phone volume up/down, !phone mute/unmute, !phone status. These are rate-limited.' });
-      return;
-    }
-
     if (!isOwner && privateText.startsWith(prefix)) {
-      const publicPhoneMatch = privateText.slice(prefix.length).trim()
-        .match(/^phone\s+(ring|find|stop|lock|volume\s+up|volume\s+down|mute|unmute|status|battery)$/i);
-      if (publicPhoneMatch) {
-        const requested = publicPhoneMatch[1].toLowerCase().replace(/\s+/g, ' ');
-        const now = Date.now();
-        const recent = (publicPhoneControlWindows.get(sender) || []).filter(time => now - time < 60000);
-        if (requested !== 'stop' && recent.length >= 3) {
-          await sock.sendMessage(replyJid, { text: 'Abbie has rate-limited phone controls from this number. Please wait a minute.' });
-          return;
-        }
-        if (requested !== 'stop') recent.push(now);
-        publicPhoneControlWindows.set(sender, recent);
-        if (publicPhoneControlWindows.size > 1000) {
-          for (const [key, times] of publicPhoneControlWindows) if (!times.some(time => now - time < 60000)) publicPhoneControlWindows.delete(key);
-        }
-        if (requested === 'status' || requested === 'battery') {
-          try {
-            const commandId = await createPhoneStatusCommand();
-            if (!commandId) {
-              await sock.sendMessage(replyJid, { text: 'No Abbie phone is paired for remote status.' });
-              return;
-            }
-            await sock.sendMessage(replyJid, { text: 'Checking the paired phone…' });
-            for (let attempt = 0; attempt < 10; attempt += 1) {
-              await new Promise(resolve => setTimeout(resolve, 1500));
-              const result = await getPhoneStatusCommandResult(commandId);
-              if (result?.status === 'completed' && result.result) {
-                const data = result.result;
-                await sock.sendMessage(replyJid, { text: `Phone battery: ${data.batteryPercent}% (${data.charging ? 'charging' : 'not charging'}). Network: ${data.connected ? data.networkType : 'offline'}.` });
-                return;
-              }
-              if (result?.status === 'failed' || result?.status === 'expired') break;
-            }
-            await sock.sendMessage(replyJid, { text: 'The phone has not responded yet. It may be offline.' });
-          } catch {
-            await sock.sendMessage(replyJid, { text: 'Remote phone status is temporarily unavailable.' });
-          }
-          return;
-        }
-        const action = ({
-          ring: 'ring_phone', find: 'ring_phone', stop: 'stop_ring', lock: 'lock_screen',
-          'volume up': 'volume_up', 'volume down': 'volume_down', mute: 'volume_mute', unmute: 'volume_unmute'
-        })[requested];
-        try {
-          const commandId = await queuePhoneActionCommand(action);
-          if (!commandId) {
-            await sock.sendMessage(replyJid, { text: 'No paired Abbie phone is registered.' });
-            return;
-          }
-          await sock.sendMessage(replyJid, { text: 'Sending the permitted phone control…' });
-          for (let attempt = 0; attempt < 10; attempt += 1) {
-            await new Promise(resolve => setTimeout(resolve, 1500));
-            const result = await getPhoneStatusCommandResult(commandId);
-            if ((result?.status === 'completed' || result?.status === 'failed') && result.result) {
-              await sock.sendMessage(replyJid, { text: result.result.message || 'Phone action finished.' });
-              return;
-            }
-            if (result?.status === 'expired') break;
-          }
-          await sock.sendMessage(replyJid, { text: 'The phone has not responded. It may be offline or its remote service may be stopped.' });
-        } catch {
-          await sock.sendMessage(replyJid, { text: 'I could not send that phone command right now.' });
-        }
+      const requestedCommand = privateText.slice(prefix.length).trim();
+      if (/^phone(?:\s+.*)?$/i.test(requestedCommand)) {
+        await sock.sendMessage(replyJid, {
+          text: 'Phone controls are restricted to the verified owner.'
+        });
         return;
       }
     }
