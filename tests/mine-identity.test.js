@@ -30,7 +30,7 @@ test('Mine persona is transparent and never impersonates Spica', () => {
 
 test('Mine persona separates context access from permission to disclose', () => {
   const prompt = minePrivateInstructions();
-  assert.match(prompt, /Having context is not permission to disclose it/);
+  assert.match(prompt, /Having context is not permission to\\s+disclose it/);
   assert.match(prompt, /passwords, authentication codes, financial secrets/);
   assert.match(prompt, /explicit, specific permission/);
 });
