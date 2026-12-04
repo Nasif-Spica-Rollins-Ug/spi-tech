@@ -765,47 +765,7 @@ class MainActivity : Activity() {
             }
         }
         voiceCard.addView(voiceTranscript, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-        speakingSwitch(voiceCard, "Hands-free voice activation", "Keep Abbie listening for her name in the background. Uses Android speech recognition and may use battery; offline availability depends on the phone's speech service.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) { enabled ->
-            setAlwaysListeningEnabled(enabled)
-        }
-        speakingSwitch(voiceCard, "Spoken notifications", "Abbie announces every app name and the saved sender name, or Unknown. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
-            getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", enabled).apply()
-        }
-        speakingSwitch(voiceCard, "Calls and alarms", "Announce urgent call and alarm notifications immediately.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) { enabled ->
-            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_calls_alarms", enabled).apply()
-        }
-        speakingSwitch(voiceCard, "Messages and social apps", "Announce saved sender names, or Unknown, without reading message previews.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) { enabled ->
-            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_messages_social", enabled).apply()
-        }
-        speakingSwitch(voiceCard, "Email and calendar", "Announce email and event alerts with saved sender names, or Unknown.", getPreferences(MODE_PRIVATE).getBoolean("notify_email_events", true)) { enabled ->
-            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_email_events", enabled).apply()
-        }
-        speakingSwitch(voiceCard, "System and other apps", "Announce system and other app alerts with saved sender names when available, or Unknown.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) { enabled ->
-            getPreferences(MODE_PRIVATE).edit().putBoolean("notify_system_other", enabled).apply()
-        }
-        speakingSwitch(voiceCard, "Hourly aura greetings", "Abbie speaks a fresh, personal greeting at the start of every hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) { enabled ->
-            getPreferences(MODE_PRIVATE).edit().putBoolean("hourly_aura_enabled", enabled).apply()
-            if (enabled) AbbieHourlyScheduler.scheduleNext(this) else AbbieHourlyScheduler.cancel(this)
-        }
-        sectionButton(voiceCard, "Enable notification access") {
-            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        }
-        sectionButton(voiceCard, "Allow Abbie to stay active in the background") {
-            val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
-            if (power.isIgnoringBatteryOptimizations(packageName)) speak("Background battery optimisation is already disabled for Abbie.")
-            else startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        }
-        sectionButton(voiceCard, "Allow saved-contact calls") {
-            if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
-                requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
-            else speak("Contacts permission is already enabled.")
-        }
-        sectionButton(voiceCard, "Allow flashlight control") {
-            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
-                requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
-            else speak("Camera permission is already enabled.")
-        }
+        note(voiceCard, "Voice activation, spoken alerts, greeting schedules and Android access permissions are managed centrally in Settings. This page is for speaking and conversation actions.")
         sectionButton(voiceCard, "Find my phone") {
             startFindMyPhone()
             voiceStatus.text = getString(R.string.abbie_ui_1094af25)
@@ -1625,6 +1585,28 @@ class MainActivity : Activity() {
         addAuraColorPicker("Mobile-data hand", "color_data", android.graphics.Color.parseColor("#FF70D9C8"))
         addAuraColorPicker("Cellular-signal hand", "color_signal", android.graphics.Color.parseColor("#FFA9C0C9"))
         addAuraColorPicker("Outer ring", "color_ring", android.graphics.Color.parseColor("#FF70D9C8"))
+
+        val voiceAccessSettings = card(settingsGroups["voice"]!!)
+        heading(voiceAccessSettings, "Voice & notification access", "Manage the permissions required for background voice and notification announcements.")
+        sectionButton(voiceAccessSettings, "Open notification access settings") {
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        sectionButton(voiceAccessSettings, "Allow Abbie to stay active in the background") {
+            val power = getSystemService(POWER_SERVICE) as android.os.PowerManager
+            if (power.isIgnoringBatteryOptimizations(packageName)) speak("Background battery optimisation is already disabled for Abbie.")
+            else startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+        sectionButton(voiceAccessSettings, "Allow saved-contact calls") {
+            if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
+            else speak("Contacts permission is already enabled.")
+        }
+        sectionButton(voiceAccessSettings, "Allow flashlight control") {
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+            else speak("Camera permission is already enabled.")
+        }
 
         val soundCard = card(settingsGroups["voice"]!!)
         heading(soundCard, "Voice & sound", "Personalise Abbie’s speech and event sound intensity. Android and speaker hardware remain the final output limits.")
