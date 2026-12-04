@@ -94,6 +94,9 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
                 try {
                     val tts = engine ?: run { finish(); return@TextToSpeech }
                     tts.setLanguage(Locale.getDefault())
+                    val savedVoice = app.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
+                        .getString("abbie_tts_voice_name", null)
+                    tts.voices?.firstOrNull { it.name == savedVoice }?.let { tts.voice = it }
                     tts.setAudioAttributes(AbbieAudio.attributes())
                     tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {}
