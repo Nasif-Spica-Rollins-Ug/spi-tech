@@ -418,6 +418,7 @@ class MainActivity : Activity() {
             "home" to "Home",
             "voice" to "Speaking",
             "battery" to "Dashboard",
+            "apps" to "Apps",
             "network" to "Network",
             "phone" to "Phone",
             "security" to "Security",
@@ -1621,18 +1622,31 @@ class MainActivity : Activity() {
         heading(about, "About Abbie")
         note(about, "Your personal assistant companion, connected to Spi_tech. Some controls depend on Android permissions and system restrictions. Abbie will be honest when a feature is not yet available.")
 
+        val apps = pages["apps"]!!
+        heading(card(apps), "Apps", "Your Abbie tools in one place.")
+        val appsTools = card(apps)
+        tileRow(appsTools,
+            listOf(Triple("⌁", "Network", "Wi-Fi & Bluetooth"), Triple("▣", "Phone", "Calls & tools")),
+            listOf({ selectedTab = "network"; render() }, { selectedTab = "phone"; render() }))
+        tileRow(appsTools,
+            listOf(Triple("◇", "Security", "Lock screen"), Triple("☁", "Spi_tech", "Cloud connection")),
+            listOf({ selectedTab = "security"; render() }, { selectedTab = "connection"; render() }))
+        tileRow(appsTools,
+            listOf(Triple("◷", "Activity", "Access & status"), Triple("⊞", "More", "Additional features")),
+            listOf({ selectedTab = "activity"; render() }, { selectedTab = "more"; render() }))
+
         val more = pages["more"]!!
-        heading(card(more), "Explore Abbie", "All tools, settings and companion features in one place.")
+        heading(card(more), "Explore Abbie", "Additional companion information and features.")
         val moreTools = card(more)
         tileRow(moreTools,
             listOf(Triple("⌁", "Network", "Wi-Fi & Bluetooth"), Triple("▣", "Phone", "Calls & tools")),
             listOf({ selectedTab = "network"; render() }, { selectedTab = "phone"; render() }))
         tileRow(moreTools,
-            listOf(Triple("◇", "Security", "Lock screen"), Triple("◷", "Activity", "Access & status")),
-            listOf({ selectedTab = "security"; render() }, { selectedTab = "activity"; render() }))
+            listOf(Triple("◇", "Security", "Lock screen"), Triple("☁", "Spi_tech", "Cloud connection")),
+            listOf({ selectedTab = "security"; render() }, { selectedTab = "connection"; render() }))
         tileRow(moreTools,
-            listOf(Triple("⚙", "Settings", "Appearance & access"), Triple("☁", "Spi_tech", "Cloud connection")),
-            listOf({ selectedTab = "settings"; render() }, { selectedTab = "connection"; render() }))
+            listOf(Triple("◷", "Activity", "Access & status")),
+            listOf({ selectedTab = "activity"; render() }))
         note(card(more), "Some features require Android permissions or system approval. Features marked unavailable are not silently treated as working.")
 
         val tabOrder = tabs.keys.toList()
@@ -1654,12 +1668,12 @@ class MainActivity : Activity() {
             background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
         }
         fun isMoreDestination(): Boolean = selectedTab in setOf(
-            "more", "network", "phone", "security", "activity", "battery", "voice"
+            "apps", "more", "network", "phone", "security", "connection", "activity"
         )
         fun navigationItem(key: String, label: String, rail: Boolean): View {
             val selected = when (key) {
-                "more" -> if (rail) isMoreDestination() else selectedTab in setOf(
-                    "more", "network", "phone", "security", "activity"
+                "apps" -> selectedTab in setOf(
+                    "apps", "more", "network", "phone", "security", "connection", "activity"
                 )
                 else -> selectedTab == key
             }
@@ -1675,7 +1689,7 @@ class MainActivity : Activity() {
                 val iconKind = when (key) {
                     "connection" -> "spi_tech"
                     "battery" -> "dashboard"
-                    "more" -> "apps"
+                    "apps", "more" -> "apps"
                     else -> key
                 }
                 addView(AbbieIconView(this@MainActivity, iconKind).apply {
@@ -1719,9 +1733,9 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, -2))
             listOf(
                 Triple("home", "Home", "⌂"),
-                Triple("connection", "Spi_tech", "⌁"),
-                Triple("settings", "Settings", "⚙"),
-                Triple("more", "More", "⊞")
+                Triple("voice", "Speaking", "◉"),
+                Triple("battery", "Dashboard", "▦"),
+                Triple("apps", "Apps", "⊞")
             ).forEach { item ->
                 rail.addView(navigationItem(item.first, item.second, true),
                     LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
@@ -1742,7 +1756,7 @@ class MainActivity : Activity() {
                 Triple("home", "Home", "⌂"),
                 Triple("voice", "Speaking", "◉"),
                 Triple("battery", "Dashboard", "▦"),
-                Triple("more", "Apps", "⊞")
+                Triple("apps", "Apps", "⊞")
             ).forEach { item ->
                 topNav.addView(navigationItem(item.first, item.second, false),
                     LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
@@ -1768,7 +1782,7 @@ class MainActivity : Activity() {
                 Triple("home", "Home", "⌂"),
                 Triple("voice", "Speaking", "◉"),
                 Triple("battery", "Dashboard", "▦"),
-                Triple("more", "Apps", "⊞")
+                Triple("apps", "Apps", "⊞")
             ).forEach { item ->
                 nav.addView(navigationItem(item.first, item.second, false),
                     LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
