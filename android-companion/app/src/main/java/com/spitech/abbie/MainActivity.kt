@@ -931,30 +931,17 @@ class MainActivity : Activity() {
         liveSpeedText = speedText
         note(speedCard, "Updates automatically every second while Abbie is open. Device traffic-counter estimates may show 0 B/s when idle.")
         val wireless = card(network)
-        heading(wireless, "Wireless controls", "Compact switches show the current device state. Android may ask you to confirm changes.")
+        heading(wireless, "Wireless status", "Live device connectivity is shown here. Change wireless preferences only from Settings.")
         val wifiManager = applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager
-        settingSwitch(wireless, "Wi-Fi", "Open Android controls to change Wi-Fi", wifiManager.isWifiEnabled) {
-            try { PhoneControlManager.openWifiControls(this) } catch (_: Exception) {}
-        }
         val bluetoothAdapterForSwitch = getSystemService(BluetoothManager::class.java)?.adapter
-        settingSwitch(wireless, "Bluetooth", "Open Android controls to turn Bluetooth on or off", bluetoothAdapterForSwitch?.isEnabled == true) {
-            if (it) {
-                if (!PhoneControlManager.requestBluetoothOn(this)) PhoneControlManager.openBluetoothControls(this)
-            } else PhoneControlManager.openBluetoothControls(this)
-        }
         val mobileDataEnabled = try {
             if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
                 (getSystemService(TELEPHONY_SERVICE) as TelephonyManager).isDataEnabled
             else null
         } catch (_: Exception) { null }
-        if (mobileDataEnabled != null) {
-            settingSwitch(wireless, "Mobile data", "Android system controls the actual mobile-data switch", mobileDataEnabled) {
-                try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {}
-            }
-        } else {
-            note(wireless, "Mobile data status needs Phone permission. Use Android's mobile network settings to change it.")
-            sectionButton(wireless, "Open mobile data settings") { try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {} }
-        }
+        note(wireless, "Wi-Fi: " + if (wifiManager.isWifiEnabled) "On" else "Off")
+        note(wireless, "Bluetooth: " + if (bluetoothAdapterForSwitch?.isEnabled == true) "On" else "Off")
+        note(wireless, "Mobile data: " + (mobileDataEnabled?.let { if (it) "On" else "Off" } ?: "Status unavailable"))
         val bluetoothCard = card(network)
         heading(bluetoothCard, "Bluetooth devices", "Paired devices are listed here. Android 10 often does not share accessory battery percentages.")
         val bluetoothList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1134,15 +1121,7 @@ class MainActivity : Activity() {
             )
         }
         refreshLock()
-        sectionButton(lock, "Set PIN / password securely") { showUnlockCredentialDialog(); refreshLock() }
-        settingSwitch(lock, "Abbie accessibility", "Optional access for supported accessibility actions",
-            LockCredentialStore.isAccessibilityEnabled(this)) {
-            try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) {}
-        }
-        sectionButton(lock, "Request normal Android unlock") {
-            PhoneControlManager.requestUnlock(this) { message -> lockStatus.text = message; speak(message); refreshLock() }
-        }
-        sectionButton(lock, "Clear saved unlock credential") { LockCredentialStore.clear(this); refreshLock() }
+        note(lock, "Security preferences and credential management are available in Settings → Privacy & Security.")
         val privacy = card(security)
         heading(privacy, "Privacy")
         note(privacy, "Your saved unlock credential is encrypted locally with Android Keystore. It is not sent to Spi_tech. Abbie cannot bypass your PIN, password or biometrics.")
@@ -1936,6 +1915,35 @@ class MainActivity : Activity() {
             getPreferences(MODE_PRIVATE).edit().putBoolean("remote_control_enabled", enabled).apply()
             if (enabled && getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
             else stopService(Intent(this, RemoteCommandService::class.java))
+        }
+
+        val securitySettings = card(settingsGroups["privacy"]!!)
+        heading(securitySettings, "Security & lock screen", "Manage Abbie's optional security features here.")
+        note(securitySettings, "Accessibility access: " + if (LockCredentialStore.isAccessibilityEnabled(this)) "Enabled" else "Not enabled")
+        sectionButton(securitySettings, "Open Android accessibility settings") {
+            try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) {}
+        }
+        sectionButton(securitySettings, "Set PIN / password securely") { showUnlockCredentialDialog(); refreshLock() }
+        sectionButton(securitySettings, "Request normal Android unlock") {
+            PhoneControlManager.requestUnlock(this) { message -> lockStatus.text = message; speak(message); refreshLock() }
+        }
+        sectionButton(securitySettings, "Clear saved unlock credential") {
+            LockCredentialStore.clear(this); refreshLock()
+        }
+
+        val wirelessSettings = card(settingsGroups["connections"]!!)
+        heading(wirelessSettings, "Phone connectivity controls", "Android owns these system switches. Abbie opens the relevant Android control screen.")
+        note(wirelessSettings, "Wi-Fi: " + if (wifiManager.isWifiEnabled) "On" else "Off")
+        sectionButton(wirelessSettings, "Open Wi-Fi settings") {
+            try { PhoneControlManager.openWifiControls(this) } catch (_: Exception) {}
+        }
+        note(wirelessSettings, "Bluetooth: " + if (bluetoothAdapterForSwitch?.isEnabled == true) "On" else "Off")
+        sectionButton(wirelessSettings, "Open Bluetooth settings") {
+            try { PhoneControlManager.openBluetoothControls(this) } catch (_: Exception) {}
+        }
+        note(wirelessSettings, "Mobile data: " + (mobileDataEnabled?.let { if (it) "On" else "Off" } ?: "Status unavailable"))
+        sectionButton(wirelessSettings, "Open mobile data settings") {
+            try { PhoneControlManager.openMobileDataControls(this) } catch (_: Exception) {}
         }
 
         val permissions = card(settingsGroups["privacy"]!!)
