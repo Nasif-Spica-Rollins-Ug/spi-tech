@@ -492,8 +492,17 @@ export async function claimMineAppreciation(text, now = new Date()) {
     const normalized = content.normalize('NFKC').toLocaleLowerCase('en')
       .replace(/[\\p{Extended_Pictographic}\\uFE0F]/gu, ' ')
       .replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
-    const duplicate = db.mineAppreciation.history.some((entry) => entry.normalized === normalized);
-    if (duplicate) return { claimed: false, reason: 'duplicate' };
+    const candidateWords = new Set(normalized.split(' ').filter((word) => word.length > 1));
+    const duplicate = db.mineAppreciation.history.some((entry) => {
+      const previous = entry.normalized || '';
+      if (previous === normalized) return true;
+      const previousWords = new Set(previous.split(' ').filter((word) => word.length > 1));
+      if (!candidateWords.size || !previousWords.size) return false;
+      let overlap = 0;
+      for (const word of candidateWords) if (previousWords.has(word)) overlap += 1;
+      return overlap / (candidateWords.size + previousWords.size - overlap) >= 0.72;
+    });
+    if (duplicate) return { claimed: false, reason: 'duplicate_or_similar' };
     const entry = { id: randomBytes(16).toString('hex'), text: content, normalized, status: 'claimed', claimedAt: new Date(now).toISOString(), deliveredAt: null };
     db.mineAppreciation.history.push(entry);
     await writeStore(db);
