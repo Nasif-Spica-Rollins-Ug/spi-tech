@@ -29,7 +29,27 @@ internal object AbbieAudio {
         }
     }
 
-    /** A short, category-specific cue precedes the spoken event. */
+    /** Request transient focus so other players duck only while Abbie speaks. */
+    data class SpeechFocus(val manager: AudioManager, val request: android.media.AudioFocusRequest)
+
+    fun requestDuckingFocus(context: Context): SpeechFocus? {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return null
+        return try {
+            val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val request = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(attributes())
+                .setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener { }
+                .build()
+            if (manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) SpeechFocus(manager, request) else null
+        } catch (_: Exception) { null }
+    }
+
+    fun abandonDuckingFocus(focus: SpeechFocus?) {
+        try { focus?.manager?.abandonAudioFocusRequest(focus.request) } catch (_: Exception) { }
+    }
+
+    /** A short, restrained cue precedes selected events without changing stream volume. */
     fun playCue(category: String) {
         val tone = when {
             category == "charger_unplugged" -> ToneGenerator.TONE_PROP_NACK
@@ -43,9 +63,9 @@ internal object AbbieAudio {
             else -> ToneGenerator.TONE_PROP_BEEP2
         }
         try {
-            val generator = ToneGenerator(AudioManager.STREAM_ACCESSIBILITY, 100)
-            generator.startTone(tone, 190)
-            Handler(Looper.getMainLooper()).postDelayed({ generator.release() }, 260L)
+            val generator = ToneGenerator(AudioManager.STREAM_ACCESSIBILITY, 65)
+            generator.startTone(tone, 150)
+            Handler(Looper.getMainLooper()).postDelayed({ generator.release() }, 220L)
         } catch (_: Exception) {
             // TTS remains the primary announcement if an OEM does not expose tone playback.
         }
@@ -120,20 +140,7 @@ internal object AbbieAudio {
         return restore
     }
 
-    /**
-     * Request the device's maximum accessibility stream level. Android/OEM policy and
-     * speaker hardware remain authoritative; the app's gain request cannot exceed them.
-     */
-    fun applyMaximumSpeechStream(context: Context) {
-        try {
-            val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val stream = AudioManager.STREAM_ACCESSIBILITY
-            val maximum = manager.getStreamMaxVolume(stream)
-            if (maximum > 0 && manager.getStreamVolume(stream) < maximum) {
-                manager.setStreamVolume(stream, maximum, 0)
-            }
-        } catch (_: SecurityException) {
-        } catch (_: Exception) {
-        }
-    }
+    /** Legacy compatibility only: never alter the user's accessibility or media volume. */
+    @Deprecated("Use transient ducking audio focus instead")
+    fun applyMaximumSpeechStream(context: Context) = Unit
 }
