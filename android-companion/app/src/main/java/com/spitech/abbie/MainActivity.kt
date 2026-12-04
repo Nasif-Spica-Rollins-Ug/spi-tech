@@ -245,6 +245,7 @@ class MainActivity : Activity() {
             }
         }
         AbbieHourlyScheduler.scheduleNext(this)
+        recordActivity("Abbie opened", "Your companion session started.", "session")
         render()
         if (intent.getBooleanExtra("com.spitech.abbie.START_VOICE", false)) {
             mainHandler.postDelayed({ if (!isFinishing) startVoiceInput() }, 700L)
@@ -1433,13 +1434,79 @@ class MainActivity : Activity() {
         refreshSpiTechMonitoring()
 
         val activity = pages["activity"]!!
-        heading(card(activity), "Activity & permissions", "A transparent view of Abbie's current access.")
+        heading(card(activity), "Activity Centre", "A clear timeline of what Abbie and your phone have been doing.")
         val activityStatus = card(activity)
-        heading(activityStatus, "Device and app status")
+        heading(activityStatus, "Live status", "A quick, read-only overview of this session.")
         status = note(activityStatus, "Refreshing device status…", 12f)
-        val activityFeatures = card(activity)
-        heading(activityFeatures, "Current capabilities")
-        note(activityFeatures, "Offline “Hey Abbie” wake-word listening and local phone commands are available when enabled.\n\nSpoken notifications can announce WhatsApp, battery and network events when notification access is enabled.\n\nPhone finder can ring and vibrate this phone.\n\nNetwork speed is estimated from device traffic counters and may be delayed.\n\nSome phone controls open Android system settings for confirmation.")
+        val pairedNow = getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)
+        val listeningNow = getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)
+        note(activityStatus, "Spi_tech link: " + if (pairedNow) "Paired" else "Not paired")
+        note(activityStatus, "Hands-free listening: " + if (listeningNow) "Enabled" else "Not active")
+        note(activityStatus, "Last opened: " + java.text.SimpleDateFormat("h:mm a", Locale.getDefault()).format(java.util.Date()))
+        val activitySummary = card(activity)
+        heading(activitySummary, "Your activity today")
+        val savedEvents = try { JSONArray(getPreferences(MODE_PRIVATE).getString("abbie_activity_events", "[]")) } catch (_: Exception) { JSONArray() }
+        val todayKey = java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(java.util.Date())
+        val todayCount = (0 until savedEvents.length()).count { index ->
+            val eventAt = savedEvents.optJSONObject(index)?.optLong("at", 0L) ?: 0L
+            eventAt > 0L && java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(java.util.Date(eventAt)) == todayKey
+        }
+        note(activitySummary, "$todayCount recorded events today · ${savedEvents.length()} recent events saved", 13f)
+        val activityTimeline = card(activity)
+        heading(activityTimeline, "Recent activity", "Important moments appear here as they happen.")
+        if (savedEvents.length() == 0) {
+            note(activityTimeline, "No activity has been recorded yet. Abbie will add entries as you use the app.", 12f)
+        } else {
+            for (index in 0 until minOf(savedEvents.length(), 20)) {
+                val event = savedEvents.optJSONObject(index) ?: continue
+                val eventRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, dp(10), 0, dp(10))
+                }
+                val eventTitle = TextView(this).apply {
+                    text = event.optString("title", "Activity")
+                    textSize = 14f * fontScale
+                    setTextColor(uiColor("text"))
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                }
+                eventRow.addView(eventTitle)
+                eventRow.addView(TextView(this).apply {
+                    text = event.optString("detail", "")
+                    textSize = 12f * fontScale
+                    setTextColor(uiColor("muted"))
+                    setPadding(0, dp(3), 0, dp(3))
+                })
+                val eventAt = event.optLong("at", 0L)
+                eventRow.addView(TextView(this).apply {
+                    text = if (eventAt > 0L) java.text.SimpleDateFormat("EEE, d MMM · h:mm a", Locale.getDefault()).format(java.util.Date(eventAt)) else "Time unavailable"
+                    textSize = 10f * fontScale
+                    setTextColor(uiColor("accent"))
+                })
+                activityTimeline.addView(eventRow)
+                if (index < minOf(savedEvents.length(), 20) - 1) {
+                    activityTimeline.addView(View(this).apply { setBackgroundColor(uiColor("border")) }, LinearLayout.LayoutParams(-1, dp(1)))
+                }
+            }
+        }
+        sectionButton(activityTimeline, "Clear activity history") {
+            AlertDialog.Builder(this)
+                .setTitle("Clear activity history?")
+                .setMessage("This removes Abbie's saved activity timeline. It does not delete conversations or change any settings.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear history") { _, _ ->
+                    getPreferences(MODE_PRIVATE).edit().remove("abbie_activity_events").apply()
+                    render()
+                }
+                .show()
+        }
+        val activityActions = card(activity)
+        heading(activityActions, "Continue with Abbie")
+        note(activityActions, "Jump straight back into a voice session. Your permissions and configuration remain in Settings.")
+        sectionButton(activityActions, "Open Speaking") {
+            selectedTab = "voice"
+            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+            render()
+        }
 
         val settings = pages["settings"]!!
         val settingsIntro = card(settings)
@@ -2338,6 +2405,7 @@ class MainActivity : Activity() {
             voiceTranscript.text = getString(R.string.abbie_ui_f050127e)
             return
         }
+        recordActivity("Voice session started", "Abbie began listening for a voice request.", "voice")
         homePortrait?.setMood("listening")
         voiceAura?.setState("listening")
         voiceWaveform?.setListening(true)
@@ -2846,6 +2914,25 @@ class MainActivity : Activity() {
 
     private fun uiColor(role: String): Int = AbbieDesignSystem.color(role, selectedTheme)
 
+    private fun recordActivity(title: String, detail: String, category: String = "general") {
+        try {
+            val prefs = getPreferences(MODE_PRIVATE)
+            val existing = JSONArray(prefs.getString("abbie_activity_events", "[]"))
+            val updated = JSONArray().put(JSONObject()
+                .put("title", title)
+                .put("detail", detail)
+                .put("category", category)
+                .put("at", System.currentTimeMillis()))
+            for (index in 0 until minOf(existing.length(), 39)) {
+                val event = existing.optJSONObject(index) ?: continue
+                updated.put(event)
+            }
+            prefs.edit().putString("abbie_activity_events", updated.toString()).apply()
+        } catch (_: Exception) {
+            // Activity history is helpful context, never a blocker for core assistant features.
+        }
+    }
+
     private fun beginPairing() {
         if (getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) return
         pairingInProgress = true
@@ -2875,6 +2962,7 @@ class MainActivity : Activity() {
                             val deviceId = result.getString("deviceId")
                             getPreferences(MODE_PRIVATE).edit().putString(PAIRED_DEVICE_ID, deviceId).apply()
                             getSharedPreferences("abbie_device_gateway", MODE_PRIVATE).edit().putString(PAIRED_DEVICE_ID, deviceId).apply()
+                            recordActivity("Phone paired with Spi_tech", "This phone completed secure pairing.", "connection")
                             mainHandler.post {
                                 pairingStatus.text = getString(R.string.abbie_phone_paired_successfully, deviceId)
                                 pairButton.isEnabled = false
