@@ -132,6 +132,10 @@ class MainActivity : Activity() {
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
+                speechOutput?.voices?.firstOrNull { it.locale.language == Locale.getDefault().language &&
+                    (it.name.contains("female", true) || it.name.contains("woman", true)) }?.let { speechOutput?.voice = it }
+                speechOutput?.setSpeechRate(0.94f)
+                speechOutput?.setPitch(1.12f)
                 speechOutput?.setAudioAttributes(AbbieAudio.attributes())
                 if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
                     getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
@@ -2984,7 +2988,13 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     override fun onCreate() {
         super.onCreate()
         fallbackTts = TextToSpeech(this) { result ->
-            if (result == TextToSpeech.SUCCESS) fallbackTts?.language = Locale.US
+            if (result == TextToSpeech.SUCCESS) {
+                fallbackTts?.language = Locale.US
+                fallbackTts?.voices?.firstOrNull { it.locale.language == Locale.US.language &&
+                    (it.name.contains("female", true) || it.name.contains("woman", true)) }?.let { fallbackTts?.voice = it }
+                fallbackTts?.setSpeechRate(0.94f)
+                fallbackTts?.setPitch(1.12f)
+            }
         }
         // Device awareness runs in AbbieLivePhoneService, independently of notification access.
     }
