@@ -598,7 +598,7 @@ function decryptMineArchivePayload(row) {
 
 export async function archiveMineMessage({
   conversationId, persona, direction, messageId, timestamp = new Date(),
-  content = '', media = null, messageType = 'text'
+  content = '', media = null, messageType = 'text', rawMessage = null
 } = {}) {
   if (!conversationId || !['girlfriend', 'test'].includes(persona)
       || !['incoming', 'outgoing'].includes(direction)) {
@@ -609,6 +609,7 @@ export async function archiveMineMessage({
   const payload = {
     content: String(content || ''),
     messageType: String(messageType || 'text').slice(0, 40),
+    rawMessage: rawMessage ? JSON.parse(JSON.stringify(rawMessage)) : null,
     media: media ? {
       mimeType: String(media.mimeType || 'application/octet-stream').slice(0, 120),
       fileName: String(media.fileName || '').slice(0, 180),
@@ -652,23 +653,25 @@ export async function getMineArchiveSummary() {
   };
 }
 
-export async function listMineArchiveMessages({ persona = 'girlfriend', limit = 100 } = {}) {
+export async function listMineArchiveMessages({ persona = 'girlfriend', limit = 100, beforeAt = null, beforeId = null } = {}) {
   if (!['girlfriend', 'test'].includes(persona)) throw new Error('Invalid Mine archive persona.');
   const pool = await getPersistentStore();
   if (!pool) return [];
   const boundedLimit = Math.max(1, Math.min(200, Number(limit) || 100));
   const result = await pool.query(
     `SELECT id, persona, direction, message_at, ciphertext, nonce, auth_tag, size_bytes, media_mime, media_name
-     FROM public.spi_tech_mine_archive WHERE persona = $1
+     FROM public.spi_tech_mine_archive
+     WHERE persona = $1 AND ($3::timestamptz IS NULL OR (message_at, id) < ($3::timestamptz, $4::text))
      ORDER BY message_at DESC, id DESC LIMIT $2`,
-    [persona, boundedLimit]
+    [persona, boundedLimit, beforeAt, beforeId]
   );
   return result.rows.map((row) => {
     const payload = decryptMineArchivePayload(row);
     return {
       id: row.id, persona: row.persona, direction: row.direction,
-      at: row.message_at, content: payload.content,
+      at: row.message_at, content: payload.content || (payload.rawMessage ? JSON.stringify(payload.rawMessage).slice(0, 5000) : ''),
       messageType: payload.messageType,
+      rawMessage: payload.rawMessage,
       media: payload.media ? {
         mimeType: payload.media.mimeType, fileName: payload.media.fileName,
         bytes: Buffer.from(payload.media.bytesBase64, 'base64').length
