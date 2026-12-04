@@ -93,18 +93,23 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         paint.shader = outerGlowShader
         canvas.drawCircle(cx, cy, outer * 1.25f, paint)
         paint.shader = null
+        val shapeMode = prefs.getInt("shape_mode", 0).coerceIn(0, 2)
+        val batteryColor = prefs.getInt("color_battery", COLOR_BATTERY)
+        val dataColor = prefs.getInt("color_data", COLOR_DATA)
+        val signalColor = prefs.getInt("color_signal", COLOR_SIGNAL)
+        val ringColor = prefs.getInt("color_ring", COLOR_RING)
         paint.color = 0xE9081018.toInt()
-        canvas.drawCircle(cx, cy, outer, paint)
+        drawFrame(canvas, cx, cy, outer, shapeMode, Paint.Style.FILL)
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.2f * density
-        paint.color = 0xFF70D9C8.toInt()
-        canvas.drawCircle(cx, cy, outer * .96f, paint)
+        paint.color = ringColor
+        drawFrame(canvas, cx, cy, outer * .96f, shapeMode, Paint.Style.STROKE)
         paint.color = 0xAAA9C0C9.toInt()
-        canvas.drawCircle(cx, cy, outer * .84f, paint)
+        drawFrame(canvas, cx, cy, outer * .84f, shapeMode, Paint.Style.STROKE)
 
         if (prefs.getBoolean("show_ring_aura", true)) {
-            paint.color = 0xAA70D9C8.toInt()
+            paint.color = ringColor
             paint.strokeWidth = 1.1f * density
             bounds.set(cx - outer * .78f, cy - outer * .30f, cx + outer * .78f, cy + outer * .30f)
             canvas.drawOval(bounds, paint)
@@ -138,13 +143,13 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         val showData = prefs.getBoolean("show_data_hand", true)
         val showSignal = prefs.getBoolean("show_signal_hand", true)
         if (showBattery && battery >= 0) {
-            drawHand(canvas, cx, cy, dial * .48f, batteryAngle, 3.1f * density, COLOR_BATTERY)
+            drawHand(canvas, cx, cy, dial * .48f, batteryAngle, 3.1f * density, batteryColor)
         }
         if (showData && mobileBytes >= 0) {
-            drawHand(canvas, cx, cy, dial * .72f, dataFraction * 360f - 90f, 2.5f * density, COLOR_DATA)
+            drawHand(canvas, cx, cy, dial * .72f, dataFraction * 360f - 90f, 2.5f * density, dataColor)
         }
         if (showSignal && signal >= 0) {
-            drawHand(canvas, cx, cy, dial, signalAngle, 1.8f * density, COLOR_SIGNAL)
+            drawHand(canvas, cx, cy, dial, signalAngle, 1.8f * density, signalColor)
         }
 
         paint.style = Paint.Style.FILL
@@ -167,16 +172,39 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         paint.textSize = labelSize
         paint.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         if (showBattery) {
-            drawLegend(canvas, cx - outer * .58f, legendY, "BATTERY", COLOR_BATTERY)
+            drawLegend(canvas, cx - outer * .58f, legendY, "BATTERY", batteryColor)
             drawMetricValue(canvas, cx - outer * .58f, valueY, if (battery >= 0) "$battery%" else "—", COLOR_BATTERY)
         }
         if (showData) {
-            drawLegend(canvas, cx, legendY, "DATA", COLOR_DATA)
+            drawLegend(canvas, cx, legendY, "DATA", dataColor)
             drawMetricValue(canvas, cx, valueY, if (mobileBytes >= 0) formatBytes(mobileBytes) else "—", COLOR_DATA)
         }
         if (showSignal) {
-            drawLegend(canvas, cx + outer * .58f, legendY, "SIGNAL", COLOR_SIGNAL)
+            drawLegend(canvas, cx + outer * .58f, legendY, "SIGNAL", signalColor)
             drawMetricValue(canvas, cx + outer * .58f, valueY, if (signal >= 0) "${signal.coerceIn(0, 4)}/4" else "—", COLOR_SIGNAL)
+        }
+    }
+
+    private fun drawFrame(canvas: Canvas, cx: Float, cy: Float, radius: Float, shape: Int, style: Paint.Style) {
+        paint.style = style
+        when (shape) {
+            1 -> {
+                val corner = radius * .22f
+                bounds.set(cx - radius, cy - radius, cx + radius, cy + radius)
+                canvas.drawRoundRect(bounds, corner, corner, paint)
+            }
+            2 -> {
+                val path = android.graphics.Path()
+                for (index in 0 until 6) {
+                    val angle = Math.toRadians(index * 60.0 - 90.0)
+                    val x = cx + cos(angle).toFloat() * radius
+                    val y = cy + sin(angle).toFloat() * radius
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                canvas.drawPath(path, paint)
+            }
+            else -> canvas.drawCircle(cx, cy, radius, paint)
         }
     }
 
@@ -232,5 +260,6 @@ internal class FloatingAuraClockView(context: Context) : View(context) {
         private const val COLOR_BATTERY = 0xFFFFB45C.toInt()
         private const val COLOR_DATA = 0xFF70D9C8.toInt()
         private const val COLOR_SIGNAL = 0xFFA9C0C9.toInt()
+        private const val COLOR_RING = 0xFF70D9C8.toInt()
     }
 }
