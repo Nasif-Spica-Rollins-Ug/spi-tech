@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.telecom.TelecomManager
+import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
@@ -41,7 +42,9 @@ class AbbieDialActivity : Activity() {
                 val dial = number.text.toString().trim()
                 if (dial.isNotBlank()) {
                     try {
-                        startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", dial, null)))
+                        val telecom = getSystemService(TelecomManager::class.java)
+                            ?: throw IllegalStateException("Phone service unavailable")
+                        telecom.placeCall(Uri.fromParts("tel", dial, null), Bundle())
                         finish()
                     } catch (_: SecurityException) {
                         android.widget.Toast.makeText(this@AbbieDialActivity, "Allow phone call access in Settings to place calls.", android.widget.Toast.LENGTH_LONG).show()
