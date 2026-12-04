@@ -31,7 +31,8 @@ import {
   isGroupEnabled,
   recordGroupActivity,
   getGroupActivityStats,
-  recordMineMonitoringEvent
+  recordMineMonitoringEvent,
+  archiveMineMessage
 } from './store.js';
 
 import {
@@ -41,13 +42,14 @@ import {
 } from './brain.js';
 
 import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport, parseVoiceInfoCommand } from './owner-commands.js';
-import { processIncomingMedia } from './media.js';
+import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
 import { classifyGroupConversationControl } from './group-conversation-policy.js';
+import { runWithMineArchiveContext } from './mine-archive-context.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
@@ -257,6 +259,30 @@ async function getGroupRoles(sock, groupId, sender) {
 // Kept as a lifecycle hook for the existing connection manager.
 export function clearIdleTimers() {}
 
+
+async function archiveMineIncomingMessage(sock, message, { conversationId, persona }) {
+  try {
+    const media = await downloadMineArchiveMedia(sock, message);
+    const timestampValue = message.messageTimestamp ? Number(message.messageTimestamp) * 1000 : Date.now();
+    const result = await archiveMineMessage({
+      conversationId,
+      persona,
+      direction: 'incoming',
+      messageId: message.key?.id,
+      timestamp: new Date(timestampValue),
+      content: getText(message),
+      messageType: media?.kind || Object.keys(unwrapMessage(message) || {})[0] || 'message',
+      media
+    });
+    if (result.saved) await recordMineEvent(media ? 'archive_media_saved' : 'archive_message_saved');
+    return result;
+  } catch (error) {
+    console.error('Mine incoming chat archive failed:', error.message);
+    await recordMineEvent('archive_failed');
+    return { saved: false, error };
+  }
+}
+
 export async function handleMessage(sock, message) {
   const remoteJid = message.key?.remoteJid;
   const sender = message.key?.participant || message.key?.remoteJid;
@@ -326,6 +352,8 @@ async function handleMessageInternal(sock, message) {
     // It never changes the girlfriend's opt-in state or sends anything to her.
     const sgModeCommand = privateText.match(/^!sg\s+mode(?:\s+(on|off|status))?\s*$/i);
     if (isOwner && sgModeCommand) {
+      const testConversationId = getMineTestConversationKey(ownerDigits);
+      await archiveMineIncomingMessage(sock, message, { conversationId: testConversationId, persona: 'test' });
       const action = (sgModeCommand[1] || 'on').toLowerCase();
       const currentSettings = await getBotSettings();
       const currentTestMode = currentSettings.mineTestMode || {};
@@ -358,6 +386,8 @@ async function handleMessageInternal(sock, message) {
       const testMode = ownerSettings.mineTestMode || {};
       if (isMineTestModeActive(testMode)) {
         if (!privateText && !message.message) return;
+        const testConversationId = getMineTestConversationKey(ownerDigits);
+        await archiveMineIncomingMessage(sock, message, { conversationId: testConversationId, persona: 'test' });
         const testMedia = await processIncomingMedia(sock, message, { includeImageBytes: false });
         if (testMedia?.error) {
           await sock.sendMessage(replyJid, { text: `I received that ${testMedia.kind}, but couldn't process it: ${testMedia.error}` });
@@ -379,7 +409,7 @@ async function handleMessageInternal(sock, message) {
             testText,
             { persona: 'mine', testMode: true }
           );
-          await sendReplyByMode(sock, replyJid, answer || 'Mine test mode is ready.', testMedia?.kind === 'audio' ? 'voice' : 'text');
+          await runWithMineArchiveContext({ conversationId: testConversationId, persona: 'test' }, () => sendReplyByMode(sock, replyJid, answer || 'Mine test mode is ready.', testMedia?.kind === 'audio' ? 'voice' : 'text'));
           await recordMineEvent('test_reply_sent');
         } catch (error) {
           console.error('Mine owner test handler failed:', error.message);
@@ -401,6 +431,7 @@ async function handleMessageInternal(sock, message) {
       aliases: privateAliases
     });
     if (mineContact) {
+      await archiveMineIncomingMessage(sock, message, { conversationId: getMineConversationKey(replyJid), persona: 'girlfriend' });
       await recordMineEvent('girlfriend_message_received');
       const settings = await getBotSettings();
       const previousMineState = settings.mineExperience || {};
