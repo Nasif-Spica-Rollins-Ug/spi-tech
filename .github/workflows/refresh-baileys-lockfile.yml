@@ -1,0 +1,43 @@
+name: Refresh pinned Baileys lockfile
+
+on:
+  push:
+    branches: [fix/baileys-lockfile-and-pairing-diagnostics]
+    paths:
+      - package.json
+      - .github/workflows/refresh-baileys-lockfile.yml
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Activate pinned Yarn
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+      - name: Resolve exact dependency graph
+        run: yarn install --non-interactive --no-progress
+      - name: Verify installed Baileys version
+        run: node -e "const v=require('./node_modules/@whiskeysockets/baileys/package.json').version; console.log('Baileys:',v); if(v!=='6.7.23') process.exit(1)"
+      - name: Commit refreshed lockfile
+        run: |
+          if git diff --quiet -- yarn.lock; then
+            echo "yarn.lock already matches package.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add yarn.lock
+          git commit -m "chore: refresh lockfile for Baileys 6.7.23"
+          git push
