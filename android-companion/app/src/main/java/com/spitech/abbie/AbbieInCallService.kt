@@ -2,6 +2,7 @@ package com.spitech.abbie
 
 import android.content.Intent
 import android.content.Context
+import android.media.AudioManager
 import android.os.Build
 import android.telecom.Call
 import android.telecom.InCallService
@@ -87,6 +88,7 @@ internal object AbbieCallSession {
 
     @Synchronized fun detach(removed: Call) {
         if (call === removed) {
+            restoreRingerVolume()
             call = null
             try { AbbieIncomingCallActivity.closeIfOpen() } catch (_: Exception) { }
         }
@@ -96,12 +98,36 @@ internal object AbbieCallSession {
         if (service === owner) service = null
     }
 
+    @Volatile private var previousRingVolume: Int? = null
+
     fun silenceRinger(): Boolean = try {
         val owner = service ?: return false
-        val telecom = owner.getSystemService(android.telecom.TelecomManager::class.java) ?: return false
-        telecom.silenceRinger()
+        val audio = owner.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        val currentVolume = audio.getStreamVolume(AudioManager.STREAM_RING)
+        if (currentVolume > 0) {
+            synchronized(this) {
+                if (previousRingVolume == null) previousRingVolume = currentVolume
+            }
+            // TelecomManager.silenceRinger() requires the signature-only MODIFY_PHONE_STATE
+            // permission. Temporarily mute only the ring stream instead, then restore it
+            // when this call ends so the user's normal ringtone level is preserved.
+            audio.setStreamVolume(AudioManager.STREAM_RING, 0, 0)
+        }
         true
     } catch (_: Exception) { false }
+
+    fun restoreRingerVolume() {
+        val owner = service ?: return
+        val volume = synchronized(this) {
+            val saved = previousRingVolume
+            previousRingVolume = null
+            saved
+        } ?: return
+        try {
+            val audio = owner.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            audio.setStreamVolume(AudioManager.STREAM_RING, volume, 0)
+        } catch (_: Exception) { }
+    }
 
     fun setMicrophoneMuted(muted: Boolean): Boolean = try {
         val owner = service ?: return false
