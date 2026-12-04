@@ -318,7 +318,7 @@ async function handleMessageInternal(sock, message) {
 
     // Only the verified owner may enter Mine's isolated test session.
     // It never changes the girlfriend's opt-in state or sends anything to her.
-    const sgModeCommand = privateText.match(/^!sg\\s+mode(?:\\s+(on|off|status))?\\s*$/i);
+    const sgModeCommand = privateText.match(/^!sg\s+mode(?:\s+(on|off|status))?\s*$/i);
     if (isOwner && sgModeCommand) {
       const action = (sgModeCommand[1] || 'on').toLowerCase();
       const currentSettings = await getBotSettings();
@@ -362,7 +362,7 @@ async function handleMessageInternal(sock, message) {
               : `[Spica's voice note transcript for Mine testing: ${testMedia.text}]`
             : '',
           privateText && `Test message from Spica: ${privateText}`
-        ].filter(Boolean).join('\\n');
+        ].filter(Boolean).join('\n');
         if (!testText.trim()) return;
         try {
           const answer = await thinkPrivate(
