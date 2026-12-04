@@ -23,9 +23,9 @@ internal object AbbieAudio {
     fun volumeBundle(context: Context, notification: Boolean = false): android.os.Bundle {
         val key = if (notification) NOTIFICATION_VOLUME else VOICE_VOLUME
         val percent = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getInt(key, 200).coerceIn(0, 500)
+            .getInt(key, 100).coerceIn(0, 150)
         return android.os.Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, (percent / 100f).coerceAtMost(5f))
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, (percent / 100f).coerceAtMost(1.5f))
         }
     }
 
