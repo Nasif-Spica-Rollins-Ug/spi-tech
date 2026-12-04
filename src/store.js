@@ -491,7 +491,7 @@ export async function claimMineAppreciation(text, now = new Date()) {
     db.mineAppreciation.history = Array.isArray(db.mineAppreciation.history) ? db.mineAppreciation.history : [];
     const normalized = content.normalize('NFKC').toLocaleLowerCase('en')
       .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, ' ')
-      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ');
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
     const candidateWords = new Set(normalized.split(' ').filter((word) => word.length > 1));
     const duplicate = db.mineAppreciation.history.some((entry) => {
       const previous = entry.normalized || '';
