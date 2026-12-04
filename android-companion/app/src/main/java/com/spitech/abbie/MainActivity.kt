@@ -3038,6 +3038,10 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         if (packageName == this.packageName) return
         val notification = sbn.notification ?: return
         if ((notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
+        // Persistent media/foreground notifications refresh repeatedly; they are not new alerts.
+        if (sbn.isOngoing ||
+            (notification.flags and (android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE)) != 0 ||
+            notification.category == android.app.Notification.CATEGORY_TRANSPORT) return
 
         // Announce app and sender identity only. Never inspect notification body or message text.
         val appName = try {
@@ -3150,13 +3154,12 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         senderName: String
     ) {
         val now = System.currentTimeMillis()
-        val eventKey = sbn.key + "|" + sbn.postTime
+        val eventKey = sbn.key
         val previousEvent = lastMessageAnnouncements[eventKey]
-        if (previousEvent != null && now - previousEvent < 60_000L) return
+        if (previousEvent != null) return
         lastMessageAnnouncements[eventKey] = now
 
-        // Do not drop distinct notifications from the same app. The single-thread executor
-        // queues every accepted notification and speaks them in arrival order.
+        // Only a genuinely new notification key is spoken; repeated updates to the same row are ignored.
         if (lastMessageAnnouncements.size > 160) {
             val iterator = lastMessageAnnouncements.entries.iterator()
             while (lastMessageAnnouncements.size > 110 && iterator.hasNext()) {
