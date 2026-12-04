@@ -1208,6 +1208,41 @@ class MainActivity : Activity() {
         val monitoringVersions = monitoringText(getString(R.string.abbie_monitoring_initial_versions))
         val monitoringDetails = monitoringText(getString(R.string.abbie_monitoring_initial_summary))
         val monitoringEvents = monitoringText(getString(R.string.abbie_monitoring_initial_events))
+        val liveMetricsGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val liveMetricValues = linkedMapOf<String, TextView>()
+        fun addLiveMetricRow(first: Pair<String, String>, second: Pair<String, String>) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            listOf(first, second).forEach { (key, label) ->
+                val metric = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(11), dp(8), dp(11))
+                    background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 16f)
+                }
+                metric.addView(TextView(this).apply {
+                    text = label.uppercase(Locale.ROOT)
+                    textSize = 9f
+                    letterSpacing = .08f
+                    setTextColor(uiColor("muted"))
+                })
+                val value = TextView(this).apply {
+                    text = "—"
+                    textSize = 20f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(uiColor("text"))
+                    setPadding(0, dp(4), 0, 0)
+                }
+                liveMetricValues[key] = value
+                metric.addView(value)
+                row.addView(metric, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }
+            liveMetricsGrid.addView(row)
+        }
+        addLiveMetricRow("server_rss" to "SERVER RSS", "server_heap" to "JS HEAP")
+        addLiveMetricRow("uptime" to "UPTIME", "cpu_load" to "CPU LOAD")
+        addLiveMetricRow("received" to "RECEIVED · 24H", "processed" to "PROCESSED · 24H")
+        addLiveMetricRow("sent" to "SENT · 24H", "failed" to "FAILED · 24H")
+        addLiveMetricRow("delivered" to "DELIVERED · 24H", "read" to "READ · 24H")
+        addLiveMetricRow("commands" to "COMMANDS DONE", "connection" to "WHATSAPP LINK")
         val monitoringGraph = SpiTechMonitoringGraphView(this).apply {
             setPoints(emptyList())
             contentDescription = "Live three-dimensional Spi_tech activity chart"
@@ -1262,7 +1297,9 @@ class MainActivity : Activity() {
         monitoringCard.addView(monitoringGraph, LinearLayout.LayoutParams(-1, dp(210)).apply {
             bottomMargin = dp(10)
         })
-        heading(monitoringCard, "Operational health")
+        heading(monitoringCard, "Spi_tech live metrics", "Server process, WhatsApp activity and remote-command outcomes · 24-hour totals")
+        monitoringCard.addView(liveMetricsGrid)
+        heading(monitoringCard, "Operational detail")
         monitoringCard.addView(monitoringDetails)
         heading(monitoringCard, "Recent event stream", "Newest records first · Refreshes automatically")
         monitoringCard.addView(monitoringEvents)
@@ -1295,6 +1332,7 @@ class MainActivity : Activity() {
             worker.execute {
                 try {
                     val versions = signedRequest("GET", "/api/device/spi-tech/monitoring/versions", null, deviceId)
+                    val live = signedRequest("GET", "/api/device/spi-tech/monitoring/live", null, deviceId)
                     val summaries = listOf("day", "week", "month").associateWith { period ->
                         signedRequest("GET", "/api/device/spi-tech/monitoring/summary?period=$period", null, deviceId)
                     }
@@ -1337,6 +1375,26 @@ class MainActivity : Activity() {
                         versions.optString("monitoringApiVersion", "unknown"),
                         versions.optInt("schemaVersion", 0)
                     )
+                    val runtime = live.optJSONObject("serverProcess") ?: JSONObject()
+                    val whatsapp = live.optJSONObject("whatsapp") ?: JSONObject()
+                    val commands = live.optJSONObject("commands") ?: JSONObject()
+                    fun mb(bytes: Long): String = if (bytes <= 0L) "—" else String.format(Locale.getDefault(), "%.0f MB", bytes / 1048576.0)
+                    val load = runtime.optJSONArray("loadAverage")
+                    val uptimeSeconds = live.optLong("uptimeSeconds").coerceAtLeast(0L)
+                    val liveValues = mapOf(
+                        "server_rss" to mb(runtime.optLong("rssBytes")),
+                        "server_heap" to (mb(runtime.optLong("heapUsedBytes")) + " / " + mb(runtime.optLong("heapTotalBytes"))),
+                        "uptime" to String.format(Locale.getDefault(), "%dd %02dh", uptimeSeconds / 86400, (uptimeSeconds % 86400) / 3600),
+                        "cpu_load" to if (load != null && load.length() > 0) String.format(Locale.getDefault(), "%.2f", load.optDouble(0)) else "—",
+                        "received" to whatsapp.optInt("received24h").toString(),
+                        "processed" to whatsapp.optInt("processed24h").toString(),
+                        "sent" to whatsapp.optInt("sent24h").toString(),
+                        "failed" to (whatsapp.optInt("sendFailed24h") + live.optInt("failures24h")).toString(),
+                        "delivered" to whatsapp.optInt("delivered24h").toString(),
+                        "read" to whatsapp.optInt("read24h").toString(),
+                        "commands" to commands.optInt("completed24h").toString(),
+                        "connection" to live.optString("connection", "unknown").uppercase(Locale.ROOT)
+                    )
                     val detailText = getString(
                         R.string.abbie_monitoring_detail,
                         monthlyTotals.optInt("received"),
@@ -1367,6 +1425,7 @@ class MainActivity : Activity() {
                             )
                         }
                         monitoringGraph.setPoints(graphPoints)
+                        liveValues.forEach { (key, value) -> liveMetricValues[key]?.text = value }
                         monitoringDetails.text = detailText
                         monitoringEvents.text = eventText
                         monitoringVersions.text = versionText
