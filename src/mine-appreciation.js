@@ -93,6 +93,7 @@ export async function sendMineAppreciationOnce(sock, jid, {
   getHistory = getMineAppreciationHistory,
   claim = claimMineAppreciation,
   markDelivered = markMineAppreciationDelivered,
+  recordEvent = recordMineMonitoringEvent,
   now = new Date()
 } = {}) {
   if (!sock || typeof sock.sendMessage !== 'function' || !jid) {
@@ -104,17 +105,17 @@ export async function sendMineAppreciationOnce(sock, jid, {
 
   const reservation = await claim(candidate, now);
   if (!reservation?.claimed) return { sent: false, reason: reservation?.reason || 'not_claimed' };
-  await recordMineMonitoringEvent('appreciation_claimed');
+  await recordEvent('appreciation_claimed');
 
   try {
     await sock.sendMessage(jid, { text: candidate });
   } catch (error) {
     // Keep the durable claim. Do not retry an outcome that may be ambiguous.
-    await recordMineMonitoringEvent('appreciation_delivery_uncertain', { outcome: 'uncertain' });
+    await recordEvent('appreciation_delivery_uncertain', { outcome: 'uncertain' });
     return { sent: false, reason: 'delivery_uncertain', error };
   }
 
   await markDelivered(reservation.entry.id, now);
-  await recordMineMonitoringEvent('appreciation_delivered');
+  await recordEvent('appreciation_delivered');
   return { sent: true, messageId: reservation.entry.id };
 }
