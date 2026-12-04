@@ -77,6 +77,7 @@ app.use((req, res, next) => {
 let sock = null;
 let releaseWhatsAppInstanceLock = null;
 let isConnected = false;
+globalThis.spiTechWhatsAppConnected = false;
 let isStarting = false;
 let reconnectTimer = null;
 let reconnectAttempts = 0;
@@ -485,12 +486,14 @@ async function startWhatsApp() {
       if (connection === 'open') {
         reconnectAttempts = 0;
         isConnected = true;
+        globalThis.spiTechWhatsAppConnected = true;
         console.log('Spi_tech WhatsApp connection: OPEN');
         void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'connected', component: 'whatsapp' });
       }
 
       if (connection === 'close') {
         isConnected = false;
+        globalThis.spiTechWhatsAppConnected = false;
         sock = null;
         clearIdleTimers();
 
