@@ -1316,8 +1316,8 @@ class MainActivity : Activity() {
 
         val soundCard = card(settingsGroups["voice"]!!)
         heading(soundCard, "Voice & sound", "Personalise Abbie’s speech and event sound intensity. Android and speaker hardware remain the final output limits.")
-        settingSlider(soundCard, "Abbie voice boost", "0–500% software gain request for replies, hands-free responses and greetings.", AbbieAudio.VOICE_VOLUME, 200)
-        settingSlider(soundCard, "Notification announcement boost", "0–500% software gain request for spoken alerts and event cues.", AbbieAudio.NOTIFICATION_VOLUME, 200)
+        settingSlider(soundCard, "Abbie voice level", "0–150% speech gain. Other apps duck briefly while Abbie speaks; their volume is then restored.", AbbieAudio.VOICE_VOLUME, 100)
+        settingSlider(soundCard, "Notification announcement level", "0–150% speech gain for spoken alerts. Other apps duck briefly and resume at their prior level.", AbbieAudio.NOTIFICATION_VOLUME, 100)
         sectionButton(soundCard, "Test Abbie's voice") {
             AbbieAudio.applyMaximumSpeechStream(this)
             speak("Hello! This is Abbie. Can you hear me clearly?")
