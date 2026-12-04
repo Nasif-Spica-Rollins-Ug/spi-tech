@@ -27,6 +27,11 @@ export function getMineConversationKey(jid) {
   return value ? `${MINE_CONVERSATION_PREFIX}${value}` : '';
 }
 
+export function getMineTestConversationKey(ownerIdentity) {
+  const value = String(ownerIdentity || '').trim();
+  return value ? `${MINE_CONVERSATION_PREFIX}test:${value}` : '';
+}
+
 export function minePrivateInstructions({ learnedStyle = '' } = {}) {
   const styleSection = String(learnedStyle || '').trim()
     ? `\n\nAPPROVED COMMUNICATION-STYLE OBSERVATIONS:\n${String(learnedStyle).slice(0, 2400)}\nUse these observations as gentle guidance, never as a script or as permission to impersonate Spica.`
