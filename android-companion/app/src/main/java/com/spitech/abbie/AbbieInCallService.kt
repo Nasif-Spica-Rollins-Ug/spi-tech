@@ -13,6 +13,7 @@ class AbbieInCallService : InCallService() {
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         AbbieCallSession.attach(this, call)
+        if (call.state == Call.STATE_RINGING) AbbieCallActivityLog.record(this, "Incoming call", "Abbie announced an incoming call and offered call controls.")
         val callback = object : Call.Callback() {
             override fun onStateChanged(changedCall: Call, state: Int) {
                 if (state == Call.STATE_ACTIVE) AbbieIncomingCallActivity.showOngoingCallScreen(this@AbbieInCallService)
@@ -37,6 +38,24 @@ class AbbieInCallService : InCallService() {
     override fun onDestroy() {
         AbbieCallSession.detachService(this)
         super.onDestroy()
+    }
+}
+
+internal object AbbieCallActivityLog {
+    fun record(context: Context, title: String, detail: String) {
+        try {
+            val prefs = context.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
+            val old = org.json.JSONArray(prefs.getString("abbie_activity_events", "[]"))
+            val updated = org.json.JSONArray().put(org.json.JSONObject()
+                .put("title", title)
+                .put("detail", detail)
+                .put("category", "call")
+                .put("at", System.currentTimeMillis()))
+            for (index in 0 until minOf(old.length(), 39)) {
+                old.optJSONObject(index)?.let { updated.put(it) }
+            }
+            prefs.edit().putString("abbie_activity_events", updated.toString()).apply()
+        } catch (_: Exception) { }
     }
 }
 
@@ -289,6 +308,7 @@ class AbbieIncomingCallActivity : android.app.Activity() {
         val active = AbbieCallSession.call ?: return finish()
         try {
             active.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
+            AbbieCallActivityLog.record(this, "Call answered", "You chose to pick up an incoming call.")
             statusText?.text = "Answering your call."
         } catch (_: Exception) { statusText?.text = "Android couldn't answer this call. Please use the phone controls." }
     }
@@ -297,6 +317,7 @@ class AbbieIncomingCallActivity : android.app.Activity() {
         val active = AbbieCallSession.call ?: return finish()
         try {
             active.disconnect()
+            AbbieCallActivityLog.record(this, "Call ended", "You chose to end the active call.")
             statusText?.text = "Ending the call."
         } catch (_: Exception) { statusText?.text = "Android couldn't end this call." }
     }
@@ -317,6 +338,7 @@ class AbbieIncomingCallActivity : android.app.Activity() {
         val active = AbbieCallSession.call ?: return finish()
         try {
             active.reject(false, null)
+            AbbieCallActivityLog.record(this, "Call declined", "You chose to hang up an incoming call.")
             statusText?.text = "Call declined."
             finish()
         } catch (_: Exception) { statusText?.text = "Android couldn't decline this call." }
@@ -324,6 +346,7 @@ class AbbieIncomingCallActivity : android.app.Activity() {
 
     private fun muteRinger() {
         if (AbbieCallSession.silenceRinger()) {
+            AbbieCallActivityLog.record(this, "Call ringtone muted", "The incoming call continued ringing silently.")
             statusText?.text = "Ringtone muted. The call is still ringing; you can still pick up or hang up."
         } else {
             statusText?.text = "Android couldn't silence the ringtone. You can still pick up or hang up."
