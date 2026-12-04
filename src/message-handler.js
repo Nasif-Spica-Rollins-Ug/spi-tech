@@ -353,6 +353,7 @@ async function handleMessageInternal(sock, message) {
     const sgModeCommand = privateText.match(/^!sg\s+mode(?:\s+(on|off|status))?\s*$/i);
     if (isOwner && sgModeCommand) {
       const testConversationId = getMineTestConversationKey(ownerDigits);
+      return runWithMineArchiveContext({ conversationId: testConversationId, persona: 'test' }, async () => {
       await archiveMineIncomingMessage(sock, message, { conversationId: testConversationId, persona: 'test' });
       const action = (sgModeCommand[1] || 'on').toLowerCase();
       const currentSettings = await getBotSettings();
@@ -379,14 +380,16 @@ async function handleMessageInternal(sock, message) {
         text: 'Mine test mode is ON for 60 minutes. Your private messages will be answered as Mine in a separate test conversation. Nothing will be sent to Spi_girl. Send !SG mode off to exit.'
       });
       return;
+      });
     }
 
     if (isOwner && !privateText.startsWith(prefix)) {
       const ownerSettings = await getBotSettings();
       const testMode = ownerSettings.mineTestMode || {};
       if (isMineTestModeActive(testMode)) {
-        if (!privateText && !message.message) return;
         const testConversationId = getMineTestConversationKey(ownerDigits);
+        return runWithMineArchiveContext({ conversationId: testConversationId, persona: 'test' }, async () => {
+        if (!privateText && !message.message) return;
         await archiveMineIncomingMessage(sock, message, { conversationId: testConversationId, persona: 'test' });
         const testMedia = await processIncomingMedia(sock, message, { includeImageBytes: false });
         if (testMedia?.error) {
@@ -419,6 +422,7 @@ async function handleMessageInternal(sock, message) {
           }).catch((sendError) => console.error('Mine test error notice failed:', sendError.message));
         }
         return;
+        });
       }
     }
 
