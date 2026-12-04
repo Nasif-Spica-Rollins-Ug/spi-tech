@@ -4,6 +4,10 @@ import {
   updateBotSettings,
   getGroupActivityStats,
   getMineMonitoringSummary,
+  getMineArchiveSummary,
+  listMineArchiveMessages,
+  deleteMineArchiveMessages,
+  getMineArchiveMedia,
   getGroupProfile,
   isGroupEnabled
 } from './store.js';
@@ -58,7 +62,9 @@ table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;
 <header><div class="row" style="justify-content:space-between"><div><h1>Spi_tech Control Room</h1><div class="muted">Private owner dashboard</div></div><button id="refresh">Refresh</button></div>
 <p class="muted">Enter your dashboard access token. It is held only in this page's memory and is not saved in the browser.</p>
 <div class="row"><input id="token" type="password" autocomplete="off" placeholder="OWNER_DASHBOARD_TOKEN" style="flex:1;min-width:220px"><button id="connect">Connect</button></div><p id="status" class="status muted">Not connected</p></header>
-<section class="grid" id="metrics"></section><section class="panel"><h2>Mine monitoring</h2><div class="grid" id="mineMetrics"></div><p class="muted" id="mineLastEvent">No Mine events recorded.</p><div id="mineEvents" class="muted"></div></section><p id="lastError" class="muted">No runtime errors recorded.</p>
+<section class="grid" id="metrics"></section><section class="panel"><h2>Mine monitoring</h2><div class="grid" id="mineMetrics"></div><p class="muted" id="mineLastEvent">No Mine events recorded.</p><div id="mineEvents" class="muted"></div></section>
+<section class="panel"><h2>Mine full-chat archive</h2><p class="muted">Encrypted message and media archive. Nothing is automatically deleted.</p><div class="grid" id="archiveMetrics"></div><div class="row"><label>Conversation <select id="archivePersona"><option value="girlfriend">Spi_girl</option><option value="test">Your Mine test chat</option></select></label><button id="refreshArchive">Load messages</button><button id="deleteSelected">Delete selected</button></div><div id="archiveMessages" class="muted">Connect to load archived messages.</div></section>
+<p id="lastError" class="muted">No runtime errors recorded.</p>
 <section class="panel"><h2>Global settings</h2><div class="row"><label><input id="groupsEnabled" type="checkbox"> Groups enabled</label><label><input id="privateEnabled" type="checkbox"> Private chats enabled</label><label>AI mode <select id="aiMode"><option value="auto">Auto</option><option value="groq">Groq</option><option value="gemini">Gemini</option></select></label><button id="saveSettings">Save settings</button></div></section>
 <section class="panel"><h2>Connected groups</h2><div class="muted">Participation figures use the rolling 30-day activity window.</div><div style="overflow-x:auto"><table><thead><tr><th>Group</th><th>Members</th><th>Active</th><th>Messages</th><th>Spi_tech</th></tr></thead><tbody id="groups"></tbody></table></div></section>
 <script>
@@ -224,6 +230,48 @@ export function registerDashboardRoutes(app, getRuntimeState, getGroups) {
     } catch (error) {
       console.error('Spi_tech dashboard summary failed:', error.message);
       return res.status(503).json({ error: 'Dashboard data is temporarily unavailable.' });
+    }
+  });
+
+
+  app.get('/api/dashboard/mine/archive', authorize, async (req, res) => {
+    try {
+      const persona = String(req.query.persona || 'girlfriend');
+      if (!['girlfriend', 'test'].includes(persona)) return res.status(400).json({ error: 'Invalid archive conversation.' });
+      const messages = await listMineArchiveMessages({ persona, limit: 150 });
+      return res.json({ messages });
+    } catch (error) {
+      console.error('Mine archive listing failed:', error.message);
+      return res.status(503).json({ error: 'Mine archive could not be loaded. Check database and encryption-key configuration.' });
+    }
+  });
+
+  app.delete('/api/dashboard/mine/archive', authorize, async (req, res) => {
+    const ids = req.body?.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some((id) => typeof id !== 'string')) {
+      return res.status(400).json({ error: 'Select between 1 and 100 archived messages.' });
+    }
+    try {
+      const deleted = await deleteMineArchiveMessages(ids);
+      return res.json({ deleted });
+    } catch (error) {
+      console.error('Mine archive deletion failed:', error.message);
+      return res.status(503).json({ error: 'Selected archive messages could not be deleted.' });
+    }
+  });
+
+  app.get('/api/dashboard/mine/archive/:id/media', authorize, async (req, res) => {
+    try {
+      const media = await getMineArchiveMedia(String(req.params.id || ''));
+      if (!media) return res.status(404).json({ error: 'Archived attachment not found.' });
+      const safeName = media.fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100) || 'mine-attachment';
+      res.set('Content-Type', media.mimeType);
+      res.set('Content-Length', String(media.bytes.length));
+      res.set('Content-Disposition', `attachment; filename="${safeName}"`);
+      return res.send(media.bytes);
+    } catch (error) {
+      console.error('Mine archive media retrieval failed:', error.message);
+      return res.status(503).json({ error: 'Archived media could not be decrypted.' });
     }
   });
 
