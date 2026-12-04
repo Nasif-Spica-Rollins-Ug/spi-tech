@@ -168,6 +168,13 @@ class MainActivity : Activity() {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var monitoringRefreshAction: (() -> Unit)? = null
+    private var spiTechConnectionRefreshAction: (() -> Unit)? = null
+    private val spiTechConnectionPoll = object : Runnable {
+        override fun run() {
+            spiTechConnectionRefreshAction?.invoke()
+            mainHandler.postDelayed(this, 5_000L)
+        }
+    }
     private val monitoringPoll = object : Runnable {
         override fun run() {
             monitoringRefreshAction?.invoke()
@@ -252,7 +259,9 @@ class MainActivity : Activity() {
         if (::status.isInitialized) render()
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechConnectionPoll)
         mainHandler.post(monitoringPoll)
+        mainHandler.post(spiTechConnectionPoll)
         lastTrafficRx = TrafficStats.getTotalRxBytes()
         lastTrafficTx = TrafficStats.getTotalTxBytes()
         lastTrafficSampleAt = System.currentTimeMillis()
@@ -275,6 +284,7 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechConnectionPoll)
         super.onPause()
     }
 
@@ -282,7 +292,9 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacks(commandPoll)
         mainHandler.removeCallbacks(liveMetricsPoll)
         mainHandler.removeCallbacks(monitoringPoll)
+        mainHandler.removeCallbacks(spiTechConnectionPoll)
         monitoringRefreshAction = null
+        spiTechConnectionRefreshAction = null
         worker.shutdownNow()
         stopFindMyPhone()
         try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
@@ -1149,6 +1161,49 @@ class MainActivity : Activity() {
         val serverDashboard = card(connection)
         heading(serverDashboard, "Spi_tech live dashboard", "Server health and WhatsApp connection information.")
         val serverHealth = note(serverDashboard, "Waiting for server status…", 12f)
+        val spiTechLed = View(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFFFB74D.toInt()) }
+            elevation = dp(7).toFloat()
+            contentDescription = "Spi_tech connection indicator"
+        }
+        val spiTechLedLabel = TextView(this).apply { text = "PAIRING / CONNECTION"; textSize = 10f; setTextColor(uiColor("muted")) }
+        var spiTechLedAnimator: android.animation.ValueAnimator? = null
+        fun updateSpiTechLed(online: Boolean) {
+            val prefs = getPreferences(MODE_PRIVATE)
+            val paired = prefs.contains(PAIRED_DEVICE_ID)
+            val color = if (paired && online) prefs.getInt("spitech_led_paired_color", 0xFF57E7C2.toInt())
+                else prefs.getInt("spitech_led_pairing_color", 0xFFFFB74D.toInt())
+            spiTechLed.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+            spiTechLedLabel.text = when { !paired -> "PAIRING REQUIRED"; online -> "SPI_TECH CONNECTED"; else -> "SPI_TECH DISCONNECTED" }
+            spiTechLedAnimator?.cancel()
+            spiTechLed.alpha = 1f
+            if (paired) {
+                val interval = prefs.getInt("spitech_led_interval_ms", 1000).coerceIn(250, 5000)
+                spiTechLedAnimator = android.animation.ValueAnimator.ofFloat(0.28f, 1f).apply {
+                    duration = interval.toLong()
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                    addUpdateListener { spiTechLed.alpha = it.animatedValue as Float }
+                    start()
+                }
+            }
+        }
+        serverDashboard.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(spiTechLed, LinearLayout.LayoutParams(dp(14), dp(14)).apply { rightMargin = dp(10) })
+            addView(spiTechLedLabel)
+        }, LinearLayout.LayoutParams(-1, dp(34)))
+        spiTechConnectionRefreshAction = {
+            worker.execute {
+                try {
+                    val health = getJson("/health")
+                    mainHandler.post { updateSpiTechLed(health.optString("whatsapp") == "connected") }
+                } catch (_: Exception) {
+                    mainHandler.post { updateSpiTechLed(false) }
+                }
+            }
+        }
         fun refreshServerDashboard() {
             serverHealth.text = getString(R.string.abbie_ui_9e797fe)
             worker.execute {
@@ -1164,7 +1219,12 @@ class MainActivity : Activity() {
                         "\nUptime: " + (if (days > 0) "${days}d " else "") + "${hours}h ${minutes}m" +
                         "\nRuntime errors: " + health.optInt("runtimeErrorCount", 0) +
                         "\nLast incoming activity: " + activityAt
-                    mainHandler.post { serverHealth.text = message }
+                    mainHandler.post {
+                        serverHealth.text = message
+                        val online = health.optString("whatsapp") == "connected"
+                        val paired = getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)
+                        updateSpiTechLed(online)
+                    }
                 } catch (error: Exception) {
                     mainHandler.post { serverHealth.text = getString(R.string.abbie_server_unavailable, error.message ?: getString(R.string.abbie_ui_22ce1fef)) }
                 }
@@ -1208,6 +1268,41 @@ class MainActivity : Activity() {
         val monitoringVersions = monitoringText(getString(R.string.abbie_monitoring_initial_versions))
         val monitoringDetails = monitoringText(getString(R.string.abbie_monitoring_initial_summary))
         val monitoringEvents = monitoringText(getString(R.string.abbie_monitoring_initial_events))
+        val liveMetricsGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val liveMetricValues = linkedMapOf<String, TextView>()
+        fun addLiveMetricRow(first: Pair<String, String>, second: Pair<String, String>) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            listOf(first, second).forEach { (key, label) ->
+                val metric = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(11), dp(8), dp(11))
+                    background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 16f)
+                }
+                metric.addView(TextView(this).apply {
+                    text = label.uppercase(Locale.ROOT)
+                    textSize = 9f
+                    letterSpacing = .08f
+                    setTextColor(uiColor("muted"))
+                })
+                val value = TextView(this).apply {
+                    text = "—"
+                    textSize = 20f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(uiColor("text"))
+                    setPadding(0, dp(4), 0, 0)
+                }
+                liveMetricValues[key] = value
+                metric.addView(value)
+                row.addView(metric, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }
+            liveMetricsGrid.addView(row)
+        }
+        addLiveMetricRow("server_rss" to "SERVER RSS", "server_heap" to "JS HEAP")
+        addLiveMetricRow("uptime" to "UPTIME", "cpu_load" to "CPU LOAD")
+        addLiveMetricRow("received" to "RECEIVED · 24H", "processed" to "PROCESSED · 24H")
+        addLiveMetricRow("sent" to "SENT · 24H", "failed" to "FAILED · 24H")
+        addLiveMetricRow("delivered" to "DELIVERED · 24H", "read" to "READ · 24H")
+        addLiveMetricRow("commands" to "COMMANDS DONE", "connection" to "WHATSAPP LINK")
         val monitoringGraph = SpiTechMonitoringGraphView(this).apply {
             setPoints(emptyList())
             contentDescription = "Live three-dimensional Spi_tech activity chart"
@@ -1262,7 +1357,9 @@ class MainActivity : Activity() {
         monitoringCard.addView(monitoringGraph, LinearLayout.LayoutParams(-1, dp(210)).apply {
             bottomMargin = dp(10)
         })
-        heading(monitoringCard, "Operational health")
+        heading(monitoringCard, "Spi_tech live metrics", "Server process, WhatsApp activity and remote-command outcomes · 24-hour totals")
+        monitoringCard.addView(liveMetricsGrid)
+        heading(monitoringCard, "Operational detail")
         monitoringCard.addView(monitoringDetails)
         heading(monitoringCard, "Recent event stream", "Newest records first · Refreshes automatically")
         monitoringCard.addView(monitoringEvents)
@@ -1295,6 +1392,7 @@ class MainActivity : Activity() {
             worker.execute {
                 try {
                     val versions = signedRequest("GET", "/api/device/spi-tech/monitoring/versions", null, deviceId)
+                    val live = signedRequest("GET", "/api/device/spi-tech/monitoring/live", null, deviceId)
                     val summaries = listOf("day", "week", "month").associateWith { period ->
                         signedRequest("GET", "/api/device/spi-tech/monitoring/summary?period=$period", null, deviceId)
                     }
@@ -1337,6 +1435,26 @@ class MainActivity : Activity() {
                         versions.optString("monitoringApiVersion", "unknown"),
                         versions.optInt("schemaVersion", 0)
                     )
+                    val runtime = live.optJSONObject("serverProcess") ?: JSONObject()
+                    val whatsapp = live.optJSONObject("whatsapp") ?: JSONObject()
+                    val commands = live.optJSONObject("commands") ?: JSONObject()
+                    fun mb(bytes: Long): String = if (bytes <= 0L) "—" else String.format(Locale.getDefault(), "%.0f MB", bytes / 1048576.0)
+                    val load = runtime.optJSONArray("loadAverage")
+                    val uptimeSeconds = live.optLong("uptimeSeconds").coerceAtLeast(0L)
+                    val liveValues = mapOf(
+                        "server_rss" to mb(runtime.optLong("rssBytes")),
+                        "server_heap" to (mb(runtime.optLong("heapUsedBytes")) + " / " + mb(runtime.optLong("heapTotalBytes"))),
+                        "uptime" to String.format(Locale.getDefault(), "%dd %02dh", uptimeSeconds / 86400, (uptimeSeconds % 86400) / 3600),
+                        "cpu_load" to if (load != null && load.length() > 0) String.format(Locale.getDefault(), "%.2f", load.optDouble(0)) else "—",
+                        "received" to whatsapp.optInt("received24h").toString(),
+                        "processed" to whatsapp.optInt("processed24h").toString(),
+                        "sent" to whatsapp.optInt("sent24h").toString(),
+                        "failed" to (whatsapp.optInt("sendFailed24h") + live.optInt("failures24h")).toString(),
+                        "delivered" to whatsapp.optInt("delivered24h").toString(),
+                        "read" to whatsapp.optInt("read24h").toString(),
+                        "commands" to commands.optInt("completed24h").toString(),
+                        "connection" to live.optString("connection", "unknown").uppercase(Locale.ROOT)
+                    )
                     val detailText = getString(
                         R.string.abbie_monitoring_detail,
                         monthlyTotals.optInt("received"),
@@ -1367,6 +1485,8 @@ class MainActivity : Activity() {
                             )
                         }
                         monitoringGraph.setPoints(graphPoints)
+                        updateSpiTechLed(live.optString("connection") == "connected")
+                        liveValues.forEach { (key, value) -> liveMetricValues[key]?.text = value }
                         monitoringDetails.text = detailText
                         monitoringEvents.text = eventText
                         monitoringVersions.text = versionText
@@ -1788,6 +1908,25 @@ class MainActivity : Activity() {
                 selectedTheme = "hybrid"
                 if (auraWasActive) startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_RESET_LAYOUT))
                 render()
+            }.show()
+        }
+        val ledSettings = card(settingsGroups["connections"]!!)
+        heading(ledSettings, "Spi_tech pairing LED", "Configure the paired and pairing-required colours and automatic pulse interval.")
+        val ledPrefs = getPreferences(MODE_PRIVATE)
+        val ledPalette = arrayOf("Violet" to 0xFF9B7BFF.toInt(), "Cyan" to 0xFF45D7E8.toInt(), "Green" to 0xFF57E7C2.toInt(), "Amber" to 0xFFFFB74D.toInt(), "Red" to 0xFFFF667D.toInt(), "White" to 0xFFFFFFFF.toInt())
+        fun chooseLedColor(title: String, key: String) {
+            AlertDialog.Builder(this).setTitle(title).setItems(ledPalette.map { it.first }.toTypedArray()) { _, which ->
+                ledPrefs.edit().putInt(key, ledPalette[which].second).apply()
+                refreshServerDashboard()
+            }.show()
+        }
+        sectionButton(ledSettings, "Paired colour") { chooseLedColor("Paired colour", "spitech_led_paired_color") }
+        sectionButton(ledSettings, "Pairing / disconnected colour") { chooseLedColor("Pairing colour", "spitech_led_pairing_color") }
+        sectionButton(ledSettings, "Blink interval") {
+            val intervals = arrayOf("0.5 seconds", "1 second", "2 seconds", "3 seconds")
+            val values = intArrayOf(500, 1000, 2000, 3000)
+            AlertDialog.Builder(this).setTitle("LED pulse interval").setItems(intervals) { _, which ->
+                ledPrefs.edit().putInt("spitech_led_interval_ms", values[which]).apply()
             }.show()
         }
         val remoteSettings = card(settingsGroups["connections"]!!)

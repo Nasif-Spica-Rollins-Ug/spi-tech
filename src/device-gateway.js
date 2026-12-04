@@ -156,7 +156,7 @@ function allowStart(ip) {
   return true;
 }
 
-export function registerDeviceGateway(app) {
+export function registerDeviceGateway(app, getRuntimeSnapshot = () => ({})) {
   app.get('/api/device/app-update/latest', async (req, res) => {
     try {
       // Read-only release metadata; APK integrity and signing identity are verified on-device.
@@ -184,6 +184,62 @@ export function registerDeviceGateway(app) {
     }
     return auth.deviceId;
   };
+
+  app.get('/api/device/spi-tech/monitoring/live', async (req, res) => {
+    try {
+      if (!(await authorizeMonitoringRequest(req, res))) return;
+      const snapshot = getRuntimeSnapshot() || {};
+      const db = database();
+      await ensureTables(db);
+      const counts = await db.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE event_type = 'message_received' AND created_at >= now() - interval '24 hours')::int AS received_24h,
+          COUNT(*) FILTER (WHERE event_type = 'message_processed' AND created_at >= now() - interval '24 hours')::int AS processed_24h,
+          COUNT(*) FILTER (WHERE event_type = 'message_sent' AND created_at >= now() - interval '24 hours')::int AS sent_24h,
+          COUNT(*) FILTER (WHERE event_type = 'message_send_failed' AND created_at >= now() - interval '24 hours')::int AS send_failed_24h,
+          COUNT(*) FILTER (WHERE event_type = 'message_delivery' AND created_at >= now() - interval '24 hours')::int AS delivered_24h,
+          COUNT(*) FILTER (WHERE event_type = 'message_read' AND created_at >= now() - interval '24 hours')::int AS read_24h,
+          COUNT(*) FILTER (WHERE event_type = 'phone_command_queued' AND created_at >= now() - interval '24 hours')::int AS commands_queued_24h,
+          COUNT(*) FILTER (WHERE event_type = 'phone_command_completed' AND created_at >= now() - interval '24 hours')::int AS commands_completed_24h,
+          COUNT(*) FILTER (WHERE event_type = 'phone_command_failed' AND created_at >= now() - interval '24 hours')::int AS commands_failed_24h,
+          COUNT(*) FILTER (WHERE outcome = 'failed' AND created_at >= now() - interval '24 hours')::int AS failures_24h
+        FROM public.spi_tech_monitoring_events
+      `);
+      const row = counts.rows[0] || {};
+      return res.json({
+        service: 'Spi_tech',
+        connection: snapshot.isConnected ? 'connected' : 'disconnected',
+        starting: Boolean(snapshot.isStarting),
+        uptimeSeconds: Math.max(0, Math.floor(Number(snapshot.uptimeSeconds) || 0)),
+        serverProcess: {
+          rssBytes: Math.max(0, Number(snapshot.rssBytes) || 0),
+          heapUsedBytes: Math.max(0, Number(snapshot.heapUsedBytes) || 0),
+          heapTotalBytes: Math.max(0, Number(snapshot.heapTotalBytes) || 0),
+          externalBytes: Math.max(0, Number(snapshot.externalBytes) || 0),
+          cpuCores: Math.max(1, Number(snapshot.cpuCores) || 1),
+          loadAverage: Array.isArray(snapshot.loadAverage) ? snapshot.loadAverage.slice(0, 3) : []
+        },
+        whatsapp: {
+          received24h: row.received_24h || 0,
+          processed24h: row.processed_24h || 0,
+          sent24h: row.sent_24h || 0,
+          sendFailed24h: row.send_failed_24h || 0,
+          delivered24h: row.delivered_24h || 0,
+          read24h: row.read_24h || 0
+        },
+        commands: {
+          queued24h: row.commands_queued_24h || 0,
+          completed24h: row.commands_completed_24h || 0,
+          failed24h: row.commands_failed_24h || 0
+        },
+        failures24h: row.failures_24h || 0,
+        sampledAt: new Date().toISOString()
+      });
+    } catch (error) {
+      console.error('Spi_tech live monitoring failed:', error.message);
+      return res.status(503).json({ error: 'Spi_tech live metrics are temporarily unavailable.' });
+    }
+  });
 
   app.get('/api/device/spi-tech/monitoring/versions', async (req, res) => {
     try {
