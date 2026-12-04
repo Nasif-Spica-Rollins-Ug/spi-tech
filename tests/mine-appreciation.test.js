@@ -19,7 +19,7 @@ test('appreciation normalization ignores emoji and punctuation changes', () => {
 });
 
 test('a previously used message and a trivial rewrite are rejected', () => {
-  const sent = 'I wanted to pause for a moment and appreciate you. Your presence can bring warmth to an ordinary day. I hope today gives some of that goodness back to you.';
+  const sent = 'I wanted to pause for a moment and appreciate you 🥰. Your presence can bring warmth to an ordinary day. I hope today gives some of that goodness back to you.';
   assert.equal(isAppreciationTooSimilar(sent, [{ text: sent }]), true);
   assert.equal(isAppreciationTooSimilar(sent.replace('🥰', '❤️'), [{ text: sent }]), true);
 });
