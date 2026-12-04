@@ -255,8 +255,8 @@ export function registerDashboardRoutes(app, getRuntimeState, getGroups) {
       const beforeAt = req.query.beforeAt ? String(req.query.beforeAt) : null;
       const beforeId = req.query.beforeId ? String(req.query.beforeId) : null;
       if (Boolean(beforeAt) !== Boolean(beforeId)) return res.status(400).json({ error: 'Invalid archive pagination cursor.' });
-      const messages = await listMineArchiveMessages({ persona, limit: 150, beforeAt, beforeId });
-      return res.json({ messages, hasMore: messages.length === 150 });
+      const messages = await listMineArchiveMessages({ persona, limit: 100, beforeAt, beforeId });
+      return res.json({ messages, hasMore: messages.length === 100 });
     } catch (error) {
       console.error('Mine archive listing failed:', error.message);
       return res.status(503).json({ error: 'Mine archive could not be loaded. Check database and encryption-key configuration.' });
