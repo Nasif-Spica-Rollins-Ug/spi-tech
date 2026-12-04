@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.telecom.TelecomManager
-import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
