@@ -1,10 +1,18 @@
 # Abbie Companion for Android
 
-**Latest project version: Abbie 0.9.6 (versionCode 23).**
+**Latest project version: Abbie 0.9.8 (versionCode 25).**
 
-The 0.9.6 APK was supplied separately. The Gradle version metadata and release workflow are aligned to this version; publishing still runs the existing package and signing-certificate checks against the 0.8.5 release.
+Abbie 0.9.8 packages the current Android companion update. Release builds retain the existing application ID and signing-certificate continuity check against the previously published installation so Android can install it as an update.
 
 A native Android companion for the existing Spi_tech / Abbie system. Initial target: Sharp A001SH running Android 10 (API 29).
+
+## Abbie 0.9.8 release highlights
+- Select from voices installed in Android Text-to-Speech; the chosen voice is saved and used by primary and fallback speech.
+- Register Abbie as an Android voice assistant so supported assistant gestures and hardware shortcuts can invoke her after the user selects Abbie in Android settings. Actual A001SH key mapping remains firmware-dependent.
+- Keep app controls organized in Settings categories, with a read-only Activity timeline for meaningful app events.
+- Restore spoken hourly greetings with boot/time-change rescheduling and an inexact-alarm fallback when Android does not grant exact-alarm access.
+- Add optional Abbie call handling when the user selects Abbie as the default phone app. Incoming calls offer answer, reject, or silence-ringtone actions; active calls offer hang-up and microphone mute controls. Voice commands are optional and on-screen buttons remain available.
+- Caller-name lookup and spoken commands depend on their respective Android permissions; Android role selection and OEM background-launch policies apply.
 
 ## Current implementation
 - Abbie 0.9.1 adds the Spi_tech Monitoring Centre: a live 3D-style activity chart, automatically loaded today/this-week/this-month totals, monthly trend analysis, recent operational event stream, connection state and independent Abbie/Spi_tech/backend/API version identification. No period-selection or manual-refresh buttons are required; the screen synchronises on app foreground and every 30 seconds while Abbie is active. Monitoring stores event metadata only; it never stores WhatsApp message contents, participant identifiers or chat identifiers.
@@ -90,3 +98,7 @@ The notification-listener service remains separate and is used only for app noti
 - Monitoring history is stored in PostgreSQL and automatically pruned after 90 days. If the database or network is unavailable, the app reports that monitoring is unavailable rather than inventing values.
 - The version panel identifies installed Abbie Android version/versionCode, Spi_tech bot version, backend build commit, monitoring API version and schema version independently.
 - Monitoring endpoints use the existing Android Keystore P-256 request signatures, timestamp validation and persistent nonce replay protection.
+
+## Abbie 0.9.8 release validation and signing
+
+The pull-request workflow runs unit tests, Android release lint, and builds both the debug APK and an unsigned release-variant APK when the protected signing credentials are unavailable. The unsigned APK is for validation only and cannot update an installed Abbie build. A distributable 0.9.8 release requires the repository Actions secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, and `KEY_ALIAS` (plus `KEY_PASSWORD` when it differs from the store password). The release workflow verifies that the resulting APK uses the existing Abbie signing certificate before publishing; it intentionally refuses to publish if the credentials are absent or the certificate does not match.

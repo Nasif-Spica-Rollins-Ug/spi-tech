@@ -1850,7 +1850,7 @@ class MainActivity : Activity() {
             getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", it).apply()
         }
-        settingSwitch(notificationSettings, "Calls and alarms", "Urgent call and alarm alerts.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) {
+        settingSwitch(notificationSettings, "Alarm alerts", "Announce alarm notifications. Incoming calls are handled separately by Abbie's call assistant.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_calls_alarms", it).apply()
         }
         settingSwitch(notificationSettings, "Messages and social apps", "Announce sender name when readable, plus notification type.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) {
@@ -1987,6 +1987,46 @@ class MainActivity : Activity() {
                 render()
             }.show()
         }
+        val phoneRoleSettings = card(settingsGroups["connections"]!!)
+        heading(phoneRoleSettings, "Abbie call assistant", "Let Abbie announce incoming callers and handle your three choices.")
+        val dialerRoleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) getSystemService(android.app.role.RoleManager::class.java) else null
+        val isAbbieDefaultPhone = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            dialerRoleManager?.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) == true
+        } else {
+            (getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage == packageName)
+        }
+        note(phoneRoleSettings, if (isAbbieDefaultPhone)
+            "Abbie is your default phone app. Incoming-call controls are enabled."
+        else
+            "Android must approve Abbie as the default phone app before she can answer, reject, or silence calls directly.")
+        sectionButton(phoneRoleSettings, if (isAbbieDefaultPhone) "Abbie is the default phone app" else "Make Abbie the default phone app") {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val manager = getSystemService(android.app.role.RoleManager::class.java)
+                    if (manager != null && manager.isRoleAvailable(android.app.role.RoleManager.ROLE_DIALER)) {
+                        startActivityForResult(manager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER), 7410)
+                    } else {
+                        speak("Android does not offer the phone app role on this device.")
+                    }
+                } else {
+                    startActivity(Intent(android.telecom.TelecomManager.ACTION_CHANGE_DEFAULT_DIALER)
+                        .putExtra(android.telecom.TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, packageName))
+                }
+            } catch (_: Exception) {
+                speak("Please open Android default apps settings and choose Abbie as the phone app.")
+                try { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } catch (_: Exception) {}
+            }
+        }
+        sectionButton(phoneRoleSettings, "Check call assistant setup") {
+            val grantedMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            speak(if (isAbbieDefaultPhone && grantedMic)
+                "Call assistant is ready. I'll announce the caller and listen for pick up, hang up, or mute."
+            else if (!isAbbieDefaultPhone)
+                "Choose Abbie as your default phone app first. Android requires your approval."
+            else
+                "Allow microphone access in Settings so I can hear your spoken call choice. The three on-screen buttons will still work.")
+        }
+
         val ledSettings = card(settingsGroups["connections"]!!)
         heading(ledSettings, "Spi_tech pairing LED", "Configure the paired and pairing-required colours and automatic pulse interval.")
         val ledPrefs = getPreferences(MODE_PRIVATE)
@@ -2503,6 +2543,17 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7410) {
+            val manager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) getSystemService(android.app.role.RoleManager::class.java) else null
+            val held = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                manager?.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) == true
+            } else {
+                getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage == packageName
+            }
+            speak(if (held) "Thank you. I'm now your phone app. I'll help with incoming calls." else "That's okay. Your existing phone app remains in control. You can enable Abbie call handling later in Settings.")
+            render()
+            return
+        }
         if (requestCode != REQUEST_VOICE_INPUT) return
         if (resultCode != RESULT_OK) {
             voiceStatus.text = getString(R.string.abbie_ui_75419252)
@@ -3551,6 +3602,10 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
         }
         val category = notification.category.orEmpty()
+        if (category == android.app.Notification.CATEGORY_CALL &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            getSystemService(android.app.role.RoleManager::class.java)
+                ?.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) == true) return
         if (!notificationCategoryEnabled(category)) return
         val type = when (category) {
             android.app.Notification.CATEGORY_CALL -> "incoming call alert"
@@ -3710,8 +3765,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     private fun notificationCategoryEnabled(category: String): Boolean {
         val prefs = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
         return when (category) {
-            android.app.Notification.CATEGORY_CALL, android.app.Notification.CATEGORY_ALARM ->
-                prefs.getBoolean("notify_calls_alarms", true)
+            android.app.Notification.CATEGORY_CALL -> true
+            android.app.Notification.CATEGORY_ALARM -> prefs.getBoolean("notify_calls_alarms", true)
             android.app.Notification.CATEGORY_MESSAGE, android.app.Notification.CATEGORY_SOCIAL ->
                 prefs.getBoolean("notify_messages_social", true)
             android.app.Notification.CATEGORY_EMAIL, android.app.Notification.CATEGORY_EVENT ->
