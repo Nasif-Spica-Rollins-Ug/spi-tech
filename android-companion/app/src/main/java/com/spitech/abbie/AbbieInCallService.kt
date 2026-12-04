@@ -219,6 +219,9 @@ class AbbieIncomingCallActivity : android.app.Activity() {
                 if (result != android.speech.tts.TextToSpeech.SUCCESS) return@TextToSpeech
                 val engine = speech ?: return@TextToSpeech
                 engine.setLanguage(java.util.Locale.getDefault())
+                val savedVoice = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
+                    .getString("abbie_tts_voice_name", null)
+                engine.voices?.firstOrNull { it.name == savedVoice }?.let { engine.voice = it }
                 engine.setPitch(1.18f)
                 engine.setSpeechRate(0.98f)
                 engine.setAudioAttributes(AbbieAudio.attributes())
