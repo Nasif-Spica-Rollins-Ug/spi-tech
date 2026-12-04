@@ -433,35 +433,6 @@ class MainActivity : Activity() {
             return control
         }
 
-        fun speakingSwitch(parent: LinearLayout, title: String, description: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(dp(2), dp(11), dp(2), dp(11))
-                isFocusable = true
-            }
-            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            copy.addView(TextView(this).apply {
-                text = title
-                textSize = 14f * fontScale
-                setTextColor(uiColor("text"))
-                setTypeface(null, android.graphics.Typeface.BOLD)
-            })
-            copy.addView(TextView(this).apply {
-                text = description
-                textSize = 11f * fontScale
-                setTextColor(uiColor("muted"))
-                setPadding(0, dp(3), dp(8), 0)
-            })
-            row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-            val control = PremiumPillSwitch(this, checked, onToggle)
-            row.addView(control, LinearLayout.LayoutParams(dp(52), dp(32)))
-            row.setOnClickListener { control.performClick() }
-            parent.addView(row)
-            parent.addView(View(this).apply { setBackgroundColor(0x22FFFFFF) },
-                LinearLayout.LayoutParams(-1, dp(1)))
-        }
-
         fun settingSlider(parent: LinearLayout, title: String, description: String, preferenceKey: String, defaultValue: Int) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -1468,13 +1439,14 @@ class MainActivity : Activity() {
         }
         addSettingsGroup("appearance", "Appearance & Layout Studio", "Choose a professional preset, then fine-tune the interface.")
         addSettingsGroup("floating", "Floating Aura", "Manage the floating dashboard, its controls and position.")
-        addSettingsGroup("voice", "Voice & Notifications", "Control speech, announcements and sound.")
+        addSettingsGroup("voice", "Voice & Sound", "Control speech, listening and sound levels.")
+        addSettingsGroup("notifications", "Notifications", "Choose which alerts Abbie announces and how notification events are handled.")
         addSettingsGroup("connections", "Connections", "Manage Spi_tech pairing and remote-control behaviour.")
         addSettingsGroup("system", "System & Maintenance", "Updates, device usage and app maintenance.")
         addSettingsGroup("privacy", "Permissions & Privacy", "Review and manage Android access.")
         val settingsCategoryBar = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipToPadding = false; setPadding(0, dp(4), 0, dp(10)) }
         val settingsCategoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val categoryLabels = listOf("appearance" to "Appearance", "floating" to "Floating Aura", "voice" to "Voice", "connections" to "Connections", "system" to "System", "privacy" to "Privacy")
+        val categoryLabels = listOf("appearance" to "Appearance", "floating" to "Floating Aura", "voice" to "Voice", "notifications" to "Notifications", "connections" to "Connections", "system" to "System", "privacy" to "Privacy")
         val categoryButtons = linkedMapOf<String, TextView>()
         fun selectSettingsCategory(key: String) {
             settingsGroups.forEach { (groupKey, group) -> group.visibility = if (groupKey == key) View.VISIBLE else View.GONE }
@@ -1728,7 +1700,7 @@ class MainActivity : Activity() {
         updateCard.addView(installUpdate, LinearLayout.LayoutParams(-1, dp(48)))
         note(updateCard, "Updates use the official public release feed and retain the installed signing certificate. No pairing is required. Android always controls the final installation confirmation.")
 
-        val notificationSettings = card(settingsGroups["voice"]!!)
+        val notificationSettings = card(settingsGroups["notifications"]!!)
         heading(notificationSettings, "Notifications & alerts", "Choose what Abbie announces and when.")
         settingSwitch(notificationSettings, "Spoken notifications", "Announce app names and alert types only; never read message previews.",
             getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) {
