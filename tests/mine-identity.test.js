@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   MINE_IDENTITY,
   MINE_FIRST_GREETING,
+  MINE_AFFECTIONATE_NICKNAMES,
   MINE_CONVERSATION_PREFIX,
   getMineConversationKey,
   minePrivateInstructions
@@ -12,6 +13,23 @@ test('Mine has its own exact visible identity and approved greeting', () => {
   assert.equal(MINE_IDENTITY.displayName, 'Mine🥰😘');
   assert.equal(MINE_FIRST_GREETING, 'Hi lovie 🥰❤️, how are you doing?');
   assert.notEqual(MINE_IDENTITY.displayName, 'Abbie');
+});
+
+test('Mine knows all seven nicknames Spica uses for Spi_girl', () => {
+  assert.deepEqual(MINE_AFFECTIONATE_NICKNAMES, [
+    'Mayan🥰bae😘',
+    'Lovie🥰',
+    'Sweetie ❤️😘',
+    'Honey 😍',
+    'B.A.E🥰😍',
+    'Babe♥️💋',
+    'My Everything🥰😘'
+  ]);
+  const prompt = minePrivateInstructions();
+  for (const nickname of MINE_AFFECTIONATE_NICKNAMES) {
+    assert.ok(prompt.includes(nickname), `Missing nickname: ${nickname}`);
+  }
+  assert.match(prompt, /do not force a nickname into every message/);
 });
 
 test('Mine conversation keys are namespaced away from Abbie chat keys', () => {
@@ -30,7 +48,7 @@ test('Mine persona is transparent and never impersonates Spica', () => {
 
 test('Mine persona separates context access from permission to disclose', () => {
   const prompt = minePrivateInstructions();
-  assert.match(prompt, /Having context is not permission to\\s+disclose it/);
+  assert.match(prompt, /Having context is not permission to\s+disclose it/);
   assert.match(prompt, /passwords, authentication codes, financial secrets/);
   assert.match(prompt, /explicit, specific permission/);
 });
