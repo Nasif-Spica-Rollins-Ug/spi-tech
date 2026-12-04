@@ -92,6 +92,8 @@ class AbbieIncomingCallActivity : android.app.Activity() {
     private var statusText: android.widget.TextView? = null
     private var finished = false
 
+    private var microphoneMuted = false
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -164,7 +166,7 @@ class AbbieIncomingCallActivity : android.app.Activity() {
             addActionButton(root, "Mute ringtone", android.graphics.Color.rgb(80, 95, 120)) { muteRinger() }
         } else if (isActive) {
             addActionButton(root, "Hang up", android.graphics.Color.rgb(190, 55, 65)) { endActiveCall() }
-            addActionButton(root, "Mute microphone", android.graphics.Color.rgb(80, 95, 120)) { muteMicrophone() }
+            addActionButton(root, if (microphoneMuted) "Unmute microphone" else "Mute microphone", android.graphics.Color.rgb(80, 95, 120)) { toggleMicrophone() }
         }
         setContentView(root)
     }
@@ -299,11 +301,15 @@ class AbbieIncomingCallActivity : android.app.Activity() {
         } catch (_: Exception) { statusText?.text = "Android couldn't end this call." }
     }
 
-    private fun muteMicrophone() {
-        if (AbbieCallSession.setMicrophoneMuted(true)) {
-            statusText?.text = "Your microphone is muted. The other person cannot hear you."
+    private fun toggleMicrophone() {
+        val next = !microphoneMuted
+        if (AbbieCallSession.setMicrophoneMuted(next)) {
+            microphoneMuted = next
+            statusText?.text = if (next) "Your microphone is muted. The other person cannot hear you."
+                else "Your microphone is on again."
+            buildCallScreen()
         } else {
-            statusText?.text = "Android couldn't mute the microphone."
+            statusText?.text = "Android couldn't change microphone mute."
         }
     }
 
