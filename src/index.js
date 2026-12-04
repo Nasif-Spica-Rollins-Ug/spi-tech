@@ -514,6 +514,7 @@ async function startWhatsApp() {
               messageId: sent?.key?.id,
               timestamp: new Date(),
               content: contentText,
+              rawMessage: payload,
               messageType: mediaKey || (payload.audio ? 'audio' : 'text'),
               media: mediaBytes ? {
                 kind: mediaKey,
