@@ -9,7 +9,11 @@ import {
   activateMineOnInbound,
   optOutMine,
   optInMine,
-  isMineCheckinDue
+  isMineCheckinDue,
+  MINE_TEST_MODE_TTL_MS,
+  enableMineTestMode,
+  disableMineTestMode,
+  isMineTestModeActive
 } from '../src/mine-experience.js';
 
 test('Mine accepts only an explicitly configured feature and valid recipient number', () => {
@@ -67,4 +71,13 @@ test('Mine check-ins obey inactivity and cooldown limits', () => {
   assert.equal(MINE_CHECKIN_COOLDOWN_MS, 7 * 24 * 60 * 60 * 1000);
   assert.equal(isMineCheckinDue({ lastActivityAt: new Date(now - MINE_CHECKIN_INACTIVITY_MS).toISOString(), now }), true);
   assert.equal(isMineCheckinDue({ lastActivityAt: new Date(now - MINE_CHECKIN_INACTIVITY_MS).toISOString(), lastCheckinAt: now.toISOString(), now }), false);
+});
+
+test('owner Mine test mode expires after one hour and is independent of girlfriend opt-in state', () => {
+  const started = new Date('2026-12-05T00:00:00.000Z');
+  const state = enableMineTestMode({}, started);
+  assert.equal(MINE_TEST_MODE_TTL_MS, 60 * 60 * 1000);
+  assert.equal(isMineTestModeActive(state, new Date('2026-12-05T00:59:59.000Z')), true);
+  assert.equal(isMineTestModeActive(state, new Date('2026-12-05T01:00:00.000Z')), false);
+  assert.deepEqual(disableMineTestMode(), { enabled: false, startedAt: null, expiresAt: null });
 });
