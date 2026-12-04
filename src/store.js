@@ -598,7 +598,7 @@ function decryptMineArchivePayload(row) {
 
 export async function archiveMineMessage({
   conversationId, persona, direction, messageId, timestamp = new Date(),
-  content = '', media = null, messageType = 'text', rawMessage = null
+  content = '', media = null, messageType = 'text', rawMessage = null, archiveWarning = null
 } = {}) {
   if (!conversationId || !['girlfriend', 'test'].includes(persona)
       || !['incoming', 'outgoing'].includes(direction)) {
@@ -610,6 +610,7 @@ export async function archiveMineMessage({
     content: String(content || ''),
     messageType: String(messageType || 'text').slice(0, 40),
     rawMessage: rawMessage ? JSON.parse(JSON.stringify(rawMessage)) : null,
+    archiveWarning: archiveWarning ? String(archiveWarning).slice(0, 300) : null,
     media: media ? {
       mimeType: String(media.mimeType || 'application/octet-stream').slice(0, 120),
       fileName: String(media.fileName || '').slice(0, 180),
@@ -672,6 +673,7 @@ export async function listMineArchiveMessages({ persona = 'girlfriend', limit = 
       at: row.message_at, content: payload.content || (payload.rawMessage ? JSON.stringify(payload.rawMessage).slice(0, 5000) : ''),
       messageType: payload.messageType,
       rawMessage: payload.rawMessage,
+      archiveWarning: payload.archiveWarning,
       media: payload.media ? {
         mimeType: payload.media.mimeType, fileName: payload.media.fileName,
         bytes: Buffer.from(payload.media.bytesBase64, 'base64').length
