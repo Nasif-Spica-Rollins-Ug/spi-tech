@@ -44,6 +44,8 @@ import { processIncomingMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
+import { MINE_FIRST_GREETING, getMineConversationKey } from './mine-identity.js';
+import { isMineContact, activateMineOnInbound, optInMine, optOutMine } from './mine-experience.js';
 import { classifyGroupConversationControl } from './group-conversation-policy.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
@@ -316,6 +318,80 @@ async function handleMessageInternal(sock, message) {
     // different Signal session and leave the recipient with "Waiting for this
     // message". Never rewrite an incoming LID to its PN alias for replies.
     const replyJid = getPrivateReplyJid(message) || remoteJid;
+
+    // Mine is a dedicated, allowlisted private experience. It is deliberately
+    // opt-in at deployment level and does not change Abbie or global private AI.
+    const mineFeatureEnabled = String(process.env.MINE_ENABLED || '').toLowerCase() === 'true';
+    const mineContact = mineFeatureEnabled && !isOwner && isMineContact({
+      configuredNumber: process.env.MINE_WHATSAPP_NUMBER,
+      remoteJid,
+      aliases: privateAliases
+    });
+    if (mineContact) {
+      const settings = await getBotSettings();
+      const previousMineState = settings.mineExperience || {};
+      const mineCommand = privateText.match(/^!mine(?:\\s+(on|off|status))?\\s*$/i);
+      const mineAction = (mineCommand?.[1] || '').toLowerCase();
+
+      if (mineAction === 'off') {
+        const nextState = optOutMine(previousMineState);
+        await updateBotSettings((current) => ({ ...current, mineExperience: nextState }));
+        await sock.sendMessage(replyJid, { text: 'Mine is paused. Send !mine on whenever you want to turn it back on.' });
+        return;
+      }
+      if (mineAction === 'on') {
+        const nextState = optInMine(previousMineState);
+        await updateBotSettings((current) => ({ ...current, mineExperience: nextState }));
+        await sock.sendMessage(replyJid, { text: 'Mine is back on 🥰😘' });
+        return;
+      }
+      if (mineAction === 'status') {
+        await sock.sendMessage(replyJid, {
+          text: previousMineState.enabled && !previousMineState.optedOut
+            ? 'Mine is active 🥰😘'
+            : 'Mine is paused. Send !mine on to turn it back on.'
+        });
+        return;
+      }
+      if (previousMineState.optedOut === true) return;
+
+      const activation = activateMineOnInbound(previousMineState, {
+        jid: remoteJid,
+        aliases: privateAliases
+      });
+      const { activated, ...persistedMineState } = activation;
+      await updateBotSettings((current) => ({ ...current, mineExperience: persistedMineState }));
+
+      if (!privateText && !message.message) return;
+      const mineMedia = await processIncomingMedia(sock, message, { includeImageBytes: false });
+      if (mineMedia?.error) {
+        await sock.sendMessage(replyJid, { text: `I received your ${mineMedia.kind}, but couldn't process it: ${mineMedia.error}` });
+        return;
+      }
+      const mineText = [
+        mineMedia?.text
+          ? mineMedia.kind === 'image'
+            ? `[She shared an image. Visual contents: ${mineMedia.text}]`
+            : `[Voice note transcript: ${mineMedia.text}]`
+          : '',
+        privateText && `Message: ${privateText}`
+      ].filter(Boolean).join('\\n');
+      if (!mineText.trim()) return;
+
+      try {
+        const answer = await thinkPrivate(getMineConversationKey(replyJid), mineText, { persona: 'mine' });
+        const greeting = activated
+          ? `${MINE_FIRST_GREETING}\\n\\nI’m Mine🥰😘, a digital companion Spica made especially for you.\\n\\n`
+          : '';
+        await sendReplyByMode(sock, replyJid, `${greeting}${answer || 'I’m here, lovie 🥰'}`, mineMedia?.kind === 'audio' ? 'voice' : 'text');
+      } catch (error) {
+        console.error('Mine private message handler failed:', error.message);
+        await sock.sendMessage(replyJid, {
+          text: 'I received your message, but I hit a temporary processing error. Please try again.'
+        }).catch((sendError) => console.error('Mine error notice failed:', sendError.message));
+      }
+      return;
+    }
 
     // Check-in controls are available in private chats for owners and members.
     // Route them before the owner-only command router so !checkins is not
