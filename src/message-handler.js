@@ -261,8 +261,15 @@ export function clearIdleTimers() {}
 
 
 async function archiveMineIncomingMessage(sock, message, { conversationId, persona }) {
+  let media = null;
+  let archiveWarning = null;
   try {
-    const media = await downloadMineArchiveMedia(sock, message);
+    media = await downloadMineArchiveMedia(sock, message);
+  } catch (error) {
+    archiveWarning = error.message;
+    console.warn('Mine media could not be attached to the archive:', error.message);
+  }
+  try {
     const timestampValue = message.messageTimestamp ? Number(message.messageTimestamp) * 1000 : Date.now();
     const result = await archiveMineMessage({
       conversationId,
@@ -273,9 +280,11 @@ async function archiveMineIncomingMessage(sock, message, { conversationId, perso
       content: getText(message),
       rawMessage: message.message,
       messageType: media?.kind || Object.keys(unwrapMessage(message) || {})[0] || 'message',
-      media
+      media,
+      archiveWarning
     });
     if (result.saved) await recordMineEvent(media ? 'archive_media_saved' : 'archive_message_saved');
+    if (archiveWarning) await recordMineEvent('archive_failed');
     return result;
   } catch (error) {
     console.error('Mine incoming chat archive failed:', error.message);
