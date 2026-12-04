@@ -30,7 +30,8 @@ import {
   updateBotSettings,
   isGroupEnabled,
   recordGroupActivity,
-  getGroupActivityStats
+  getGroupActivityStats,
+  recordMineMonitoringEvent
 } from './store.js';
 
 import {
@@ -66,6 +67,11 @@ const jidKind = (value) => {
 const bool = (value) => String(value).toLowerCase() === 'true';
 
 const lastPrivateReplies = new Map();
+
+async function recordMineEvent(type) {
+  try { await recordMineMonitoringEvent(type); }
+  catch (error) { console.error('Mine monitoring event could not be saved:', error.message); }
+}
 const lastGroupReplies = new Map();
 
 export function isVoiceReplyRequest(text) {
@@ -325,6 +331,7 @@ async function handleMessageInternal(sock, message) {
       const currentTestMode = currentSettings.mineTestMode || {};
       if (action === 'off') {
         await updateBotSettings((current) => ({ ...current, mineTestMode: disableMineTestMode() }));
+        await recordMineEvent('test_mode_disabled');
         await sock.sendMessage(replyJid, { text: 'Mine test mode is OFF. Your private chat is back to Abbie.' });
         return;
       }
@@ -339,6 +346,7 @@ async function handleMessageInternal(sock, message) {
       }
       const nextTestMode = enableMineTestMode(currentTestMode);
       await updateBotSettings((current) => ({ ...current, mineTestMode: nextTestMode }));
+      await recordMineEvent('test_mode_enabled');
       await sock.sendMessage(replyJid, {
         text: 'Mine test mode is ON for 60 minutes. Your private messages will be answered as Mine in a separate test conversation. Nothing will be sent to Spi_girl. Send !SG mode off to exit.'
       });
@@ -364,6 +372,7 @@ async function handleMessageInternal(sock, message) {
           privateText && `Test message from Spica: ${privateText}`
         ].filter(Boolean).join('\n');
         if (!testText.trim()) return;
+        await recordMineEvent('test_message_received');
         try {
           const answer = await thinkPrivate(
             getMineTestConversationKey(ownerDigits),
@@ -371,8 +380,10 @@ async function handleMessageInternal(sock, message) {
             { persona: 'mine', testMode: true }
           );
           await sendReplyByMode(sock, replyJid, answer || 'Mine test mode is ready.', testMedia?.kind === 'audio' ? 'voice' : 'text');
+          await recordMineEvent('test_reply_sent');
         } catch (error) {
           console.error('Mine owner test handler failed:', error.message);
+          await recordMineEvent('test_reply_failed');
           await sock.sendMessage(replyJid, {
             text: 'Mine test mode hit a temporary processing error. Your Abbie and girlfriend conversations remain separate.'
           }).catch((sendError) => console.error('Mine test error notice failed:', sendError.message));
@@ -390,6 +401,7 @@ async function handleMessageInternal(sock, message) {
       aliases: privateAliases
     });
     if (mineContact) {
+      await recordMineEvent('girlfriend_message_received');
       const settings = await getBotSettings();
       const previousMineState = settings.mineExperience || {};
       const mineCommand = privateText.match(/^!mine(?:\s+(on|off|status))?\s*$/i);
@@ -446,8 +458,10 @@ async function handleMessageInternal(sock, message) {
           ? `${MINE_FIRST_GREETING}\n\nI’m Mine🥰😘, a digital companion Spica made especially for you.\n\n`
           : '';
         await sendReplyByMode(sock, replyJid, `${greeting}${answer || 'I’m here, lovie 🥰'}`, mineMedia?.kind === 'audio' ? 'voice' : 'text');
+        await recordMineEvent('girlfriend_reply_sent');
       } catch (error) {
         console.error('Mine private message handler failed:', error.message);
+        await recordMineEvent('girlfriend_reply_failed');
         await sock.sendMessage(replyJid, {
           text: 'I received your message, but I hit a temporary processing error. Please try again.'
         }).catch((sendError) => console.error('Mine error notice failed:', sendError.message));
