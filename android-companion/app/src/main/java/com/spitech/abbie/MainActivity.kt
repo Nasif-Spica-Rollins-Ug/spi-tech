@@ -396,7 +396,6 @@ class MainActivity : Activity() {
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
                         val selected = (seekBar?.progress ?: defaultValue).coerceIn(0, 150)
                         getPreferences(MODE_PRIVATE).edit().putInt(preferenceKey, selected).apply()
-                        AbbieAudio.applyMaximumSpeechStream(this@MainActivity)
                     }
                 })
             }
@@ -1319,7 +1318,6 @@ class MainActivity : Activity() {
         settingSlider(soundCard, "Abbie voice level", "0–150% speech gain. Other apps duck briefly while Abbie speaks; their volume is then restored.", AbbieAudio.VOICE_VOLUME, 100)
         settingSlider(soundCard, "Notification announcement level", "0–150% speech gain for spoken alerts. Other apps duck briefly and resume at their prior level.", AbbieAudio.NOTIFICATION_VOLUME, 100)
         sectionButton(soundCard, "Test Abbie's voice") {
-            AbbieAudio.applyMaximumSpeechStream(this)
             speak("Hello! This is Abbie. Can you hear me clearly?")
         }
 
@@ -3032,6 +3030,14 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         super.onListenerConnected()
     }
 
+    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) {
+        if (sbn != null) {
+            val prefix = sbn.key + "|"
+            lastMessageAnnouncements.keys.removeAll { it == sbn.key || it.startsWith(prefix) }
+        }
+        super.onNotificationRemoved(sbn)
+    }
+
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
         if (sbn == null || !spokenNotificationsEnabled()) return
         val packageName = sbn.packageName ?: return
@@ -3154,7 +3160,7 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         senderName: String
     ) {
         val now = System.currentTimeMillis()
-        val eventKey = sbn.key
+        val eventKey = sbn.key + "|" + sbn.postTime
         val previousEvent = lastMessageAnnouncements[eventKey]
         if (previousEvent != null) return
         lastMessageAnnouncements[eventKey] = now
