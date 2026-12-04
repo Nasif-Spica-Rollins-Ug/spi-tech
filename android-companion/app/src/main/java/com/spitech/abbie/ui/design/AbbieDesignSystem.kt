@@ -1,43 +1,52 @@
 package com.spitech.abbie.ui.design
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.view.Gravity
 
 /**
- * Unified instrument-grade visual system shared across every Abbie tab.
- * Deep graphite surfaces, restrained teal/amber accents and layered glass
- * establish one consistent visual language throughout the app.
+ * Abbie's dark violet visual system. The optional abbie_bg drawable is supplied
+ * by the app owner; a solid dark surface is used until that asset is added.
  */
 internal object AbbieDesignSystem {
     fun color(role: String, theme: String): Int {
-        val accent = 0xFFDA4D8A.toInt()
-        val secondary = 0xFFB56AE8.toInt()
         val values = mapOf(
-            "background" to 0xFFFFF8FC.toInt(),
-            "surface" to 0xF2FFFFFF.toInt(),
-            "text" to 0xFF382638.toInt(),
-            "muted" to 0xFF806B7C.toInt(),
-            "accent" to accent,
-            "accentSecondary" to secondary,
-            "violet" to 0xFFB56AE8.toInt(),
-            "heart" to 0xFFE84D91.toInt(),
-            "border" to 0xFFFFC7DD.toInt(),
-            "tile" to 0xFFFFEFF6.toInt(),
-            "heroStart" to 0xFFDA4D8A.toInt(),
-            "heroEnd" to 0xFF8E3D8F.toInt()
+            "background" to 0xFF121212.toInt(),
+            "surface" to 0xCC1A1A2E.toInt(),
+            "text" to Color.WHITE,
+            "muted" to 0xFFBDBDBD.toInt(),
+            "accent" to 0xFF7C4DFF.toInt(),
+            "accentSecondary" to 0xFF7C4DFF.toInt(),
+            "violet" to 0xFF7C4DFF.toInt(),
+            "heart" to 0xFF7C4DFF.toInt(),
+            "border" to 0x667C4DFF.toInt(),
+            "tile" to 0xCC1A1A2E.toInt(),
+            "heroStart" to 0xFF7C4DFF.toInt(),
+            "heroEnd" to 0xFF4527A0.toInt()
         )
-        return values[role] ?: accent
+        return values[role] ?: 0xFF7C4DFF.toInt()
     }
 
-    fun pageSurface(context: Context, theme: String): GradientDrawable {
-        val colors = intArrayOf(0xFFFFF8FC.toInt(), color("background", theme), 0xFFFFEDF5.toInt())
-        return GradientDrawable(GradientDrawable.Orientation.TL_BR, colors)
+    fun pageSurface(context: Context, theme: String): Drawable {
+        val imageId = context.resources.getIdentifier("abbie_bg", "drawable", context.packageName)
+        val bitmap = if (imageId != 0) {
+            try { BitmapFactory.decodeResource(context.resources, imageId) } catch (_: Exception) { null }
+        } else null
+        if (bitmap == null) return ColorDrawable(0xFF121212.toInt())
+        val image = BitmapDrawable(context.resources, bitmap).apply { gravity = Gravity.FILL }
+        return LayerDrawable(arrayOf(image, ColorDrawable(0x66000000)))
     }
 
     fun glassSurface(context: Context, theme: String, radiusDp: Float): GradientDrawable {
         val density = context.resources.displayMetrics.density
-        val colors = intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFF4F9.toInt())
-        return GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+        return GradientDrawable().apply {
+            setColor(0xCC1A1A2E.toInt())
             cornerRadius = radiusDp * density
             setStroke(density.toInt().coerceAtLeast(1), color("border", theme))
         }
@@ -45,8 +54,8 @@ internal object AbbieDesignSystem {
 
     fun heroSurface(context: Context, theme: String, radiusDp: Float): GradientDrawable {
         val density = context.resources.displayMetrics.density
-        val colors = intArrayOf(color("heroStart", theme), color("heroEnd", theme))
-        return GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+        return GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(color("heroStart", theme), color("heroEnd", theme))).apply {
             cornerRadius = radiusDp * density
             setStroke(density.toInt().coerceAtLeast(1), color("accent", theme))
         }
@@ -54,8 +63,8 @@ internal object AbbieDesignSystem {
 
     fun actionSurface(context: Context, theme: String): GradientDrawable {
         val density = context.resources.displayMetrics.density
-        val colors = intArrayOf(0xFFDA4D8A.toInt(), color("accent", theme), color("accentSecondary", theme))
-        return GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+        return GradientDrawable().apply {
+            setColor(0xFF7C4DFF.toInt())
             cornerRadius = 15f * density
             setStroke(density.toInt().coerceAtLeast(1), 0x99FFFFFF.toInt())
         }
@@ -63,11 +72,10 @@ internal object AbbieDesignSystem {
 
     fun statusPill(context: Context, theme: String): GradientDrawable {
         val density = context.resources.displayMetrics.density
-        val accent = color("accent", theme)
         return GradientDrawable().apply {
-            setColor(0xFFFFEAF3.toInt())
+            setColor(0xCC1A1A2E.toInt())
             cornerRadius = 18f * density
-            setStroke(density.toInt().coerceAtLeast(1), accent)
+            setStroke(density.toInt().coerceAtLeast(1), color("accent", theme))
         }
     }
 }
