@@ -1458,6 +1458,50 @@ class MainActivity : Activity() {
         sectionButton(overlaySettings, "Medium · 144 dp") { setFloatingAuraSize(1, overlaySettingsStatus) }
         sectionButton(overlaySettings, "Large · 168 dp") { setFloatingAuraSize(2, overlaySettingsStatus) }
 
+        sectionButton(overlaySettings, "Floating Aura shape · " + when (auraPrefs.getInt("shape_mode", 0)) {
+            1 -> "Rounded square"
+            2 -> "Hexagon"
+            else -> "Circle"
+        }) {
+            val shapes = arrayOf("Circle", "Rounded square", "Hexagon")
+            AlertDialog.Builder(this).setTitle("Floating Aura shape")
+                .setSingleChoiceItems(shapes, auraPrefs.getInt("shape_mode", 0).coerceIn(0, 2)) { dialog, which ->
+                    auraPrefs.edit().putInt("shape_mode", which).apply()
+                    refreshFloatingAura()
+                    overlaySettingsStatus.text = "Floating Aura shape updated."
+                    dialog.dismiss()
+                    render()
+                }.setNegativeButton("Cancel", null).show()
+        }
+        fun addAuraColorPicker(title: String, preferenceKey: String, defaultColor: Int) {
+            val names = arrayOf("Amber", "Cyan", "Violet", "Ice blue", "Emerald", "Rose", "White")
+            val values = intArrayOf(
+                android.graphics.Color.parseColor("#FFFFB45C"),
+                android.graphics.Color.parseColor("#FF70D9C8"),
+                android.graphics.Color.parseColor("#FFA78BFA"),
+                android.graphics.Color.parseColor("#FF7DD3FC"),
+                android.graphics.Color.parseColor("#FF4ADE80"),
+                android.graphics.Color.parseColor("#FFFB7185"),
+                android.graphics.Color.parseColor("#FFF5F5F5")
+            )
+            val current = auraPrefs.getInt(preferenceKey, defaultColor)
+            val selected = values.indexOf(current).coerceAtLeast(0)
+            sectionButton(overlaySettings, "$title color · " + names[selected]) {
+                AlertDialog.Builder(this).setTitle("$title color")
+                    .setSingleChoiceItems(names, selected) { dialog, which ->
+                        auraPrefs.edit().putInt(preferenceKey, values[which]).apply()
+                        refreshFloatingAura()
+                        overlaySettingsStatus.text = "$title color updated."
+                        dialog.dismiss()
+                        render()
+                    }.setNegativeButton("Cancel", null).show()
+            }
+        }
+        addAuraColorPicker("Battery hand", "color_battery", android.graphics.Color.parseColor("#FFFFB45C"))
+        addAuraColorPicker("Mobile-data hand", "color_data", android.graphics.Color.parseColor("#FF70D9C8"))
+        addAuraColorPicker("Cellular-signal hand", "color_signal", android.graphics.Color.parseColor("#FFA9C0C9"))
+        addAuraColorPicker("Outer ring", "color_ring", android.graphics.Color.parseColor("#FF70D9C8"))
+
         val soundCard = card(settingsGroups["voice"]!!)
         heading(soundCard, "Voice & sound", "Personalise Abbie’s speech and event sound intensity. Android and speaker hardware remain the final output limits.")
         settingSlider(soundCard, "Abbie voice level", "0–150% speech gain. Other apps duck briefly while Abbie speaks; their volume is then restored.", AbbieAudio.VOICE_VOLUME, 100)
@@ -1715,7 +1759,7 @@ class MainActivity : Activity() {
                 edit.putString("abbie_theme", "hybrid").putFloat("abbie_layout_scale", 1.0f).putString("abbie_layout_preset", "balanced").apply()
                 val floating = getSharedPreferences("floating_aura", MODE_PRIVATE)
                 val auraWasActive = floating.getBoolean(LiveMonitorOverlayService.KEY_ACTIVE, false)
-                floating.edit().remove("x").remove("y").remove("size_mode").remove("show_battery_hand").remove("show_data_hand").remove("show_signal_hand").remove("show_ring_aura").apply()
+                floating.edit().remove("x").remove("y").remove("size_mode").remove("show_battery_hand").remove("show_data_hand").remove("show_signal_hand").remove("show_ring_aura").remove("shape_mode").remove("color_battery").remove("color_data").remove("color_signal").remove("color_ring").apply()
                 selectedTheme = "hybrid"
                 if (auraWasActive) startService(Intent(this, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_RESET_LAYOUT))
                 render()
