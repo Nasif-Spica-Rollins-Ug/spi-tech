@@ -3042,10 +3042,6 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         if (sbn.isOngoing ||
             (notification.flags and (android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE)) != 0 ||
             notification.category == android.app.Notification.CATEGORY_TRANSPORT) return
-        // Persistent media/foreground notifications refresh repeatedly; they are not new alerts.
-        if (sbn.isOngoing ||
-            (notification.flags and (android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE)) != 0 ||
-            notification.category == android.app.Notification.CATEGORY_TRANSPORT) return
 
         // Announce app and sender identity only. Never inspect notification body or message text.
         val appName = try {
