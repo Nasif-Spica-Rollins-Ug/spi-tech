@@ -182,6 +182,7 @@ export function registerDashboardRoutes(app, getRuntimeState, getGroups) {
       const runtime = getRuntimeState();
       const settings = await getBotSettings();
       const mineMonitoring = await getMineMonitoringSummary();
+      const mineArchive = await getMineArchiveSummary();
       const mineTotals = mineMonitoring.totals || {};
       let groupsObject = null;
       try { groupsObject = await getGroups(); } catch { groupsObject = null; }
@@ -228,7 +229,8 @@ export function registerDashboardRoutes(app, getRuntimeState, getGroups) {
           checkinCount: mineTotals.checkin_sent || 0,
           eventCount: Object.values(mineTotals).reduce((sum, value) => sum + (Number(value) || 0), 0),
           lastEvent: mineMonitoring.lastEvent,
-          recentEvents: mineMonitoring.recentEvents
+          recentEvents: mineMonitoring.recentEvents,
+          archive: mineArchive
         },
         settings: {
           groupsEnabled: settings.groupsEnabled !== false,
