@@ -7,7 +7,7 @@ import * as baileys from '@whiskeysockets/baileys';
 import { Pool } from 'pg';
 import { registerDashboardRoutes } from './dashboard.js';
 import { reconnectDelay } from './reliability.js';
-import { closeStore, getBotSettings, updateBotSettings } from './store.js';
+import { closeStore, getBotSettings, updateBotSettings, recordMineMonitoringEvent } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
 import { acquireWhatsAppInstanceLock } from './whatsapp-instance-lock.js';
 import { createOutgoingMessageCache } from './outgoing-message-cache.js';
@@ -198,6 +198,7 @@ const mineCheckinTimer = setInterval(async () => {
     if (!isMineCheckinDue({ lastActivityAt: current.lastActivityAt, lastCheckinAt: current.lastCheckinAt })) return;
 
     await sock.sendMessage(current.jid, { text: MINE_CHECKIN_MESSAGE });
+    await recordMineMonitoringEvent('checkin_sent');
     const sentAt = new Date().toISOString();
     await updateBotSettings((value) => ({
       ...value,
