@@ -507,7 +507,10 @@ async function startWhatsApp() {
             const contentText = typeof payload.text === 'string' ? payload.text
               : typeof payload.caption === 'string' ? payload.caption
                 : mediaKey ? '' : JSON.stringify(payload).slice(0, 12000);
-            const mediaLimit = Math.max(1024 * 1024, Math.min(128 * 1024 * 1024, Number(process.env.MINE_ARCHIVE_MAX_MEDIA_BYTES || 64 * 1024 * 1024)));
+            const configuredMediaLimit = Number(process.env.MINE_ARCHIVE_MAX_MEDIA_BYTES || 64 * 1024 * 1024);
+            const mediaLimit = Number.isFinite(configuredMediaLimit)
+              ? Math.max(1024 * 1024, Math.min(128 * 1024 * 1024, configuredMediaLimit))
+              : 64 * 1024 * 1024;
             const archiveWarning = mediaKey && !mediaBytes
               ? 'Outgoing media payload did not expose raw bytes to the archive.'
               : mediaBytes && mediaBytes.length > mediaLimit
