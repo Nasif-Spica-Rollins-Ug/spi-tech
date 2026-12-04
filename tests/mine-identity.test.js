@@ -6,6 +6,7 @@ import {
   MINE_AFFECTIONATE_NICKNAMES,
   MINE_CONVERSATION_PREFIX,
   getMineConversationKey,
+  getMineTestConversationKey,
   minePrivateInstructions
 } from '../src/mine-identity.js';
 
@@ -58,4 +59,12 @@ test('Mine can use only approved style observations without turning them into a 
   assert.match(prompt, /APPROVED COMMUNICATION-STYLE OBSERVATIONS/);
   assert.match(prompt, /Uses short playful greetings/);
   assert.match(prompt, /never as a script/);
+});
+
+test('Mine owner testing has a distinct conversation namespace and does not cast Spica as Spi_girl', () => {
+  assert.equal(getMineTestConversationKey('256700000000'), 'mine:test:256700000000');
+  const prompt = minePrivateInstructions({ testMode: true });
+  assert.match(prompt, /current speaker is Spica, not Spi_girl/);
+  assert.match(prompt, /do not address Spica using the affectionate nicknames/);
+  assert.match(prompt, /simulation of Mine's behaviour/);
 });
