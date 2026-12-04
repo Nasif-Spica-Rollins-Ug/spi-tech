@@ -99,6 +99,7 @@ jobs:
           test -x "$AAPT"
           "$AAPT" dump badging "$APK" | grep -E "package: name='com.spitech.abbie' versionCode='25' versionName='0.9.8'"
       - name: Verify update signing identity matches installed Abbie release
+        if: steps.release_build.outputs.signed == 'true'
         env:
           JAVA_TOOL_OPTIONS: --enable-native-access=ALL-UNNAMED
         run: |
@@ -132,6 +133,7 @@ jobs:
           fi
           echo "Signing certificate matches Abbie 0.8.5. The existing installation can accept this update."
       - name: Upload signed release APK
+        if: steps.release_build.outputs.signed == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: abbie-companion-release-apk
@@ -147,7 +149,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Prepare update manifest and checksum
-        if: github.ref == 'refs/tags/abbie-v0.9.8'
+        if: github.ref == 'refs/tags/abbie-v0.9.8' && steps.release_build.outputs.signed == 'true'
         working-directory: android-companion
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -165,7 +167,7 @@ jobs:
           cp "$APK" app/build/outputs/apk/release/abbie-release.apk
 
       - name: Publish signed GitHub Release
-        if: github.ref == 'refs/tags/abbie-v0.9.8'
+        if: github.ref == 'refs/tags/abbie-v0.9.8' && steps.release_build.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           name: Abbie 0.9.8
