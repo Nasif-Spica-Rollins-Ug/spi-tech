@@ -1,6 +1,7 @@
 package com.spitech.abbie
 
 import android.content.Intent
+import android.content.Context
 import android.telecom.Call
 import android.telecom.InCallService
 
@@ -76,6 +77,12 @@ internal object AbbieCallSession {
         telecom.silenceRinger()
         true
     } catch (_: Exception) { false }
+
+    fun setMicrophoneMuted(muted: Boolean): Boolean = try {
+        val owner = service ?: return false
+        owner.setMuted(muted)
+        true
+    } catch (_: Exception) { false }
 }
 
 /** Spoken prompt plus large, explicit controls; voice responses are optional when mic access exists. */
@@ -120,8 +127,10 @@ class AbbieIncomingCallActivity : android.app.Activity() {
             setTextColor(android.graphics.Color.rgb(180, 195, 225))
             gravity = android.view.Gravity.CENTER
         }, android.widget.LinearLayout.LayoutParams(-1, -2))
+        val isRinging = call?.state == Call.STATE_RINGING
+        val isActive = call?.state == Call.STATE_ACTIVE
         root.addView(android.widget.TextView(this).apply {
-            text = "INCOMING CALL"
+            text = if (isActive) "CALL IN PROGRESS" else "INCOMING CALL"
             textSize = 13f
             setTextColor(android.graphics.Color.rgb(130, 190, 255))
             gravity = android.view.Gravity.CENTER
@@ -141,16 +150,22 @@ class AbbieIncomingCallActivity : android.app.Activity() {
             gravity = android.view.Gravity.CENTER
         }, android.widget.LinearLayout.LayoutParams(-1, -2))
         statusText = android.widget.TextView(this).apply {
-            text = "Would you like me to pick up, hang up, or mute the ringtone?"
+            text = if (isActive) "You're connected. I can hang up or mute your microphone."
+                else "Would you like me to pick up, hang up, or mute the ringtone?"
             textSize = 16f
             setTextColor(android.graphics.Color.WHITE)
             gravity = android.view.Gravity.CENTER
             setPadding(0, 28, 0, 22)
         }
         root.addView(statusText, android.widget.LinearLayout.LayoutParams(-1, -2))
-        addActionButton(root, "Pick up", android.graphics.Color.rgb(35, 155, 95)) { answerCall() }
-        addActionButton(root, "Hang up", android.graphics.Color.rgb(190, 55, 65)) { rejectCall() }
-        addActionButton(root, "Mute ringtone", android.graphics.Color.rgb(80, 95, 120)) { muteRinger() }
+        if (isRinging) {
+            addActionButton(root, "Pick up", android.graphics.Color.rgb(35, 155, 95)) { answerCall() }
+            addActionButton(root, "Hang up", android.graphics.Color.rgb(190, 55, 65)) { rejectCall() }
+            addActionButton(root, "Mute ringtone", android.graphics.Color.rgb(80, 95, 120)) { muteRinger() }
+        } else if (isActive) {
+            addActionButton(root, "Hang up", android.graphics.Color.rgb(190, 55, 65)) { endActiveCall() }
+            addActionButton(root, "Mute microphone", android.graphics.Color.rgb(80, 95, 120)) { muteMicrophone() }
+        }
         setContentView(root)
     }
 
@@ -270,8 +285,23 @@ class AbbieIncomingCallActivity : android.app.Activity() {
         try {
             active.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
             statusText?.text = "Answering your call."
-            finish()
         } catch (_: Exception) { statusText?.text = "Android couldn't answer this call. Please use the phone controls." }
+    }
+
+    private fun endActiveCall() {
+        val active = AbbieCallSession.call ?: return finish()
+        try {
+            active.disconnect()
+            statusText?.text = "Ending the call."
+        } catch (_: Exception) { statusText?.text = "Android couldn't end this call." }
+    }
+
+    private fun muteMicrophone() {
+        if (AbbieCallSession.setMicrophoneMuted(true)) {
+            statusText?.text = "Your microphone is muted. The other person cannot hear you."
+        } else {
+            statusText?.text = "Android couldn't mute the microphone."
+        }
     }
 
     private fun rejectCall() {
@@ -303,6 +333,16 @@ class AbbieIncomingCallActivity : android.app.Activity() {
     companion object {
         @Volatile private var instance: AbbieIncomingCallActivity? = null
         fun closeIfOpen() { instance?.runOnUiThread { if (!it.isFinishing) it.finish() } }
+        fun showOngoingCallScreen(context: Context) {
+            val current = instance
+            if (current != null) {
+                current.runOnUiThread { current.buildCallScreen() }
+            } else {
+                val screen = Intent(context, AbbieIncomingCallActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                try { context.startActivity(screen) } catch (_: Exception) { }
+            }
+        }
     }
 
     override fun onResume() {
