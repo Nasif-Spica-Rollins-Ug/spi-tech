@@ -370,7 +370,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(12), 0, dp(12))
             }
             val label = TextView(this).apply {
-                text = getString(R.string.abbie_slider_value, title, getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 500))
+                text = getString(R.string.abbie_slider_value, title, getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 150))
                 textSize = 14f
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -383,8 +383,8 @@ class MainActivity : Activity() {
                 setPadding(0, dp(3), 0, dp(4))
             })
             val slider = SeekBar(this).apply {
-                max = 500
-                progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 500)
+                max = 150
+                progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 150)
                 progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
                 thumbTintList = android.content.res.ColorStateList.valueOf(0xFFE8F8FF.toInt())
                 progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF35415B.toInt())
@@ -394,7 +394,7 @@ class MainActivity : Activity() {
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                        val selected = (seekBar?.progress ?: defaultValue).coerceIn(0, 500)
+                        val selected = (seekBar?.progress ?: defaultValue).coerceIn(0, 150)
                         getPreferences(MODE_PRIVATE).edit().putInt(preferenceKey, selected).apply()
                         AbbieAudio.applyMaximumSpeechStream(this@MainActivity)
                     }
