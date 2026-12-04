@@ -431,7 +431,7 @@ async function handleMessageInternal(sock, message) {
       aliases: privateAliases
     });
     if (mineContact) {
-      await archiveMineIncomingMessage(sock, message, { conversationId: getMineConversationKey(replyJid), persona: 'girlfriend' });
+      await archiveMineIncomingMessage(sock, message, { conversationId: 'mine:girlfriend', persona: 'girlfriend' });
       await recordMineEvent('girlfriend_message_received');
       const settings = await getBotSettings();
       const previousMineState = settings.mineExperience || {};
