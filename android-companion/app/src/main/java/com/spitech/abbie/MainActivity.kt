@@ -2543,6 +2543,17 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7410) {
+            val manager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) getSystemService(android.app.role.RoleManager::class.java) else null
+            val held = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                manager?.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) == true
+            } else {
+                getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage == packageName
+            }
+            speak(if (held) "Thank you. I'm now your phone app. I'll help with incoming calls." else "That's okay. Your existing phone app remains in control. You can enable Abbie call handling later in Settings.")
+            render()
+            return
+        }
         if (requestCode != REQUEST_VOICE_INPUT) return
         if (resultCode != RESULT_OK) {
             voiceStatus.text = getString(R.string.abbie_ui_75419252)
