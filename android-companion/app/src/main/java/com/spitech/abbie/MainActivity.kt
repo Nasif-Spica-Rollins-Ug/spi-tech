@@ -636,11 +636,68 @@ class MainActivity : Activity() {
         heading(homeWelcome, "Abbie", "Your companion, ready when you are")
         note(homeWelcome, "I'm right here. Tap below and let's talk.")
         home.addView(actionButton("START TALKING") { selectedTab = "voice"; getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply(); render(); startVoiceInput() }, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
+        fun homeTileRow(parent: LinearLayout, items: List<Triple<String, String, String>>, actions: List<() -> Unit>) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            parent.addView(row)
+            items.forEachIndexed { index, item ->
+                val tint = when (item.second.lowercase()) {
+                    "network" -> 0xFF2998FF.toInt()
+                    "security" -> 0xFF32C987.toInt()
+                    "phone" -> 0xFF8B63FF.toInt()
+                    "battery" -> 0xFF35CDB4.toInt()
+                    "spi_tech" -> 0xFFFFA34D.toInt()
+                    else -> 0xFFB388FF.toInt()
+                }
+                val tileView = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(dp(8), dp(13), dp(8), dp(13))
+                    background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
+                    elevation = dp(5).toFloat()
+                    isFocusable = true
+                    isClickable = true
+                    setOnClickListener { actions[index]() }
+                }
+                val iconDisc = android.widget.FrameLayout(this).apply {
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(tint, (tint and 0x00FFFFFF) or 0xFF20243A.toInt())
+                    ).apply {
+                        shape = GradientDrawable.OVAL
+                        setStroke(dp(1), 0x55FFFFFF)
+                    }
+                    elevation = dp(7).toFloat()
+                    addView(AbbieIconView(this@MainActivity, item.second),
+                        android.widget.FrameLayout.LayoutParams(dp((30 * iconScale).toInt()), dp((30 * iconScale).toInt()), android.view.Gravity.CENTER))
+                }
+                tileView.addView(iconDisc, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    bottomMargin = dp(5)
+                })
+                tileView.addView(TextView(this).apply {
+                    text = item.second
+                    textSize = 12f * fontScale
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(uiColor("text"))
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setPadding(0, dp(4), 0, dp(2))
+                })
+                tileView.addView(TextView(this).apply {
+                    text = item.third
+                    textSize = 10f * fontScale
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(uiColor("muted"))
+                })
+                row.addView(tileView, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    setMargins(dp(4), 0, dp(4), dp(4))
+                })
+            }
+        }
         val homeShortcuts = card(home)
         heading(homeShortcuts, "Quick access", "Your phone and Abbie at a glance")
-        tileRow(homeShortcuts, listOf(Triple("battery", "Battery", "Power & health"), Triple("network", "Network", "Connectivity")), listOf({ selectedTab = "battery"; render() }, { selectedTab = "network"; render() }))
-        tileRow(homeShortcuts, listOf(Triple("phone", "Phone", "Phone tools"), Triple("security", "Security", "Lock screen")), listOf({ selectedTab = "phone"; render() }, { selectedTab = "security"; render() }))
-        tileRow(homeShortcuts, listOf(Triple("spi_tech", "Spi_tech", "Cloud connection"), Triple("settings", "Settings", "Full control")), listOf({ selectedTab = "connection"; render() }, { selectedTab = "settings"; render() }))
+        homeTileRow(homeShortcuts, listOf(Triple("battery", "Battery", "Power & health"), Triple("network", "Network", "Connectivity")), listOf({ selectedTab = "battery"; render() }, { selectedTab = "network"; render() }))
+        homeTileRow(homeShortcuts, listOf(Triple("phone", "Phone", "Phone tools"), Triple("security", "Security", "Lock screen")), listOf({ selectedTab = "phone"; render() }, { selectedTab = "security"; render() }))
+        homeTileRow(homeShortcuts, listOf(Triple("spi_tech", "Spi_tech", "Cloud connection"), Triple("activity", "Activity", "Device events")), listOf({ selectedTab = "connection"; render() }, { selectedTab = "activity"; render() }))
         val homeStatus = card(home)
         heading(homeStatus, "Device overview")
         note(homeStatus, "Battery, network and phone status are available from the Dashboard and Tools tabs.")
