@@ -298,7 +298,9 @@ export async function downloadMineArchiveMedia(sock, message) {
   if (!selected) return null;
   const [kind, metadata] = selected;
   const configuredLimit = Number(process.env.MINE_ARCHIVE_MAX_MEDIA_BYTES || 64 * 1024 * 1024);
-  const maxBytes = Math.max(1024 * 1024, Math.min(128 * 1024 * 1024, configuredLimit));
+  const maxBytes = Number.isFinite(configuredLimit)
+    ? Math.max(1024 * 1024, Math.min(128 * 1024 * 1024, configuredLimit))
+    : 64 * 1024 * 1024;
   if (Number(metadata.fileLength || 0) > maxBytes) {
     throw new Error(`Mine archive media exceeds the configured ${Math.round(maxBytes / 1024 / 1024)} MB per-file limit.`);
   }
