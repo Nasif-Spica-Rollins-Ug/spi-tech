@@ -104,6 +104,8 @@ async function refresh(){
   metric("Check-ins sent",data.mine.checkinCount),
   metric("Monitoring events",data.mine.eventCount)
  );
+ renderArchiveSummary(data.mine.archive||{});
+ await loadArchive();
  byId("mineLastEvent").textContent=data.mine.lastEvent?"Last Mine event: "+data.mine.lastEvent.type+" ("+data.mine.lastEvent.at+")":"No Mine events recorded.";
  const mineEvents=byId("mineEvents");mineEvents.replaceChildren();
  for(const event of data.mine.recentEvents){
