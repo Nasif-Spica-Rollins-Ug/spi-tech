@@ -271,6 +271,7 @@ async function archiveMineIncomingMessage(sock, message, { conversationId, perso
       messageId: message.key?.id,
       timestamp: new Date(timestampValue),
       content: getText(message),
+      rawMessage: message.message,
       messageType: media?.kind || Object.keys(unwrapMessage(message) || {})[0] || 'message',
       media
     });
