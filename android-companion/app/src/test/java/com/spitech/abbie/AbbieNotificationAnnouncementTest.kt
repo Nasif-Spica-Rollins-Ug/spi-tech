@@ -5,30 +5,30 @@ import org.junit.Test
 
 class AbbieNotificationAnnouncementTest {
     @Test
-    fun includesAppSavedSenderAndNotificationType() {
+    fun announcesAppNameAndNotificationTypeWithoutSender() {
         assertEquals(
-            "WhatsApp. From Sarah. message notification.",
+            "WhatsApp. message notification.",
             AbbieNotificationAnnouncement.compose("WhatsApp", "Sarah", "message notification")
         )
     }
 
     @Test
-    fun missingSenderUsesUnknown() {
+    fun missingSenderDoesNotInventUnknown() {
         assertEquals(
-            "Gmail. From Unknown. email notification.",
+            "Gmail. email notification.",
             AbbieNotificationAnnouncement.compose("Gmail", null, "email notification")
         )
     }
 
     @Test
-    fun blankSenderUsesUnknown() {
-        assertEquals("Instagram. From Unknown. notification.",
+    fun blankSenderAndTypeUseSimpleNotificationLabel() {
+        assertEquals("Instagram. notification.",
             AbbieNotificationAnnouncement.compose("Instagram", "  ", ""))
     }
 
     @Test
-    fun trimsIdentityAndType() {
-        assertEquals("Messages. From Mum. new message.",
+    fun trimsAppNameAndNotificationType() {
+        assertEquals("Messages. new message.",
             AbbieNotificationAnnouncement.compose(" Messages ", " Mum ", " new message "))
     }
 }
