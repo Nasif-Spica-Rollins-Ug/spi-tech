@@ -198,12 +198,14 @@ const mineCheckinTimer = setInterval(async () => {
     if (!isMineCheckinDue({ lastActivityAt: current.lastActivityAt, lastCheckinAt: current.lastCheckinAt })) return;
 
     await sock.sendMessage(current.jid, { text: MINE_CHECKIN_MESSAGE });
-    await recordMineMonitoringEvent('checkin_sent');
     const sentAt = new Date().toISOString();
     await updateBotSettings((value) => ({
       ...value,
       mineExperience: { ...(value.mineExperience || {}), lastCheckinAt: sentAt }
     }));
+    await recordMineMonitoringEvent('checkin_sent').catch((error) => {
+      console.warn('Mine check-in monitoring event could not be saved:', error.message);
+    });
     console.info('Mine sent a private inactivity check-in.');
   } catch (error) {
     recordRuntimeError('Mine check-in scheduler', error);
