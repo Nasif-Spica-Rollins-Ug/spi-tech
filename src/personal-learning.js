@@ -2,7 +2,6 @@
 // number. Message text is analysed in memory and is never persisted.
 import { updatePersonalLearning } from './store.js';
 
-const CREATOR_LEARNING_NUMBER = '256703294413';
 const SHORTHAND = new Set([
   'u', 'ur', 'r', 'n', 'c', 'mi', 'jst', 'smtyms', 'dats', 'hw',
   'wan', 'tings', 'shud', 'mov', 'kip', 'pliz', 'becoz', '2morrow',
@@ -27,15 +26,15 @@ export function normalizeLearningNumber(value) {
   return digits;
 }
 
-export function isPersonalLearningOwnerMessage(message) {
+export function isPersonalLearningOwnerMessage(message, configuredNumber = process.env.OWNER_PHONE_NUMBER) {
+  const expected = normalizeLearningNumber(configuredNumber);
+  if (!expected) return false;
   const key = message?.key || {};
   const aliases = [
     key.participant, key.participantAlt, key.senderPn,
     key.remoteJid, key.remoteJidAlt
   ];
-  return aliases.some((alias) =>
-    normalizeLearningNumber(alias) === CREATOR_LEARNING_NUMBER
-  );
+  return aliases.some((alias) => normalizeLearningNumber(alias) === expected);
 }
 
 export function extractPersonalStyleSignals(messageText) {

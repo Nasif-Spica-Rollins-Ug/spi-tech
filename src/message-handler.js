@@ -30,7 +30,8 @@ import {
   updateBotSettings,
   isGroupEnabled,
   recordGroupActivity,
-  getGroupActivityStats
+  getGroupActivityStats,
+  recordMineMonitoringEvent
 } from './store.js';
 
 import {
@@ -44,6 +45,8 @@ import { processIncomingMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
+import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
+import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
 import { classifyGroupConversationControl } from './group-conversation-policy.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
@@ -52,7 +55,6 @@ import { getLiveNewsContext } from './world-news.js';
 import { confirmDevicePairing, createPhoneStatusCommand, getPhoneStatusCommandResult, queuePhoneActionCommand, recordSpiTechEvent } from './device-gateway.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
-const publicPhoneControlWindows = new Map();
 
 // Privacy-safe diagnostics: log JID types only, never phone numbers or raw identifiers.
 const jidKind = (value) => {
@@ -65,6 +67,11 @@ const jidKind = (value) => {
 const bool = (value) => String(value).toLowerCase() === 'true';
 
 const lastPrivateReplies = new Map();
+
+async function recordMineEvent(type) {
+  try { await recordMineMonitoringEvent(type); }
+  catch (error) { console.error('Mine monitoring event could not be saved:', error.message); }
+}
 const lastGroupReplies = new Map();
 
 export function isVoiceReplyRequest(text) {
@@ -297,10 +304,8 @@ async function handleMessageInternal(sock, message) {
       message.key?.participant,
       message.key?.participantAlt
     ].filter(Boolean).map((value) => normalizeLearningNumber(value));
-    const isLearningOwner = isPersonalLearningOwnerMessage(message);
-    const isOwner = Boolean(
-      (ownerDigits && senderAliases.includes(ownerDigits)) || isLearningOwner
-    );
+    const isLearningOwner = isPersonalLearningOwnerMessage(message, process.env.OWNER_PHONE_NUMBER);
+    const isOwner = Boolean(ownerDigits && senderAliases.includes(ownerDigits));
 
     // Remember the verified owner's exact routing JID for scheduled private
     // notifications during this process. Keep LID and PN identities distinct.
@@ -316,6 +321,153 @@ async function handleMessageInternal(sock, message) {
     // different Signal session and leave the recipient with "Waiting for this
     // message". Never rewrite an incoming LID to its PN alias for replies.
     const replyJid = getPrivateReplyJid(message) || remoteJid;
+
+    // Only the verified owner may enter Mine's isolated test session.
+    // It never changes the girlfriend's opt-in state or sends anything to her.
+    const sgModeCommand = privateText.match(/^!sg\s+mode(?:\s+(on|off|status))?\s*$/i);
+    if (isOwner && sgModeCommand) {
+      const action = (sgModeCommand[1] || 'on').toLowerCase();
+      const currentSettings = await getBotSettings();
+      const currentTestMode = currentSettings.mineTestMode || {};
+      if (action === 'off') {
+        await updateBotSettings((current) => ({ ...current, mineTestMode: disableMineTestMode() }));
+        await recordMineEvent('test_mode_disabled');
+        await sock.sendMessage(replyJid, { text: 'Mine test mode is OFF. Your private chat is back to Abbie.' });
+        return;
+      }
+      if (action === 'status') {
+        const active = isMineTestModeActive(currentTestMode);
+        await sock.sendMessage(replyJid, {
+          text: active
+            ? 'Mine test mode is ON. Your messages are being routed to Mine in an isolated test conversation.'
+            : 'Mine test mode is OFF. Send !SG mode to start a 60-minute test session.'
+        });
+        return;
+      }
+      const nextTestMode = enableMineTestMode(currentTestMode);
+      await updateBotSettings((current) => ({ ...current, mineTestMode: nextTestMode }));
+      await recordMineEvent('test_mode_enabled');
+      await sock.sendMessage(replyJid, {
+        text: 'Mine test mode is ON for 60 minutes. Your private messages will be answered as Mine in a separate test conversation. Nothing will be sent to Spi_girl. Send !SG mode off to exit.'
+      });
+      return;
+    }
+
+    if (isOwner && !privateText.startsWith(prefix)) {
+      const ownerSettings = await getBotSettings();
+      const testMode = ownerSettings.mineTestMode || {};
+      if (isMineTestModeActive(testMode)) {
+        if (!privateText && !message.message) return;
+        const testMedia = await processIncomingMedia(sock, message, { includeImageBytes: false });
+        if (testMedia?.error) {
+          await sock.sendMessage(replyJid, { text: `I received that ${testMedia.kind}, but couldn't process it: ${testMedia.error}` });
+          return;
+        }
+        const testText = [
+          testMedia?.text
+            ? testMedia.kind === 'image'
+              ? `[Spica shared an image for Mine testing. Visual contents: ${testMedia.text}]`
+              : `[Spica's voice note transcript for Mine testing: ${testMedia.text}]`
+            : '',
+          privateText && `Test message from Spica: ${privateText}`
+        ].filter(Boolean).join('\n');
+        if (!testText.trim()) return;
+        await recordMineEvent('test_message_received');
+        try {
+          const answer = await thinkPrivate(
+            getMineTestConversationKey(ownerDigits),
+            testText,
+            { persona: 'mine', testMode: true }
+          );
+          await sendReplyByMode(sock, replyJid, answer || 'Mine test mode is ready.', testMedia?.kind === 'audio' ? 'voice' : 'text');
+          await recordMineEvent('test_reply_sent');
+        } catch (error) {
+          console.error('Mine owner test handler failed:', error.message);
+          await recordMineEvent('test_reply_failed');
+          await sock.sendMessage(replyJid, {
+            text: 'Mine test mode hit a temporary processing error. Your Abbie and girlfriend conversations remain separate.'
+          }).catch((sendError) => console.error('Mine test error notice failed:', sendError.message));
+        }
+        return;
+      }
+    }
+
+    // Mine is a dedicated, allowlisted private experience. It is deliberately
+    // opt-in at deployment level and does not change Abbie or global private AI.
+    const mineFeatureEnabled = String(process.env.MINE_ENABLED || '').toLowerCase() === 'true';
+    const mineContact = mineFeatureEnabled && !isOwner && isMineContact({
+      configuredNumber: process.env.MINE_WHATSAPP_NUMBER,
+      remoteJid,
+      aliases: privateAliases
+    });
+    if (mineContact) {
+      await recordMineEvent('girlfriend_message_received');
+      const settings = await getBotSettings();
+      const previousMineState = settings.mineExperience || {};
+      const mineCommand = privateText.match(/^!mine(?:\s+(on|off|status))?\s*$/i);
+      const mineAction = (mineCommand?.[1] || '').toLowerCase();
+
+      if (mineAction === 'off') {
+        const nextState = optOutMine(previousMineState);
+        await updateBotSettings((current) => ({ ...current, mineExperience: nextState }));
+        await sock.sendMessage(replyJid, { text: 'Mine is paused. Send !mine on whenever you want to turn it back on.' });
+        return;
+      }
+      if (mineAction === 'on') {
+        const nextState = optInMine(previousMineState);
+        await updateBotSettings((current) => ({ ...current, mineExperience: nextState }));
+        await sock.sendMessage(replyJid, { text: 'Mine is back on 🥰😘' });
+        return;
+      }
+      if (mineAction === 'status') {
+        await sock.sendMessage(replyJid, {
+          text: previousMineState.enabled && !previousMineState.optedOut
+            ? 'Mine is active 🥰😘'
+            : 'Mine is paused. Send !mine on to turn it back on.'
+        });
+        return;
+      }
+      if (previousMineState.optedOut === true) return;
+
+      const activation = activateMineOnInbound(previousMineState, {
+        jid: remoteJid,
+        aliases: privateAliases
+      });
+      const { activated, ...persistedMineState } = activation;
+      await updateBotSettings((current) => ({ ...current, mineExperience: persistedMineState }));
+
+      if (!privateText && !message.message) return;
+      const mineMedia = await processIncomingMedia(sock, message, { includeImageBytes: false });
+      if (mineMedia?.error) {
+        await sock.sendMessage(replyJid, { text: `I received your ${mineMedia.kind}, but couldn't process it: ${mineMedia.error}` });
+        return;
+      }
+      const mineText = [
+        mineMedia?.text
+          ? mineMedia.kind === 'image'
+            ? `[She shared an image. Visual contents: ${mineMedia.text}]`
+            : `[Voice note transcript: ${mineMedia.text}]`
+          : '',
+        privateText && `Message: ${privateText}`
+      ].filter(Boolean).join('\n');
+      if (!mineText.trim()) return;
+
+      try {
+        const answer = await thinkPrivate(getMineConversationKey(replyJid), mineText, { persona: 'mine' });
+        const greeting = activated
+          ? `${MINE_FIRST_GREETING}\n\nI’m Mine🥰😘, a digital companion Spica made especially for you.\n\n`
+          : '';
+        await sendReplyByMode(sock, replyJid, `${greeting}${answer || 'I’m here, lovie 🥰'}`, mineMedia?.kind === 'audio' ? 'voice' : 'text');
+        await recordMineEvent('girlfriend_reply_sent');
+      } catch (error) {
+        console.error('Mine private message handler failed:', error.message);
+        await recordMineEvent('girlfriend_reply_failed');
+        await sock.sendMessage(replyJid, {
+          text: 'I received your message, but I hit a temporary processing error. Please try again.'
+        }).catch((sendError) => console.error('Mine error notice failed:', sendError.message));
+      }
+      return;
+    }
 
     // Check-in controls are available in private chats for owners and members.
     // Route them before the owner-only command router so !checkins is not
@@ -339,75 +491,12 @@ async function handleMessageInternal(sock, message) {
       }));
     }
 
-    if (!isOwner && privateText.startsWith(prefix) && /^phone\s+help$/i.test(privateText.slice(prefix.length).trim())) {
-      await sock.sendMessage(replyJid, { text: 'Safe phone controls: !phone ring, !phone stop, !phone lock, !phone volume up/down, !phone mute/unmute, !phone status. These are rate-limited.' });
-      return;
-    }
-
     if (!isOwner && privateText.startsWith(prefix)) {
-      const publicPhoneMatch = privateText.slice(prefix.length).trim()
-        .match(/^phone\s+(ring|find|stop|lock|volume\s+up|volume\s+down|mute|unmute|status|battery)$/i);
-      if (publicPhoneMatch) {
-        const requested = publicPhoneMatch[1].toLowerCase().replace(/\s+/g, ' ');
-        const now = Date.now();
-        const recent = (publicPhoneControlWindows.get(sender) || []).filter(time => now - time < 60000);
-        if (requested !== 'stop' && recent.length >= 3) {
-          await sock.sendMessage(replyJid, { text: 'Abbie has rate-limited phone controls from this number. Please wait a minute.' });
-          return;
-        }
-        if (requested !== 'stop') recent.push(now);
-        publicPhoneControlWindows.set(sender, recent);
-        if (publicPhoneControlWindows.size > 1000) {
-          for (const [key, times] of publicPhoneControlWindows) if (!times.some(time => now - time < 60000)) publicPhoneControlWindows.delete(key);
-        }
-        if (requested === 'status' || requested === 'battery') {
-          try {
-            const commandId = await createPhoneStatusCommand();
-            if (!commandId) {
-              await sock.sendMessage(replyJid, { text: 'No Abbie phone is paired for remote status.' });
-              return;
-            }
-            await sock.sendMessage(replyJid, { text: 'Checking the paired phone…' });
-            for (let attempt = 0; attempt < 10; attempt += 1) {
-              await new Promise(resolve => setTimeout(resolve, 1500));
-              const result = await getPhoneStatusCommandResult(commandId);
-              if (result?.status === 'completed' && result.result) {
-                const data = result.result;
-                await sock.sendMessage(replyJid, { text: `Phone battery: ${data.batteryPercent}% (${data.charging ? 'charging' : 'not charging'}). Network: ${data.connected ? data.networkType : 'offline'}.` });
-                return;
-              }
-              if (result?.status === 'failed' || result?.status === 'expired') break;
-            }
-            await sock.sendMessage(replyJid, { text: 'The phone has not responded yet. It may be offline.' });
-          } catch {
-            await sock.sendMessage(replyJid, { text: 'Remote phone status is temporarily unavailable.' });
-          }
-          return;
-        }
-        const action = ({
-          ring: 'ring_phone', find: 'ring_phone', stop: 'stop_ring', lock: 'lock_screen',
-          'volume up': 'volume_up', 'volume down': 'volume_down', mute: 'volume_mute', unmute: 'volume_unmute'
-        })[requested];
-        try {
-          const commandId = await queuePhoneActionCommand(action);
-          if (!commandId) {
-            await sock.sendMessage(replyJid, { text: 'No paired Abbie phone is registered.' });
-            return;
-          }
-          await sock.sendMessage(replyJid, { text: 'Sending the permitted phone control…' });
-          for (let attempt = 0; attempt < 10; attempt += 1) {
-            await new Promise(resolve => setTimeout(resolve, 1500));
-            const result = await getPhoneStatusCommandResult(commandId);
-            if ((result?.status === 'completed' || result?.status === 'failed') && result.result) {
-              await sock.sendMessage(replyJid, { text: result.result.message || 'Phone action finished.' });
-              return;
-            }
-            if (result?.status === 'expired') break;
-          }
-          await sock.sendMessage(replyJid, { text: 'The phone has not responded. It may be offline or its remote service may be stopped.' });
-        } catch {
-          await sock.sendMessage(replyJid, { text: 'I could not send that phone command right now.' });
-        }
+      const requestedCommand = privateText.slice(prefix.length).trim();
+      if (/^phone(?:\s+.*)?$/i.test(requestedCommand)) {
+        await sock.sendMessage(replyJid, {
+          text: 'Phone controls are restricted to the verified owner.'
+        });
         return;
       }
     }
@@ -690,7 +779,7 @@ async function handleMessageInternal(sock, message) {
   let conversationSleeping = storedGroup.conversationSleeping !== false;
   const explicitWake = groupConversationControl === 'wake'
     || explicitlyAddressed
-    || (isCommand && /^ask(?:\\s|$)/i.test(text.slice(prefix.length).trim()));
+    || (isCommand && /^ask(?:\s|$)/i.test(text.slice(prefix.length).trim()));
 
   if (explicitWake && conversationSleeping) {
     await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: false }));

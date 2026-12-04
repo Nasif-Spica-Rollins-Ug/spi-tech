@@ -16,6 +16,8 @@ const emptyStore = () => ({
   wordCounts: {},
   bans: {},
   personalLearning: { messageCount: 0, avgWords: 0, emojiMessages: 0, questionMessages: 0, exclamationMessages: 0, categoryCounts: {}, shorthandCounts: {}, lastLearnedAt: null },
+  mineAppreciation: { history: [] },
+  mineMonitoring: { totals: {}, events: [] },
   botSettings: {
     groupsEnabled: true,
     privateEnabled: false,
@@ -67,7 +69,7 @@ async function readStore() {
     if (queryMs > 250) console.warn(`Spi_tech timing: database store read took ${queryMs.toFixed(0)}ms.`);
     const parsed = result.rows[0]?.value;
     if (!parsed) return emptyStore();
-    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, personalLearning: parsed.personalLearning || emptyStore().personalLearning, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto', worldNews: { ...emptyStore().botSettings.worldNews, ...(parsed.botSettings?.worldNews || {}) } } };
+    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, personalLearning: parsed.personalLearning || emptyStore().personalLearning, mineAppreciation: { history: Array.isArray(parsed.mineAppreciation?.history) ? parsed.mineAppreciation.history : [] }, mineMonitoring: { totals: parsed.mineMonitoring?.totals || {}, events: Array.isArray(parsed.mineMonitoring?.events) ? parsed.mineMonitoring.events : [] }, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto', worldNews: { ...emptyStore().botSettings.worldNews, ...(parsed.botSettings?.worldNews || {}) } } };
   }
   await fs.mkdir(DATA_DIR, { recursive: true });
 
@@ -81,6 +83,8 @@ async function readStore() {
       wordCounts: parsed.wordCounts || {},
       bans: parsed.bans || {},
       personalLearning: parsed.personalLearning || emptyStore().personalLearning,
+      mineAppreciation: { history: Array.isArray(parsed.mineAppreciation?.history) ? parsed.mineAppreciation.history : [] },
+      mineMonitoring: { totals: parsed.mineMonitoring?.totals || {}, events: Array.isArray(parsed.mineMonitoring?.events) ? parsed.mineMonitoring.events : [] },
       botSettings: {
         ...emptyStore().botSettings,
         ...(parsed.botSettings || {}),
@@ -474,6 +478,80 @@ export async function getBans(groupId) {
 
 
 // Owner-controlled operating modes. These settings share the existing JSON store.
+// Keep every claimed appreciation message so the no-repeat guarantee survives restarts.
+const MINE_MONITORING_EVENT_TYPES = new Set([
+  'test_mode_enabled', 'test_mode_disabled', 'test_message_received',
+  'test_reply_sent', 'test_reply_failed', 'girlfriend_message_received',
+  'girlfriend_reply_sent', 'girlfriend_reply_failed', 'checkin_sent',
+  'appreciation_claimed', 'appreciation_delivered', 'appreciation_delivery_uncertain'
+]);
+
+export async function recordMineMonitoringEvent(type, details = {}, now = new Date()) {
+  if (!MINE_MONITORING_EVENT_TYPES.has(type)) return false;
+  return serialize(async () => {
+    const db = await readStore();
+    db.mineMonitoring ||= { totals: {}, events: [] };
+    db.mineMonitoring.totals ||= {};
+    db.mineMonitoring.events = Array.isArray(db.mineMonitoring.events) ? db.mineMonitoring.events : [];
+    db.mineMonitoring.totals[type] = (db.mineMonitoring.totals[type] || 0) + 1;
+    const event = { type, at: new Date(now).toISOString(), outcome: String(details.outcome || 'ok').slice(0, 24), channel: String(details.channel || 'whatsapp').slice(0, 24) };
+    db.mineMonitoring.events.push(event);
+    db.mineMonitoring.events = db.mineMonitoring.events.slice(-200);
+    await writeStore(db);
+    return event;
+  });
+}
+
+export async function getMineMonitoringSummary() {
+  const db = await readStore();
+  const monitoring = db.mineMonitoring || {};
+  const events = Array.isArray(monitoring.events) ? monitoring.events : [];
+  return { totals: monitoring.totals || {}, recentEvents: events.slice(-20).reverse(), lastEvent: events.at(-1) || null };
+}
+export async function getMineAppreciationHistory() {
+  const db = await readStore();
+  return Array.isArray(db.mineAppreciation?.history) ? db.mineAppreciation.history : [];
+}
+
+export async function claimMineAppreciation(text, now = new Date()) {
+  const content = String(text || '').trim();
+  if (!content) return { claimed: false, reason: 'empty' };
+  return serialize(async () => {
+    const db = await readStore();
+    db.mineAppreciation ||= { history: [] };
+    db.mineAppreciation.history = Array.isArray(db.mineAppreciation.history) ? db.mineAppreciation.history : [];
+    const normalized = content.normalize('NFKC').toLocaleLowerCase('en')
+      .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, ' ')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+    const candidateWords = new Set(normalized.split(' ').filter((word) => word.length > 1));
+    const duplicate = db.mineAppreciation.history.some((entry) => {
+      const previous = entry.normalized || '';
+      if (previous === normalized) return true;
+      const previousWords = new Set(previous.split(' ').filter((word) => word.length > 1));
+      if (!candidateWords.size || !previousWords.size) return false;
+      let overlap = 0;
+      for (const word of candidateWords) if (previousWords.has(word)) overlap += 1;
+      return overlap / (candidateWords.size + previousWords.size - overlap) >= 0.72;
+    });
+    if (duplicate) return { claimed: false, reason: 'duplicate_or_similar' };
+    const entry = { id: randomBytes(16).toString('hex'), text: content, normalized, status: 'claimed', claimedAt: new Date(now).toISOString(), deliveredAt: null };
+    db.mineAppreciation.history.push(entry);
+    await writeStore(db);
+    return { claimed: true, entry };
+  });
+}
+
+export async function markMineAppreciationDelivered(id, now = new Date()) {
+  return serialize(async () => {
+    const db = await readStore();
+    const entry = (db.mineAppreciation?.history || []).find((item) => item.id === id);
+    if (!entry || entry.status !== 'claimed') return false;
+    entry.status = 'delivered';
+    entry.deliveredAt = new Date(now).toISOString();
+    await writeStore(db);
+    return true;
+  });
+}
 export async function getBotSettings() {
   const db = await readStore();
   return db.botSettings || emptyStore().botSettings;

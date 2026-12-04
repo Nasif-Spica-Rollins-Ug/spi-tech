@@ -3,9 +3,11 @@ import {
   getBotSettings,
   updateBotSettings,
   getGroupActivityStats,
+  getMineMonitoringSummary,
   getGroupProfile,
   isGroupEnabled
 } from './store.js';
+import { isMineTestModeActive } from './mine-experience.js';
 
 export function dashboardTokenMatches(candidate, expected) {
   if (typeof candidate !== 'string' || typeof expected !== 'string' || !expected) return false;
@@ -56,7 +58,7 @@ table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;
 <header><div class="row" style="justify-content:space-between"><div><h1>Spi_tech Control Room</h1><div class="muted">Private owner dashboard</div></div><button id="refresh">Refresh</button></div>
 <p class="muted">Enter your dashboard access token. It is held only in this page's memory and is not saved in the browser.</p>
 <div class="row"><input id="token" type="password" autocomplete="off" placeholder="OWNER_DASHBOARD_TOKEN" style="flex:1;min-width:220px"><button id="connect">Connect</button></div><p id="status" class="status muted">Not connected</p></header>
-<section class="grid" id="metrics"></section><p id="lastError" class="muted">No runtime errors recorded.</p>
+<section class="grid" id="metrics"></section><section class="panel"><h2>Mine monitoring</h2><div class="grid" id="mineMetrics"></div><p class="muted" id="mineLastEvent">No Mine events recorded.</p><div id="mineEvents" class="muted"></div></section><p id="lastError" class="muted">No runtime errors recorded.</p>
 <section class="panel"><h2>Global settings</h2><div class="row"><label><input id="groupsEnabled" type="checkbox"> Groups enabled</label><label><input id="privateEnabled" type="checkbox"> Private chats enabled</label><label>AI mode <select id="aiMode"><option value="auto">Auto</option><option value="groq">Groq</option><option value="gemini">Gemini</option></select></label><button id="saveSettings">Save settings</button></div></section>
 <section class="panel"><h2>Connected groups</h2><div class="muted">Participation figures use the rolling 30-day activity window.</div><div style="overflow-x:auto"><table><thead><tr><th>Group</th><th>Members</th><th>Active</th><th>Messages</th><th>Spi_tech</th></tr></thead><tbody id="groups"></tbody></table></div></section>
 <script>
@@ -83,6 +85,22 @@ async function refresh(){
   metric("Last incoming message",data.lastIncomingMessageAt||"Not yet")
  );
  byId("lastError").textContent=data.lastError?"Last error area: "+data.lastError.area+" ("+data.lastError.at+")":"No runtime errors recorded.";
+ const mineMetrics=byId("mineMetrics");mineMetrics.replaceChildren(
+  metric("Test mode",data.mine.testModeActive?"ON":"OFF"),
+  metric("Girlfriend experience",data.mine.girlfriendEnabled?"ACTIVE":"PAUSED"),
+  metric("Replies sent",data.mine.replyCount),
+  metric("Appreciations delivered",data.mine.appreciationCount),
+  metric("Check-ins sent",data.mine.checkinCount),
+  metric("Monitoring events",data.mine.eventCount)
+ );
+ byId("mineLastEvent").textContent=data.mine.lastEvent?"Last Mine event: "+data.mine.lastEvent.type+" ("+data.mine.lastEvent.at+")":"No Mine events recorded.";
+ const mineEvents=byId("mineEvents");mineEvents.replaceChildren();
+ for(const event of data.mine.recentEvents){
+  const line=document.createElement("div");
+  line.textContent=event.at+" · "+event.type+" · "+event.outcome;
+  mineEvents.append(line);
+ }
+
  byId("groupsEnabled").checked=data.settings.groupsEnabled;
  byId("privateEnabled").checked=data.settings.privateEnabled;
  byId("aiMode").value=data.settings.aiMode;
@@ -148,6 +166,8 @@ export function registerDashboardRoutes(app, getRuntimeState, getGroups) {
     try {
       const runtime = getRuntimeState();
       const settings = await getBotSettings();
+      const mineMonitoring = await getMineMonitoringSummary();
+      const mineTotals = mineMonitoring.totals || {};
       let groupsObject = null;
       try { groupsObject = await getGroups(); } catch { groupsObject = null; }
       const entries = Object.entries(groupsObject || {});
@@ -185,6 +205,16 @@ export function registerDashboardRoutes(app, getRuntimeState, getGroups) {
         groupCount: groups.length,
         groupsAvailable: Boolean(groupsObject),
         groups,
+        mine: {
+          testModeActive: isMineTestModeActive(settings.mineTestMode || {}),
+          girlfriendEnabled: settings.mineExperience?.enabled === true && settings.mineExperience?.optedOut !== true,
+          replyCount: (mineTotals.test_reply_sent || 0) + (mineTotals.girlfriend_reply_sent || 0),
+          appreciationCount: mineTotals.appreciation_delivered || 0,
+          checkinCount: mineTotals.checkin_sent || 0,
+          eventCount: Object.values(mineTotals).reduce((sum, value) => sum + (Number(value) || 0), 0),
+          lastEvent: mineMonitoring.lastEvent,
+          recentEvents: mineMonitoring.recentEvents
+        },
         settings: {
           groupsEnabled: settings.groupsEnabled !== false,
           privateEnabled: settings.privateEnabled === true,

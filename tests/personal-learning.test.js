@@ -8,14 +8,15 @@ import {
   summarizePersonalLearning
 } from '../src/personal-learning.js';
 
-test('only the configured Creator phone number is a personal-learning source', () => {
-  assert.equal(isPersonalLearningOwnerMessage({ key: { participant: '2560703294413@s.whatsapp.net' } }), true);
-  assert.equal(isPersonalLearningOwnerMessage({ key: { senderPn: '256703294413' } }), true);
-  assert.equal(isPersonalLearningOwnerMessage({ key: { participant: '256700000000@s.whatsapp.net' } }), false);
-  assert.equal(isPersonalLearningOwnerMessage({ key: { participant: '256703294413@g.us' } }), true);
-  assert.equal(normalizeLearningNumber('2560703294413:12@s.whatsapp.net'), '256703294413');
+test('only the explicitly configured Creator number is a personal-learning source', () => {
+  const owner = '256703294413';
+  assert.equal(isPersonalLearningOwnerMessage({ key: { participant: '2560703294413@s.whatsapp.net' } }, owner), true);
+  assert.equal(isPersonalLearningOwnerMessage({ key: { senderPn: owner } }, owner), true);
+  assert.equal(isPersonalLearningOwnerMessage({ key: { participant: '256700000000@s.whatsapp.net' } }, owner), false);
+  assert.equal(isPersonalLearningOwnerMessage({ key: { participant: '256703294413@g.us' } }, owner), true);
+  assert.equal(isPersonalLearningOwnerMessage({ key: { participant: owner } }), false);
+  assert.equal(normalizeLearningNumber('256703294413:12@s.whatsapp.net'), owner);
 });
-
 test('style extraction stores aggregate signals, not the original message', () => {
   const signals = extractPersonalStyleSignals('Hahaha 🤣 jst missed you dia, u shud mov at ur own pace!');
   assert.equal(signals.wordCount, 12);
