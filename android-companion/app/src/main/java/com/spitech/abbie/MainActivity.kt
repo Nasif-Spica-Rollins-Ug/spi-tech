@@ -67,6 +67,78 @@ import java.util.concurrent.Executors
 internal fun normalizeAbbieSpeech(message: String): String =
     message.replace(Regex("(?i)spi[_\\s-]*tech"), "Spytech")
 
+
+private class PremiumPillSwitch(
+    context: android.content.Context,
+    initiallyChecked: Boolean,
+    private val onChanged: (Boolean) -> Unit
+) : View(context) {
+    private val density = resources.displayMetrics.density
+    private val trackPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val thumbPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private var position = if (initiallyChecked) 1f else 0f
+    var checked = initiallyChecked
+        private set
+
+    init {
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        isClickable = true
+        isFocusable = true
+        contentDescription = if (checked) "On" else "Off"
+        setOnClickListener {
+            checked = !checked
+            contentDescription = if (checked) "On" else "Off"
+            onChanged(checked)
+            android.animation.ValueAnimator.ofFloat(position, if (checked) 1f else 0f).apply {
+                duration = 190L
+                addUpdateListener {
+                    position = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension((52 * density).toInt(), (32 * density).toInt())
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val radius = h / 2f
+
+        trackPaint.style = android.graphics.Paint.Style.FILL
+        trackPaint.shader = if (position > 0.001f) android.graphics.LinearGradient(
+            0f, 0f, w, h,
+            intArrayOf(0xFF7C4DFF.toInt(), 0xFFB388FF.toInt()),
+            null, android.graphics.Shader.TileMode.CLAMP
+        ) else null
+        trackPaint.color = 0xFF3A3A4A.toInt()
+        canvas.drawRoundRect(0f, 0f, w, h, radius, radius, trackPaint)
+        trackPaint.shader = null
+
+        val thumbRadius = 11f * density
+        val start = radius
+        val end = w - radius
+        val cx = start + (end - start) * position
+        val cy = h / 2f
+        thumbPaint.style = android.graphics.Paint.Style.FILL
+        thumbPaint.color = if (checked) android.graphics.Color.WHITE else 0xFF777786.toInt()
+        thumbPaint.setShadowLayer(3f * density, 0f, 2f * density, 0x99000000.toInt())
+        canvas.drawCircle(cx, cy, thumbRadius, thumbPaint)
+        thumbPaint.clearShadowLayer()
+
+        trackPaint.style = android.graphics.Paint.Style.STROKE
+        trackPaint.strokeWidth = 0.7f * density
+        trackPaint.color = 0x33FFFFFF
+        canvas.drawRoundRect(0.5f, 0.5f, w - 0.5f, h - 0.5f, radius, radius, trackPaint)
+        trackPaint.style = android.graphics.Paint.Style.FILL
+    }
+}
+
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var pairingStatus: TextView
@@ -364,6 +436,35 @@ class MainActivity : Activity() {
             return control
         }
 
+        fun speakingSwitch(parent: LinearLayout, title: String, description: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(11), dp(2), dp(11))
+                isFocusable = true
+            }
+            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            copy.addView(TextView(this).apply {
+                text = title
+                textSize = 14f * fontScale
+                setTextColor(uiColor("text"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            copy.addView(TextView(this).apply {
+                text = description
+                textSize = 11f * fontScale
+                setTextColor(uiColor("muted"))
+                setPadding(0, dp(3), dp(8), 0)
+            })
+            row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+            val control = PremiumPillSwitch(this, checked, onToggle)
+            row.addView(control, LinearLayout.LayoutParams(dp(52), dp(32)))
+            row.setOnClickListener { control.performClick() }
+            parent.addView(row)
+            parent.addView(View(this).apply { setBackgroundColor(0x22FFFFFF) },
+                LinearLayout.LayoutParams(-1, dp(1)))
+        }
+
         fun settingSlider(parent: LinearLayout, title: String, description: String, preferenceKey: String, defaultValue: Int) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -579,6 +680,18 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
         }
         val voiceCard = card(voice)
+        voiceCard.background = android.graphics.drawable.LayerDrawable(arrayOf(
+            GradientDrawable().apply {
+                setColor(0xCC1A1A2E.toInt())
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), 0x33FFFFFF)
+            },
+            GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x1AFFFFFF, 0x00000000)
+            ).apply { cornerRadius = dp(20).toFloat() }
+        ))
+        voiceCard.elevation = dp(8).toFloat()
         heading(voiceCard, "Conversation status")
         voiceStatus = note(voiceCard, "Ready when you are. Tap Start Talking and speak naturally.", 12f)
         heading(voiceCard, "What Abbie hears")
@@ -596,25 +709,25 @@ class MainActivity : Activity() {
             }
         }
         voiceCard.addView(voiceTranscript, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-        settingSwitch(voiceCard, "Hands-free voice activation", "Keep Abbie listening for her name in the background. Uses Android speech recognition and may use battery; offline availability depends on the phone's speech service.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) { enabled ->
+        speakingSwitch(voiceCard, "Hands-free voice activation", "Keep Abbie listening for her name in the background. Uses Android speech recognition and may use battery; offline availability depends on the phone's speech service.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) { enabled ->
             setAlwaysListeningEnabled(enabled)
         }
-        settingSwitch(voiceCard, "Spoken notifications", "Abbie announces every app name and the saved sender name, or Unknown. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
+        speakingSwitch(voiceCard, "Spoken notifications", "Abbie announces every app name and the saved sender name, or Unknown. Message contents stay private.", getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", enabled).apply()
         }
-        settingSwitch(voiceCard, "Calls and alarms", "Announce urgent call and alarm notifications immediately.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) { enabled ->
+        speakingSwitch(voiceCard, "Calls and alarms", "Announce urgent call and alarm notifications immediately.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_calls_alarms", enabled).apply()
         }
-        settingSwitch(voiceCard, "Messages and social apps", "Announce saved sender names, or Unknown, without reading message previews.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) { enabled ->
+        speakingSwitch(voiceCard, "Messages and social apps", "Announce saved sender names, or Unknown, without reading message previews.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_messages_social", enabled).apply()
         }
-        settingSwitch(voiceCard, "Email and calendar", "Announce email and event alerts with saved sender names, or Unknown.", getPreferences(MODE_PRIVATE).getBoolean("notify_email_events", true)) { enabled ->
+        speakingSwitch(voiceCard, "Email and calendar", "Announce email and event alerts with saved sender names, or Unknown.", getPreferences(MODE_PRIVATE).getBoolean("notify_email_events", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_email_events", enabled).apply()
         }
-        settingSwitch(voiceCard, "System and other apps", "Announce system and other app alerts with saved sender names when available, or Unknown.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) { enabled ->
+        speakingSwitch(voiceCard, "System and other apps", "Announce system and other app alerts with saved sender names when available, or Unknown.", getPreferences(MODE_PRIVATE).getBoolean("notify_system_other", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_system_other", enabled).apply()
         }
-        settingSwitch(voiceCard, "Hourly aura greetings", "Abbie speaks a fresh, personal greeting at the start of every hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) { enabled ->
+        speakingSwitch(voiceCard, "Hourly aura greetings", "Abbie speaks a fresh, personal greeting at the start of every hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) { enabled ->
             getPreferences(MODE_PRIVATE).edit().putBoolean("hourly_aura_enabled", enabled).apply()
             if (enabled) AbbieHourlyScheduler.scheduleNext(this) else AbbieHourlyScheduler.cancel(this)
         }
