@@ -1,3 +1,5 @@
+import { getMineAppreciationHistory, claimMineAppreciation, markMineAppreciationDelivered } from './store.js';
+
 import { createHash, randomInt } from 'node:crypto';
 
 const OPENINGS = Object.freeze([
@@ -80,4 +82,36 @@ export function createAppreciationCandidate(history = [], { maxAttempts = 128, r
     if (!isAppreciationTooSimilar(text, history)) return text;
   }
   return null;
+}
+
+/**
+ * Claim a unique message durably before attempting WhatsApp delivery.
+ * A claimed message is never retried: if the connection fails after WhatsApp
+ * may have accepted it, skipping is safer than accidentally sending it twice.
+ */
+export async function sendMineAppreciationOnce(sock, jid, {
+  getHistory = getMineAppreciationHistory,
+  claim = claimMineAppreciation,
+  markDelivered = markMineAppreciationDelivered,
+  now = new Date()
+} = {}) {
+  if (!sock || typeof sock.sendMessage !== 'function' || !jid) {
+    return { sent: false, reason: 'invalid_destination' };
+  }
+  const history = await getHistory();
+  const candidate = createAppreciationCandidate(history);
+  if (!candidate) return { sent: false, reason: 'candidate_space_exhausted' };
+
+  const reservation = await claim(candidate, now);
+  if (!reservation?.claimed) return { sent: false, reason: reservation?.reason || 'not_claimed' };
+
+  try {
+    await sock.sendMessage(jid, { text: candidate });
+  } catch (error) {
+    // Keep the durable claim. Do not retry an outcome that may be ambiguous.
+    return { sent: false, reason: 'delivery_uncertain', error };
+  }
+
+  await markDelivered(reservation.entry.id, now);
+  return { sent: true, messageId: reservation.entry.id };
 }
