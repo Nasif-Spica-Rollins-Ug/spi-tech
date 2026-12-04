@@ -330,7 +330,7 @@ async function handleMessageInternal(sock, message) {
     if (mineContact) {
       const settings = await getBotSettings();
       const previousMineState = settings.mineExperience || {};
-      const mineCommand = privateText.match(/^!mine(?:\\s+(on|off|status))?\\s*$/i);
+      const mineCommand = privateText.match(/^!mine(?:\s+(on|off|status))?\s*$/i);
       const mineAction = (mineCommand?.[1] || '').toLowerCase();
 
       if (mineAction === 'off') {
@@ -375,13 +375,13 @@ async function handleMessageInternal(sock, message) {
             : `[Voice note transcript: ${mineMedia.text}]`
           : '',
         privateText && `Message: ${privateText}`
-      ].filter(Boolean).join('\\n');
+      ].filter(Boolean).join('\n');
       if (!mineText.trim()) return;
 
       try {
         const answer = await thinkPrivate(getMineConversationKey(replyJid), mineText, { persona: 'mine' });
         const greeting = activated
-          ? `${MINE_FIRST_GREETING}\\n\\nI’m Mine🥰😘, a digital companion Spica made especially for you.\\n\\n`
+          ? `${MINE_FIRST_GREETING}\n\nI’m Mine🥰😘, a digital companion Spica made especially for you.\n\n`
           : '';
         await sendReplyByMode(sock, replyJid, `${greeting}${answer || 'I’m here, lovie 🥰'}`, mineMedia?.kind === 'audio' ? 'voice' : 'text');
       } catch (error) {
@@ -766,7 +766,7 @@ async function handleMessageInternal(sock, message) {
   let conversationSleeping = storedGroup.conversationSleeping !== false;
   const explicitWake = groupConversationControl === 'wake'
     || explicitlyAddressed
-    || (isCommand && /^ask(?:\\s|$)/i.test(text.slice(prefix.length).trim()));
+    || (isCommand && /^ask(?:\s|$)/i.test(text.slice(prefix.length).trim()));
 
   if (explicitWake && conversationSleeping) {
     await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: false }));
