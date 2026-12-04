@@ -32,7 +32,13 @@ jobs:
           corepack enable
           corepack prepare yarn@1.22.22 --activate
       - name: Install dependencies
-        run: yarn install --frozen-lockfile --non-interactive --no-progress
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == "test/baileys-6.7.23-compatibility" ]]; then
+            echo "Experimental compatibility branch: resolve dependencies and refresh lockfile."
+            yarn install --non-interactive --no-progress
+          else
+            yarn install --frozen-lockfile --non-interactive --no-progress
+          fi
       - name: Audit dependencies
         run: yarn audit --level high
       - name: Run tests
