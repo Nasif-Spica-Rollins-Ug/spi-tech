@@ -1155,6 +1155,27 @@ class MainActivity : Activity() {
             contentDescription = "Spi_tech connection indicator"
         }
         val spiTechLedLabel = TextView(this).apply { text = "PAIRING / CONNECTION"; textSize = 10f; setTextColor(uiColor("muted")) }
+        var spiTechLedAnimator: android.animation.ValueAnimator? = null
+        fun updateSpiTechLed(online: Boolean) {
+            val prefs = getPreferences(MODE_PRIVATE)
+            val paired = prefs.contains(PAIRED_DEVICE_ID)
+            val color = if (paired && online) prefs.getInt("spitech_led_paired_color", 0xFF57E7C2.toInt())
+                else prefs.getInt("spitech_led_pairing_color", 0xFFFFB74D.toInt())
+            spiTechLed.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+            spiTechLedLabel.text = when { !paired -> "PAIRING REQUIRED"; online -> "SPI_TECH CONNECTED"; else -> "SPI_TECH DISCONNECTED" }
+            spiTechLedAnimator?.cancel()
+            spiTechLed.alpha = 1f
+            if (paired) {
+                val interval = prefs.getInt("spitech_led_interval_ms", 1000).coerceIn(250, 5000)
+                spiTechLedAnimator = android.animation.ValueAnimator.ofFloat(0.28f, 1f).apply {
+                    duration = interval.toLong()
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                    addUpdateListener { spiTechLed.alpha = it.animatedValue as Float }
+                    start()
+                }
+            }
+        }
         serverDashboard.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -1180,10 +1201,7 @@ class MainActivity : Activity() {
                         serverHealth.text = message
                         val online = health.optString("whatsapp") == "connected"
                         val paired = getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)
-                        val pairedColor = getPreferences(MODE_PRIVATE).getInt("spitech_led_paired_color", 0xFF57E7C2.toInt())
-                        val pairingColor = getPreferences(MODE_PRIVATE).getInt("spitech_led_pairing_color", 0xFFFFB74D.toInt())
-                        spiTechLed.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (paired && online) pairedColor else pairingColor) }
-                        spiTechLedLabel.text = when { !paired -> "PAIRING REQUIRED"; online -> "SPI_TECH CONNECTED"; else -> "SPI_TECH DISCONNECTED" }
+                        updateSpiTechLed(online)
                     }
                 } catch (error: Exception) {
                     mainHandler.post { serverHealth.text = getString(R.string.abbie_server_unavailable, error.message ?: getString(R.string.abbie_ui_22ce1fef)) }
@@ -1445,6 +1463,7 @@ class MainActivity : Activity() {
                             )
                         }
                         monitoringGraph.setPoints(graphPoints)
+                        updateSpiTechLed(live.optString("connection") == "connected")
                         liveValues.forEach { (key, value) -> liveMetricValues[key]?.text = value }
                         monitoringDetails.text = detailText
                         monitoringEvents.text = eventText
