@@ -431,6 +431,7 @@ async function handleMessageInternal(sock, message) {
       aliases: privateAliases
     });
     if (mineContact) {
+      return runWithMineArchiveContext({ conversationId: 'mine:girlfriend', persona: 'girlfriend' }, async () => {
       await archiveMineIncomingMessage(sock, message, { conversationId: 'mine:girlfriend', persona: 'girlfriend' });
       await recordMineEvent('girlfriend_message_received');
       const settings = await getBotSettings();
@@ -498,6 +499,7 @@ async function handleMessageInternal(sock, message) {
         }).catch((sendError) => console.error('Mine error notice failed:', sendError.message));
       }
       return;
+      });
     }
 
     // Check-in controls are available in private chats for owners and members.
