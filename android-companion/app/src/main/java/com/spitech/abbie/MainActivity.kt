@@ -174,6 +174,18 @@ class MainActivity : Activity() {
             mainHandler.postDelayed(this, 30_000L)
         }
     }
+    private val batteryGaugeSamples = mutableMapOf<String, ArrayDeque<Double>>()
+    private fun averagedBatteryReading(key: String, sample: Double?): Double? {
+        if (sample == null || !sample.isFinite()) return null
+        val samples = batteryGaugeSamples.getOrPut(key) { ArrayDeque() }
+        samples.addLast(sample)
+        while (samples.size > 5) samples.removeFirst()
+        return samples.average()
+    }
+    private fun batteryVoltageFullScaleMv(): Int =
+        getPreferences(MODE_PRIVATE).getInt("battery_voltage_full_scale_mv", 4000).coerceIn(3500, 5000)
+    private fun Double.formatTwo(): String = String.format(java.util.Locale.US, "%.2f", this)
+
     private var liveBatteryGauge: ArcGaugeView? = null
     private var liveTemperatureGauge: ArcGaugeView? = null
     private var liveChargingGauge: ArcGaugeView? = null
@@ -802,10 +814,12 @@ class MainActivity : Activity() {
             batterySnapshot.temperatureC?.let { "%.1f°".format(it) } ?: "—",
             batterySnapshot.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) },
             "BATTERY THERMAL", 0xFFFFB45C.toInt(), false, true, true)
+        val voltageFullScaleMv = batteryVoltageFullScaleMv()
+        val initialVoltageAverage = averagedBatteryReading("voltage", batterySnapshot.voltageMv?.toDouble())
         val voltageGauge = ArcGaugeView(this, "CELL VOLTAGE",
-            batterySnapshot.voltageMv?.let { "%.2f V".format(it / 1000.0) } ?: "—",
-            batterySnapshot.voltageMv?.let { ((it - 3000) / 1500f).coerceIn(0f, 1f) },
-            "BATTERY TERMINAL", 0xFF78BDF4.toInt(), false, true, true)
+            initialVoltageAverage?.let { "%.2f V".format(it / 1000.0) } ?: "—",
+            initialVoltageAverage?.let { ((it - 3000.0) / (voltageFullScaleMv - 3000.0)).toFloat().coerceIn(0f, 1f) },
+            "DEVICE SCALE · " + (voltageFullScaleMv / 1000.0).formatTwo() + " V", 0xFF78BDF4.toInt(), false, true, true)
         val currentGauge = ArcGaugeView(this, "BATTERY CURRENT",
             batterySnapshot.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "—",
             batterySnapshot.currentMicroA?.let { (kotlin.math.abs(it.toLong()) / 4_000_000f).coerceIn(0f, 1f) },
@@ -2878,18 +2892,28 @@ class MainActivity : Activity() {
             liveBatteryGauge?.update(if (battery.percent >= 0) "${battery.percent}%" else "—",
                 if (battery.percent >= 0) battery.percent / 100f else null,
                 if (battery.charging) "⚡ CHARGING" else "ON BATTERY", battery.charging)
-            liveTemperatureGauge?.update(battery.temperatureC?.let { "%.1f°".format(it) } ?: "—",
-                battery.temperatureC?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "BATTERY TEMP")
+            val averagedTemperature = averagedBatteryReading("temperature", battery.temperatureC)
+            val averagedVoltage = averagedBatteryReading("voltage", battery.voltageMv?.toDouble())
+            val averagedCurrent = averagedBatteryReading("current", battery.currentMicroA?.toDouble())
+            val averagedChargePower = averagedBatteryReading("charge_power", battery.chargingPowerW)
+            liveTemperatureGauge?.update(averagedTemperature?.let { "%.1f°".format(it) } ?: "—",
+                averagedTemperature?.let { (it / 60.0).toFloat().coerceIn(0f, 1f) }, "5-READING AVERAGE")
             liveTemperatureGauge?.visibility = if (battery.temperatureC != null) View.VISIBLE else View.GONE
             liveVoltageGauge?.visibility = if (battery.voltageMv != null) View.VISIBLE else View.GONE
             liveCurrentGauge?.visibility = if (battery.currentMicroA != null) View.VISIBLE else View.GONE
-            liveChargingGauge?.update(battery.chargingPowerW?.let { "%.1f W".format(it) } ?: "—",
-                battery.chargingPowerW?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "BATTERY-SIDE ESTIMATE", battery.charging)
-            liveChargingGauge?.visibility = if (battery.chargingPowerW != null) View.VISIBLE else View.GONE
-            liveVoltageGauge?.update(battery.voltageMv?.let { "%.2f V".format(it / 1000.0) } ?: "—",
-                battery.voltageMv?.let { ((it - 3000) / 1500f).coerceIn(0f, 1f) }, "BATTERY TERMINAL")
-            liveCurrentGauge?.update(battery.currentMicroA?.let { "%.0f mA".format(it / 1000.0) } ?: "—",
-                battery.currentMicroA?.let { (kotlin.math.abs(it.toLong()) / 4_000_000f).coerceIn(0f, 1f) }, "LIVE CURRENT · SIGNED")
+            liveChargingGauge?.update(averagedChargePower?.takeIf { battery.charging }?.let { "%.1f W".format(it) } ?: "—",
+                averagedChargePower?.takeIf { battery.charging }?.let { (it / 30.0).toFloat().coerceIn(0f, 1f) }, "5-READING CHARGE AVERAGE", battery.charging)
+            liveChargingGauge?.visibility = if (battery.charging && averagedChargePower != null) View.VISIBLE else View.GONE
+            if (battery.status == "Full" && battery.voltageMv != null && battery.voltageMv >= 3500) {
+                getPreferences(MODE_PRIVATE).edit().putInt("battery_voltage_full_scale_mv", battery.voltageMv).apply()
+            }
+            val voltageFullScale = batteryVoltageFullScaleMv()
+            liveVoltageGauge?.update(averagedVoltage?.let { "%.2f V".format(it / 1000.0) } ?: "—",
+                averagedVoltage?.let { ((it - 3000.0) / (voltageFullScale - 3000.0)).toFloat().coerceIn(0f, 1f) },
+                "DEVICE SCALE · " + (voltageFullScale / 1000.0).formatTwo() + " V")
+            liveCurrentGauge?.update(averagedCurrent?.let { "%.0f mA".format(it / 1000.0) } ?: "—",
+                averagedCurrent?.let { (kotlin.math.abs(it) / 4_000_000.0).toFloat().coerceIn(0f, 1f) },
+                "5-READING SIGNED AVERAGE")
             liveCapacityGauge?.update(battery.chargeCounterMah?.let { "$it mAh" } ?: "—",
                 battery.chargeCounterMah?.let { (it / 6000f).coerceIn(0f, 1f) }, "CHARGE COUNTER")
             liveCapacityGauge?.visibility = if (battery.chargeCounterMah != null) View.VISIBLE else View.GONE
