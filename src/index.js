@@ -2,6 +2,7 @@ import './suppress-signal-session-logs.js';
 import 'dotenv/config';
 import express from 'express';
 import pino from 'pino';
+import os from 'node:os';
 import * as baileys from '@whiskeysockets/baileys';
 import { Pool } from 'pg';
 import { registerDashboardRoutes } from './dashboard.js';
@@ -117,7 +118,20 @@ app.get('/ready', (req, res) => {
   res.status(ready ? 200 : 503).json({ service: 'Spi_tech', ready, whatsapp: isConnected ? 'connected' : 'disconnected' });
 });
 
-registerDeviceGateway(app);
+registerDeviceGateway(app, () => {
+  const memory = process.memoryUsage();
+  return {
+    isConnected,
+    isStarting,
+    uptimeSeconds: process.uptime(),
+    rssBytes: memory.rss,
+    heapUsedBytes: memory.heapUsed,
+    heapTotalBytes: memory.heapTotal,
+    externalBytes: memory.external,
+    cpuCores: os.availableParallelism?.() || os.cpus().length,
+    loadAverage: os.loadavg()
+  };
+});
 
 registerDashboardRoutes(
   app,
@@ -537,6 +551,13 @@ async function startWhatsApp() {
       for (const update of updates || []) {
         const status = update.update?.status;
         if (status !== undefined) {
+          const eventType = status >= 4 ? 'message_read' : status >= 3 ? 'message_delivery' : null;
+          if (eventType) void recordSpiTechEvent({
+            eventType,
+            scope: 'system',
+            outcome: status >= 4 ? 'read' : 'delivered',
+            component: 'whatsapp_receipt'
+          });
           console.log('Spi_tech outgoing message status:', {
             id: update.key?.id,
             status
