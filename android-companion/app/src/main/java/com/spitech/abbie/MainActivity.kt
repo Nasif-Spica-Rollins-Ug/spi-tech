@@ -3215,45 +3215,36 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
 
     private fun announce(message: String, category: String = "general") {
         if (message.isBlank() || !spokenNotificationsEnabled()) return
-        val spokenMessage = AbbieAnnouncementVoice.compose(this, message, category)
+        val spokenMessage = message.trim()
         speechExecutor.execute {
             var manager: android.media.AudioManager? = null
-            var request: android.media.AudioFocusRequest? = null
+            var speechFocus: AbbieAudio.SpeechFocus? = null
             var restoreDnd: (() -> Unit)? = null
             val restored = java.util.concurrent.atomic.AtomicBoolean(false)
             val completed = java.util.concurrent.CountDownLatch(1)
             fun restorePriorityMode() {
                 if (restored.compareAndSet(false, true)) {
                     try { restoreDnd?.invoke() } catch (_: Exception) { }
+                    AbbieAudio.abandonDuckingFocus(speechFocus)
                     completed.countDown()
                 }
             }
             try {
                 manager = getSystemService(android.media.AudioManager::class.java)
                 val attrs = AbbieAudio.attributes()
-                AbbieAudio.applyMaximumSpeechStream(this)
-                if (manager != null) {
-                    request = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                        .setAudioAttributes(attrs)
-                        .setWillPauseWhenDucked(false)
-                        .setOnAudioFocusChangeListener { }
-                        .build()
-                    if (manager.requestAudioFocus(request!!) != android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return@execute
-                }
+                speechFocus = AbbieAudio.requestDuckingFocus(this)
+                if (speechFocus == null) return@execute
                 val engine = fallbackTts ?: run {
-                    request?.let { manager?.abandonAudioFocusRequest(it) }
+                    AbbieAudio.abandonDuckingFocus(speechFocus)
                     return@execute
                 }
                 restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
                 AbbieAudio.playCue(category)
                 engine.setAudioAttributes(attrs)
-                val focusManager = manager
-                val focus = request
+                engine.setSpeechRate(0.94f)
+                engine.setPitch(1.12f)
                 engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
-                    private fun release() {
-                        try { focus?.let { focusManager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
-                        restorePriorityMode()
-                    }
+                    private fun release() { restorePriorityMode() }
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) { release() }
                     
@@ -3268,13 +3259,11 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     "abbie_event_" + System.currentTimeMillis()
                 )
                 if (result == TextToSpeech.ERROR) {
-                    request?.let { manager?.abandonAudioFocusRequest(it) }
                     restorePriorityMode()
                 } else if (!completed.await(60, java.util.concurrent.TimeUnit.SECONDS)) {
                     restorePriorityMode()
                 }
             } catch (_: Throwable) {
-                try { request?.let { manager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
                 restorePriorityMode()
             }
         }
