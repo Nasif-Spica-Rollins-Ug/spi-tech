@@ -1987,6 +1987,46 @@ class MainActivity : Activity() {
                 render()
             }.show()
         }
+        val phoneRoleSettings = card(settingsGroups["connections"]!!)
+        heading(phoneRoleSettings, "Abbie call assistant", "Let Abbie announce incoming callers and handle your three choices.")
+        val dialerRoleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) getSystemService(android.app.role.RoleManager::class.java) else null
+        val isAbbieDefaultPhone = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            dialerRoleManager?.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) == true
+        } else {
+            (getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage == packageName)
+        }
+        note(phoneRoleSettings, if (isAbbieDefaultPhone)
+            "Abbie is your default phone app. Incoming-call controls are enabled."
+        else
+            "Android must approve Abbie as the default phone app before she can answer, reject, or silence calls directly.")
+        sectionButton(phoneRoleSettings, if (isAbbieDefaultPhone) "Abbie is the default phone app" else "Make Abbie the default phone app") {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val manager = getSystemService(android.app.role.RoleManager::class.java)
+                    if (manager != null && manager.isRoleAvailable(android.app.role.RoleManager.ROLE_DIALER)) {
+                        startActivityForResult(manager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER), 7410)
+                    } else {
+                        speak("Android does not offer the phone app role on this device.")
+                    }
+                } else {
+                    startActivity(Intent(android.telecom.TelecomManager.ACTION_CHANGE_DEFAULT_DIALER)
+                        .putExtra(android.telecom.TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, packageName))
+                }
+            } catch (_: Exception) {
+                speak("Please open Android default apps settings and choose Abbie as the phone app.")
+                try { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } catch (_: Exception) {}
+            }
+        }
+        sectionButton(phoneRoleSettings, "Check call assistant setup") {
+            val grantedMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            speak(if (isAbbieDefaultPhone && grantedMic)
+                "Call assistant is ready. I'll announce the caller and listen for pick up, hang up, or mute."
+            else if (!isAbbieDefaultPhone)
+                "Choose Abbie as your default phone app first. Android requires your approval."
+            else
+                "Allow microphone access in Settings so I can hear your spoken call choice. The three on-screen buttons will still work.")
+        }
+
         val ledSettings = card(settingsGroups["connections"]!!)
         heading(ledSettings, "Spi_tech pairing LED", "Configure the paired and pairing-required colours and automatic pulse interval.")
         val ledPrefs = getPreferences(MODE_PRIVATE)
