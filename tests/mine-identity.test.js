@@ -65,6 +65,6 @@ test('Mine owner testing has a distinct conversation namespace and does not cast
   assert.equal(getMineTestConversationKey('256700000000'), 'mine:test:256700000000');
   const prompt = minePrivateInstructions({ testMode: true });
   assert.match(prompt, /current speaker is Spica, not Spi_girl/);
-  assert.match(prompt, /do not address Spica using the affectionate nicknames/);
+  assert.match(prompt, /Do not address Spica using the affectionate nicknames/);
   assert.match(prompt, /simulation of Mine's behaviour/);
 });
