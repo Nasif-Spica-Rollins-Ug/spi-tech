@@ -223,10 +223,15 @@ class MainActivity : Activity() {
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
-                speechOutput?.voices?.firstOrNull { it.locale.language == Locale.getDefault().language &&
-                    (it.name.contains("female", true) || it.name.contains("woman", true)) }?.let { speechOutput?.voice = it }
-                speechOutput?.setSpeechRate(0.94f)
-                speechOutput?.setPitch(1.12f)
+                val installedVoices = speechOutput?.voices.orEmpty()
+                val savedVoiceName = getPreferences(MODE_PRIVATE).getString("abbie_tts_voice_name", null)
+                val selectedVoice = installedVoices.firstOrNull { it.name == savedVoiceName }
+                    ?: installedVoices.firstOrNull { it.locale.language == Locale.getDefault().language &&
+                        (it.name.contains("female", true) || it.name.contains("woman", true)) }
+                    ?: installedVoices.firstOrNull { it.locale.language == Locale.getDefault().language }
+                selectedVoice?.let { speechOutput?.voice = it }
+                speechOutput?.setSpeechRate(0.98f)
+                speechOutput?.setPitch(1.18f)
                 speechOutput?.setAudioAttributes(AbbieAudio.attributes())
                 if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
                     getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
@@ -241,6 +246,9 @@ class MainActivity : Activity() {
         }
         AbbieHourlyScheduler.scheduleNext(this)
         render()
+        if (intent.getBooleanExtra("com.spitech.abbie.START_VOICE", false)) {
+            mainHandler.postDelayed({ if (!isFinishing) startVoiceInput() }, 700L)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -250,6 +258,13 @@ class MainActivity : Activity() {
             selectedTab = "settings"
             getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
             render()
+        }
+        if (intent.getBooleanExtra("com.spitech.abbie.START_VOICE", false)) {
+            setIntent(intent)
+            selectedTab = "voice"
+            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+            render()
+            mainHandler.postDelayed({ if (!isFinishing) startVoiceInput() }, 500L)
         }
     }
 
@@ -1557,6 +1572,68 @@ class MainActivity : Activity() {
         addAuraColorPicker("Mobile-data hand", "color_data", android.graphics.Color.parseColor("#FF70D9C8"))
         addAuraColorPicker("Cellular-signal hand", "color_signal", android.graphics.Color.parseColor("#FFA9C0C9"))
         addAuraColorPicker("Outer ring", "color_ring", android.graphics.Color.parseColor("#FF70D9C8"))
+
+        val voiceChoiceSettings = card(settingsGroups["voice"]!!)
+        heading(voiceChoiceSettings, "Abbie's voice", "Choose a voice installed by your Android text-to-speech engine. Abbie's personality remains a warm, cheerful, thoughtful 16-year-old younger-sister-style AI companion.")
+        val currentVoice = speechOutput?.voice
+        val voiceDescription = note(voiceChoiceSettings,
+            currentVoice?.let { it.name + " · " + it.locale.displayName + if (it.isNetworkConnectionRequired) " · Online" else " · On-device" }
+                ?: "Android's default voice", 12f)
+        sectionButton(voiceChoiceSettings, "Choose speaking voice") {
+            val engine = speechOutput
+            val voices = engine?.voices.orEmpty().sortedWith(
+                compareByDescending<android.speech.tts.Voice> { it.locale.language == Locale.getDefault().language }
+                    .thenBy { it.name.lowercase(Locale.ROOT) }
+            )
+            if (engine == null || voices.isEmpty()) {
+                voiceDescription.text = "No voices are available. Install one in Android Text-to-speech settings."
+            } else {
+                val labels = voices.map { voice ->
+                    voice.name + " · " + voice.locale.displayName + if (voice.isNetworkConnectionRequired) " · Online" else " · On-device"
+                }.toTypedArray()
+                val selectedIndex = voices.indexOfFirst { it.name == engine.voice?.name }.coerceAtLeast(0)
+                AlertDialog.Builder(this)
+                    .setTitle("Abbie's speaking voice")
+                    .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
+                        val chosen = voices[which]
+                        if (engine.setVoice(chosen) == TextToSpeech.SUCCESS) {
+                            getPreferences(MODE_PRIVATE).edit().putString("abbie_tts_voice_name", chosen.name).apply()
+                            voiceDescription.text = labels[which]
+                            speak("Hey! It's Abbie. I'm right here with you.")
+                        } else {
+                            voiceDescription.text = "Android could not activate that voice. Please choose another."
+                        }
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+        sectionButton(voiceChoiceSettings, "Open Android voice installation") {
+            try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+
+        val assistantSettings = card(settingsGroups["voice"]!!)
+        heading(assistantSettings, "Phone assistant shortcut", "Set Abbie as the default digital assistant to use the A001SH assistant shortcut.")
+        note(assistantSettings, "Android decides which key or gesture launches the default assistant. After Abbie is selected, use the shortcut configured by your phone.")
+        sectionButton(assistantSettings, "Set Abbie as default assistant") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = getSystemService(android.app.role.RoleManager::class.java)
+                if (roleManager != null && roleManager.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                    if (roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                        speak("I'm already your phone's default assistant.")
+                    } else {
+                        try { startActivityForResult(roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT), 4107) }
+                        catch (_: Exception) { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                    }
+                } else startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            } else startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        }
+        sectionButton(assistantSettings, "Open Android default assistant settings") {
+            try { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
 
         val voiceAccessSettings = card(settingsGroups["voice"]!!)
         heading(voiceAccessSettings, "Voice & notification access", "Manage the permissions required for background voice and notification announcements.")
