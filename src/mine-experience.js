@@ -6,7 +6,7 @@ export const MINE_CHECKIN_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 export function normalizeMinePhone(value) {
   const raw = String(value || '').trim();
   if (!raw) return '';
-  let digits = raw.split('@')[0].replace(/:\d+$/, '').replace(/\\D/g, '');
+  let digits = raw.split('@')[0].replace(/:\d+$/, '').replace(/\D/g, '');
   if (digits.startsWith('2560')) digits = '256' + digits.slice(4);
   return digits.length >= 7 && digits.length <= 15 ? digits : '';
 }
