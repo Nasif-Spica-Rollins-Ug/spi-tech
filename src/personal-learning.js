@@ -2,7 +2,6 @@
 // number. Message text is analysed in memory and is never persisted.
 import { updatePersonalLearning } from './store.js';
 
-const CREATOR_LEARNING_NUMBER = '256703294413';
 const SHORTHAND = new Set([
   'u', 'ur', 'r', 'n', 'c', 'mi', 'jst', 'smtyms', 'dats', 'hw',
   'wan', 'tings', 'shud', 'mov', 'kip', 'pliz', 'becoz', '2morrow',
