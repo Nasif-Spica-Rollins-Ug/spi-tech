@@ -507,7 +507,13 @@ async function startWhatsApp() {
             const contentText = typeof payload.text === 'string' ? payload.text
               : typeof payload.caption === 'string' ? payload.caption
                 : mediaKey ? '' : JSON.stringify(payload).slice(0, 12000);
-            await archiveMineMessage({
+            const mediaLimit = Math.max(1024 * 1024, Math.min(128 * 1024 * 1024, Number(process.env.MINE_ARCHIVE_MAX_MEDIA_BYTES || 64 * 1024 * 1024)));
+            const archiveWarning = mediaKey && !mediaBytes
+              ? 'Outgoing media payload did not expose raw bytes to the archive.'
+              : mediaBytes && mediaBytes.length > mediaLimit
+                ? 'Outgoing media exceeds the configured per-file archive limit.'
+                : null;
+            const saved = await archiveMineMessage({
               conversationId: archiveContext.conversationId,
               persona: archiveContext.persona,
               direction: 'outgoing',
@@ -516,14 +522,16 @@ async function startWhatsApp() {
               content: contentText,
               rawMessage: payload,
               messageType: mediaKey || (payload.audio ? 'audio' : 'text'),
-              media: mediaBytes ? {
+              archiveWarning,
+              media: mediaBytes && !archiveWarning ? {
                 kind: mediaKey,
                 mimeType: String(payload.mimetype || (mediaKey === 'audio' ? 'audio/ogg' : 'application/octet-stream')),
-                fileName: String(payload.fileName || payload.fileName || ''),
+                fileName: String(payload.fileName || ''),
                 bytes: mediaBytes
               } : null
             });
-            void recordMineMonitoringEvent(mediaBytes ? 'archive_media_saved' : 'archive_message_saved');
+            if (saved.saved) void recordMineMonitoringEvent(mediaBytes && !archiveWarning ? 'archive_media_saved' : 'archive_message_saved');
+            if (archiveWarning) void recordMineMonitoringEvent('archive_failed');
           }
         } catch (archiveError) {
           console.error('Mine outgoing chat archive failed:', archiveError.message);
