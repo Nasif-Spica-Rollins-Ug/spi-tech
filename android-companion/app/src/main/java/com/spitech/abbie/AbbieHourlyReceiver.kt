@@ -58,83 +58,16 @@ class AbbieHourlyReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("hourly_aura_enabled", true)) return
-
         AbbieHourlyScheduler.scheduleNext(app)
-        val now = Calendar.getInstance()
-        val hourKey = SimpleDateFormat("yyyyMMddHH", Locale.getDefault()).format(Date())
+        val hourKey = java.text.SimpleDateFormat("yyyyMMddHH", java.util.Locale.getDefault()).format(java.util.Date())
         if (prefs.getString("hourly_aura_last_delivered", null) == hourKey) return
         prefs.edit().putString("hourly_aura_last_delivered", hourKey).apply()
 
-        val greeting = AbbieHourlyComposer.create(app, now)
-        val personalised = AbbieAnnouncementVoice.compose(app, greeting, "hourly_greeting")
-        speak(app, personalised, hourKey)
-    }
-
-    private fun speak(context: Context, message: String, hourKey: String) {
-        val pending = goAsync()
-        val finished = AtomicBoolean(false)
-        var tts: TextToSpeech? = null
-        var audioManager: AudioManager? = null
-        var focusRequest: AudioFocusRequest? = null
-        var restoreDnd: (() -> Unit)? = null
-
-        fun finish() {
-            if (!finished.compareAndSet(false, true)) return
-            try { focusRequest?.let { request -> audioManager?.abandonAudioFocusRequest(request) } } catch (_: Exception) { }
-            try { restoreDnd?.invoke() } catch (_: Exception) { }
-            try { tts?.shutdown() } catch (_: Exception) { }
-            pending.finish()
-        }
-
-        try {
-            audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            val attrs = AbbieAudio.attributes()
-            AbbieAudio.applyMaximumSpeechStream(context)
-            restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(context)
-            AbbieAudio.playCue("hourly_greeting")
-            val manager = audioManager
-            if (manager != null) {
-                focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                    .setAudioAttributes(attrs)
-                    .setWillPauseWhenDucked(false)
-                    .setOnAudioFocusChangeListener { }
-                    .build()
-                if (manager.requestAudioFocus(focusRequest!!) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                    finish()
-                    return
-                }
-            }
-
-            tts = TextToSpeech(context) { status ->
-                if (status != TextToSpeech.SUCCESS) {
-                    finish()
-                    return@TextToSpeech
-                }
-                try {
-                    val engine = tts ?: run { finish(); return@TextToSpeech }
-                    engine.setLanguage(Locale.getDefault())
-                    engine.setAudioAttributes(attrs)
-                    engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {}
-                        override fun onDone(utteranceId: String?) { finish() }
-                        
-                        override fun onError(utteranceId: String?, errorCode: Int) { finish() }
-                        
-                        override fun onStop(utteranceId: String?, interrupted: Boolean) { finish() }
-                    })
-                    val result = engine.speak(
-                        normalizeAbbieSpeech(message),
-                        TextToSpeech.QUEUE_FLUSH,
-                        AbbieAudio.volumeBundle(context),
-                        "abbie_hour_$hourKey"
-                    )
-                    if (result == TextToSpeech.ERROR) finish()
-                } catch (_: Throwable) {
-                    finish()
-                }
-            }
-        } catch (_: Throwable) {
-            finish()
-        }
+        // A subtle hourly chime only. No spoken time, date, weekday or automated greeting.
+        val focus = AbbieAudio.requestDuckingFocus(app)
+        AbbieAudio.playCue("hourly_greeting")
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            AbbieAudio.abandonDuckingFocus(focus)
+        }, 250L)
     }
 }

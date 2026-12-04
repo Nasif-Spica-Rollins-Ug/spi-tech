@@ -132,6 +132,10 @@ class MainActivity : Activity() {
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
+                speechOutput?.voices?.firstOrNull { it.locale.language == Locale.getDefault().language &&
+                    (it.name.contains("female", true) || it.name.contains("woman", true)) }?.let { speechOutput?.voice = it }
+                speechOutput?.setSpeechRate(0.94f)
+                speechOutput?.setPitch(1.12f)
                 speechOutput?.setAudioAttributes(AbbieAudio.attributes())
                 if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
                     getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
@@ -366,7 +370,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(12), 0, dp(12))
             }
             val label = TextView(this).apply {
-                text = getString(R.string.abbie_slider_value, title, getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 500))
+                text = getString(R.string.abbie_slider_value, title, getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 150))
                 textSize = 14f
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -379,8 +383,8 @@ class MainActivity : Activity() {
                 setPadding(0, dp(3), 0, dp(4))
             })
             val slider = SeekBar(this).apply {
-                max = 500
-                progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 500)
+                max = 150
+                progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 150)
                 progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
                 thumbTintList = android.content.res.ColorStateList.valueOf(0xFFE8F8FF.toInt())
                 progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF35415B.toInt())
@@ -390,9 +394,8 @@ class MainActivity : Activity() {
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                        val selected = (seekBar?.progress ?: defaultValue).coerceIn(0, 500)
+                        val selected = (seekBar?.progress ?: defaultValue).coerceIn(0, 150)
                         getPreferences(MODE_PRIVATE).edit().putInt(preferenceKey, selected).apply()
-                        AbbieAudio.applyMaximumSpeechStream(this@MainActivity)
                     }
                 })
             }
@@ -1312,10 +1315,9 @@ class MainActivity : Activity() {
 
         val soundCard = card(settingsGroups["voice"]!!)
         heading(soundCard, "Voice & sound", "Personalise Abbie’s speech and event sound intensity. Android and speaker hardware remain the final output limits.")
-        settingSlider(soundCard, "Abbie voice boost", "0–500% software gain request for replies, hands-free responses and greetings.", AbbieAudio.VOICE_VOLUME, 200)
-        settingSlider(soundCard, "Notification announcement boost", "0–500% software gain request for spoken alerts and event cues.", AbbieAudio.NOTIFICATION_VOLUME, 200)
+        settingSlider(soundCard, "Abbie voice level", "0–150% speech gain. Other apps duck briefly while Abbie speaks; their volume is then restored.", AbbieAudio.VOICE_VOLUME, 100)
+        settingSlider(soundCard, "Notification announcement level", "0–150% speech gain for spoken alerts. Other apps duck briefly and resume at their prior level.", AbbieAudio.NOTIFICATION_VOLUME, 100)
         sectionButton(soundCard, "Test Abbie's voice") {
-            AbbieAudio.applyMaximumSpeechStream(this)
             speak("Hello! This is Abbie. Can you hear me clearly?")
         }
 
@@ -2331,12 +2333,12 @@ class MainActivity : Activity() {
     private fun speak(message: String) {
         val engine = speechOutput ?: return
         var restoreDnd: (() -> Unit)? = null
+        val speechFocus = AbbieAudio.requestDuckingFocus(this)
         try {
             homePortrait?.setMood("speaking")
             voiceAura?.setState("speaking")
             voiceWaveform?.setSpeaking(true)
             voiceAura?.setAudioLevel(0f)
-            AbbieAudio.applyMaximumSpeechStream(this)
             restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
             mainHandler.postDelayed({ try { restoreDnd?.invoke() } catch (_: Exception) { } }, 60_000L)
             engine.setAudioAttributes(AbbieAudio.attributes())
@@ -2345,6 +2347,7 @@ class MainActivity : Activity() {
 
                 private fun idle() {
                     try { restoreDnd?.invoke() } catch (_: Exception) { }
+                    AbbieAudio.abandonDuckingFocus(speechFocus)
                     mainHandler.post {
                         homePortrait?.setMood("idle")
                         voiceAura?.setState("idle")
@@ -2383,9 +2386,11 @@ class MainActivity : Activity() {
                 voiceWaveform?.setSpeaking(false)
                 voiceAura?.setAudioLevel(0f)
                 restoreDnd?.invoke()
+                AbbieAudio.abandonDuckingFocus(speechFocus)
             }
         } catch (_: Exception) {
             try { restoreDnd?.invoke() } catch (_: Exception) { }
+            AbbieAudio.abandonDuckingFocus(speechFocus)
             voiceWaveform?.setSpeaking(false)
             voiceAura?.setAudioLevel(0f)
             homePortrait?.setMood("idle")
@@ -2984,7 +2989,13 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     override fun onCreate() {
         super.onCreate()
         fallbackTts = TextToSpeech(this) { result ->
-            if (result == TextToSpeech.SUCCESS) fallbackTts?.language = Locale.US
+            if (result == TextToSpeech.SUCCESS) {
+                fallbackTts?.language = Locale.US
+                fallbackTts?.voices?.firstOrNull { it.locale.language == Locale.US.language &&
+                    (it.name.contains("female", true) || it.name.contains("woman", true)) }?.let { fallbackTts?.voice = it }
+                fallbackTts?.setSpeechRate(0.94f)
+                fallbackTts?.setPitch(1.12f)
+            }
         }
         // Device awareness runs in AbbieLivePhoneService, independently of notification access.
     }
@@ -3019,12 +3030,24 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         super.onListenerConnected()
     }
 
+    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) {
+        if (sbn != null) {
+            val prefix = sbn.key + "|"
+            lastMessageAnnouncements.keys.removeAll { it == sbn.key || it.startsWith(prefix) }
+        }
+        super.onNotificationRemoved(sbn)
+    }
+
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
         if (sbn == null || !spokenNotificationsEnabled()) return
         val packageName = sbn.packageName ?: return
         if (packageName == this.packageName) return
         val notification = sbn.notification ?: return
         if ((notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
+        // Ignore persistent media/foreground rows that update continuously (e.g. Phoenix Player).
+        if (sbn.isOngoing ||
+            (notification.flags and (android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE)) != 0 ||
+            notification.category == android.app.Notification.CATEGORY_TRANSPORT) return
 
         // Announce app and sender identity only. Never inspect notification body or message text.
         val appName = try {
@@ -3139,11 +3162,10 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
         val now = System.currentTimeMillis()
         val eventKey = sbn.key + "|" + sbn.postTime
         val previousEvent = lastMessageAnnouncements[eventKey]
-        if (previousEvent != null && now - previousEvent < 60_000L) return
+        if (previousEvent != null) return
         lastMessageAnnouncements[eventKey] = now
 
-        // Do not drop distinct notifications from the same app. The single-thread executor
-        // queues every accepted notification and speaks them in arrival order.
+        // Only a genuinely new notification key is spoken; repeated updates to the same row are ignored.
         if (lastMessageAnnouncements.size > 160) {
             val iterator = lastMessageAnnouncements.entries.iterator()
             while (lastMessageAnnouncements.size > 110 && iterator.hasNext()) {
@@ -3205,45 +3227,36 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
 
     private fun announce(message: String, category: String = "general") {
         if (message.isBlank() || !spokenNotificationsEnabled()) return
-        val spokenMessage = AbbieAnnouncementVoice.compose(this, message, category)
+        val spokenMessage = message.trim()
         speechExecutor.execute {
             var manager: android.media.AudioManager? = null
-            var request: android.media.AudioFocusRequest? = null
+            var speechFocus: AbbieAudio.SpeechFocus? = null
             var restoreDnd: (() -> Unit)? = null
             val restored = java.util.concurrent.atomic.AtomicBoolean(false)
             val completed = java.util.concurrent.CountDownLatch(1)
             fun restorePriorityMode() {
                 if (restored.compareAndSet(false, true)) {
                     try { restoreDnd?.invoke() } catch (_: Exception) { }
+                    AbbieAudio.abandonDuckingFocus(speechFocus)
                     completed.countDown()
                 }
             }
             try {
                 manager = getSystemService(android.media.AudioManager::class.java)
                 val attrs = AbbieAudio.attributes()
-                AbbieAudio.applyMaximumSpeechStream(this)
-                if (manager != null) {
-                    request = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                        .setAudioAttributes(attrs)
-                        .setWillPauseWhenDucked(false)
-                        .setOnAudioFocusChangeListener { }
-                        .build()
-                    if (manager.requestAudioFocus(request!!) != android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return@execute
-                }
+                speechFocus = AbbieAudio.requestDuckingFocus(this)
+                if (speechFocus == null) return@execute
                 val engine = fallbackTts ?: run {
-                    request?.let { manager?.abandonAudioFocusRequest(it) }
+                    AbbieAudio.abandonDuckingFocus(speechFocus)
                     return@execute
                 }
                 restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
                 AbbieAudio.playCue(category)
                 engine.setAudioAttributes(attrs)
-                val focusManager = manager
-                val focus = request
+                engine.setSpeechRate(0.94f)
+                engine.setPitch(1.12f)
                 engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
-                    private fun release() {
-                        try { focus?.let { focusManager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
-                        restorePriorityMode()
-                    }
+                    private fun release() { restorePriorityMode() }
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) { release() }
                     
@@ -3258,13 +3271,11 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
                     "abbie_event_" + System.currentTimeMillis()
                 )
                 if (result == TextToSpeech.ERROR) {
-                    request?.let { manager?.abandonAudioFocusRequest(it) }
                     restorePriorityMode()
                 } else if (!completed.await(60, java.util.concurrent.TimeUnit.SECONDS)) {
                     restorePriorityMode()
                 }
             } catch (_: Throwable) {
-                try { request?.let { manager?.abandonAudioFocusRequest(it) } } catch (_: Exception) { }
                 restorePriorityMode()
             }
         }

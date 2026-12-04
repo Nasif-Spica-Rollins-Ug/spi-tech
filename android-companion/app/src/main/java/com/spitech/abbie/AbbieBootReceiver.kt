@@ -53,17 +53,19 @@ class AbbieBootReceiver : BroadcastReceiver() {
         val finished = AtomicBoolean(false)
         var engine: TextToSpeech? = null
         var restoreDnd: (() -> Unit)? = null
+        var speechFocus: AbbieAudio.SpeechFocus? = null
         val handler = Handler(Looper.getMainLooper())
         fun finish() {
             if (!finished.compareAndSet(false, true)) return
             handler.removeCallbacksAndMessages(null)
             try { restoreDnd?.invoke() } catch (_: Exception) { }
+            AbbieAudio.abandonDuckingFocus(speechFocus)
             try { engine?.stop(); engine?.shutdown() } catch (_: Exception) { }
             pending.finish()
         }
         handler.postDelayed({
             try {
-                AbbieAudio.applyMaximumSpeechStream(context)
+                speechFocus = AbbieAudio.requestDuckingFocus(context)
                 engine = TextToSpeech(context) { status ->
                     if (finished.get()) return@TextToSpeech
                     if (status != TextToSpeech.SUCCESS) {
@@ -88,7 +90,6 @@ class AbbieBootReceiver : BroadcastReceiver() {
                             "Welcome back. Abbie is awake and ready when you are.",
                             "boot_welcome"
                         )
-                        AbbieAudio.applyMaximumSpeechStream(context)
                         AbbieAudio.playCue("boot_welcome")
                         val result = tts.speak(
                             greeting,
