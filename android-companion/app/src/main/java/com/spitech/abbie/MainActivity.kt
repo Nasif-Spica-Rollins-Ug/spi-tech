@@ -215,8 +215,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AbbieLivePhoneService.start(this)
-        selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings"
-            else getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
+        selectedTab = when {
+            intent.getBooleanExtra("com.spitech.abbie.START_VOICE", false) -> "voice"
+            intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) -> "settings"
+            else -> getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
+        }
         val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "abbie-bright") ?: "abbie-bright"
         selectedTheme = if (savedTheme == "futuristic") "abbie-bright" else savedTheme
         if (selectedTheme != savedTheme) getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
