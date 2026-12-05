@@ -31,6 +31,11 @@ test('monitoring events keep only allowlisted operational metadata', () => {
   assert.equal(Object.hasOwn(event, 'jid'), false);
 });
 
+test('WhatsApp delivery and read receipts are accepted by monitoring', () => {
+  assert.equal(sanitizeSpiTechMonitoringEvent({ eventType: 'message_delivery' }).eventType, 'message_delivery');
+  assert.equal(sanitizeSpiTechMonitoringEvent({ eventType: 'message_read' }).eventType, 'message_read');
+});
+
 test('unknown event types and malformed records are rejected', () => {
   assert.equal(sanitizeSpiTechMonitoringEvent(null), null);
   assert.equal(sanitizeSpiTechMonitoringEvent({ eventType: 'message_body_saved' }), null);
