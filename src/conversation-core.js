@@ -152,6 +152,40 @@ export function parsePrivateConversationDecision(raw) {
   }
 }
 
+
+/**
+ * Keep low-stakes private small talk from turning into an interview.
+ * Preserve the model's own wording, but remove the automatic follow-up
+ * question/advice tail from simple greetings and short boredom remarks.
+ */
+export function shapePrivateSmallTalkReply(userText, answer) {
+  const input = cleanText(userText, 300).toLowerCase();
+  const reply = cleanText(answer, 500);
+  if (!input || !reply) return reply;
+
+  const simpleGreeting = /^(?:hi|hey|hello|yo|hiya|heya|good morning|morning(?: to you)?|good afternoon|afternoon|good evening|evening)(?:[.!]+)?$/.test(input);
+  const shortBoredomRemark =
+    input.split(/\s+/).length <= 12 &&
+    /\b(?:boring|bored|dull)\b/.test(input) &&
+    !/[?]/.test(input) &&
+    !/\b(?:what|how|any ideas|suggest|recommend|should i|can you|give me|help me)\b/.test(input);
+
+  if (!simpleGreeting && !shortBoredomRemark) return reply;
+
+  let shaped = reply;
+  if (shortBoredomRemark) {
+    const adviceOrInterview = /\s+(?=(?:any particular reason|what'?s|would you like|do you want|are you up for|if you(?:'re| are) up for|maybe (?:a |you |try)|you could|try a |i(?:'ve| have) got|we could)\b)/i;
+    const match = adviceOrInterview.exec(shaped);
+    if (match) shaped = shaped.slice(0, match.index).trim();
+  }
+
+  // Preserve the model's own wording while dropping an engagement question
+  // or advice tail. Include question marks as sentence boundaries.
+  const firstSentence = shaped.match(/^.*?(?:[.!?…](?=\s|$)|$)/)?.[0]?.trim() || shaped;
+  if (!firstSentence || /^\s*\?/.test(firstSentence)) return reply;
+  return firstSentence.slice(0, 220);
+}
+
 export function commitPrivateConversationTurn(chatId, decision, now = Date.now()) {
   if (!chatId || !decision?.conversationState) return emptyState();
   const previous = currentState(chatId, now);
