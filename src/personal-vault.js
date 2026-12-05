@@ -223,10 +223,10 @@ function clearPending(pending) {
   for (const alias of pending.aliases) pendingQuestions.delete(normalizeJid(alias));
 }
 
-export async function handleVaultIncomingMessage(sock, message, { replyJid, aliases = [] } = {}) {
+export async function handleVaultIncomingMessage(sock, message, { replyJid, aliases = [], text: suppliedText = null } = {}) {
   const chat = message?.key?.remoteJid;
   if (!chat) return false;
-  const text = String(message?.message?.conversation || message?.message?.extendedTextMessage?.text || '').trim();
+  const text = String(suppliedText ?? message?.message?.conversation ?? message?.message?.extendedTextMessage?.text ?? '').trim();
   if (!text || !replyJid) return false;
   if (chat.endsWith('@g.us')) {
     if (isVaultKeyMessage(text) || isOwnerPersonalQuestion(text)) {
