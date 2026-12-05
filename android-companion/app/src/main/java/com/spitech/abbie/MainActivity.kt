@@ -1375,7 +1375,7 @@ class MainActivity : Activity() {
                         "received" to whatsapp.optInt("received24h").toString(),
                         "processed" to whatsapp.optInt("processed24h").toString(),
                         "sent" to whatsapp.optInt("sent24h").toString(),
-                        "failed" to (whatsapp.optInt("sendFailed24h") + live.optInt("failures24h")).toString(),
+                        "failed" to live.optInt("failures24h").toString(),
                         "delivered" to whatsapp.optInt("delivered24h").toString(),
                         "read" to whatsapp.optInt("read24h").toString(),
                         "commands" to commands.optInt("completed24h").toString(),
