@@ -95,13 +95,29 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -s "$APK"
           test -x "$AAPT"
-          VERSION_CODE="$(sed -nE 's/.*versionCode = ([0-9]+).*/\\1/p' android-companion/app/build.gradle.kts | head -n 1)"
-          VERSION_NAME="$(sed -nE 's/.*versionName = \"([^\"]+)\".*/\\1/p' android-companion/app/build.gradle.kts | head -n 1)"
-          if [ -z "$VERSION_CODE" ] || [ -z "$VERSION_NAME" ]; then
-            echo "::error::Could not read Abbie version from app/build.gradle.kts."
+          VERSION_CODE="$(awk '/versionCode[[:space:]]*=/ { sub(/.*=[[:space:]]*/, ""); gsub(/[^0-9].*/, ""); print; exit }' android-companion/app/build.gradle.kts)"
+          VERSION_NAME="$(awk -F'"' '/versionName[[:space:]]*=/ { print $2; exit }' android-companion/app/build.gradle.kts)"
+          if ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || [ -z "$VERSION_NAME" ]; then
+            echo "::error::Could not read a valid Abbie version from app/build.gradle.kts."
+            echo "Parsed versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
             exit 1
           fi
-          "$AAPT" dump badging "$APK" | grep -F "package: name='com.spitech.abbie' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          PACKAGE_LINE="$(printf '%s\\n' "$BADGING" | awk '/^package: / { print; exit }')"
+          echo "APK package metadata: $PACKAGE_LINE"
+          if ! printf '%s\\n' "$PACKAGE_LINE" | grep -Fq "name='com.spitech.abbie'"; then
+            echo "::error::APK application ID does not match com.spitech.abbie."
+            exit 1
+          fi
+          if ! printf '%s\\n' "$PACKAGE_LINE" | grep -Fq "versionCode='$VERSION_CODE'"; then
+            echo "::error::APK versionCode does not match Gradle configuration ($VERSION_CODE)."
+            exit 1
+          fi
+          if ! printf '%s\\n' "$PACKAGE_LINE" | grep -Fq "versionName='$VERSION_NAME'"; then
+            echo "::error::APK versionName does not match Gradle configuration ($VERSION_NAME)."
+            exit 1
+          fi
+          echo "APK metadata verified: com.spitech.abbie $VERSION_NAME ($VERSION_CODE)."
       - name: Verify update signing identity matches installed Abbie release
         if: steps.release_build.outputs.signed == 'true'
         env:
