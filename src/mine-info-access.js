@@ -62,6 +62,13 @@ export async function verifyMineGirlfriendInfoPassword(identity, candidate) {
   return false;
 }
 
+export async function authorizeMineGirlfriendInfoRequest(identity, candidate) {
+  const verified = await verifyMineGirlfriendInfoPassword(identity, candidate);
+  if (!verified) return { authorized: false, question: null };
+  const question = takeMineGirlfriendInfoRequest(identity);
+  return { authorized: Boolean(question), question };
+}
+
 export function takeMineGirlfriendInfoRequest(identity) {
   const key = normalizeIdentity(identity);
   const pending = pendingRequests.get(key);
