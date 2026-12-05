@@ -447,36 +447,9 @@ async function handleMessageInternal(sock, message) {
     });
     if (mineContact) {
       return runWithMineArchiveContext({ conversationId: 'mine:girlfriend', persona: 'girlfriend' }, async () => {
-      let skipMineArchiveForCredential = false;
-      const verifyCommand = privateText.match(/^!mine\s+verify\s+([\s\S]{1,256})$/i);
-      if (verifyCommand) {
-        skipMineArchiveForCredential = true;
-        const verified = await verifyMineGirlfriendInfoPassword(replyJid, verifyCommand[1]);
-        if (!verified) {
-          await sock.sendMessage(replyJid, { text: 'That password could not be verified. Please check it and try again later.' });
-          return;
-        }
-        const pendingRequest = takeMineGirlfriendInfoRequest(replyJid);
-        if (!pendingRequest) {
-          await sock.sendMessage(replyJid, { text: 'That information request has expired. Please ask your question again.' });
-          return;
-        }
-        privateText = pendingRequest;
-      } else if (isMineGirlfriendInfoRequest(privateText)) {
-        skipMineArchiveForCredential = true;
-        const started = await beginMineGirlfriendInfoRequest(replyJid, privateText);
-        await sock.sendMessage(replyJid, { text: started.locked
-          ? 'For security, information access is temporarily locked. Please try again later.'
-          : 'I can help with that. For privacy, please send your information password using: !mine verify YOUR_PASSWORD. I will check it without sharing it with my AI or saving it in the chat archive.' });
-        return;
-      }
-      if (!skipMineArchiveForCredential) {
-        await archiveMineIncomingMessage(sock, message, { conversationId: 'mine:girlfriend', persona: 'girlfriend' });
-      }
-      await recordMineEvent('girlfriend_message_received');
       const settings = await getBotSettings();
       const previousMineState = settings.mineExperience || {};
-      const mineCommand = privateText.match(/^!mine(?:\s+(on|off|status))?\s*$/i);
+      const mineCommand = privateText.match(/^!mine(?:\\s+(on|off|status))?\\s*$/i);
       const mineAction = (mineCommand?.[1] || '').toLowerCase();
 
       if (mineAction === 'off') {
@@ -501,6 +474,33 @@ async function handleMessageInternal(sock, message) {
       }
       if (previousMineState.optedOut === true) return;
 
+      let skipMineArchiveForCredential = false;
+      const verifyCommand = privateText.match(/^!mine\\s+verify\\s+([\\s\\S]{1,256})$/i);
+      if (verifyCommand) {
+        skipMineArchiveForCredential = true;
+        const verified = await verifyMineGirlfriendInfoPassword(replyJid, verifyCommand[1]);
+        if (!verified) {
+          await sock.sendMessage(replyJid, { text: 'That password could not be verified. Please check it and try again later.' });
+          return;
+        }
+        const pendingRequest = takeMineGirlfriendInfoRequest(replyJid);
+        if (!pendingRequest) {
+          await sock.sendMessage(replyJid, { text: 'That information request has expired. Please ask your question again.' });
+          return;
+        }
+        privateText = pendingRequest;
+      } else if (isMineGirlfriendInfoRequest(privateText)) {
+        skipMineArchiveForCredential = true;
+        const started = await beginMineGirlfriendInfoRequest(replyJid, privateText);
+        await sock.sendMessage(replyJid, { text: started.locked
+          ? 'For security, information access is temporarily locked. Please try again later.'
+          : 'I can help with that. For privacy, send your password using !mine verify YOUR_PASSWORD. The app will not pass it to the AI or save it in Mine’s archive. WhatsApp may still retain the message in your chat history.' });
+        return;
+      }
+      if (!skipMineArchiveForCredential) {
+        await archiveMineIncomingMessage(sock, message, { conversationId: 'mine:girlfriend', persona: 'girlfriend' });
+      }
+      await recordMineEvent('girlfriend_message_received');
       const activation = activateMineOnInbound(previousMineState, {
         jid: remoteJid,
         aliases: privateAliases
