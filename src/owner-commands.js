@@ -509,28 +509,18 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
       }
       if (mode === 'key' && (args[1] || '').toLowerCase() === 'create') {
         const vault = (args[2] || '').toLowerCase();
-        const contact = phoneJid(args[3] || '');
-        if (!contact) {
-          await send(sock, chat, 'Use: !vault key create <nursery|secondary|primary> <international phone number without spaces>');
-          return true;
-        }
-        const key = await createVaultAccessKey(vault, contact, ownerAliases);
-        await send(sock, chat, 'A new individual ' + vault + ' access key was created for ' + contact + '. Share this key only with that approved person. It works only for this compartment and must be entered again for every separate question:\n\n' + key + '\n\nI will not send it to the contact automatically.');
+        const key = await createVaultAccessKey(vault, ownerAliases);
+        await send(sock, chat, 'A shared ' + vault + ' access password was created. Anyone who has this password can answer a matching question in a private chat. It works only for this compartment and must be entered again for every separate question:\n\n' + key + '\n\nCreating a new password revokes the previous password for this compartment.');
         return true;
       }
       if (mode === 'key' && (args[1] || '').toLowerCase() === 'revoke') {
         const vault = (args[2] || '').toLowerCase();
-        const contact = phoneJid(args[3] || '');
-        if (!contact) {
-          await send(sock, chat, 'Use: !vault key revoke <nursery|secondary|primary> <international phone number without spaces>');
-          return true;
-        }
-        const revoked = await revokeVaultAccessKey(vault, contact, ownerAliases);
-        await send(sock, chat, revoked ? 'That person’s key has been revoked for this compartment only.' : 'No active key was found for that person in the selected compartment.');
+        const revoked = await revokeVaultAccessKey(vault, ownerAliases);
+        await send(sock, chat, revoked ? 'The shared password and all older access passwords have been revoked for this compartment.' : 'No active access password was found for that compartment.');
         return true;
       }
       if (mode === 'help') {
-        await send(sock, chat, 'Private Vault owner commands\n!vault add <vault> <label> | <matching phrases; separated> | <answer>\n!vault list <vault>\n!vault remove <vault> <label>\n!vault key create <vault> <international-number>\n!vault key revoke <vault> <international-number>\n\nEach person gets a different key for each compartment. A key verifies one question only; it never opens a vault. Do not store passwords, PINs, OTPs, banking credentials, or recovery secrets here.');
+        await send(sock, chat, 'Private Vault owner commands\n!vault add <vault> <label> | <matching phrases; separated> | <answer>\n!vault list <vault>\n!vault remove <vault> <label>\n!vault key create <vault>\n!vault key revoke <vault>\n\nAnyone with a compartment password can use it in a private chat. Each password verifies one question only; it never opens a vault permanently. Creating a new password revokes the previous password for that compartment. Do not store passwords, PINs, OTPs, banking credentials, or recovery secrets here.');
         return true;
       }
       await send(sock, chat, 'Use !vault help for private vault commands.');
