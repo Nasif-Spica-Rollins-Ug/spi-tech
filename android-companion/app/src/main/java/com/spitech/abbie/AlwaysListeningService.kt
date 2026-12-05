@@ -24,7 +24,6 @@ import android.os.Vibrator
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,7 +32,6 @@ import java.util.Locale
 class AlwaysListeningService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
-    private var speechOutput: TextToSpeech? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
@@ -62,17 +60,7 @@ class AlwaysListeningService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        speechOutput = TextToSpeech(this) { result ->
-            if (result == TextToSpeech.SUCCESS) {
-                speechOutput?.language = Locale.getDefault()
-                speechOutput?.setAudioAttributes(AbbieAudio.attributes())
-                speechOutput?.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) { }
-                    override fun onDone(utteranceId: String?) { resumeAfterSpeech() }
-                    override fun onError(utteranceId: String?, errorCode: Int) { resumeAfterSpeech() }
-                })
-            }
-        }
+
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -325,13 +313,14 @@ class AlwaysListeningService : Service() {
     }
 
     private fun reply(message: String) {
-        val engine = speechOutput
-        if (engine == null) { scheduleListening(5000L); return }
-        try {
-            AbbieAudio.applyMaximumSpeechStream(this)
-            val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_handsfree_reply")
-            if (result == TextToSpeech.ERROR) scheduleListening(5000L)
-        } catch (_: Exception) { scheduleListening(5000L) }
+        AbbieSpeechCoordinator.speak(
+            context = this,
+            message = message,
+            notification = false,
+            category = "handsfree_reply",
+            playCue = false,
+            onComplete = { resumeAfterSpeech() }
+        )
     }
 
     private fun resumeAfterSpeech() { if (active && !pausedForSpeechFailure) scheduleListening(1200L) }
@@ -344,8 +333,6 @@ class AlwaysListeningService : Service() {
         try { vibrator?.cancel() } catch (_: Exception) { }
         try { wakeLock?.release() } catch (_: Exception) { }
         wakeLock = null
-        speechOutput?.shutdown()
-        speechOutput = null
         super.onDestroy()
     }
 

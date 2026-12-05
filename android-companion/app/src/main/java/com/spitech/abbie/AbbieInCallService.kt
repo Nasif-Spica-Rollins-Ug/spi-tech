@@ -138,7 +138,6 @@ internal object AbbieCallSession {
 
 /** Spoken prompt plus large, explicit controls; voice responses are optional when mic access exists. */
 class AbbieIncomingCallActivity : android.app.Activity() {
-    private var speech: android.speech.tts.TextToSpeech? = null
     private var recognizer: android.speech.SpeechRecognizer? = null
     private var statusText: android.widget.TextView? = null
     private var finished = false
@@ -266,30 +265,14 @@ class AbbieIncomingCallActivity : android.app.Activity() {
         } else {
             "You have an incoming call from $caller. Would you like me to pick up, hang up, or mute the ringtone? You can say your choice."
         }
-        try {
-            speech?.shutdown()
-            speech = android.speech.tts.TextToSpeech(this) { result ->
-                if (result != android.speech.tts.TextToSpeech.SUCCESS) return@TextToSpeech
-                val engine = speech ?: return@TextToSpeech
-                engine.setLanguage(java.util.Locale.getDefault())
-                val savedVoice = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
-                    .getString("abbie_tts_voice_name", null)
-                engine.voices?.firstOrNull { it.name == savedVoice }?.let { engine.voice = it }
-                engine.setPitch(1.18f)
-                engine.setSpeechRate(0.98f)
-                engine.setAudioAttributes(AbbieAudio.attributes())
-                engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {
-                        runOnUiThread { startVoiceChoiceIfAvailable() }
-                    }
-                    @Deprecated("Deprecated by Android")
-                    override fun onError(utteranceId: String?) { }
-                    override fun onError(utteranceId: String?, errorCode: Int) { }
-                })
-                engine.speak(prompt, android.speech.tts.TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this, notification = true), "abbie_incoming_call_prompt")
-            }
-        } catch (_: Exception) { }
+        AbbieSpeechCoordinator.stop()
+        AbbieSpeechCoordinator.speak(
+            context = this,
+            message = prompt,
+            notification = true,
+            category = "incoming_call",
+            onComplete = { startVoiceChoiceIfAvailable() }
+        )
     }
 
     private fun startVoiceChoiceIfAvailable() {
@@ -392,8 +375,6 @@ class AbbieIncomingCallActivity : android.app.Activity() {
         finished = true
         try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) { }
         recognizer = null
-        try { speech?.stop(); speech?.shutdown() } catch (_: Exception) { }
-        speech = null
         super.onDestroy()
     }
 

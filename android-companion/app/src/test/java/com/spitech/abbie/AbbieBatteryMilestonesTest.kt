@@ -1,14 +1,13 @@
 package com.spitech.abbie
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AbbieBatteryMilestonesTest {
     @Test
-    fun drainingSequenceMatchesRequestedOrder() {
+    fun drainingMilestonesAreStrictlyDescendingAndIncludeSixtyFive() {
         assertEquals(
-            listOf(100, 90, 80, 70, 60, 65, 50, 40, 45, 30, 35, 25, 20, 15, 10, 5, 4, 3, 2, 1),
+            listOf(100, 90, 80, 70, 65, 60, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 4, 3, 2, 1),
             AbbieBatteryMilestones.draining
         )
     }
@@ -19,31 +18,29 @@ class AbbieBatteryMilestonesTest {
     }
 
     @Test
-    fun drainingEmitsNonMonotonicMilestonesInRequestedOrder() {
+    fun drainingAnnouncesSixtyFiveAndSixtyAtTheirOwnThresholds() {
         val start = AbbieBatteryMilestones.initialDrainIndex(70)
-        val result = AbbieBatteryMilestones.drainProgress(60, start)
-        assertEquals(listOf(60, 65), result.reached)
-        assertEquals(start + 2, result.nextIndex)
+        val atSixtyFive = AbbieBatteryMilestones.drainProgress(65, start)
+        assertEquals(listOf(65), atSixtyFive.reached)
+        val atSixty = AbbieBatteryMilestones.drainProgress(60, atSixtyFive.nextIndex)
+        assertEquals(listOf(60), atSixty.reached)
     }
 
     @Test
-    fun chargingEmitsNonMonotonicMilestonesInReverseOrder() {
-        val start = AbbieBatteryMilestones.initialChargeIndex(40)
-        val result = AbbieBatteryMilestones.chargeProgress(45, start)
-        assertEquals(listOf(45, 40), result.reached)
-        assertTrue(result.nextIndex > start)
+    fun chargingAnnouncesSixtyAndSixtyFiveAtTheirOwnThresholds() {
+        val start = AbbieBatteryMilestones.initialChargeIndex(50)
+        val atSixty = AbbieBatteryMilestones.chargeProgress(60, start)
+        assertEquals(listOf(60), atSixty.reached)
+        val atSixtyFive = AbbieBatteryMilestones.chargeProgress(65, atSixty.nextIndex)
+        assertEquals(listOf(65), atSixtyFive.reached)
     }
 
     @Test
-    fun firstObservedFullBatteryCanAnnounceTheHundredPercentDrainMilestone() {
-        val start = AbbieBatteryMilestones.initialDrainIndex(100, includeCurrent = true)
-        assertEquals(listOf(100), AbbieBatteryMilestones.drainProgress(100, start).reached)
-    }
-
-    @Test
-    fun firstObservedOnePercentChargingCanAnnounceItsCurrentMilestone() {
-        val start = AbbieBatteryMilestones.initialChargeIndex(1, includeCurrent = true)
-        assertEquals(listOf(1), AbbieBatteryMilestones.chargeProgress(1, start).reached)
+    fun firstObservedLevelDoesNotReplayPassedMilestones() {
+        val drain = AbbieBatteryMilestones.initialDrainIndex(70)
+        val charge = AbbieBatteryMilestones.initialChargeIndex(70)
+        assertEquals(emptyList<Int>(), AbbieBatteryMilestones.drainProgress(70, drain).reached)
+        assertEquals(emptyList<Int>(), AbbieBatteryMilestones.chargeProgress(70, charge).reached)
     }
 
     @Test
@@ -51,5 +48,14 @@ class AbbieBatteryMilestonesTest {
         val start = AbbieBatteryMilestones.draining.indexOf(5)
         val result = AbbieBatteryMilestones.drainProgress(1, start)
         assertEquals(listOf(5, 4, 3, 2, 1), result.reached)
+    }
+
+    @Test
+    fun tickPolicyPlaysOncePerObservedPointAndCapsLargeJumps() {
+        assertEquals(1, AbbieBatteryTickPolicy.count(60, 61))
+        assertEquals(1, AbbieBatteryTickPolicy.count(61, 60))
+        assertEquals(3, AbbieBatteryTickPolicy.count(60, 68))
+        assertEquals(0, AbbieBatteryTickPolicy.count(-1, 60))
+        assertEquals(0, AbbieBatteryTickPolicy.count(60, 60))
     }
 }
