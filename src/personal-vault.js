@@ -166,8 +166,8 @@ export async function createVaultAccessKey(vault, ownerAliases = [], customPassw
   vault = String(vault || '').toLowerCase();
   if (!isVaultName(vault)) throw new Error('Choose nursery, secondary, or primary.');
   const supplied = customPassword == null ? '' : String(customPassword).trim();
-  if (supplied && (supplied.length < 12 || supplied.length > 128 || Array.from(supplied).some((char) => { const code = char.codePointAt(0); return code < 32 || code === 127; }))) {
-    throw new Error('Choose a password between 12 and 128 characters. Avoid control characters.');
+  if (supplied && (supplied.length < 12 || supplied.length > 128 || Array.from(supplied).some((char) => { const code = char.codePointAt(0); return code < 33 || code > 126; }))) {
+    throw new Error('Choose 12–128 printable ASCII characters with no spaces.');
   }
   const scopeHash = globalAccessHash(vault);
   const salt = randomBytes(16);
