@@ -162,12 +162,16 @@ function globalAccessHash(vault) {
   return createHmac('sha256', identity).update('spi-tech-global-vault-access').digest('hex');
 }
 
-export async function createVaultAccessKey(vault, ownerAliases = []) {
+export async function createVaultAccessKey(vault, ownerAliases = [], customPassword = null) {
   vault = String(vault || '').toLowerCase();
   if (!isVaultName(vault)) throw new Error('Choose nursery, secondary, or primary.');
+  const supplied = customPassword == null ? '' : String(customPassword).trim();
+  if (supplied && (supplied.length < 12 || supplied.length > 128 || /[\\u0000-\\u001F\\u007F]/.test(supplied))) {
+    throw new Error('Choose a password between 12 and 128 characters. Avoid control characters.');
+  }
   const scopeHash = globalAccessHash(vault);
   const salt = randomBytes(16);
-  const key = KEY_PREFIX + randomBytes(24).toString('base64url');
+  const key = supplied || (KEY_PREFIX + randomBytes(24).toString('base64url'));
   const keyHash = await scrypt(key, salt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
   await ensureSchema();
   const client = await getPool().connect();
@@ -265,8 +269,8 @@ export async function handleVaultIncomingMessage(sock, message, { replyJid, alia
     return true;
   }
 
-  if (isVaultKeyMessage(text)) {
-    const pending = keys.map((alias) => pendingQuestions.get(alias)).find(Boolean);
+  const pending = keys.map((alias) => pendingQuestions.get(alias)).find(Boolean);
+  if (pending || isVaultKeyMessage(text)) {
     if (!pending || pending.expiresAt <= Date.now()) {
       if (pending) clearPending(pending);
       await sock.sendMessage(replyJid, { text: 'There is no active question waiting for verification. Please ask your question again.' });
