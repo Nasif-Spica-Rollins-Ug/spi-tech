@@ -1392,6 +1392,23 @@ class MainActivity : Activity() {
                         monthlyTotals.optInt("averageProcessingMs"),
                         monthlyTotals.optInt("connectionChanges")
                     )
+                    val loadAverage = load?.takeIf { it.length() > 0 }?.optDouble(0)
+                    val healthText = SpiTechHealthInsights.build(
+                        connection = live.optString("connection", "unknown"),
+                        uptimeSeconds = uptimeSeconds,
+                        rssBytes = runtime.optLong("rssBytes"),
+                        heapUsedBytes = runtime.optLong("heapUsedBytes"),
+                        heapTotalBytes = runtime.optLong("heapTotalBytes"),
+                        loadAverage = loadAverage,
+                        cpuCores = runtime.optInt("cpuCores", 1).coerceAtLeast(1),
+                        received = whatsapp.optInt("received24h"),
+                        processed = whatsapp.optInt("processed24h"),
+                        sent = whatsapp.optInt("sent24h"),
+                        failed = liveValues["failed"]?.toIntOrNull() ?: 0,
+                        delivered = whatsapp.optInt("delivered24h"),
+                        read = whatsapp.optInt("read24h"),
+                        recentEvents = eventLines
+                    )
                     val eventText = if (eventLines.isEmpty()) getString(R.string.abbie_monitoring_no_events)
                         else eventLines.joinToString("\n")
                     mainHandler.post {
@@ -1413,7 +1430,7 @@ class MainActivity : Activity() {
                         monitoringGraph.setPoints(graphPoints)
                         updateSpiTechLed(live.optString("connection") == "connected")
                         liveValues.forEach { (key, value) -> liveMetricValues[key]?.text = value }
-                        monitoringDetails.text = detailText
+                        monitoringDetails.text = detailText + "\n\nABBIE'S HEALTH ANALYSIS\n" + healthText
                         monitoringEvents.text = eventText
                         monitoringVersions.text = versionText
                         monitoringRefreshInProgress = false
