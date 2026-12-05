@@ -23,7 +23,7 @@ export function isMineGirlfriendInfoRequest(text) {
   const value = String(text || '').trim();
   if (!value || value.startsWith('!')) return false;
   const personalTopic = /\b(spica|nasif|golooba|your creator|my boyfriend|my man|his childhood|his family|his mother|his mum|his mom|his grandfather|his siblings|his personality|his feelings|our relationship|how he feels|what he thinks|what he told you|what did he say|what has he shared)\b/i;
-  const requestIntent = /\b(who|what|when|where|why|how|which|tell me|explain|describe|share|know|about|remember|grew up|growing up|childhood|family|siblings|mother|mum|mom|grandfather|personality|feelings|relationship)\b/i;
+  const requestIntent = /\b(who|what|when|where|why|how|which|is|are|was|were|does|did|can|could|has|have|will|would|should|tell me|explain|describe|share|know|about|remember|grew up|growing up|childhood|family|siblings|mother|mum|mom|grandfather|personality|feelings|relationship)\b/i;
   return personalTopic.test(value) || (requestIntent.test(value) && /\b(he|him|his|spica|nasif|boyfriend|creator|relationship|family|childhood)\b/i.test(value));
 }
 
