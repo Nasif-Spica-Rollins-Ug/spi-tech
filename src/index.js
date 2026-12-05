@@ -13,6 +13,7 @@ import { acquireWhatsAppInstanceLock } from './whatsapp-instance-lock.js';
 import { createOutgoingMessageCache } from './outgoing-message-cache.js';
 import { getMineArchiveContext } from './mine-archive-context.js';
 import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from './device-gateway.js';
+import { closePersonalVaultPool } from './personal-vault.js';
 
 import {
   handleMessage,
@@ -761,7 +762,7 @@ async function shutdown(signal) {
     }
   }
   const closeServer = new Promise((resolve) => server.close(() => resolve()));
-  const closeTasks = [closeServer, closeStore(), closeDeviceGateway()];
+  const closeTasks = [closeServer, closeStore(), closeDeviceGateway(), closePersonalVaultPool()];
   if (globalThis.spiTechSupabasePool) {
     const pool = globalThis.spiTechSupabasePool;
     globalThis.spiTechSupabasePool = null;
