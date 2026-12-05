@@ -149,7 +149,7 @@ Replace nursery with secondary or primary as needed. Every approved person recei
 
 Personal questions and credentials are refused in group chats. The system does not disclose which compartment or record matched. Do not store passwords, PINs, one-time codes, banking credentials, recovery phrases, or private cryptographic keys in this feature.
 
-The owner inbox sends a private alert when a contact explicitly asks to reach or speak with Spica. It includes the sender, chat source, and a short message preview. It does not forward ordinary conversations. The owner must have opened the private control chat since the current process start for SPI-TECH to know the exact WhatsApp reply JID.
+The owner inbox sends a private alert when a contact explicitly asks to reach or speak with Spica, asks a protected personal question that has no single approved answer, or triggers repeated invalid-key lockout. Alerts include the sender, chat source, and a short message preview. It does not forward ordinary conversations. The owner must have opened the private control chat since the current process start for SPI-TECH to know the exact WhatsApp reply JID.
 
 ## Group automation and sticker safety
 
