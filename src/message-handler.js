@@ -449,7 +449,7 @@ async function handleMessageInternal(sock, message) {
       return runWithMineArchiveContext({ conversationId: 'mine:girlfriend', persona: 'girlfriend' }, async () => {
       const settings = await getBotSettings();
       const previousMineState = settings.mineExperience || {};
-      const mineCommand = privateText.match(/^!mine(?:\\s+(on|off|status))?\\s*$/i);
+      const mineCommand = privateText.match(/^!mine(?:\s+(on|off|status))?\s*$/i);
       const mineAction = (mineCommand?.[1] || '').toLowerCase();
 
       if (mineAction === 'off') {
@@ -475,7 +475,7 @@ async function handleMessageInternal(sock, message) {
       if (previousMineState.optedOut === true) return;
 
       let skipMineArchiveForCredential = false;
-      const verifyCommand = privateText.match(/^!mine\\s+verify\\s+([\\s\\S]{1,256})$/i);
+      const verifyCommand = privateText.match(/^!mine\s+verify\s+([\s\S]{1,256})$/i);
       if (verifyCommand) {
         skipMineArchiveForCredential = true;
         const verified = await verifyMineGirlfriendInfoPassword(replyJid, verifyCommand[1]);
