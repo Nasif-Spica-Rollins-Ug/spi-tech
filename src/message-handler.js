@@ -38,6 +38,7 @@ import {
 import {
   think,
   thinkPrivate,
+  clearVolatileContext,
   rememberGroupMessage,
 } from './brain.js';
 
@@ -46,7 +47,7 @@ import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
-import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
+import { MINE_FIRST_GREETING, MINE_APPROVED_SPICA_PROFILE, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
 import { classifyGroupConversationControl } from './group-conversation-policy.js';
 import { runWithMineArchiveContext } from './mine-archive-context.js';
@@ -475,6 +476,7 @@ async function handleMessageInternal(sock, message) {
       if (previousMineState.optedOut === true) return;
 
       let skipMineArchiveForCredential = false;
+      let mineInfoAuthorized = false;
       const verifyCommand = privateText.match(/^!mine\s+verify\s+([\s\S]{1,256})$/i);
       if (verifyCommand) {
         skipMineArchiveForCredential = true;
@@ -489,6 +491,7 @@ async function handleMessageInternal(sock, message) {
           return;
         }
         privateText = pendingRequest;
+        mineInfoAuthorized = true;
       } else if (isMineGirlfriendInfoRequest(privateText)) {
         skipMineArchiveForCredential = true;
         const started = await beginMineGirlfriendInfoRequest(replyJid, privateText);
@@ -525,7 +528,18 @@ async function handleMessageInternal(sock, message) {
       if (!mineText.trim()) return;
 
       try {
-        const answer = await thinkPrivate(getMineConversationKey(replyJid), mineText, { persona: 'mine' });
+        const mineChatId = mineInfoAuthorized
+          ? `${getMineConversationKey(replyJid)}:authorized-info:${Date.now()}`
+          : getMineConversationKey(replyJid);
+        let answer;
+        try {
+          answer = await thinkPrivate(mineChatId, mineText, {
+            persona: 'mine',
+            ...(mineInfoAuthorized ? { approvedProfileFacts: MINE_APPROVED_SPICA_PROFILE } : {})
+          });
+        } finally {
+          if (mineInfoAuthorized) clearVolatileContext(mineChatId);
+        }
         const greeting = activated
           ? `${MINE_FIRST_GREETING}\n\nI’m Mine🥰😘, a digital companion Spica made especially for you.\n\n`
           : '';
