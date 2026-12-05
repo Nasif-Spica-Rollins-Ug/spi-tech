@@ -508,7 +508,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
         return true;
       }
       if (mode === 'key' && (args[1] || '').toLowerCase() === 'create') {
-        const match = rawCommand.match(/^vault\\s+key\\s+create\\s+(nursery|secondary|primary)(?:\\s+([\\s\\S]+))?$/i);
+        const match = rawCommand.match(/^vault\s+key\s+create\s+(nursery|secondary|primary)(?:\s+([^\s]+))?$/i);
         if (!match) {
           await send(sock, chat, 'Use: !vault key create <vault> [your password]');
           return true;
@@ -529,7 +529,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
         return true;
       }
       if (mode === 'help') {
-        await send(sock, chat, 'Private Vault owner commands\n!vault add <vault> <label> | <matching phrases; separated> | <answer>\n!vault list <vault>\n!vault remove <vault> <label>\n!vault key create <vault>\n!vault key revoke <vault>\n\nAnyone with a compartment password can use it in a private chat. Each password verifies one question only; it never opens a vault permanently. Creating a new password replaces the previous password for that compartment. Custom passwords must be 12–128 characters; use !vault key create <vault> [new password] whenever you want to change it. Do not store passwords, PINs, OTPs, banking credentials, or recovery secrets here.');
+        await send(sock, chat, 'Private Vault owner commands\n!vault add <vault> <label> | <matching phrases; separated> | <answer>\n!vault list <vault>\n!vault remove <vault> <label>\n!vault key create <vault> [newpassword]\n!vault key revoke <vault>\n\nAnyone with a compartment password can use it in a private chat. Each password verifies one question only; it never opens a vault permanently. Creating a new password replaces the previous password for that compartment. Custom passwords must be 12–128 printable characters with no spaces; use !vault key create <vault> [newpassword] whenever you want to change it. Do not store passwords, PINs, OTPs, banking credentials, or recovery secrets here.');
         return true;
       }
       await send(sock, chat, 'Use !vault help for private vault commands.');
