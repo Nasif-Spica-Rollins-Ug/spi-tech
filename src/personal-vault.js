@@ -4,6 +4,7 @@ import {
 } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Pool } from 'pg';
+import { notifyOwnerOfPersonalQuestion } from './owner-inbox.js';
 
 const scrypt = promisify(scryptCallback);
 const VAULT_NAMES = Object.freeze(['nursery', 'secondary', 'primary']);
@@ -228,6 +229,7 @@ export async function handleVaultIncomingMessage(sock, message, { replyJid, alia
   if (!text || !replyJid) return false;
   if (chat.endsWith('@g.us')) {
     if (isVaultKeyMessage(text) || isOwnerPersonalQuestion(text)) {
+      if (isOwnerPersonalQuestion(text)) await notifyOwnerOfPersonalQuestion(sock, message, { text, chatType: 'group', reason: 'The question was asked in a group and was not answered there.' });
       await sock.sendMessage(replyJid, { text: 'I cannot handle personal information or sensitive verification in a group chat. Please continue privately.' });
       return true;
     }
@@ -254,6 +256,7 @@ export async function handleVaultIncomingMessage(sock, message, { replyJid, alia
       const attempts = (failedAttempts.get(primary)?.count || 0) + 1;
       failedAttempts.set(primary, { count: attempts, until: attempts >= MAX_KEY_ATTEMPTS ? Date.now() + LOCKOUT_MS : 0 });
       await audit(pending.vault, keys, pending.recordId, 'access_denied').catch(() => {});
+      if (attempts >= MAX_KEY_ATTEMPTS) await notifyOwnerOfPersonalQuestion(sock, message, { text: pending.question, chatType: 'private', reason: 'Repeated invalid key attempts triggered a temporary lockout.' });
       await sock.sendMessage(replyJid, { text: attempts >= MAX_KEY_ATTEMPTS ? 'Verification is temporarily locked for this chat. Please contact the owner.' : 'That key could not verify this request. The question remains protected.' });
       return true;
     }
@@ -278,20 +281,23 @@ export async function handleVaultIncomingMessage(sock, message, { replyJid, alia
     try { getVaultKeys(vault); return true; } catch { return false; }
   });
   if (!allVaultsReady && isOwnerPersonalQuestion(text)) {
+    await notifyOwnerOfPersonalQuestion(sock, message, { text, chatType: 'private', reason: 'The independent vault encryption keys are not all configured.' });
     await sock.sendMessage(replyJid, { text: 'I do not have an approved answer to that personal question. Please ask Spica directly.' });
     return true;
   }
   const match = await findQuestionRecord(text).catch(() => null);
   if (!match && isOwnerPersonalQuestion(text)) {
+    await notifyOwnerOfPersonalQuestion(sock, message, { text, chatType: 'private', reason: 'No matching approved vault record was found.' });
     await sock.sendMessage(replyJid, { text: 'I do not have an approved answer to that personal question. Please ask Spica directly.' });
     return true;
   }
   if (!match) return false;
   if (match.ambiguous) {
+    await notifyOwnerOfPersonalQuestion(sock, message, { text, chatType: 'private', reason: 'More than one protected record matched; no answer was released.' });
     await sock.sendMessage(replyJid, { text: 'I cannot safely identify one approved answer to that question. Please ask Spica directly.' });
     return true;
   }
-  const pending = { vault: match.vault, recordId: match.id, aliases: keys, expiresAt: Date.now() + PENDING_TTL_MS };
+  const pending = { vault: match.vault, recordId: match.id, aliases: keys, question: text, expiresAt: Date.now() + PENDING_TTL_MS };
   for (const alias of keys) pendingQuestions.set(alias, pending);
   await sock.sendMessage(replyJid, {
     text: 'I need a private access key before I can answer that question. Send the key in this chat within 5 minutes. This verification applies only to the question you just asked.'
