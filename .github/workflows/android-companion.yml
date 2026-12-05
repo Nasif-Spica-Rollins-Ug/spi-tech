@@ -44,8 +44,8 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
-            if [ "$GITHUB_REF" = "refs/tags/abbie-v0.9.9" ]; then
-              echo "::error::Release signing secrets are missing. A signed 0.9.9 release cannot be published safely."
+            if [ "$GITHUB_REF" = "refs/tags/abbie-v1.1.0" ]; then
+              echo "::error::Release signing secrets are missing. A signed 1.1.0 release cannot be published safely."
               exit 1
             fi
             echo "::warning::Release signing secrets are unavailable in this validation run. Building an unsigned release APK; this file cannot update an existing installation."
@@ -169,7 +169,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Prepare update manifest and checksum
-        if: github.ref == 'refs/tags/abbie-v0.9.9' && steps.release_build.outputs.signed == 'true'
+        if: github.ref == 'refs/tags/abbie-v1.1.0' && steps.release_build.outputs.signed == 'true'
         working-directory: android-companion
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -177,21 +177,21 @@ jobs:
           printf '%s  %s\n' "$SHA256" "abbie-release.apk" > app/build/outputs/apk/release/abbie-release.apk.sha256
           cat > app/build/outputs/apk/release/abbie-update.json <<EOF
           {
-            "version": "0.9.9",
-            "versionCode": 26,
-            "notes": "Abbie 0.9.9: adds intelligent Spi_tech monitoring insights, clearer failure diagnosis, and reliable WhatsApp delivery telemetry.",
-            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.9.9/abbie-release.apk",
+            "version": "1.1.0",
+            "versionCode": 27,
+            "notes": "Abbie 1.1.0: unifies spoken announcements, improves battery and notification behavior, and repairs notification controls.",
+            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v1.1.0/abbie-release.apk",
             "sha256": "$SHA256"
           }
           EOF
           cp "$APK" app/build/outputs/apk/release/abbie-release.apk
 
       - name: Publish signed GitHub Release
-        if: github.ref == 'refs/tags/abbie-v0.9.9' && steps.release_build.outputs.signed == 'true'
+        if: github.ref == 'refs/tags/abbie-v1.1.0' && steps.release_build.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: Abbie 0.9.9
-          tag_name: abbie-v0.9.9
+          name: Abbie 1.1.0
+          tag_name: abbie-v1.1.0
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
