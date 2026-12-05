@@ -134,18 +134,18 @@ openssl rand -base64 32
 - **PERSONAL_VAULT_SECONDARY_KEY**
 - **PERSONAL_VAULT_PRIMARY_KEY**
 
-Never reuse one value for multiple compartments or commit these secrets to GitHub. The vault uses AES-256-GCM encryption, separate per-compartment key derivation, scrypt-hashed access credentials, contact-bound credentials, failed-attempt lockouts, and an access audit that does not store the question or answer. PostgreSQL (DATABASE_URL) is required. If the required encryption configuration is missing, personal questions are denied rather than answered from the AI model.
+Never reuse one value for multiple compartments or commit these secrets to GitHub. The vault uses AES-256-GCM encryption, separate per-compartment key derivation, scrypt-hashed shared passwords, failed-attempt lockouts, and an access audit that does not store the question or answer. PostgreSQL (DATABASE_URL) is required. If the required encryption configuration is missing, personal questions are denied rather than answered from the AI model.
 
 Only the verified owner private chat can manage records and issue or revoke access credentials:
 
 - !vault add nursery <label> | <matching phrases separated by ;> | <answer>
 - !vault list nursery
 - !vault remove nursery <label>
-- !vault key create nursery 2567XXXXXXXX
-- !vault key revoke nursery 2567XXXXXXXX
+- !vault key create nursery
+- !vault key revoke nursery
 - !vault help
 
-Replace nursery with secondary or primary as needed. Every approved person receives an individual credential for one compartment; there is no universal key. The credential is generated once and returned only to the owner, who decides whether to share it. A fresh verification is required for every question. It authorizes only that exact pending question, expires after five minutes if unused, and never creates an open-vault session. A new question replaces an unfinished pending request. Credentials are tied to the approved WhatsApp contact and can be revoked separately.
+Replace nursery with secondary or primary as needed. Each compartment has one shared password: anyone who possesses that compartment's password can use it from their own private WhatsApp chat; no phone-number allowlist is required. The password is generated and returned only to the owner, who decides whom to share it with. Creating a replacement password revokes all older passwords for that compartment. A fresh verification is required for every question. It authorizes only that exact pending question, expires after five minutes if unused, and never creates an open-vault session. A new question replaces an unfinished pending request. Group-chat verification remains blocked.
 
 Personal questions and credentials are refused in group chats. The system does not disclose which compartment or record matched. Do not store passwords, PINs, one-time codes, banking credentials, recovery phrases, or private cryptographic keys in this feature.
 
