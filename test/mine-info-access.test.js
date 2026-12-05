@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { getMineApprovedSpicaFactsForQuestion } from '../src/mine-identity.js';
 import assert from 'node:assert/strict';
 import {
   createMineGirlfriendInfoPasswordHash,
@@ -33,4 +34,14 @@ test('requires a fresh password for each stored request and never retains a cons
 
 test('rejects weak passwords when generating a hash', async () => {
   await assert.rejects(() => createMineGirlfriendInfoPasswordHash('short'), /16 and 256/);
+});
+
+test('only selects approved facts relevant to the exact question', () => {
+  const loveFacts = getMineApprovedSpicaFactsForQuestion('Does Spica love me?');
+  assert.equal(loveFacts.length, 4);
+  assert.ok(loveFacts.every((fact) => /Spica|Spica says/.test(fact)));
+  assert.deepEqual(getMineApprovedSpicaFactsForQuestion('Tell me about his childhood and family'), []);
+  const moneyFacts = getMineApprovedSpicaFactsForQuestion('Why does he go quiet when he cannot afford gifts?');
+  assert.ok(moneyFacts.some((fact) => fact.toLowerCase().includes('financial insecurity')));
+  assert.ok(moneyFacts.every((fact) => typeof fact === 'string'));
 });
