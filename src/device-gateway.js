@@ -197,6 +197,7 @@ export function registerDeviceGateway(app, getRuntimeSnapshot = () => ({})) {
           COUNT(*) FILTER (WHERE event_type = 'message_processed' AND created_at >= now() - interval '24 hours')::int AS processed_24h,
           COUNT(*) FILTER (WHERE event_type = 'message_sent' AND created_at >= now() - interval '24 hours')::int AS sent_24h,
           COUNT(*) FILTER (WHERE event_type = 'message_send_failed' AND created_at >= now() - interval '24 hours')::int AS send_failed_24h,
+          COUNT(*) FILTER (WHERE event_type = 'message_processing_failed' AND created_at >= now() - interval '24 hours')::int AS processing_failed_24h,
           COUNT(*) FILTER (WHERE event_type = 'message_delivery' AND created_at >= now() - interval '24 hours')::int AS delivered_24h,
           COUNT(*) FILTER (WHERE event_type = 'message_read' AND created_at >= now() - interval '24 hours')::int AS read_24h,
           COUNT(*) FILTER (WHERE event_type = 'phone_command_queued' AND created_at >= now() - interval '24 hours')::int AS commands_queued_24h,
@@ -224,6 +225,7 @@ export function registerDeviceGateway(app, getRuntimeSnapshot = () => ({})) {
           processed24h: row.processed_24h || 0,
           sent24h: row.sent_24h || 0,
           sendFailed24h: row.send_failed_24h || 0,
+          processingFailed24h: row.processing_failed_24h || 0,
           delivered24h: row.delivered_24h || 0,
           read24h: row.read_24h || 0
         },
