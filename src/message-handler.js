@@ -56,7 +56,7 @@ import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 import { getLiveNewsContext } from './world-news.js';
 import { confirmDevicePairing, createPhoneStatusCommand, getPhoneStatusCommandResult, queuePhoneActionCommand, recordSpiTechEvent } from './device-gateway.js';
-import { isMineGirlfriendInfoRequest, beginMineGirlfriendInfoRequest, verifyMineGirlfriendInfoPassword, takeMineGirlfriendInfoRequest } from './mine-info-access.js';
+import { isMineGirlfriendInfoRequest, beginMineGirlfriendInfoRequest, authorizeMineGirlfriendInfoRequest } from './mine-info-access.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 
@@ -480,17 +480,12 @@ async function handleMessageInternal(sock, message) {
       const verifyCommand = privateText.match(/^!mine\s+verify\s+([\s\S]{1,256})$/i);
       if (verifyCommand) {
         skipMineArchiveForCredential = true;
-        const verified = await verifyMineGirlfriendInfoPassword(replyJid, verifyCommand[1]);
-        if (!verified) {
-          await sock.sendMessage(replyJid, { text: 'That password could not be verified. Please check it and try again later.' });
+        const authorization = await authorizeMineGirlfriendInfoRequest(replyJid, verifyCommand[1]);
+        if (!authorization.authorized) {
+          await sock.sendMessage(replyJid, { text: 'That password could not be verified, or the information request has expired. Please check it and try again with a new request.' });
           return;
         }
-        const pendingRequest = takeMineGirlfriendInfoRequest(replyJid);
-        if (!pendingRequest) {
-          await sock.sendMessage(replyJid, { text: 'That information request has expired. Please ask your question again.' });
-          return;
-        }
-        privateText = pendingRequest;
+        privateText = authorization.question;
         mineInfoAuthorized = true;
       } else if (isMineGirlfriendInfoRequest(privateText)) {
         skipMineArchiveForCredential = true;
