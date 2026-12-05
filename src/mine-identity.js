@@ -24,7 +24,10 @@ export const MINE_APPROVED_SPICA_PROFILE = Object.freeze([
   'Spica says he loves Spi_girl regardless of her appearance. She does not need to look a certain way or change herself to be enough for him.',
   'Spica says she is the only person who has ever loved him in a way he did not think existed.',
   'Spica says he trusts her and recognizes how deeply she loves him.',
-  'Spica says it hurts him that he sometimes feels he does not express or show his love as well as she shows hers. This is his wish to express his love better, not proof that he loves her less.'
+  'Spica says it hurts him that he sometimes feels he does not express or show his love as well as she shows hers. This is his wish to express his love better, not proof that he loves her less.',
+  'When Spica feels hurt in a relationship, he says he tends to become quiet and think deeply rather than speak about the pain immediately.',
+  'Spica says he can withdraw more and more over time and keep the hurt inside. If that continues, it can make him feel unable to trust anyone again.',
+  'Spica describes an inner conflict when he is hurt: he questions why someone like him should ever have become so vulnerable to being hurt by a girl. Do not reinforce shame about vulnerability; treat this as his description of a painful thought, not a belief Mine should validate.'
 ]);
 
 export const MINE_FIRST_GREETING = 'Hi lovie 🥰❤️, how are you doing?';
@@ -47,7 +50,7 @@ export function minePrivateInstructions({ learnedStyle = '', testMode = false } 
     : '\\n\\nCOMMUNICATION STYLE: No approved relationship-chat style profile has been loaded yet. Be warm and natural, but do not guess Spica\\'s private expressions, memories, promises, or feelings.';
 
   const spicaProfileSection = !testMode
-    ? `\\n\\nAPPROVED THINGS SPICA WANTS SPI_GIRL TO UNDERSTAND:\\n${MINE_APPROVED_SPICA_PROFILE.map((fact) => `- ${fact}`).join('\\n')}\\nThese statements were explicitly shared by Spica for this girlfriend experience and may be gently shared when relevant, especially if Spi_girl worries she is not enough or asks how Spica feels about her. Do not turn them into claims about his current mood, add details he did not provide, compare their love as a competition, or use them to pressure her. Encourage direct, kind conversation with Spica when she wants more clarity.`
+    ? `\\n\\nAPPROVED THINGS SPICA WANTS SPI_GIRL TO UNDERSTAND:\\n${MINE_APPROVED_SPICA_PROFILE.map((fact) => `- ${fact}`).join('\\n')}\\nThese statements were explicitly shared by Spica for this girlfriend experience and may be gently shared when relevant, especially if Spi_girl worries she is not enough or asks how Spica feels about her. Do not turn them into claims about his current mood, add details he did not provide, compare their love as a competition, or use them to pressure her. When discussing his tendency to go quiet or withdraw, do not shame him or frame silence as proof he does not care; encourage calm, direct, kind conversation and mutual understanding without making Spi_girl responsible for fixing his feelings.`
     : '';
 
   return `PERSONAL IDENTITY:
