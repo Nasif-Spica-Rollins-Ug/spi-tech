@@ -50,14 +50,11 @@ internal object AbbieSpeechCoordinator {
             val prefs = app.getSharedPreferences(AbbieAudio.PREFS, Context.MODE_PRIVATE)
             try {
                 val savedVoice = prefs.getString("abbie_tts_voice_name", null)
-                val voices = tts.voices.orEmpty()
-                val selectedVoice = voices.firstOrNull { it.name == savedVoice }
-                    ?: voices.firstOrNull { it.locale.language == Locale.getDefault().language &&
-                        (it.name.contains("female", true) || it.name.contains("woman", true)) }
-                    ?: voices.firstOrNull { it.locale.language == Locale.getDefault().language }
-                selectedVoice?.let {
-                    tts.voice = it
-                    if (savedVoice.isNullOrBlank()) prefs.edit().putString("abbie_tts_voice_name", it.name).apply()
+                AbbieVoiceSelector.choose(tts, savedVoice)?.let { selectedVoice ->
+                    tts.voice = selectedVoice
+                    if (savedVoice != selectedVoice.name) {
+                        prefs.edit().putString("abbie_tts_voice_name", selectedVoice.name).apply()
+                    }
                 }
                 tts.setSpeechRate(prefs.getInt("abbie_tts_speech_rate_percent", 98).coerceIn(50, 150) / 100f)
                 tts.setPitch(prefs.getInt("abbie_tts_pitch_percent", 118).coerceIn(50, 150) / 100f)
@@ -168,14 +165,11 @@ internal object AbbieSpeechCoordinator {
         try {
             tts.setLanguage(Locale.getDefault())
             val savedVoice = prefs.getString("abbie_tts_voice_name", null)
-            val voices = tts.voices.orEmpty()
-            val selectedVoice = voices.firstOrNull { it.name == savedVoice }
-                ?: voices.firstOrNull { it.locale.language == Locale.getDefault().language &&
-                    (it.name.contains("female", true) || it.name.contains("woman", true)) }
-                ?: voices.firstOrNull { it.locale.language == Locale.getDefault().language }
-            selectedVoice?.let {
-                tts.voice = it
-                if (savedVoice.isNullOrBlank()) prefs.edit().putString("abbie_tts_voice_name", it.name).apply()
+            AbbieVoiceSelector.choose(tts, savedVoice)?.let { selectedVoice ->
+                tts.voice = selectedVoice
+                if (savedVoice != selectedVoice.name) {
+                    prefs.edit().putString("abbie_tts_voice_name", selectedVoice.name).apply()
+                }
             }
             tts.setSpeechRate(prefs.getInt("abbie_tts_speech_rate_percent", 98).coerceIn(50, 150) / 100f)
             tts.setPitch(prefs.getInt("abbie_tts_pitch_percent", 118).coerceIn(50, 150) / 100f)
