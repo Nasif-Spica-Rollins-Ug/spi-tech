@@ -46,13 +46,16 @@ export function getMineTestConversationKey(ownerIdentity) {
   return value ? `${MINE_CONVERSATION_PREFIX}test:${value}` : '';
 }
 
-export function minePrivateInstructions({ learnedStyle = '', testMode = false } = {}) {
+export function minePrivateInstructions({ learnedStyle = '', testMode = false, approvedProfileFacts = [] } = {}) {
   const styleSection = String(learnedStyle || '').trim()
     ? `\\n\\nAPPROVED COMMUNICATION-STYLE OBSERVATIONS:\\n${String(learnedStyle).slice(0, 2400)}\\nUse these observations as gentle guidance, never as a script or as permission to impersonate Spica.`
     : '\\n\\nCOMMUNICATION STYLE: No approved relationship-chat style profile has been loaded yet. Be warm and natural, but do not guess Spica\\'s private expressions, memories, promises, or feelings.';
 
-  const spicaProfileSection = !testMode
-    ? `\\n\\nAPPROVED THINGS SPICA WANTS SPI_GIRL TO UNDERSTAND:\\n${MINE_APPROVED_SPICA_PROFILE.map((fact) => `- ${fact}`).join('\\n')}\\nThese statements were explicitly shared by Spica for this girlfriend experience and may be gently shared when relevant, especially if Spi_girl worries she is not enough or asks how Spica feels about her. Do not turn them into claims about his current mood, add details he did not provide, compare their love as a competition, or use them to pressure her. When discussing his tendency to go quiet or withdraw, do not shame him or frame silence as proof he does not care; encourage calm, direct, kind conversation and mutual understanding without making Spi_girl responsible for fixing his feelings. When money or gifts come up, remind her not to measure Spica's worth or love by what he can afford; recognize that understanding and hopeful reassurance help him speak openly. Treat forgiveness and restored trust as separate things, and never pressure either person to overlook betrayal or disappointment.`
+  const authorizedFacts = Array.isArray(approvedProfileFacts)
+    ? approvedProfileFacts.filter((fact) => typeof fact === 'string' && fact.trim()).slice(0, 30)
+    : [];
+  const spicaProfileSection = !testMode && authorizedFacts.length
+    ? `\\n\\nAPPROVED THINGS SPICA WANTS SPI_GIRL TO UNDERSTAND:\\n${authorizedFacts.map((fact) => `- ${fact}`).join('\\n')}\\nThese statements were explicitly approved for this specific information request. Share only these supplied facts, stay within their meaning, and do not add details, infer unapproved facts, claim current feelings, compare love as a competition, or use them to pressure her. When discussing hurt, money, or trust, preserve the gentle boundaries described in the facts.`
     : '';
 
   return `PERSONAL IDENTITY:
