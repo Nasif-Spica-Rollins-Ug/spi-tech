@@ -14,7 +14,7 @@ function normalizeIdentity(value) {
 
 function getConfiguredHash() {
   const encoded = String(process.env.MINE_GIRLFRIEND_INFO_PASSWORD_HASH || '');
-  const match = encoded.match(/^scrypt\\$([a-f0-9]{32,})\\$([a-f0-9]{64})$/i);
+  const match = encoded.match(/^scrypt\$([a-f0-9]{32,})\$([a-f0-9]{64})$/i);
   if (!match) return null;
   return { salt: Buffer.from(match[1], 'hex'), hash: Buffer.from(match[2], 'hex') };
 }
@@ -22,9 +22,9 @@ function getConfiguredHash() {
 export function isMineGirlfriendInfoRequest(text) {
   const value = String(text || '').trim();
   if (!value || value.startsWith('!')) return false;
-  const personalTopic = /\\b(spica|nasif|golooba|your creator|my boyfriend|my man|his childhood|his family|his mother|his mum|his mom|his grandfather|his siblings|his personality|his feelings|our relationship|how he feels|what he thinks|what he told you|what did he say|what has he shared)\\b/i;
-  const requestIntent = /\\b(who|what|when|where|why|how|which|tell me|explain|describe|share|know|about|remember|grew up|growing up|childhood|family|siblings|mother|mum|mom|grandfather|personality|feelings|relationship)\\b/i;
-  return personalTopic.test(value) || (requestIntent.test(value) && /\\b(he|him|his|spica|nasif|boyfriend|creator|relationship|family|childhood)\\b/i.test(value));
+  const personalTopic = /\b(spica|nasif|golooba|your creator|my boyfriend|my man|his childhood|his family|his mother|his mum|his mom|his grandfather|his siblings|his personality|his feelings|our relationship|how he feels|what he thinks|what he told you|what did he say|what has he shared)\b/i;
+  const requestIntent = /\b(who|what|when|where|why|how|which|tell me|explain|describe|share|know|about|remember|grew up|growing up|childhood|family|siblings|mother|mum|mom|grandfather|personality|feelings|relationship)\b/i;
+  return personalTopic.test(value) || (requestIntent.test(value) && /\b(he|him|his|spica|nasif|boyfriend|creator|relationship|family|childhood)\b/i.test(value));
 }
 
 export async function beginMineGirlfriendInfoRequest(identity, question) {
