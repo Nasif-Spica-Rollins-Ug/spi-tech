@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isVaultName, isVaultKeyMessage } from '../src/personal-vault.js';
+import { isVaultName, isVaultKeyMessage, isOwnerPersonalQuestion } from '../src/personal-vault.js';
 
 test('vault names are three independent supported compartments', () => {
   assert.equal(isVaultName('nursery'), true);
@@ -15,4 +15,10 @@ test('vault access keys must use the generated fixed-length format', () => {
   assert.equal(isVaultKeyMessage('sv_short'), false);
   assert.equal(isVaultKeyMessage('sv_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef extra'), false);
   assert.equal(isVaultKeyMessage(''), false);
+});
+
+test('recognizes personal questions that must not fall through to general AI', () => {
+  assert.equal(isOwnerPersonalQuestion('What is his favourite song?'), true);
+  assert.equal(isOwnerPersonalQuestion('Tell me about Spica.'), true);
+  assert.equal(isOwnerPersonalQuestion('How is the weather today?'), false);
 });
