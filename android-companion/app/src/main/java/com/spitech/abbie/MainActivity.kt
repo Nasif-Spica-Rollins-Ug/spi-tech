@@ -1405,6 +1405,8 @@ class MainActivity : Activity() {
                         processed = whatsapp.optInt("processed24h"),
                         sent = whatsapp.optInt("sent24h"),
                         failed = live.optInt("failures24h"),
+                        sendFailed = whatsapp.optInt("sendFailed24h"),
+                        processingFailed = whatsapp.optInt("processingFailed24h"),
                         delivered = whatsapp.optInt("delivered24h"),
                         read = whatsapp.optInt("read24h"),
                         recentEvents = eventLines.filter { it.contains("failed", ignoreCase = true) || it.contains("error", ignoreCase = true) }
