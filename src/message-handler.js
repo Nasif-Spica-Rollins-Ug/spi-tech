@@ -38,6 +38,7 @@ import {
 import {
   think,
   thinkPrivate,
+  clearVolatileContext,
   rememberGroupMessage,
 } from './brain.js';
 
@@ -46,7 +47,7 @@ import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
-import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
+import { MINE_FIRST_GREETING, getMineApprovedSpicaFactsForQuestion, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
 import { classifyGroupConversationControl } from './group-conversation-policy.js';
 import { runWithMineArchiveContext } from './mine-archive-context.js';
@@ -55,6 +56,7 @@ import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 import { getLiveNewsContext } from './world-news.js';
 import { confirmDevicePairing, createPhoneStatusCommand, getPhoneStatusCommandResult, queuePhoneActionCommand, recordSpiTechEvent } from './device-gateway.js';
+import { isMineGirlfriendInfoRequest, beginMineGirlfriendInfoRequest, authorizeMineGirlfriendInfoRequest } from './mine-info-access.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 
@@ -446,8 +448,6 @@ async function handleMessageInternal(sock, message) {
     });
     if (mineContact) {
       return runWithMineArchiveContext({ conversationId: 'mine:girlfriend', persona: 'girlfriend' }, async () => {
-      await archiveMineIncomingMessage(sock, message, { conversationId: 'mine:girlfriend', persona: 'girlfriend' });
-      await recordMineEvent('girlfriend_message_received');
       const settings = await getBotSettings();
       const previousMineState = settings.mineExperience || {};
       const mineCommand = privateText.match(/^!mine(?:\s+(on|off|status))?\s*$/i);
@@ -475,6 +475,30 @@ async function handleMessageInternal(sock, message) {
       }
       if (previousMineState.optedOut === true) return;
 
+      let skipMineArchiveForCredential = false;
+      let mineInfoAuthorized = false;
+      const verifyCommand = privateText.match(/^!mine\s+verify\s+([\s\S]{1,256})$/i);
+      if (verifyCommand) {
+        skipMineArchiveForCredential = true;
+        const authorization = await authorizeMineGirlfriendInfoRequest(replyJid, verifyCommand[1]);
+        if (!authorization.authorized) {
+          await sock.sendMessage(replyJid, { text: 'That password could not be verified, or the information request has expired. Please check it and try again with a new request.' });
+          return;
+        }
+        privateText = authorization.question;
+        mineInfoAuthorized = true;
+      } else if (isMineGirlfriendInfoRequest(privateText)) {
+        skipMineArchiveForCredential = true;
+        const started = await beginMineGirlfriendInfoRequest(replyJid, privateText);
+        await sock.sendMessage(replyJid, { text: started.locked
+          ? 'For security, information access is temporarily locked. Please try again later.'
+          : 'I can help with that. For privacy, send your password using !mine verify YOUR_PASSWORD. The app will not pass it to the AI or save it in Mine’s archive. WhatsApp may still retain the message in your chat history.' });
+        return;
+      }
+      if (!skipMineArchiveForCredential) {
+        await archiveMineIncomingMessage(sock, message, { conversationId: 'mine:girlfriend', persona: 'girlfriend' });
+      }
+      await recordMineEvent('girlfriend_message_received');
       const activation = activateMineOnInbound(previousMineState, {
         jid: remoteJid,
         aliases: privateAliases
@@ -499,7 +523,27 @@ async function handleMessageInternal(sock, message) {
       if (!mineText.trim()) return;
 
       try {
-        const answer = await thinkPrivate(getMineConversationKey(replyJid), mineText, { persona: 'mine' });
+        const approvedProfileFacts = mineInfoAuthorized
+          ? getMineApprovedSpicaFactsForQuestion(privateText)
+          : [];
+        if (mineInfoAuthorized && !approvedProfileFacts.length) {
+          await sock.sendMessage(replyJid, {
+            text: 'I don’t have an approved detail about that particular topic to share. Spica can tell you directly when he is available.'
+          });
+          return;
+        }
+        const mineChatId = mineInfoAuthorized
+          ? `${getMineConversationKey(replyJid)}:authorized-info:${Date.now()}`
+          : getMineConversationKey(replyJid);
+        let answer;
+        try {
+          answer = await thinkPrivate(mineChatId, mineText, {
+            persona: 'mine',
+            ...(mineInfoAuthorized ? { approvedProfileFacts } : {})
+          });
+        } finally {
+          if (mineInfoAuthorized) clearVolatileContext(mineChatId);
+        }
         const greeting = activated
           ? `${MINE_FIRST_GREETING}\n\nI’m Mine🥰😘, a digital companion Spica made especially for you.\n\n`
           : '';
@@ -799,9 +843,9 @@ async function handleMessageInternal(sock, message) {
     identitiesMatch(identityKeys(id), botKeys)
   );
   const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
-  const escapedBotName = botName.replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&');
+  const escapedBotName = botName.replace(/[|\{}()[\]^$+*?.-]/g, '\$&');
   const botNamePattern = new RegExp(
-    '(^|[^\\p{L}\\p{N}_])' + escapedBotName + '(?=$|[^\\p{L}\\p{N}_])',
+    '(^|[^\p{L}\p{N}_])' + escapedBotName + '(?=$|[^\p{L}\p{N}_])',
     'iu'
   );
   const addressedByName = botNamePattern.test(text);

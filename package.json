@@ -7,6 +7,7 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "test": "node --test",
+    "mine:password-hash": "node scripts/set-mine-info-password.js",
     "test:db": "node scripts/check-store-concurrency.js",
     "test:device": "node scripts/check-device-replay.js"
   },
