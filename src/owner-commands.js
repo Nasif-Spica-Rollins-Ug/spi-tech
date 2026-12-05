@@ -508,9 +508,18 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
         return true;
       }
       if (mode === 'key' && (args[1] || '').toLowerCase() === 'create') {
-        const vault = (args[2] || '').toLowerCase();
-        const key = await createVaultAccessKey(vault, ownerAliases);
-        await send(sock, chat, 'A shared ' + vault + ' access password was created. Anyone who has this password can answer a matching question in a private chat. It works only for this compartment and must be entered again for every separate question:\n\n' + key + '\n\nCreating a new password revokes the previous password for this compartment.');
+        const match = rawCommand.match(/^vault\s+key\s+create\s+(nursery|secondary|primary)(?:\s+([^\s]+))?$/i);
+        if (!match) {
+          await send(sock, chat, 'Use: !vault key create <vault> [your password]');
+          return true;
+        }
+        const vault = match[1].toLowerCase();
+        const customPassword = match[2]?.trim() || null;
+        const key = await createVaultAccessKey(vault, ownerAliases, customPassword);
+        const passwordNotice = customPassword
+          ? 'Your chosen password is now active. Spi_tech will not display it again.'
+          : 'Generated password:\\n\\n' + key;
+        await send(sock, chat, 'A shared ' + vault + ' access password was created. Anyone who has it can answer a matching question in a private chat. It verifies one question only. ' + passwordNotice + '\\n\\nCreating a new password replaces the previous password for this compartment.');
         return true;
       }
       if (mode === 'key' && (args[1] || '').toLowerCase() === 'revoke') {
@@ -520,7 +529,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
         return true;
       }
       if (mode === 'help') {
-        await send(sock, chat, 'Private Vault owner commands\n!vault add <vault> <label> | <matching phrases; separated> | <answer>\n!vault list <vault>\n!vault remove <vault> <label>\n!vault key create <vault>\n!vault key revoke <vault>\n\nAnyone with a compartment password can use it in a private chat. Each password verifies one question only; it never opens a vault permanently. Creating a new password revokes the previous password for that compartment. Do not store passwords, PINs, OTPs, banking credentials, or recovery secrets here.');
+        await send(sock, chat, 'Private Vault owner commands\n!vault add <vault> <label> | <matching phrases; separated> | <answer>\n!vault list <vault>\n!vault remove <vault> <label>\n!vault key create <vault> [newpassword]\n!vault key revoke <vault>\n\nAnyone with a compartment password can use it in a private chat. Each password verifies one question only; it never opens a vault permanently. Creating a new password replaces the previous password for that compartment. Custom passwords must be 12–128 printable ASCII characters with no spaces; use !vault key create <vault> [newpassword] whenever you want to change it. Do not store passwords, PINs, OTPs, banking credentials, or recovery secrets here.');
         return true;
       }
       await send(sock, chat, 'Use !vault help for private vault commands.');
