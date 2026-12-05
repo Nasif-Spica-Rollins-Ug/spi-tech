@@ -276,7 +276,7 @@ export async function handleVaultIncomingMessage(sock, message, { replyJid, alia
       await sock.sendMessage(replyJid, { text: 'There is no active question waiting for verification. Please ask your question again.' });
       return true;
     }
-    clearPending(pending);
+    clearPending(pendingVerification);
     const valid = await verifyKey(pendingVerification.vault, text).catch(() => false);
     if (!valid) {
       const attempts = (failedAttempts.get(primary)?.count || 0) + 1;
