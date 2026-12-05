@@ -7,6 +7,19 @@ const CONTACT_REQUEST_PATTERNS = [
 
 const preview = (value) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 700);
 const jidKind = (value) => String(value || '').endsWith('@g.us') ? 'group' : 'private';
+const phoneDigits = (value) => {
+  let digits = String(value || '').split('@')[0].replace(/\\D/g, '');
+  if (digits.startsWith('2560')) digits = '256' + digits.slice(4);
+  if (digits.startsWith('0') && digits.length === 10) digits = '256' + digits.slice(1);
+  return digits;
+};
+const isOwnerSender = (message) => {
+  const expected = phoneDigits(process.env.OWNER_PHONE_NUMBER);
+  if (!expected) return false;
+  const key = message?.key || {};
+  return [key.participant, key.participantAlt, key.senderPn, key.remoteJidAlt, key.remoteJid]
+    .some((value) => phoneDigits(value) === expected);
+};
 
 export function isOwnerContactRequest(text) {
   const value = String(text || '').trim();
@@ -15,7 +28,7 @@ export function isOwnerContactRequest(text) {
 
 export async function notifyOwnerOfContactRequest(sock, message, { text = '', chatType = null } = {}) {
   const ownerJid = sock?.spiTechOwnerChatJid;
-  if (!ownerJid || !isOwnerContactRequest(text)) return false;
+  if (!ownerJid || isOwnerSender(message) || !isOwnerContactRequest(text)) return false;
   const source = message?.key?.remoteJid;
   if (!source || source === ownerJid) return false;
   const sender = preview(message?.pushName) || 'Unknown contact';
@@ -35,7 +48,7 @@ export async function notifyOwnerOfContactRequest(sock, message, { text = '', ch
 
 export async function notifyOwnerOfPersonalQuestion(sock, message, { text = '', chatType = null, reason = 'No approved vault answer exists' } = {}) {
   const ownerJid = sock?.spiTechOwnerChatJid;
-  if (!ownerJid) return false;
+  if (!ownerJid || isOwnerSender(message)) return false;
   const source = message?.key?.remoteJid;
   if (!source || source === ownerJid) return false;
   const sender = preview(message?.pushName) || 'Unknown contact';
