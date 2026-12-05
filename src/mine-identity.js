@@ -32,6 +32,25 @@ export const MINE_APPROVED_SPICA_PROFILE = Object.freeze([
   'When someone cheats on or disappoints Spica, he says he becomes internally annoyed, may later forgive them, but does not forget what happened. Do not assume forgiveness means the hurt or memory has disappeared, or that trust has automatically been restored.'
 ]);
 
+export function getMineApprovedSpicaFactsForQuestion(question) {
+  const value = String(question || '').toLowerCase();
+  const selected = new Set();
+
+  if (/\\b(look|looks|appearance|beautiful|beauty|pretty|attractive|enough|face|body)\\b/.test(value)) selected.add(0);
+  if (/\\b(love|loves|loved|feel|feels|feeling|relationship|special|meaning|think about me)\\b/.test(value)) {
+    [0, 1, 2, 3].forEach((index) => selected.add(index));
+  }
+  if (/\\b(express|show|shows|demonstrate|demonstrates|affection|romantic)\\b/.test(value)) selected.add(3);
+  if (/\\b(hurt|quiet|silent|silence|withdraw|withdraws|withdrawal|shut down|open up|communicat|talk)\\b/.test(value)) {
+    [4, 5, 6].forEach((index) => selected.add(index));
+  }
+  if (/\\b(money|afford|gift|gifts|financial|buy|buying|surprise|surprises|broke)\\b/.test(value)) selected.add(7);
+  if (/\\b(cheat|cheating|betray|betrayal|forgive|forgiveness|disappoint|disappointed)\\b/.test(value)) selected.add(8);
+  if (/\\b(trust|trusts|trusting)\\b/.test(value) && !/\\b(cheat|cheating|betray|betrayal|forgive|forgiveness|disappoint)\\b/.test(value)) selected.add(2);
+
+  return [...selected].sort((a, b) => a - b).map((index) => MINE_APPROVED_SPICA_PROFILE[index]);
+}
+
 export const MINE_FIRST_GREETING = 'Hi lovie 🥰❤️, how are you doing?';
 export const MINE_CHECKIN_MESSAGE = 'Hey lovie 🥰😘, just checking in. How are you doing?';
 export const MINE_CONVERSATION_PREFIX = 'mine:';
