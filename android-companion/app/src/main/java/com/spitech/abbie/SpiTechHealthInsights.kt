@@ -38,7 +38,7 @@ internal object SpiTechHealthInsights {
             val label = when { perCore >= 1.5 -> "elevated"; perCore >= 0.8 -> "moderate"; else -> "low" }
             findings += "CPU · 1-minute system load is ${String.format(Locale.ROOT, "%.2f", loadAverage)} across $cpuCores available core(s) ($label relative to core count). This is a load average, not a percentage."
         }
-        if (uptimeSeconds in 1..3599) findings += "INFO · The process has been running for less than an hour. A recent restart or deployment may explain the low uptime."
+        if (uptimeSeconds in 1L..3599L) findings += "INFO · The process has been running for less than an hour. A recent restart or deployment may explain the low uptime."
         findings += "NEXT · Refresh after a few minutes and compare memory, processing, failures and connection status. Abbie reports observed facts separately from possible explanations."
         return findings.joinToString("\n\n")
     }
