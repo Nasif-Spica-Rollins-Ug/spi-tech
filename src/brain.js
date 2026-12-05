@@ -983,9 +983,11 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
     });
     const decision = parsePrivateConversationDecision(rawDecision);
     if (decision) {
-      commitPrivateConversationTurn(chatId, decision);
-      rememberBotReply(chatId, decision.reply);
-      return decision.reply;
+      const reply = shapePrivateSmallTalkReply(text, decision.reply);
+      const finalDecision = { ...decision, reply };
+      commitPrivateConversationTurn(chatId, finalDecision);
+      rememberBotReply(chatId, reply);
+      return reply;
     }
     console.warn('Spi_tech private conversation core returned an invalid structured decision.');
   } catch (error) {
