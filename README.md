@@ -2,6 +2,8 @@
 
 SPI-Tech is an actively developed WhatsApp assistant built with Node.js, Express, and the Baileys WhatsApp Web library. The repository now includes AI conversation handling, moderation, persistent group memory and settings, owner controls, health/readiness endpoints, PostgreSQL-backed WhatsApp authentication, and an Android companion. See the feature sections below for configuration details.
 
+**Current version: 0.1.2** — see [CHANGELOG.md](CHANGELOG.md) for release-by-release improvements.
+
 ## Important safety and reliability notes
 
 1. Baileys is unofficial. WhatsApp may change its protocol, disconnect the session, or restrict the account. There is no guarantee against account restrictions. Use a separate test number, not your personal/main account.
