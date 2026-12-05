@@ -157,34 +157,52 @@ export async function removeVaultRecord(vault, label, ownerAliases = []) {
   return true;
 }
 
-export async function createVaultAccessKey(vault, contactJid, ownerAliases = []) {
+function globalAccessHash(vault) {
+  const { identity } = getVaultKeys(vault);
+  return createHmac('sha256', identity).update('spi-tech-global-vault-access').digest('hex');
+}
+
+export async function createVaultAccessKey(vault, ownerAliases = []) {
   vault = String(vault || '').toLowerCase();
   if (!isVaultName(vault)) throw new Error('Choose nursery, secondary, or primary.');
-  const contact = normalizeJid(contactJid);
-  if (!contact || (!contact.endsWith('@s.whatsapp.net') && !contact.endsWith('@lid'))) throw new Error('A valid private WhatsApp contact is required.');
-  const hashes = contactHashes(vault, [contact]);
+  const scopeHash = globalAccessHash(vault);
   const salt = randomBytes(16);
   const key = KEY_PREFIX + randomBytes(24).toString('base64url');
   const keyHash = await scrypt(key, salt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
   await ensureSchema();
-  await getPool().query(
-    'INSERT INTO public.spi_tech_private_vault_keys (id, vault, contact_hash, salt, key_hash, revoked_at) VALUES ($1,$2,$3,$4,$5,NULL) ON CONFLICT (vault, contact_hash) DO UPDATE SET id=EXCLUDED.id, salt=EXCLUDED.salt, key_hash=EXCLUDED.key_hash, revoked_at=NULL, created_at=now()',
-    [uuid(), vault, hashes[0], salt, keyHash]
-  );
-  await audit(vault, ownerAliases.length ? ownerAliases : [contact], 'key', 'key_created');
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    // A vault has one shared password. Replacing it revokes every older
+    // contact-specific or shared password without changing encrypted records.
+    await client.query(
+      'UPDATE public.spi_tech_private_vault_keys SET revoked_at = now() WHERE vault = $1 AND revoked_at IS NULL',
+      [vault]
+    );
+    await client.query(
+      'INSERT INTO public.spi_tech_private_vault_keys (id, vault, contact_hash, salt, key_hash, revoked_at) VALUES ($1,$2,$3,$4,$5,NULL) ON CONFLICT (vault, contact_hash) DO UPDATE SET id=EXCLUDED.id, salt=EXCLUDED.salt, key_hash=EXCLUDED.key_hash, revoked_at=NULL, created_at=now()',
+      [uuid(), vault, scopeHash, salt, keyHash]
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+  await audit(vault, ownerAliases, 'key', 'key_created');
   return key;
 }
 
-export async function revokeVaultAccessKey(vault, contactJid, ownerAliases = []) {
+export async function revokeVaultAccessKey(vault, ownerAliases = []) {
   vault = String(vault || '').toLowerCase();
   if (!isVaultName(vault)) throw new Error('Choose nursery, secondary, or primary.');
-  const hashes = contactHashes(vault, [contactJid]);
   await ensureSchema();
   const result = await getPool().query(
-    'UPDATE public.spi_tech_private_vault_keys SET revoked_at = now() WHERE vault = $1 AND contact_hash = ANY($2::text[]) AND revoked_at IS NULL',
-    [vault, hashes]
+    'UPDATE public.spi_tech_private_vault_keys SET revoked_at = now() WHERE vault = $1 AND revoked_at IS NULL',
+    [vault]
   );
-  await audit(vault, ownerAliases.length ? ownerAliases : [contactJid], 'key', 'key_revoked');
+  await audit(vault, ownerAliases, 'key', 'key_revoked');
   return result.rowCount > 0;
 }
 
@@ -208,17 +226,18 @@ async function findQuestionRecord(question) {
   return matches[0] || null;
 }
 
-async function verifyKey(vault, aliases, submittedKey) {
-  const hashes = contactHashes(vault, aliases);
-  if (!hashes.length) return false;
+async function verifyKey(vault, submittedKey) {
+  // Password possession is the only access credential; the sender's JID is
+  // deliberately not part of verification.
   const result = await getPool().query(
-    'SELECT salt, key_hash FROM public.spi_tech_private_vault_keys WHERE vault = $1 AND contact_hash = ANY($2::text[]) AND revoked_at IS NULL LIMIT 1',
-    [vault, hashes]
+    'SELECT salt, key_hash FROM public.spi_tech_private_vault_keys WHERE vault = $1 AND revoked_at IS NULL',
+    [vault]
   );
-  const row = result.rows[0];
-  if (!row) return false;
-  const candidate = await scrypt(submittedKey, row.salt, row.key_hash.length, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
-  return candidate.length === row.key_hash.length && timingSafeEqual(candidate, row.key_hash);
+  for (const row of result.rows) {
+    const candidate = await scrypt(submittedKey, row.salt, row.key_hash.length, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+    if (candidate.length === row.key_hash.length && timingSafeEqual(candidate, row.key_hash)) return true;
+  }
+  return false;
 }
 
 function clearPending(pending) {
@@ -254,7 +273,7 @@ export async function handleVaultIncomingMessage(sock, message, { replyJid, alia
       return true;
     }
     clearPending(pending);
-    const valid = await verifyKey(pending.vault, keys, text).catch(() => false);
+    const valid = await verifyKey(pending.vault, text).catch(() => false);
     if (!valid) {
       const attempts = (failedAttempts.get(primary)?.count || 0) + 1;
       failedAttempts.set(primary, { count: attempts, until: attempts >= MAX_KEY_ATTEMPTS ? Date.now() + LOCKOUT_MS : 0 });
