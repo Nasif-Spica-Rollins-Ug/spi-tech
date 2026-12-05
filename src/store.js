@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { performance } from 'node:perf_hooks';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { hashActivityIdentity, summarizeGroupActivity } from './group-activity.js';
 
@@ -44,9 +44,27 @@ async function getPersistentStore() {
   if (!process.env.DATABASE_URL) return null;
   if (!storePool) storePool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000, ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false } });
   if (!storeTableReady) {
-    storeTableReady = storePool
-      .query('CREATE TABLE IF NOT EXISTS public.spi_tech_store (id text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())')
-      .catch((error) => {
+    storeTableReady = (async () => {
+      await storePool.query('CREATE TABLE IF NOT EXISTS public.spi_tech_store (id text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+      await storePool.query(`CREATE TABLE IF NOT EXISTS public.spi_tech_mine_archive (
+        id text PRIMARY KEY,
+        conversation_id text NOT NULL,
+        persona text NOT NULL CHECK (persona IN ('girlfriend', 'test')),
+        direction text NOT NULL CHECK (direction IN ('incoming', 'outgoing')),
+        message_id text NOT NULL,
+        message_at timestamptz NOT NULL,
+        ciphertext bytea NOT NULL,
+        nonce bytea NOT NULL,
+        auth_tag bytea NOT NULL,
+        size_bytes bigint NOT NULL DEFAULT 0,
+        media_mime text,
+        media_name text,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (conversation_id, message_id, direction)
+      )`);
+      await storePool.query('CREATE INDEX IF NOT EXISTS spi_tech_mine_archive_conversation_time_idx ON public.spi_tech_mine_archive (conversation_id, message_at DESC)');
+      await storePool.query('CREATE INDEX IF NOT EXISTS spi_tech_mine_archive_persona_time_idx ON public.spi_tech_mine_archive (persona, message_at DESC)');
+    })().catch((error) => {
         // Do not permanently cache a rejected initialization promise. A later
         // request may succeed after a transient database/network interruption.
         storeTableReady = null;
@@ -483,7 +501,8 @@ const MINE_MONITORING_EVENT_TYPES = new Set([
   'test_mode_enabled', 'test_mode_disabled', 'test_message_received',
   'test_reply_sent', 'test_reply_failed', 'girlfriend_message_received',
   'girlfriend_reply_sent', 'girlfriend_reply_failed', 'checkin_sent',
-  'appreciation_claimed', 'appreciation_delivered', 'appreciation_delivery_uncertain'
+  'appreciation_claimed', 'appreciation_delivered', 'appreciation_delivery_uncertain',
+  'archive_message_saved', 'archive_media_saved', 'archive_failed', 'archive_message_deleted'
 ]);
 
 export async function recordMineMonitoringEvent(type, details = {}, now = new Date()) {
@@ -552,6 +571,150 @@ export async function markMineAppreciationDelivered(id, now = new Date()) {
     return true;
   });
 }
+
+function getMineArchiveEncryptionKey() {
+  const configured = String(process.env.MINE_ARCHIVE_ENCRYPTION_KEY || '').trim();
+  if (/^[a-f0-9]{64}$/i.test(configured)) return Buffer.from(configured, 'hex');
+  const decoded = Buffer.from(configured, 'base64');
+  if (decoded.length === 32) return decoded;
+  throw new Error('Mine archive encryption is not configured. Set MINE_ARCHIVE_ENCRYPTION_KEY to a private 32-byte key.');
+}
+
+function encryptMineArchivePayload(payload) {
+  const key = getMineArchiveEncryptionKey();
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
+  return { ciphertext, nonce, authTag: cipher.getAuthTag() };
+}
+
+function decryptMineArchivePayload(row) {
+  const key = getMineArchiveEncryptionKey();
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(row.nonce));
+  decipher.setAuthTag(Buffer.from(row.auth_tag));
+  const plaintext = Buffer.concat([decipher.update(Buffer.from(row.ciphertext)), decipher.final()]).toString('utf8');
+  return JSON.parse(plaintext);
+}
+
+export async function archiveMineMessage({
+  conversationId, persona, direction, messageId, timestamp = new Date(),
+  content = '', media = null, messageType = 'text', rawMessage = null, archiveWarning = null
+} = {}) {
+  if (!conversationId || !['girlfriend', 'test'].includes(persona)
+      || !['incoming', 'outgoing'].includes(direction)) {
+    throw new Error('Invalid Mine archive message metadata.');
+  }
+  const pool = await getPersistentStore();
+  if (!pool) throw new Error('Mine full-chat archive requires DATABASE_URL with PostgreSQL enabled.');
+  const payload = {
+    content: String(content || ''),
+    messageType: String(messageType || 'text').slice(0, 40),
+    rawMessage: rawMessage ? JSON.parse(JSON.stringify(rawMessage)) : null,
+    archiveWarning: archiveWarning ? String(archiveWarning).slice(0, 300) : null,
+    media: media ? {
+      mimeType: String(media.mimeType || 'application/octet-stream').slice(0, 120),
+      fileName: String(media.fileName || '').slice(0, 180),
+      bytesBase64: Buffer.from(media.bytes || []).toString('base64')
+    } : null
+  };
+  const encrypted = encryptMineArchivePayload(payload);
+  const id = randomBytes(16).toString('hex');
+  const at = new Date(timestamp);
+  const mediaBytes = media?.bytes ? Buffer.byteLength(media.bytes) : 0;
+  const sizeBytes = encrypted.ciphertext.length + encrypted.nonce.length + encrypted.authTag.length;
+  const result = await pool.query(
+    `INSERT INTO public.spi_tech_mine_archive
+      (id, conversation_id, persona, direction, message_id, message_at, ciphertext, nonce, auth_tag, size_bytes, media_mime, media_name)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+     ON CONFLICT (conversation_id, message_id, direction) DO NOTHING
+     RETURNING id`,
+    [id, String(conversationId), persona, direction, String(messageId || id), Number.isNaN(at.getTime()) ? new Date() : at,
+      encrypted.ciphertext, encrypted.nonce, encrypted.authTag, sizeBytes, media?.mimeType || null, media?.fileName || null]
+  );
+  return { saved: result.rowCount > 0, id: result.rows[0]?.id || null, sizeBytes, mediaBytes };
+}
+
+export async function getMineArchiveSummary() {
+  const pool = await getPersistentStore();
+  let encryptionConfigured = false;
+  try { getMineArchiveEncryptionKey(); encryptionConfigured = true; } catch {}
+  if (!pool) return { configured: false, databaseConfigured: false, encryptionConfigured, totalMessages: 0, totalBytes: 0, conversations: [] };
+  const result = await pool.query(`
+    SELECT persona, COUNT(*)::bigint AS messages, COALESCE(SUM(size_bytes),0)::bigint AS bytes,
+      MIN(message_at) AS oldest_at, MAX(message_at) AS newest_at
+    FROM public.spi_tech_mine_archive GROUP BY persona ORDER BY persona
+  `);
+  const conversations = result.rows.map((row) => ({
+    persona: row.persona, messages: Number(row.messages), bytes: Number(row.bytes),
+    oldestAt: row.oldest_at, newestAt: row.newest_at
+  }));
+  return {
+    configured: encryptionConfigured,
+    databaseConfigured: true,
+    encryptionConfigured,
+    totalMessages: conversations.reduce((sum, item) => sum + item.messages, 0),
+    totalBytes: conversations.reduce((sum, item) => sum + item.bytes, 0),
+    conversations
+  };
+}
+
+export async function listMineArchiveMessages({ persona = 'girlfriend', limit = 100, beforeAt = null, beforeId = null } = {}) {
+  if (!['girlfriend', 'test'].includes(persona)) throw new Error('Invalid Mine archive persona.');
+  const pool = await getPersistentStore();
+  if (!pool) return [];
+  const boundedLimit = Math.max(1, Math.min(200, Number(limit) || 100));
+  const result = await pool.query(
+    `SELECT id, persona, direction, message_at, ciphertext, nonce, auth_tag, size_bytes, media_mime, media_name
+     FROM public.spi_tech_mine_archive
+     WHERE persona = $1 AND ($3::timestamptz IS NULL OR (message_at, id) < ($3::timestamptz, $4::text))
+     ORDER BY message_at DESC, id DESC LIMIT $2`,
+    [persona, boundedLimit, beforeAt, beforeId]
+  );
+  return result.rows.map((row) => {
+    const payload = decryptMineArchivePayload(row);
+    return {
+      id: row.id, persona: row.persona, direction: row.direction,
+      at: row.message_at, content: payload.content || (payload.rawMessage ? JSON.stringify(payload.rawMessage).slice(0, 5000) : ''),
+      messageType: payload.messageType,
+      rawMessage: payload.rawMessage,
+      archiveWarning: payload.archiveWarning,
+      media: payload.media ? {
+        mimeType: payload.media.mimeType, fileName: payload.media.fileName,
+        bytes: Buffer.from(payload.media.bytesBase64, 'base64').length
+      } : null,
+      sizeBytes: Number(row.size_bytes)
+    };
+  });
+}
+
+export async function deleteMineArchiveMessages(ids = []) {
+  const validIds = [...new Set(ids.map((id) => String(id)))].filter((id) => /^[a-f0-9]{32}$/i.test(id)).slice(0, 100);
+  if (!validIds.length) return 0;
+  const pool = await getPersistentStore();
+  if (!pool) throw new Error('Mine archive database is unavailable.');
+  const result = await pool.query('DELETE FROM public.spi_tech_mine_archive WHERE id = ANY($1::text[])', [validIds]);
+  if (result.rowCount) await recordMineMonitoringEvent('archive_message_deleted', { outcome: 'deleted' });
+  return result.rowCount || 0;
+}
+
+export async function getMineArchiveMedia(id) {
+  if (!/^[a-f0-9]{32}$/i.test(String(id || ''))) return null;
+  const pool = await getPersistentStore();
+  if (!pool) return null;
+  const result = await pool.query(
+    'SELECT ciphertext, nonce, auth_tag FROM public.spi_tech_mine_archive WHERE id = $1',
+    [String(id)]
+  );
+  if (!result.rows[0]) return null;
+  const payload = decryptMineArchivePayload(result.rows[0]);
+  if (!payload.media?.bytesBase64) return null;
+  return {
+    bytes: Buffer.from(payload.media.bytesBase64, 'base64'),
+    mimeType: payload.media.mimeType || 'application/octet-stream',
+    fileName: payload.media.fileName || 'mine-attachment'
+  };
+}
+
 export async function getBotSettings() {
   const db = await readStore();
   return db.botSettings || emptyStore().botSettings;

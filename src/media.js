@@ -279,3 +279,45 @@ export async function processIncomingMedia(sock, message, { includeImageBytes = 
     return { kind, error: error.message };
   }
 }
+
+
+// Mine's encrypted archive stores the original media bytes as well as the
+// message text/caption. This is intentionally separate from AI media analysis.
+export async function downloadMineArchiveMedia(sock, message) {
+  const content = unwrap(message);
+  const candidates = [
+    ['image', content.imageMessage],
+    ['video', content.videoMessage],
+    ['audio', content.audioMessage],
+    ['document', content.documentMessage],
+    ['sticker', content.stickerMessage],
+    ['document', content.documentWithCaptionMessage?.message?.documentMessage],
+    ['video', content.ptvMessage]
+  ];
+  const selected = candidates.find(([, value]) => value);
+  if (!selected) return null;
+  const [kind, metadata] = selected;
+  const configuredLimit = Number(process.env.MINE_ARCHIVE_MAX_MEDIA_BYTES || 64 * 1024 * 1024);
+  const maxBytes = Number.isFinite(configuredLimit)
+    ? Math.max(1024 * 1024, Math.min(128 * 1024 * 1024, configuredLimit))
+    : 64 * 1024 * 1024;
+  if (Number(metadata.fileLength || 0) > maxBytes) {
+    throw new Error(`Mine archive media exceeds the configured ${Math.round(maxBytes / 1024 / 1024)} MB per-file limit.`);
+  }
+  const downloaded = await downloadMediaMessage(
+    message,
+    'buffer',
+    {},
+    { logger, reuploadRequest: (msg) => sock.updateMediaMessage(msg) }
+  );
+  const bytes = Buffer.isBuffer(downloaded) ? downloaded : Buffer.from(downloaded);
+  if (!bytes.length || bytes.length > maxBytes) {
+    throw new Error('Mine archive media is empty or exceeds its configured per-file limit.');
+  }
+  return {
+    kind,
+    mimeType: String(metadata.mimetype || 'application/octet-stream').slice(0, 120),
+    fileName: String(metadata.fileName || metadata.file_name || '').slice(0, 180),
+    bytes
+  };
+}

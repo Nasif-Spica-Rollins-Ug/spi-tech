@@ -7,10 +7,11 @@ import * as baileys from '@whiskeysockets/baileys';
 import { Pool } from 'pg';
 import { registerDashboardRoutes } from './dashboard.js';
 import { reconnectDelay } from './reliability.js';
-import { closeStore, getBotSettings, updateBotSettings, recordMineMonitoringEvent } from './store.js';
+import { closeStore, getBotSettings, updateBotSettings, recordMineMonitoringEvent, archiveMineMessage } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
 import { acquireWhatsAppInstanceLock } from './whatsapp-instance-lock.js';
 import { createOutgoingMessageCache } from './outgoing-message-cache.js';
+import { getMineArchiveContext } from './mine-archive-context.js';
 import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from './device-gateway.js';
 
 import {
@@ -485,6 +486,60 @@ async function startWhatsApp() {
           ? (recipient.endsWith('@g.us') ? 'group' : 'private')
           : 'system';
         void recordSpiTechEvent({ eventType: 'message_sent', scope, outcome: 'sent', component: 'whatsapp' });
+
+        // Archive only messages addressed to Mine's configured contact or
+        // emitted inside the isolated owner test-mode async context.
+        try {
+          const context = getMineArchiveContext();
+          const mineDigits = String(process.env.MINE_WHATSAPP_NUMBER || '').replace(/\\D/g, '');
+          const recipientDigits = typeof recipient === 'string' ? recipient.replace(/\\D/g, '') : '';
+          const isGirlfriendChat = Boolean(mineDigits && recipientDigits === mineDigits);
+          const archiveContext = isGirlfriendChat
+            ? { conversationId: 'mine:girlfriend', persona: 'girlfriend' }
+            : context;
+          if (archiveContext) {
+            const payload = args[1] || {};
+            const mediaKey = ['image', 'video', 'audio', 'document', 'sticker'].find((key) => payload[key] !== undefined);
+            const mediaValue = mediaKey ? payload[mediaKey] : null;
+            const mediaBytes = Buffer.isBuffer(mediaValue) || mediaValue instanceof Uint8Array
+              ? Buffer.from(mediaValue)
+              : null;
+            const contentText = typeof payload.text === 'string' ? payload.text
+              : typeof payload.caption === 'string' ? payload.caption
+                : mediaKey ? '' : JSON.stringify(payload).slice(0, 12000);
+            const configuredMediaLimit = Number(process.env.MINE_ARCHIVE_MAX_MEDIA_BYTES || 64 * 1024 * 1024);
+            const mediaLimit = Number.isFinite(configuredMediaLimit)
+              ? Math.max(1024 * 1024, Math.min(128 * 1024 * 1024, configuredMediaLimit))
+              : 64 * 1024 * 1024;
+            const archiveWarning = mediaKey && !mediaBytes
+              ? 'Outgoing media payload did not expose raw bytes to the archive.'
+              : mediaBytes && mediaBytes.length > mediaLimit
+                ? 'Outgoing media exceeds the configured per-file archive limit.'
+                : null;
+            const saved = await archiveMineMessage({
+              conversationId: archiveContext.conversationId,
+              persona: archiveContext.persona,
+              direction: 'outgoing',
+              messageId: sent?.key?.id,
+              timestamp: new Date(),
+              content: contentText,
+              rawMessage: payload,
+              messageType: mediaKey || (payload.audio ? 'audio' : 'text'),
+              archiveWarning,
+              media: mediaBytes && !archiveWarning ? {
+                kind: mediaKey,
+                mimeType: String(payload.mimetype || (mediaKey === 'audio' ? 'audio/ogg' : 'application/octet-stream')),
+                fileName: String(payload.fileName || ''),
+                bytes: mediaBytes
+              } : null
+            });
+            if (saved.saved) void recordMineMonitoringEvent(mediaBytes && !archiveWarning ? 'archive_media_saved' : 'archive_message_saved');
+            if (archiveWarning) void recordMineMonitoringEvent('archive_failed');
+          }
+        } catch (archiveError) {
+          console.error('Mine outgoing chat archive failed:', archiveError.message);
+          void recordMineMonitoringEvent('archive_failed');
+        }
         return sent;
       } catch (error) {
         const recipient = args[0];
