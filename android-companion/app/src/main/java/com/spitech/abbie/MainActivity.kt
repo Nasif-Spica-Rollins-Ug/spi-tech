@@ -1404,10 +1404,10 @@ class MainActivity : Activity() {
                         received = whatsapp.optInt("received24h"),
                         processed = whatsapp.optInt("processed24h"),
                         sent = whatsapp.optInt("sent24h"),
-                        failed = liveValues["failed"]?.toIntOrNull() ?: 0,
+                        failed = live.optInt("failures24h"),
                         delivered = whatsapp.optInt("delivered24h"),
                         read = whatsapp.optInt("read24h"),
-                        recentEvents = eventLines
+                        recentEvents = eventLines.filter { it.contains("failed", ignoreCase = true) || it.contains("error", ignoreCase = true) }
                     )
                     val eventText = if (eventLines.isEmpty()) getString(R.string.abbie_monitoring_no_events)
                         else eventLines.joinToString("\n")
