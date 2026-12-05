@@ -32,3 +32,22 @@ export async function notifyOwnerOfContactRequest(sock, message, { text = '', ch
     return false;
   }
 }
+
+export async function notifyOwnerOfPersonalQuestion(sock, message, { text = '', chatType = null, reason = 'No approved vault answer exists' } = {}) {
+  const ownerJid = sock?.spiTechOwnerChatJid;
+  if (!ownerJid) return false;
+  const source = message?.key?.remoteJid;
+  if (!source || source === ownerJid) return false;
+  const sender = preview(message?.pushName) || 'Unknown contact';
+  const senderJid = message?.key?.participant || source;
+  const kind = chatType || jidKind(source);
+  const sourceLabel = kind === 'group' ? 'Group chat (' + source + ')' : 'Private chat';
+  const notice = 'Personal question needs your attention\n\nFrom: ' + sender + '\nContact: ' + senderJid + '\nWhere: ' + sourceLabel + '\nQuestion: ' + preview(text) + '\nReason: ' + reason;
+  try {
+    await sock.sendMessage(ownerJid, { text: notice });
+    return true;
+  } catch (error) {
+    console.warn('Owner personal-question notification could not be delivered:', error?.message || 'send failed');
+    return false;
+  }
+}
