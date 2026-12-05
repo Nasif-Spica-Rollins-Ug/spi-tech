@@ -108,7 +108,9 @@ export function isVaultName(value) {
 }
 
 export function isVaultKeyMessage(value) {
-  return new RegExp('^' + KEY_PREFIX + '[A-Za-z0-9_-]{32}
+  return /^sv_[A-Za-z0-9_-]{32}$/.test(String(value || '').trim());
+}
+
 export async function addVaultRecord(vault, label, aliases, value, ownerAliases = []) {
   vault = String(vault || '').toLowerCase();
   if (!isVaultName(vault)) throw new Error('Choose nursery, secondary, or primary.');
