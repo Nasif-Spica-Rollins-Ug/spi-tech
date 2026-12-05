@@ -45,7 +45,7 @@ jobs:
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
             if [ "$GITHUB_REF" = "refs/tags/abbie-v0.9.9" ]; then
-              echo "::error::Release signing secrets are missing. A signed 0.9.8 release cannot be published safely."
+              echo "::error::Release signing secrets are missing. A signed 0.9.9 release cannot be published safely."
               exit 1
             fi
             echo "::warning::Release signing secrets are unavailable in this validation run. Building an unsigned release APK; this file cannot update an existing installation."
@@ -54,7 +54,7 @@ jobs:
             test -s app/build/outputs/apk/release/app-release-unsigned.apk
           else
             echo "signed=true" >> "$GITHUB_OUTPUT"
-            gradle --warning-mode all test lintRelease assembleRelease
+            gradle --warning-mode all test lintRelease assembleDebug assembleRelease
             test -s app/build/outputs/apk/release/app-release.apk
           fi
       - name: Upload debug APK
@@ -163,7 +163,7 @@ jobs:
           {
             "version": "0.9.9",
             "versionCode": 26,
-            "notes": "Abbie 0.9.9: adds Android assistant voice selection and shortcut entry, Settings-organized controls, spoken hourly greetings, and Abbie call handling with answer, reject, ringtone silence, and in-call mute controls.",
+            "notes": "Abbie 0.9.9: adds intelligent Spi_tech monitoring insights, clearer failure diagnosis, and reliable WhatsApp delivery telemetry.",
             "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.9.9/abbie-release.apk",
             "sha256": "$SHA256"
           }
