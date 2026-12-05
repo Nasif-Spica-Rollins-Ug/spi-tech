@@ -121,6 +121,36 @@ Keep the Azure resource on **F0**. F0 currently includes 500,000 standard neural
 
 If Gemini and Azure both fail, Spi_tech sends the text reply instead. Normal messages remain text; voice is generated only after an explicit voice request.
 
+
+## Private personal vaults and owner inbox
+
+SPI-Tech supports three independent private information compartments: **nursery**, **secondary**, and **primary**. Each compartment has its own independent 32-byte encryption secret. Generate three different values (run the command separately for each) and add them directly to the Render service environment:
+
+~~~bash
+openssl rand -base64 32
+~~~
+
+- **PERSONAL_VAULT_NURSERY_KEY**
+- **PERSONAL_VAULT_SECONDARY_KEY**
+- **PERSONAL_VAULT_PRIMARY_KEY**
+
+Never reuse one value for multiple compartments or commit these secrets to GitHub. The vault uses AES-256-GCM encryption, separate per-compartment key derivation, scrypt-hashed access credentials, contact-bound credentials, failed-attempt lockouts, and an access audit that does not store the question or answer. PostgreSQL (DATABASE_URL) is required. If the required encryption configuration is missing, personal questions are denied rather than answered from the AI model.
+
+Only the verified owner private chat can manage records and issue or revoke access credentials:
+
+- !vault add nursery <label> | <matching phrases separated by ;> | <answer>
+- !vault list nursery
+- !vault remove nursery <label>
+- !vault key create nursery 2567XXXXXXXX
+- !vault key revoke nursery 2567XXXXXXXX
+- !vault help
+
+Replace nursery with secondary or primary as needed. Every approved person receives an individual credential for one compartment; there is no universal key. The credential is generated once and returned only to the owner, who decides whether to share it. A fresh verification is required for every question. It authorizes only that exact pending question, expires after five minutes if unused, and never creates an open-vault session. A new question replaces an unfinished pending request. Credentials are tied to the approved WhatsApp contact and can be revoked separately.
+
+Personal questions and credentials are refused in group chats. The system does not disclose which compartment or record matched. Do not store passwords, PINs, one-time codes, banking credentials, recovery phrases, or private cryptographic keys in this feature.
+
+The owner inbox sends a private alert when a contact explicitly asks to reach or speak with Spica, asks a protected personal question that has no single approved answer, or triggers repeated invalid-key lockout. Alerts include the sender, chat source, and a short message preview. It does not forward ordinary conversations. The owner must have opened the private control chat since the current process start for SPI-TECH to know the exact WhatsApp reply JID.
+
 ## Group automation and sticker safety
 
 - `IGNORED_BOT_NUMBERS` is an optional comma-separated list of international phone numbers (digits only) for automation accounts that Spi_tech must ignore. The competitor account visible in the reported test chat is excluded by default; set this variable to override or extend that list.

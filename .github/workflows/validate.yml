@@ -51,5 +51,7 @@ jobs:
           node --check src/moderation.js
           node --check src/store.js
           node --check src/local-engine.js
+          node --check src/personal-vault.js
+          node --check src/owner-inbox.js
           node --check src/owner-commands.js
           node --check src/media.js

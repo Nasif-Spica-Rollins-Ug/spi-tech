@@ -55,6 +55,8 @@ import { parseVoiceModerationCommand } from './voice-commands.js';
 import { addRuleSuggestion, extractRuleSuggestion, getGroupModerationPolicy } from './group-rules.js';
 import { getLiveNewsContext } from './world-news.js';
 import { confirmDevicePairing, createPhoneStatusCommand, getPhoneStatusCommandResult, queuePhoneActionCommand, recordSpiTechEvent } from './device-gateway.js';
+import { handleVaultIncomingMessage } from './personal-vault.js';
+import { notifyOwnerOfContactRequest } from './owner-inbox.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 
@@ -327,6 +329,11 @@ async function handleMessageInternal(sock, message) {
 
   if (!remoteJid || !sender || message.key?.fromMe) return;
 
+  if (remoteJid.endsWith('@g.us')) {
+    await notifyOwnerOfContactRequest(sock, message, { text: getText(message), chatType: 'group' });
+    if (await handleVaultIncomingMessage(sock, message, { replyJid: remoteJid, aliases: [sender], text: getText(message) })) return;
+  }
+
   // The owner's private chat is Spi_tech's control centre.
   if (remoteJid.endsWith('@s.whatsapp.net') || remoteJid.endsWith('@lid')) {
     let privateText = getText(message).trim();
@@ -342,6 +349,10 @@ async function handleMessageInternal(sock, message) {
     ].filter(Boolean).map((value) => normalizeLearningNumber(value));
     const isLearningOwner = isPersonalLearningOwnerMessage(message, process.env.OWNER_PHONE_NUMBER);
     const isOwner = Boolean(ownerDigits && senderAliases.includes(ownerDigits));
+
+    if (!isOwner) {
+      await notifyOwnerOfContactRequest(sock, message, { text: privateText, chatType: 'private' });
+    }
 
     // Remember the verified owner's exact routing JID for scheduled private
     // notifications during this process. Keep LID and PN identities distinct.
@@ -515,6 +526,10 @@ async function handleMessageInternal(sock, message) {
       return;
       });
     }
+
+    // A private vault verification can answer only the one pending question.
+    // This runs after Mine's allowlisted route so Mine never becomes a vault client.
+    if (!isOwner && !isLearningOwner && await handleVaultIncomingMessage(sock, message, { replyJid, aliases: privateAliases, text: privateText })) return;
 
     // Check-in controls are available in private chats for owners and members.
     // Route them before the owner-only command router so !checkins is not
