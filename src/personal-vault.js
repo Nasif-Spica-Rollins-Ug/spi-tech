@@ -304,8 +304,8 @@ export async function closePersonalVaultPool() {
 
 export function isOwnerPersonalQuestion(value) {
   const text = String(value || '');
-  return /\\b(?:spica|the owner|your creator|my creator)\\b/i.test(text)
-    || /\\b(?:his|her|he|she)\\b.{0,70}\\b(?:name|age|family|hobby|hobbies|favourite|favorite|relationship|girlfriend|school|work|job|background|birthday|address|phone|plans|dream|goal)\\b/i.test(text);
+  return /\b(?:spica|the owner|your creator|my creator)\b/i.test(text)
+    || /\b(?:his|her|he|she)\b.{0,70}\b(?:name|age|family|hobby|hobbies|favourite|favorite|relationship|girlfriend|school|work|job|background|birthday|address|phone|plans|dream|goal)\b/i.test(text);
 }
 
 export async function addVaultRecord(vault, label, aliases, value, ownerAliases = []) {
