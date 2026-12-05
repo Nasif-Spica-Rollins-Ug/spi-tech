@@ -2,6 +2,13 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.4] - 2026-12-05
+
+### Fixed
+- Added private-chat reply shaping so simple greetings do not gain automatic follow-up questions.
+- Kept short boredom remarks to a brief acknowledgement instead of unsolicited suggestions or a list of activities.
+- Added focused regression tests for greetings, casual remarks, and genuine requests for advice.
+
 ## [0.1.3] - 2026-12-05
 
 ### Improved
