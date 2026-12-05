@@ -4,8 +4,7 @@ import {
   createMineGirlfriendInfoPasswordHash,
   isMineGirlfriendInfoRequest,
   beginMineGirlfriendInfoRequest,
-  verifyMineGirlfriendInfoPassword,
-  takeMineGirlfriendInfoRequest
+  authorizeMineGirlfriendInfoRequest
 } from '../src/mine-info-access.js';
 
 test('detects personal information requests but not ordinary affection chat', () => {
@@ -19,12 +18,17 @@ test('requires a fresh password for each stored request and never retains a cons
   const password = 'a-long-test-password-123';
   process.env.MINE_GIRLFRIEND_INFO_PASSWORD_HASH = await createMineGirlfriendInfoPasswordHash(password);
   await beginMineGirlfriendInfoRequest(identity, 'Tell me about his childhood');
-  assert.equal(await verifyMineGirlfriendInfoPassword(identity, 'wrong-password'), false);
-  assert.equal(await verifyMineGirlfriendInfoPassword(identity, password), true);
-  assert.equal(takeMineGirlfriendInfoRequest(identity), 'Tell me about his childhood');
-  assert.equal(takeMineGirlfriendInfoRequest(identity), null);
+  assert.deepEqual(await authorizeMineGirlfriendInfoRequest(identity, 'wrong-password'), { authorized: false, question: null });
+  assert.deepEqual(await authorizeMineGirlfriendInfoRequest(identity, password), {
+    authorized: true,
+    question: 'Tell me about his childhood'
+  });
+  assert.deepEqual(await authorizeMineGirlfriendInfoRequest(identity, password), { authorized: false, question: null });
   await beginMineGirlfriendInfoRequest(identity, 'What about his family?');
-  assert.equal(takeMineGirlfriendInfoRequest(identity), 'What about his family?');
+  assert.deepEqual(await authorizeMineGirlfriendInfoRequest(identity, password), {
+    authorized: true,
+    question: 'What about his family?'
+  });
 });
 
 test('rejects weak passwords when generating a hash', async () => {
