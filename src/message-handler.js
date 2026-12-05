@@ -448,7 +448,7 @@ async function handleMessageInternal(sock, message) {
     if (mineContact) {
       return runWithMineArchiveContext({ conversationId: 'mine:girlfriend', persona: 'girlfriend' }, async () => {
       let skipMineArchiveForCredential = false;
-      const verifyCommand = privateText.match(/^!mine\\s+verify\\s+([\\s\\S]{1,256})$/i);
+      const verifyCommand = privateText.match(/^!mine\s+verify\s+([\s\S]{1,256})$/i);
       if (verifyCommand) {
         skipMineArchiveForCredential = true;
         const verified = await verifyMineGirlfriendInfoPassword(replyJid, verifyCommand[1]);
@@ -825,9 +825,9 @@ async function handleMessageInternal(sock, message) {
     identitiesMatch(identityKeys(id), botKeys)
   );
   const botName = (process.env.BOT_NAME || 'Spi_tech').trim();
-  const escapedBotName = botName.replace(/[|\\{}()[\]^$+*?.-]/g, '\\$&');
+  const escapedBotName = botName.replace(/[|\{}()[\]^$+*?.-]/g, '\$&');
   const botNamePattern = new RegExp(
-    '(^|[^\\p{L}\\p{N}_])' + escapedBotName + '(?=$|[^\\p{L}\\p{N}_])',
+    '(^|[^\p{L}\p{N}_])' + escapedBotName + '(?=$|[^\p{L}\p{N}_])',
     'iu'
   );
   const addressedByName = botNamePattern.test(text);
