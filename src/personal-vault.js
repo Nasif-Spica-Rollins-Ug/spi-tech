@@ -166,7 +166,7 @@ export async function createVaultAccessKey(vault, ownerAliases = [], customPassw
   vault = String(vault || '').toLowerCase();
   if (!isVaultName(vault)) throw new Error('Choose nursery, secondary, or primary.');
   const supplied = customPassword == null ? '' : String(customPassword).trim();
-  if (supplied && (supplied.length < 12 || supplied.length > 128 || /[\\u0000-\\u001F\\u007F]/.test(supplied))) {
+  if (supplied && (supplied.length < 12 || supplied.length > 128 || Array.from(supplied).some((char) => { const code = char.codePointAt(0); return code < 32 || code === 127; }))) {
     throw new Error('Choose a password between 12 and 128 characters. Avoid control characters.');
   }
   const scopeHash = globalAccessHash(vault);
@@ -269,34 +269,34 @@ export async function handleVaultIncomingMessage(sock, message, { replyJid, alia
     return true;
   }
 
-  const pending = keys.map((alias) => pendingQuestions.get(alias)).find(Boolean);
-  if (pending || isVaultKeyMessage(text)) {
-    if (!pending || pending.expiresAt <= Date.now()) {
-      if (pending) clearPending(pending);
+  const pendingVerification = keys.map((alias) => pendingQuestions.get(alias)).find(Boolean);
+  if (pendingVerification || isVaultKeyMessage(text)) {
+    if (!pendingVerification || pendingVerification.expiresAt <= Date.now()) {
+      if (pendingVerification) clearPending(pendingVerification);
       await sock.sendMessage(replyJid, { text: 'There is no active question waiting for verification. Please ask your question again.' });
       return true;
     }
     clearPending(pending);
-    const valid = await verifyKey(pending.vault, text).catch(() => false);
+    const valid = await verifyKey(pendingVerification.vault, text).catch(() => false);
     if (!valid) {
       const attempts = (failedAttempts.get(primary)?.count || 0) + 1;
       failedAttempts.set(primary, { count: attempts, until: attempts >= MAX_KEY_ATTEMPTS ? Date.now() + LOCKOUT_MS : 0 });
-      await audit(pending.vault, keys, pending.recordId, 'access_denied').catch(() => {});
-      if (attempts >= MAX_KEY_ATTEMPTS) await notifyOwnerOfPersonalQuestion(sock, message, { text: pending.question, chatType: 'private', reason: 'Repeated invalid key attempts triggered a temporary lockout.' });
+      await audit(pendingVerification.vault, keys, pendingVerification.recordId, 'access_denied').catch(() => {});
+      if (attempts >= MAX_KEY_ATTEMPTS) await notifyOwnerOfPersonalQuestion(sock, message, { text: pendingVerification.question, chatType: 'private', reason: 'Repeated invalid key attempts triggered a temporary lockout.' });
       await sock.sendMessage(replyJid, { text: attempts >= MAX_KEY_ATTEMPTS ? 'Verification is temporarily locked for this chat. Please contact the owner.' : 'That key could not verify this request. The question remains protected.' });
       return true;
     }
     failedAttempts.delete(primary);
     const result = await getPool().query(
       'SELECT id, ciphertext, nonce, auth_tag FROM public.spi_tech_private_vault_records WHERE id = $1 AND vault = $2',
-      [pending.recordId, pending.vault]
+      [pendingVerification.recordId, pendingVerification.vault]
     );
     if (!result.rows[0]) {
       await sock.sendMessage(replyJid, { text: 'That information is no longer available.' });
       return true;
     }
-    const record = decryptRecord(pending.vault, result.rows[0]);
-    await audit(pending.vault, keys, pending.recordId, 'access_granted');
+    const record = decryptRecord(pendingVerification.vault, result.rows[0]);
+    await audit(pendingVerification.vault, keys, pendingVerification.recordId, 'access_granted');
     await sock.sendMessage(replyJid, { text: record.value });
     return true;
   }
