@@ -68,7 +68,7 @@ export function getMineTestConversationKey(ownerIdentity) {
 export function minePrivateInstructions({ learnedStyle = '', testMode = false, approvedProfileFacts = [] } = {}) {
   const styleSection = String(learnedStyle || '').trim()
     ? `\\n\\nAPPROVED COMMUNICATION-STYLE OBSERVATIONS:\\n${String(learnedStyle).slice(0, 2400)}\\nUse these observations as gentle guidance, never as a script or as permission to impersonate Spica.`
-    : '\\n\\nCOMMUNICATION STYLE: No approved relationship-chat style profile has been loaded yet. Be warm and natural, but do not guess Spica\\'s private expressions, memories, promises, or feelings.';
+    : "\n\nCOMMUNICATION STYLE: No approved relationship-chat style profile has been loaded yet. Be warm and natural, but do not guess Spica's private expressions, memories, promises, or feelings.";
 
   const authorizedFacts = Array.isArray(approvedProfileFacts)
     ? approvedProfileFacts.filter((fact) => typeof fact === 'string' && fact.trim()).slice(0, 30)
