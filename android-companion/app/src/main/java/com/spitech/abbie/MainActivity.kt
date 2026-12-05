@@ -223,17 +223,11 @@ class MainActivity : Activity() {
         speechOutput = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
-                val installedVoices = speechOutput?.voices.orEmpty()
-                val savedVoiceName = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE).getString("abbie_tts_voice_name", null)
-                val selectedVoice = installedVoices.firstOrNull { it.name == savedVoiceName }
-                    ?: installedVoices.firstOrNull { it.locale.language == Locale.getDefault().language &&
-                        (it.name.contains("female", true) || it.name.contains("woman", true)) }
-                    ?: installedVoices.firstOrNull { it.locale.language == Locale.getDefault().language }
-                selectedVoice?.let {
-                    speechOutput?.voice = it
-                    if (savedVoiceName.isNullOrBlank()) {
-                        getPreferences(MODE_PRIVATE).edit().putString("abbie_tts_voice_name", it.name).apply()
-                    }
+                val voicePrefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
+                val savedVoiceName = voicePrefs.getString("abbie_tts_voice_name", null)
+                AbbieVoiceSelector.choose(speechOutput!!, savedVoiceName)?.let { selectedVoice ->
+                    speechOutput?.voice = selectedVoice
+                    voicePrefs.edit().putString("abbie_tts_voice_name", selectedVoice.name).apply()
                 }
                 AbbieSpeechCoordinator.refreshVoiceSettings(this)
                 speechOutput?.setSpeechRate(0.98f)
@@ -1686,17 +1680,14 @@ class MainActivity : Activity() {
         addAuraColorPicker("Outer ring", "color_ring", android.graphics.Color.parseColor("#FF70D9C8"))
 
         val voiceChoiceSettings = card(settingsGroups["voice"]!!)
-        heading(voiceChoiceSettings, "Abbie's voice", "Choose a voice installed by your Android text-to-speech engine. Abbie's personality remains a warm, cheerful, thoughtful 16-year-old younger-sister-style AI companion.")
+        heading(voiceChoiceSettings, "Abbie's voice", "Abbie uses the best installed on-device voice so her voice stays consistent online and offline. Install a high-quality voice in Android Text-to-speech settings for the best result.")
         val currentVoice = speechOutput?.voice
         val voiceDescription = note(voiceChoiceSettings,
             currentVoice?.let { it.name + " · " + it.locale.displayName + if (it.isNetworkConnectionRequired) " · Online" else " · On-device" }
                 ?: "Android's default voice", 12f)
         sectionButton(voiceChoiceSettings, "Choose speaking voice") {
             val engine = speechOutput
-            val voices = engine?.voices.orEmpty().sortedWith(
-                compareByDescending<android.speech.tts.Voice> { it.locale.language == Locale.getDefault().language }
-                    .thenBy { it.name.lowercase(Locale.ROOT) }
-            )
+            val voices = engine?.let(AbbieVoiceSelector::orderedForPicker).orEmpty()
             if (engine == null || voices.isEmpty()) {
                 voiceDescription.text = "No voices are available. Install one in Android Text-to-speech settings."
             } else {
@@ -1709,7 +1700,8 @@ class MainActivity : Activity() {
                     .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
                         val chosen = voices[which]
                         if (engine.setVoice(chosen) == TextToSpeech.SUCCESS) {
-                            getPreferences(MODE_PRIVATE).edit().putString("abbie_tts_voice_name", chosen.name).apply()
+                            getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE).edit()
+                                .putString("abbie_tts_voice_name", chosen.name).apply()
                             AbbieSpeechCoordinator.refreshVoiceSettings(this@MainActivity)
                             voiceDescription.text = labels[which]
                             speak("Hey! It's Abbie. I'm right here with you.")
