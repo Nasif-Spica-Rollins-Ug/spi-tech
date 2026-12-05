@@ -331,7 +331,7 @@ async function handleMessageInternal(sock, message) {
 
   if (remoteJid.endsWith('@g.us')) {
     await notifyOwnerOfContactRequest(sock, message, { text: getText(message), chatType: 'group' });
-    if (await handleVaultIncomingMessage(sock, message, { replyJid: remoteJid, aliases: [sender] })) return;
+    if (await handleVaultIncomingMessage(sock, message, { replyJid: remoteJid, aliases: [sender], text: getText(message) })) return;
   }
 
   // The owner's private chat is Spi_tech's control centre.
@@ -529,7 +529,7 @@ async function handleMessageInternal(sock, message) {
 
     // A private vault verification can answer only the one pending question.
     // This runs after Mine's allowlisted route so Mine never becomes a vault client.
-    if (!isOwner && !isLearningOwner && await handleVaultIncomingMessage(sock, message, { replyJid, aliases: privateAliases })) return;
+    if (!isOwner && !isLearningOwner && await handleVaultIncomingMessage(sock, message, { replyJid, aliases: privateAliases, text: privateText })) return;
 
     // Check-in controls are available in private chats for owners and members.
     // Route them before the owner-only command router so !checkins is not
