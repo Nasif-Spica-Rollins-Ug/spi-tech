@@ -47,7 +47,7 @@ import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
-import { MINE_FIRST_GREETING, MINE_APPROVED_SPICA_PROFILE, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
+import { MINE_FIRST_GREETING, getMineApprovedSpicaFactsForQuestion, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
 import { classifyGroupConversationControl } from './group-conversation-policy.js';
 import { runWithMineArchiveContext } from './mine-archive-context.js';
@@ -523,6 +523,15 @@ async function handleMessageInternal(sock, message) {
       if (!mineText.trim()) return;
 
       try {
+        const approvedProfileFacts = mineInfoAuthorized
+          ? getMineApprovedSpicaFactsForQuestion(privateText)
+          : [];
+        if (mineInfoAuthorized && !approvedProfileFacts.length) {
+          await sock.sendMessage(replyJid, {
+            text: 'I don’t have an approved detail about that particular topic to share. Spica can tell you directly when he is available.'
+          });
+          return;
+        }
         const mineChatId = mineInfoAuthorized
           ? `${getMineConversationKey(replyJid)}:authorized-info:${Date.now()}`
           : getMineConversationKey(replyJid);
@@ -530,7 +539,7 @@ async function handleMessageInternal(sock, message) {
         try {
           answer = await thinkPrivate(mineChatId, mineText, {
             persona: 'mine',
-            ...(mineInfoAuthorized ? { approvedProfileFacts: MINE_APPROVED_SPICA_PROFILE } : {})
+            ...(mineInfoAuthorized ? { approvedProfileFacts } : {})
           });
         } finally {
           if (mineInfoAuthorized) clearVolatileContext(mineChatId);
