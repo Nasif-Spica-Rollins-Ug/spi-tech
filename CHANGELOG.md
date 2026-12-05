@@ -2,6 +2,15 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.3] - 2026-12-05
+
+### Improved
+- Made Abbie's everyday small talk more natural, responsive, and less scripted.
+- Removed pressure to end every message with a question; natural statements and reactions can complete a turn.
+- Added explicit guidance against repetitive greetings and overusing forms of address such as “bro”.
+- Prevented invented offline activities, such as claiming to listen to music or scroll through videos.
+- Added examples showing how to respond simply to ordinary check-ins and open-ended remarks without unsolicited advice.
+
 ## [0.1.2] - 2026-12-05
 
 ### Improved
