@@ -2,6 +2,17 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.5] - 2026-12-05
+
+### Added
+- Added Abbie's operational health analysis to the Android Monitoring Centre.
+- Added accepted monitoring event types for WhatsApp delivery and read receipts.
+
+### Fixed
+- Corrected monitoring receipt telemetry so delivery and read events are no longer rejected by the event sanitizer.
+- Prevented failed-send events from being double-counted in the Android dashboard's failed metric.
+- Kept Abbie's Android application version unchanged at 0.9.8; backend and Android versions are tracked independently.
+
 ## [0.1.4] - 2026-12-05
 
 ### Fixed
@@ -28,5 +39,5 @@ All notable changes to Spi_tech are recorded here. Versions follow Semantic Vers
 - Preserved Spi_tech's established assistant name and identity.
 
 ### Versioning
-- The package version is now the source-of-truth release number.
-- Future releases should update this changelog with their improvements and fixes.
+- Spi_tech backend version is sourced from package.json.
+- Abbie Android version is sourced independently from android-companion/app/build.gradle.kts.
