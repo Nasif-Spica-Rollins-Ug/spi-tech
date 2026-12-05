@@ -9,7 +9,7 @@ All notable changes to Spi_tech are recorded here. Versions follow Semantic Vers
 - Kept greetings and everyday small talk brief, with one conversational thought at a time.
 - Reduced unsolicited advice, unnecessary lists, and follow-up questions added just to keep a chat going.
 - Allowed fuller answers for complex questions, explicit requests for detail, and meaningful news updates.
-- Preserved Abbie as Spi_tech's personal name and Spi_tech as the WhatsApp service name.
+- Preserved Spi_tech's established assistant name and identity.
 
 ### Versioning
 - The package version is now the source-of-truth release number.
