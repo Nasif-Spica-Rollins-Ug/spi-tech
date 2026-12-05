@@ -318,9 +318,9 @@ export async function closePersonalVaultPool() {
 
 export function isOwnerPersonalQuestion(value) {
   const text = String(value || '');
-  const personalTopic = /\b(?:name|age|family|hobby|hobbies|favourite|favorite|song|music|artist|movie|film|colour|color|food|interest|relationship|girlfriend|school|work|job|career|background|birthday|address|location|whereabouts|phone|plans|dream|goal|personality|friends|friend|live|lives|occupation|profession|vault|secret|private|personal|password|pin|credential|bank|finance|medical|health|identity)\b/i.test(text);
+  const personalTopic = /\b(?:name|age|family|mother|father|parent|sibling|brother|sister|hobby|hobbies|favourite|favorite|song|music|artist|movie|film|colour|color|food|interest|relationship|girlfriend|school|work|job|career|background|birthday|address|location|whereabouts|phone|number|email|contact|social|account|username|plans|dream|goal|personality|friends|friend|live|lives|occupation|profession|vault|secret|private|personal|password|pin|credential|bank|finance|medical|health|identity)\b/i.test(text);
   const namesOwner = /\b(?:spica|the owner|your creator|my creator)\b/i.test(text);
-  const usesOwnerPronoun = /\b(?:his|her|he|she)\b/i.test(text);
-  const asksAboutOwner = /\b(?:tell me about|describe|who is|what is|what's|whats)\b/i.test(text);
-  return (namesOwner && (personalTopic || asksAboutOwner)) || (usesOwnerPronoun && personalTopic);
+  const usesOwnerPronoun = /\b(?:his|her|he|she|him)\b/i.test(text);
+  const asksAboutOwner = /\b(?:tell me about|describe|who is|what is|what's|whats|where does|where is|when is|how old|what does|what do|does he|is he|has he|what has he)\b/i.test(text);
+  return (namesOwner && (personalTopic || asksAboutOwner)) || (usesOwnerPronoun && (personalTopic || asksAboutOwner));
 }
