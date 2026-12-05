@@ -1,7 +1,7 @@
 import { createMineGirlfriendInfoPasswordHash } from '../src/mine-info-access.js';
 
 if (!process.stdin.isTTY || typeof process.stdin.setRawMode !== 'function') {
-  process.stderr.write('Run this command in an interactive terminal so the password can be entered without echo.\\n');
+  process.stderr.write('Run this command in an interactive terminal so the password can be entered without echo.\n');
   process.exit(1);
 }
 
@@ -20,7 +20,7 @@ function readHidden(prompt) {
         }
         if (byte === 13 || byte === 10) {
           cleanup();
-          process.stdout.write('\\n');
+          process.stdout.write('\n');
           resolve(value);
           return;
         }
@@ -45,9 +45,9 @@ try {
   const second = await readHidden('Confirm password: ');
   if (first !== second) throw new Error('Passwords do not match.');
   const hash = await createMineGirlfriendInfoPasswordHash(first);
-  process.stdout.write('\\nSet this value as MINE_GIRLFRIEND_INFO_PASSWORD_HASH in Render Environment: \\n');
-  process.stdout.write(hash + '\\n');
+  process.stdout.write('\nSet this value as MINE_GIRLFRIEND_INFO_PASSWORD_HASH in Render Environment: \n');
+  process.stdout.write(hash + '\n');
 } catch (error) {
-  process.stderr.write(error.message + '\\n');
+  process.stderr.write(error.message + '\n');
   process.exitCode = 1;
 }
