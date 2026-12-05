@@ -152,6 +152,33 @@ export function parsePrivateConversationDecision(raw) {
   }
 }
 
+
+/**
+ * Keep low-stakes private small talk from turning into an interview.
+ * Preserve the model's own wording, but remove the automatic follow-up
+ * question/advice tail from simple greetings and short boredom remarks.
+ */
+export function shapePrivateSmallTalkReply(userText, answer) {
+  const input = cleanText(userText, 300).toLowerCase();
+  const reply = cleanText(answer, 500);
+  if (!input || !reply) return reply;
+
+  const simpleGreeting = /^(?:hi|hey|hello|yo|hiya|heya|good morning|morning(?: to you)?|good afternoon|afternoon|good evening|evening)(?:[.!]+)?$/.test(input);
+  const shortBoredomRemark =
+    input.split(/\s+/).length <= 12 &&
+    /\b(?:boring|bored|dull)\b/.test(input) &&
+    !/[?]/.test(input) &&
+    !/\b(?:what|how|any ideas|suggest|recommend|should i|can you|give me|help me)\b/.test(input);
+
+  if (!simpleGreeting && !shortBoredomRemark) return reply;
+
+  // A sentence boundary is a safer cut than stripping punctuation: it keeps
+  // the model's own varied greeting/reaction and removes the engagement hook.
+  const firstSentence = reply.match(/^.*?(?:[.!…](?=\s|$)|$)/)?.[0]?.trim() || reply;
+  if (!firstSentence || /^\s*\?/.test(firstSentence)) return reply;
+  return firstSentence.slice(0, 220);
+}
+
 export function commitPrivateConversationTurn(chatId, decision, now = Date.now()) {
   if (!chatId || !decision?.conversationState) return emptyState();
   const previous = currentState(chatId, now);
