@@ -6,6 +6,8 @@ const EVENT_TYPES = new Set([
   'message_processed',
   'message_processing_failed',
   'message_sent',
+  'message_delivery',
+  'message_read',
   'message_send_failed',
   'connection_changed',
   'runtime_error',
