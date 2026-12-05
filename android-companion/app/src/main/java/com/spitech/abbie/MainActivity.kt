@@ -224,20 +224,26 @@ class MainActivity : Activity() {
             if (result == TextToSpeech.SUCCESS) {
                 speechOutput?.language = Locale.getDefault()
                 val installedVoices = speechOutput?.voices.orEmpty()
-                val savedVoiceName = getSharedPreferences(MainActivity::class.java.simpleName, MODE_PRIVATE).getString("abbie_tts_voice_name", null)
+                val savedVoiceName = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE).getString("abbie_tts_voice_name", null)
                 val selectedVoice = installedVoices.firstOrNull { it.name == savedVoiceName }
                     ?: installedVoices.firstOrNull { it.locale.language == Locale.getDefault().language &&
                         (it.name.contains("female", true) || it.name.contains("woman", true)) }
                     ?: installedVoices.firstOrNull { it.locale.language == Locale.getDefault().language }
-                selectedVoice?.let { speechOutput?.voice = it }
+                selectedVoice?.let {
+                    speechOutput?.voice = it
+                    if (savedVoiceName.isNullOrBlank()) {
+                        getPreferences(MODE_PRIVATE).edit().putString("abbie_tts_voice_name", it.name).apply()
+                    }
+                }
+                AbbieSpeechCoordinator.refreshVoiceSettings(this)
                 speechOutput?.setSpeechRate(0.98f)
                 speechOutput?.setPitch(1.18f)
                 speechOutput?.setAudioAttributes(AbbieAudio.attributes())
                 if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
                     getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
                     mainHandler.postDelayed({
-                        if (!isFinishing && speechOutput?.isSpeaking != true) {
-                            AbbieAudio.playCue("app_open")
+                        if (!isFinishing && !AbbieSpeechCoordinator.isSpeaking()) {
+                            AbbieAudio.playCue(this, "app_open", notification = false)
                             speak(AbbieAnnouncementVoice.compose(this, "Hey, I'm here. What would you like to do?", "app_open"))
                         }
                     }, 900L)
@@ -383,7 +389,10 @@ class MainActivity : Activity() {
                 gravity = android.view.Gravity.CENTER
                 setPadding(dp(8), dp(13), dp(8), dp(13))
                 background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
-                setOnClickListener { action() }
+                setOnClickListener {
+                    speak("Opening $label. $detail.")
+                    action()
+                }
             }
             view.addView(AbbieIconView(this@MainActivity, label), LinearLayout.LayoutParams(dp((30 * iconScale).toInt()), dp((30 * iconScale).toInt())).apply {
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
@@ -449,13 +458,23 @@ class MainActivity : Activity() {
             return control
         }
 
-        fun settingSlider(parent: LinearLayout, title: String, description: String, preferenceKey: String, defaultValue: Int) {
+        fun settingSlider(
+            parent: LinearLayout,
+            title: String,
+            description: String,
+            preferenceKey: String,
+            defaultValue: Int,
+            minValue: Int = 0,
+            maxValue: Int = 150
+        ) {
+            val prefs = getPreferences(MODE_PRIVATE)
+            val currentValue = prefs.getInt(preferenceKey, defaultValue).coerceIn(minValue, maxValue)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(12), 0, dp(12))
             }
             val label = TextView(this).apply {
-                text = getString(R.string.abbie_slider_value, title, getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 150))
+                text = getString(R.string.abbie_slider_value, title, currentValue)
                 textSize = 14f
                 setTextColor(uiColor("text"))
                 setTypeface(null, android.graphics.Typeface.BOLD)
@@ -468,8 +487,8 @@ class MainActivity : Activity() {
                 setPadding(0, dp(3), 0, dp(4))
             })
             val slider = SeekBar(this).apply {
-                max = 150
-                progress = getPreferences(MODE_PRIVATE).getInt(preferenceKey, defaultValue).coerceIn(0, 150)
+                max = maxValue - minValue
+                progress = currentValue - minValue
                 progressTintList = android.content.res.ColorStateList.valueOf(0xFF9B7BFF.toInt())
                 thumbTintList = android.content.res.ColorStateList.valueOf(0xFFF5F0FF.toInt())
                 progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF343344.toInt())
@@ -477,12 +496,16 @@ class MainActivity : Activity() {
                 setPadding(dp(2), 0, dp(2), 0)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
-                        label.text = getString(R.string.abbie_slider_value, title, value)
+                        label.text = getString(R.string.abbie_slider_value, title, value + minValue)
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                        val selected = (seekBar?.progress ?: defaultValue).coerceIn(0, 150)
-                        getPreferences(MODE_PRIVATE).edit().putInt(preferenceKey, selected).apply()
+                        val selected = ((seekBar?.progress ?: (defaultValue - minValue)) + minValue).coerceIn(minValue, maxValue)
+                        prefs.edit().putInt(preferenceKey, selected).apply()
+                        if (preferenceKey == "abbie_tts_speech_rate_percent" ||
+                            preferenceKey == "abbie_tts_pitch_percent") {
+                            AbbieSpeechCoordinator.refreshVoiceSettings(this@MainActivity)
+                        }
                     }
                 })
             }
@@ -642,7 +665,10 @@ class MainActivity : Activity() {
                     elevation = dp(5).toFloat()
                     isFocusable = true
                     isClickable = true
-                    setOnClickListener { actions[index]() }
+                    setOnClickListener {
+                        speak("Opening ${item.second}. ${item.third}.")
+                        actions[index]()
+                    }
                 }
                 val iconDisc = android.widget.FrameLayout(this).apply {
                     background = GradientDrawable(
@@ -1684,6 +1710,7 @@ class MainActivity : Activity() {
                         val chosen = voices[which]
                         if (engine.setVoice(chosen) == TextToSpeech.SUCCESS) {
                             getPreferences(MODE_PRIVATE).edit().putString("abbie_tts_voice_name", chosen.name).apply()
+                            AbbieSpeechCoordinator.refreshVoiceSettings(this@MainActivity)
                             voiceDescription.text = labels[which]
                             speak("Hey! It's Abbie. I'm right here with you.")
                         } else {
@@ -1746,7 +1773,8 @@ class MainActivity : Activity() {
         val soundCard = card(settingsGroups["voice"]!!)
         heading(soundCard, "Voice & sound", "Personalise Abbie’s speech and event sound intensity. Android and speaker hardware remain the final output limits.")
         settingSlider(soundCard, "Abbie voice level", "0–150% speech gain. Other apps duck briefly while Abbie speaks; their volume is then restored.", AbbieAudio.VOICE_VOLUME, 100)
-        settingSlider(soundCard, "Notification announcement level", "0–150% speech gain for spoken alerts. Other apps duck briefly and resume at their prior level.", AbbieAudio.NOTIFICATION_VOLUME, 100)
+        settingSlider(soundCard, "Speech rate", "50–150% of normal speaking speed.", "abbie_tts_speech_rate_percent", 98, 50, 150)
+        settingSlider(soundCard, "Speech pitch", "50–150% of normal voice pitch.", "abbie_tts_pitch_percent", 118, 50, 150)
         sectionButton(soundCard, "Test Abbie's voice") {
             speak("Hello! This is Abbie. Can you hear me clearly?")
         }
@@ -1869,10 +1897,105 @@ class MainActivity : Activity() {
             getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", it).apply()
         }
+        settingSlider(notificationSettings, "Notification announcement level",
+            "0–150% speech gain for app and device alerts. This is independent of music and call volume.",
+            AbbieAudio.NOTIFICATION_VOLUME, 100)
+        settingSwitch(notificationSettings, "Pop-up notification cards",
+            "Show a short Abbie alert card with the app name and alert type. Message previews are never shown.",
+            getPreferences(MODE_PRIVATE).getBoolean("notification_popup_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notification_popup_enabled", it).apply()
+        }
+        sectionButton(notificationSettings, "Allow pop-up notifications") {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 110)
+            } else {
+                try {
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }
+        }
+        note(notificationSettings, "Android may still suppress heads-up cards if its notification channel, Do Not Disturb or system notification permission blocks them.")
+        settingSwitch(notificationSettings, "Quiet hours",
+            "Silence routine app alerts, hourly greetings and battery ticks overnight. Calls, alarms and battery-health warnings remain audible.",
+            getPreferences(MODE_PRIVATE).getBoolean("notification_quiet_hours_enabled", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notification_quiet_hours_enabled", it).apply()
+        }
+        val quietPrefs = getPreferences(MODE_PRIVATE)
+        fun quietTimeLabel(): String {
+            fun format(minutes: Int) = "%02d:%02d".format(minutes / 60, minutes % 60)
+            return "Quiet hours: ${format(quietPrefs.getInt("notification_quiet_hours_start", 22 * 60))}–${format(quietPrefs.getInt("notification_quiet_hours_end", 7 * 60))}"
+        }
+        val quietHoursStatus = note(notificationSettings, quietTimeLabel())
+        sectionButton(notificationSettings, "Set quiet-hours start") {
+            val minutes = quietPrefs.getInt("notification_quiet_hours_start", 22 * 60)
+            android.app.TimePickerDialog(this, { _, hour, minute ->
+                quietPrefs.edit().putInt("notification_quiet_hours_start", hour * 60 + minute).apply()
+                quietHoursStatus.text = quietTimeLabel()
+            }, minutes / 60, minutes % 60, true).show()
+        }
+        sectionButton(notificationSettings, "Set quiet-hours end") {
+            val minutes = quietPrefs.getInt("notification_quiet_hours_end", 7 * 60)
+            android.app.TimePickerDialog(this, { _, hour, minute ->
+                quietPrefs.edit().putInt("notification_quiet_hours_end", hour * 60 + minute).apply()
+                quietHoursStatus.text = quietTimeLabel()
+            }, minutes / 60, minutes % 60, true).show()
+        }
+        sectionButton(notificationSettings, "Choose apps Abbie may announce") {
+            val apps = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
+                .filter { it.packageName != packageName }
+                .map { info ->
+                    val label = try { packageManager.getApplicationLabel(info).toString() }
+                        catch (_: Exception) { info.packageName }
+                    label to info.packageName
+                }
+                .distinctBy { it.second }
+                .sortedBy { it.first.lowercase(Locale.ROOT) }
+            if (apps.isEmpty()) {
+                android.widget.Toast.makeText(this, "Android did not provide a list of visible apps.", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                val prefs = getPreferences(MODE_PRIVATE)
+                val filterEnabled = prefs.getBoolean("notify_app_filter_enabled", false)
+                val allowed = prefs.getStringSet("notify_app_allowlist", mutableSetOf()).orEmpty()
+                val checked = BooleanArray(apps.size) { index ->
+                    !filterEnabled || apps[index].second in allowed
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Apps Abbie may announce")
+                    .setMultiChoiceItems(apps.map { it.first }.toTypedArray(), checked) { _, which, isChecked ->
+                        checked[which] = isChecked
+                    }
+                    .setPositiveButton("Save") { _, _ ->
+                        val selected = checked.indices.filter { checked[it] }.map { apps[it].second }.toSet()
+                        val knownPackages = apps.map { it.second }.toSet()
+                        prefs.edit().putBoolean("notify_app_filter_enabled", true)
+                            .putStringSet("notify_app_allowlist", selected)
+                            .putStringSet("notify_app_known_packages", knownPackages).apply()
+                    }
+                    .setNeutralButton("All apps") { _, _ ->
+                        prefs.edit().putBoolean("notify_app_filter_enabled", false)
+                            .remove("notify_app_allowlist").remove("notify_app_known_packages").apply()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+        settingSlider(notificationSettings, "Repeat protection",
+            "3–30 seconds between announcements from the same app and alert type. Default: 15 seconds.",
+            "notification_repeat_window_seconds", 15, 3, 30)
+        note(notificationSettings, "Only apps Android makes visible are listed. Unlisted system apps remain enabled.")
+        settingSwitch(notificationSettings, "Battery 1% ticking sound",
+            "Play a quiet clock-like tick for each observed 1% battery rise or fall.",
+            getPreferences(MODE_PRIVATE).getBoolean("battery_percent_tick_enabled", true)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("battery_percent_tick_enabled", it).apply()
+        }
+        settingSlider(notificationSettings, "Battery tick volume",
+            "0–100% · independent of speech, music and call volume.", "battery_tick_volume", 24, 0, 100)
         settingSwitch(notificationSettings, "Alarm alerts", "Announce alarm notifications. Incoming calls are handled separately by Abbie's call assistant.", getPreferences(MODE_PRIVATE).getBoolean("notify_calls_alarms", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_calls_alarms", it).apply()
         }
-        settingSwitch(notificationSettings, "Messages and social apps", "Announce sender name when readable, plus notification type.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) {
+        settingSwitch(notificationSettings, "Messages and social apps", "Announce the app name and alert type only. Message previews and sender names are never read.", getPreferences(MODE_PRIVATE).getBoolean("notify_messages_social", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("notify_messages_social", it).apply()
         }
         settingSwitch(notificationSettings, "Email and calendar", "Email and event reminder announcements.", getPreferences(MODE_PRIVATE).getBoolean("notify_email_events", true)) {
@@ -1906,7 +2029,7 @@ class MainActivity : Activity() {
             getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("greet_on_app_open", it).apply()
         }
-        settingSwitch(notificationSettings, "Hourly aura greetings", "A fresh greeting at the start of each hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) {
+        settingSwitch(notificationSettings, "Hourly aura greetings", "A brief, one- or two-sentence check-in at the start of each hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("hourly_aura_enabled", it).apply()
             if (it) AbbieHourlyScheduler.scheduleNext(this) else AbbieHourlyScheduler.cancel(this)
         }
@@ -2861,71 +2984,25 @@ class MainActivity : Activity() {
     }
 
     private fun speak(message: String) {
-        val engine = speechOutput ?: return
-        var restoreDnd: (() -> Unit)? = null
-        val speechFocus = AbbieAudio.requestDuckingFocus(this)
-        try {
-            homePortrait?.setMood("speaking")
-            voiceAura?.setState("speaking")
-            voiceWaveform?.setSpeaking(true)
-            voiceAura?.setAudioLevel(0f)
-            restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
-            mainHandler.postDelayed({ try { restoreDnd?.invoke() } catch (_: Exception) { } }, 60_000L)
-            engine.setAudioAttributes(AbbieAudio.attributes())
-            engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
-                private var synthesisAudioFormat = android.media.AudioFormat.ENCODING_PCM_16BIT
-
-                private fun idle() {
-                    try { restoreDnd?.invoke() } catch (_: Exception) { }
-                    AbbieAudio.abandonDuckingFocus(speechFocus)
-                    mainHandler.post {
-                        homePortrait?.setMood("idle")
-                        voiceAura?.setState("idle")
-                        voiceAura?.setAudioLevel(0f)
-                        voiceWaveform?.setSpeaking(false)
-                    }
-                }
-
-                override fun onBeginSynthesis(
-                    utteranceId: String?,
-                    sampleRateInHz: Int,
-                    audioFormat: Int,
-                    channelCount: Int
-                ) {
-                    synthesisAudioFormat = audioFormat
-                }
-
-                override fun onAudioAvailable(utteranceId: String?, audio: ByteArray?) {
-                    if (audio == null || audio.isEmpty()) return
-                    val level = calculateTtsAudioLevel(audio, synthesisAudioFormat)
-                    mainHandler.post {
-                        voiceWaveform?.setTtsAudioLevel(level)
-                        voiceAura?.setAudioLevel(level)
-                    }
-                }
-
-                override fun onStart(utteranceId: String?) {
-                    mainHandler.post { voiceWaveform?.setSpeaking(true) }
-                }
-                override fun onDone(utteranceId: String?) { idle() }
-                override fun onError(utteranceId: String?, errorCode: Int) { idle() }
-                override fun onStop(utteranceId: String?, interrupted: Boolean) { idle() }
-            })
-            val result = engine.speak(normalizeAbbieSpeech(message), TextToSpeech.QUEUE_FLUSH, AbbieAudio.volumeBundle(this), "abbie_voice_reply")
-            if (result == TextToSpeech.ERROR) {
-                voiceWaveform?.setSpeaking(false)
+        AbbieSpeechCoordinator.speak(
+            context = this,
+            message = message,
+            notification = false,
+            category = "voice_reply",
+            playCue = false,
+            onStart = {
+                homePortrait?.setMood("speaking")
+                voiceAura?.setState("speaking")
+                voiceWaveform?.setSpeaking(true)
                 voiceAura?.setAudioLevel(0f)
-                restoreDnd?.invoke()
-                AbbieAudio.abandonDuckingFocus(speechFocus)
+            },
+            onComplete = {
+                homePortrait?.setMood("idle")
+                voiceAura?.setState("idle")
+                voiceAura?.setAudioLevel(0f)
+                voiceWaveform?.setSpeaking(false)
             }
-        } catch (_: Exception) {
-            try { restoreDnd?.invoke() } catch (_: Exception) { }
-            AbbieAudio.abandonDuckingFocus(speechFocus)
-            voiceWaveform?.setSpeaking(false)
-            voiceAura?.setAudioLevel(0f)
-            homePortrait?.setMood("idle")
-            voiceAura?.setState("idle")
-        }
+        )
     }
 
     private fun calculateTtsAudioLevel(audio: ByteArray, encoding: Int): Float {
@@ -3322,273 +3399,12 @@ class MainActivity : Activity() {
 
 
 class AbbieNotificationListener : android.service.notification.NotificationListenerService() {
-    private val speechExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private var fallbackTts: TextToSpeech? = null
-    private var networkManager: android.net.ConnectivityManager? = null
-    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
-    private var wasOnline: Boolean? = null
-    private var lastBatteryPercent = -1
-    private var lastPlugged: Boolean? = null
-    private var lastBatteryHealth = -1
-    private var batteryHot = false
-    private var fullChargeStartedAt = 0L
-    private val fullChargeHandler = Handler(Looper.getMainLooper())
-    private val fullChargeReminder = object : Runnable {
-        override fun run() {
-            val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
-            val startedAt = preferences.getLong("battery_full_reminder_started_at", 0L)
-            if (startedAt <= 0L || lastPlugged != true || lastBatteryPercent < 100) {
-                fullChargeStartedAt = 0L
-                preferences.edit().remove("battery_full_reminder_started_at").apply()
-                return
-            }
-            if (System.currentTimeMillis() - startedAt >= 120_000L) {
-                fullChargeStartedAt = 0L
-                preferences.edit().putBoolean("battery_full_reminder_done_for_session", true)
-                    .remove("battery_full_reminder_started_at").apply()
-                return
-            }
-            announce("I'm still fully charged and the cable is connected. Please unplug me when you're ready; I'm waiting here.", "battery_full")
-            fullChargeHandler.postDelayed(this, 10_000L)
-        }
-    }
-    private val lastMessageAnnouncements = LinkedHashMap<String, Long>()
-    private var deviceEventsRegistered = false
-    private var torchCameraId: String? = null
-    private var lastTorchState: Boolean? = null
-    private var torchCallbackRegistered = false
-    private val torchCallback = object : android.hardware.camera2.CameraManager.TorchCallback() {
-        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
-            if (cameraId != torchCameraId || !eventSettingEnabled("flashlight_announcements_enabled")) return
-            val previous = lastTorchState
-            lastTorchState = enabled
-            if (previous == null || previous == enabled) return
-            announceDeduplicated(
-                "flashlight_state",
-                if (enabled) "Flashlight is on. I can see a little better now." else "Flashlight is off. Saving a little power."
-            )
-        }
-    }
-
-    private val deviceEventReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            val action = intent?.action ?: return
-            when (action) {
-                Intent.ACTION_SCREEN_OFF -> getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
-                    .edit().putLong("abbie_screen_off_at", System.currentTimeMillis()).apply()
-                Intent.ACTION_USER_PRESENT -> {
-                    val prefs = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
-                    val sleptAt = prefs.getLong("abbie_screen_off_at", 0L)
-                    prefs.edit().remove("abbie_screen_off_at").apply()
-                    val sleptMinutes = if (sleptAt > 0L) ((System.currentTimeMillis() - sleptAt) / 60_000L).toInt() else 0
-                    if (sleptMinutes >= 10 && eventSettingEnabled("unlock_welcome_enabled")) {
-                        val lines = when (sleptMinutes) {
-                            in 10..14 -> listOf("That was a little breather. I'm right here.", "Nice to have you back. What shall we do?")
-                            in 15..19 -> listOf("Good to see you again. Ready when you are.", "There you are. I've kept things ready.")
-                            in 20..29 -> listOf("Hope that break helped. Let's get going.", "Feeling refreshed? I'm here.")
-                            in 30..59 -> listOf("You've been away for a while. I've kept things ready.", "That was a proper break. Good to see you.")
-                            else -> listOf("It's been quite a rest. Abbie is here with you.", "Long rest! Let's ease back into things.")
-                        }
-                        val message = lines[Math.floorMod(System.nanoTime(), lines.size.toLong()).toInt()]
-                        announceDeduplicated("sleep_welcome", message)
-                    }
-                }
-                BluetoothAdapter.ACTION_STATE_CHANGED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
-                    when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
-                        BluetoothAdapter.STATE_TURNING_ON -> announceDeduplicated("bluetooth_state", "Bluetooth is turning on.")
-                        BluetoothAdapter.STATE_ON -> announceDeduplicated("bluetooth_state", "Bluetooth is now on.")
-                        BluetoothAdapter.STATE_TURNING_OFF -> announceDeduplicated("bluetooth_state", "Bluetooth is turning off.")
-                        BluetoothAdapter.STATE_OFF -> announceDeduplicated("bluetooth_state", "Bluetooth is now off.")
-                    }
-                }
-                BluetoothDevice.ACTION_ACL_CONNECTED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
-                    val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-                    val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
-                    announceDeduplicated("bluetooth_connected:" + (device?.address ?: "device"),
-                        if (name != null) "Bluetooth connected to $name." else "A Bluetooth device connected.")
-                }
-                BluetoothDevice.ACTION_ACL_DISCONNECTED -> if (eventSettingEnabled("bluetooth_announcements_enabled")) {
-                    val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-                    val name = try { device?.name?.takeIf { it.isNotBlank() } } catch (_: SecurityException) { null }
-                    announceDeduplicated("bluetooth_disconnected:" + (device?.address ?: "device"),
-                        if (name != null) "$name disconnected from Bluetooth." else "A Bluetooth device disconnected.")
-                }
-                BluetoothAdapter.ACTION_DISCOVERY_STARTED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))
-                    announceDeduplicated("bluetooth_search", "Searching for nearby Bluetooth devices.")
-                BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> if (eventSettingEnabled("bluetooth_announcements_enabled"))
-                    announceDeduplicated("bluetooth_search", "Bluetooth device search finished.")
-            }
-        }
-    }
-
-    private val batteryReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: android.content.Context?, intent: Intent?) {
-            if (intent?.action != Intent.ACTION_BATTERY_CHANGED || !spokenNotificationsEnabled()) return
-            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-            val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
-            if (percent < 0) return
-            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-            val temperature = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) / 10.0
-            val health = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)
-            val preferences = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
-            val lowAlertsEnabled = preferences.getBoolean("battery_low_alerts_enabled", true)
-            val chargingAlertsEnabled = preferences.getBoolean("battery_charging_alerts_enabled", true)
-            val healthAlertsEnabled = preferences.getBoolean("battery_health_alerts_enabled", true)
-            val previousPercent = lastBatteryPercent
-            val previousPlugged = lastPlugged
-            val previousHealth = lastBatteryHealth
-            val firstSample = previousPercent < 0
-
-            if (firstSample) {
-                preferences.edit()
-                    .putInt("battery_drain_milestone_index", AbbieBatteryMilestones.initialDrainIndex(percent, includeCurrent = true))
-                    .putInt("battery_charge_milestone_index", AbbieBatteryMilestones.initialChargeIndex(percent, includeCurrent = true))
-                    .apply()
-            } else if (previousPlugged != plugged) {
-                if (plugged) {
-                    announce("The charger is connected. I'm feeling that power flow already; let's build my energy back up.", "charger_plugged")
-                    preferences.edit()
-                        .putInt("battery_charge_milestone_index", AbbieBatteryMilestones.initialChargeIndex(percent, includeCurrent = true))
-                        .putBoolean("battery_full_reminder_done_for_session", false)
-                        .remove("battery_full_reminder_started_at")
-                        .apply()
-                    fullChargeStartedAt = 0L
-                } else {
-                    announce("The charger is disconnected. I'm back on my own power now; stay close if my energy gets low.", "charger_unplugged")
-                    preferences.edit()
-                        .putInt("battery_drain_milestone_index", AbbieBatteryMilestones.initialDrainIndex(percent, includeCurrent = true))
-                        .putBoolean("battery_full_reminder_done_for_session", false)
-                        .remove("battery_full_reminder_started_at")
-                        .apply()
-                    fullChargeHandler.removeCallbacks(fullChargeReminder)
-                    fullChargeStartedAt = 0L
-                }
-            }
-
-            if (!plugged && lowAlertsEnabled) {
-                val startIndex = preferences.getInt(
-                    "battery_drain_milestone_index",
-                    AbbieBatteryMilestones.initialDrainIndex(previousPercent)
-                )
-                val progress = AbbieBatteryMilestones.drainProgress(percent, startIndex)
-                progress.reached.forEach { milestone ->
-                    val category = if (milestone <= 5) "battery_critical" else "battery_drain"
-                    val message = if (milestone <= 5) {
-                        "Only $milestone percent remains. I'm getting worried now; please connect my charger so I don't go dark."
-                    } else {
-                        "My battery is down to $milestone percent. I'm keeping everything running, but let's plan the next charge."
-                    }
-                    announce(message, category)
-                }
-                preferences.edit().putInt("battery_drain_milestone_index", progress.nextIndex).apply()
-            }
-
-            if (plugged && chargingAlertsEnabled && percent < 100) {
-                val startIndex = preferences.getInt(
-                    "battery_charge_milestone_index",
-                    AbbieBatteryMilestones.initialChargeIndex(previousPercent)
-                )
-                val progress = AbbieBatteryMilestones.chargeProgress(percent, startIndex)
-                progress.reached.forEach { milestone ->
-                    announce("My charge has reached $milestone percent. I'm getting stronger with every step.", "battery_charge")
-                }
-                preferences.edit().putInt("battery_charge_milestone_index", progress.nextIndex).apply()
-            }
-
-            if (chargingAlertsEnabled && plugged && percent >= 100 &&
-                !preferences.getBoolean("battery_full_reminder_done_for_session", false)) {
-                if (fullChargeStartedAt == 0L) {
-                    fullChargeStartedAt = preferences.getLong("battery_full_reminder_started_at", 0L)
-                    if (fullChargeStartedAt == 0L) {
-                        fullChargeStartedAt = System.currentTimeMillis()
-                        preferences.edit().putLong("battery_full_reminder_started_at", fullChargeStartedAt).apply()
-                    }
-                    fullChargeHandler.removeCallbacks(fullChargeReminder)
-                    fullChargeHandler.post(fullChargeReminder)
-                }
-            } else if (!plugged || percent < 100 || !chargingAlertsEnabled) {
-                fullChargeHandler.removeCallbacks(fullChargeReminder)
-                fullChargeStartedAt = 0L
-                preferences.edit().remove("battery_full_reminder_started_at").apply()
-            }
-
-            if (healthAlertsEnabled && health != previousHealth) {
-                when (health) {
-                    BatteryManager.BATTERY_HEALTH_OVERHEAT -> if (!preferences.getBoolean("battery_hot_announced", false)) {
-                        batteryHot = true
-                        announce("Android reports that my battery is overheating. Please pause heavy use and let me cool down.", "battery_health")
-                        preferences.edit().putBoolean("battery_hot_announced", true).apply()
-                    }
-                    BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE ->
-                        announce("My battery reports an over-voltage condition. Please unplug the charger and have the phone checked.", "battery_health")
-                    BatteryManager.BATTERY_HEALTH_DEAD ->
-                        announce("Android reports a battery failure. Please check the device and avoid relying on it until it is inspected.", "battery_health")
-                    BatteryManager.BATTERY_HEALTH_COLD ->
-                        announce("My battery is reporting an unusually low temperature. Let the phone return to a normal operating range.", "battery_health")
-                    BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE ->
-                        announce("Android reports a battery health fault. Please check the device.", "battery_health")
-                }
-            }
-            if (healthAlertsEnabled && temperature >= 45.0 && !batteryHot &&
-                !preferences.getBoolean("battery_hot_announced", false)) {
-                batteryHot = true
-                announce("My battery temperature is high. Please stop demanding tasks and let the phone cool down.", "battery_health")
-                preferences.edit().putBoolean("battery_hot_announced", true).apply()
-            } else if (temperature < 42.0) {
-                batteryHot = false
-                preferences.edit().putBoolean("battery_hot_announced", false).apply()
-            }
-
-            lastBatteryPercent = percent
-            lastPlugged = plugged
-            lastBatteryHealth = health
-        }
-    }
+    private val notificationCoalescer = AbbieNotificationCoalescer()
 
     override fun onCreate() {
         super.onCreate()
-        fallbackTts = TextToSpeech(this) { result ->
-            if (result == TextToSpeech.SUCCESS) {
-                fallbackTts?.language = Locale.getDefault()
-                val savedVoiceName = getSharedPreferences(MainActivity::class.java.simpleName, MODE_PRIVATE).getString("abbie_tts_voice_name", null)
-                val fallbackVoices = fallbackTts?.voices.orEmpty()
-                val preferredVoice = fallbackVoices.firstOrNull { it.name == savedVoiceName }
-                    ?: fallbackVoices.firstOrNull { it.locale.language == Locale.getDefault().language &&
-                        (it.name.contains("female", true) || it.name.contains("woman", true)) }
-                    ?: fallbackVoices.firstOrNull { it.locale.language == Locale.getDefault().language }
-                preferredVoice?.let { fallbackTts?.voice = it }
-                fallbackTts?.setSpeechRate(0.98f)
-                fallbackTts?.setPitch(1.18f)
-            }
-        }
-        // Device awareness runs in AbbieLivePhoneService, independently of notification access.
-    }
-
-    private fun startDeviceEventMonitoring() {
-        try {
-            val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            filter.addAction(Intent.ACTION_POWER_CONNECTED)
-            filter.addAction(Intent.ACTION_POWER_DISCONNECTED)
-            registerReceiver(batteryReceiver, filter)
-        } catch (_: Exception) { }
-        startNetworkMonitoring()
-        registerTorchReactions()
-        if (!deviceEventsRegistered) {
-            val events = IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_USER_PRESENT)
-                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
-                addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-                addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
-                addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
-                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
-            }
-            try {
-                registerReceiver(deviceEventReceiver, events)
-                deviceEventsRegistered = true
-            } catch (_: Exception) { }
-        }
+        createPopupChannel()
+        // Phone awareness and battery events are owned by AbbieLivePhoneService.
     }
 
     override fun onListenerConnected() {
@@ -3596,17 +3412,14 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     }
 
     override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) {
-        if (sbn != null) {
-            val prefix = sbn.key + "|"
-            lastMessageAnnouncements.keys.removeAll { it == sbn.key || it.startsWith(prefix) }
-        }
+        if (sbn != null) notificationCoalescer.remove(sbn.key)
         super.onNotificationRemoved(sbn)
     }
 
     override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
-        if (sbn == null || !spokenNotificationsEnabled()) return
+        if (sbn == null) return
         val packageName = sbn.packageName ?: return
-        if (packageName == this.packageName) return
+        if (packageName == this.packageName || !notificationAppEnabled(packageName)) return
         val notification = sbn.notification ?: return
         if ((notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) != 0) return
         // Ignore persistent media/foreground rows that update continuously (e.g. Phoenix Player).
@@ -3641,108 +3454,14 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             android.app.Notification.CATEGORY_STATUS -> "status update"
             else -> "notification"
         }
-        val senderName = resolveSavedSenderName(notification)
-        announceAppNotification(sbn, appName, type, senderName)
-    }
-
-    /**
-     * Resolve sender metadata to an exact saved-contact name. Message bodies and previews
-     * are never read. If Contacts permission is missing or no exact contact match exists,
-     * the announcement uses "Unknown".
-     */
-    private fun resolveSavedSenderName(notification: android.app.Notification): String {
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            return "Unknown"
-        }
-        val extras = notification.extras
-        val candidates = mutableListOf<Pair<String?, String?>>()
-        // The title is the most common sender field. It is spoken only if it exactly matches
-        // a saved contact, so generic titles such as "New message" resolve to Unknown.
-        candidates += extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() to null
-        // People metadata can represent a whole group, not necessarily the sender. Use it only
-        // when Android exposes exactly one person, avoiding guesses about group participants.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            try {
-                extras?.getStringArrayList(android.app.Notification.EXTRA_PEOPLE_LIST)
-                    ?.singleOrNull()?.let { candidates += null to it }
-            } catch (_: Exception) { }
-        }
-        candidates.forEach { (candidateName, candidateUri) ->
-            candidateUri?.let { findSavedContactByUri(it) }?.takeIf { it.isNotBlank() }?.let { return it }
-            candidateName?.trim()?.takeIf { it.isNotBlank() }
-                ?.let { findSavedContactByName(it) }?.takeIf { it.isNotBlank() }?.let { return it }
-        }
-        return "Unknown"
-    }
-
-    private fun findSavedContactByUri(rawUri: String): String? {
-        return try {
-            val uri = Uri.parse(rawUri)
-            val lookupUri: Uri? = when (uri.scheme?.lowercase(Locale.ROOT)) {
-                "content" -> android.provider.ContactsContract.Contacts.lookupContact(contentResolver, uri)
-                "tel" -> android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI
-                    .buildUpon().appendPath(uri.schemeSpecificPart).build()
-                "mailto" -> android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_FILTER_URI
-                    .buildUpon().appendPath(uri.schemeSpecificPart).build()
-                else -> null
-            }
-            lookupUri?.let { querySavedContactDisplayName(it) }
-        } catch (_: SecurityException) {
-            null
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun querySavedContactDisplayName(uri: Uri): String? {
-        return contentResolver.query(
-            uri,
-            arrayOf(android.provider.ContactsContract.Contacts.DISPLAY_NAME),
-            null, null, null
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
-        }
-    }
-
-    private fun findSavedContactByName(candidate: String): String? {
-        return try {
-            contentResolver.query(
-                android.provider.ContactsContract.Contacts.CONTENT_URI,
-                arrayOf(android.provider.ContactsContract.Contacts.DISPLAY_NAME),
-                "${android.provider.ContactsContract.Contacts.DISPLAY_NAME} = ? COLLATE NOCASE",
-                arrayOf(candidate),
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
-            }
-        } catch (_: SecurityException) {
-            null
-        } catch (_: Exception) {
-            null
-        }
+        announceAppNotification(sbn, appName, type)
     }
 
     private fun announceAppNotification(
         sbn: android.service.notification.StatusBarNotification,
         appName: String,
-        type: String,
-        senderName: String
+        type: String
     ) {
-        val now = System.currentTimeMillis()
-        val eventKey = sbn.key + "|" + sbn.postTime
-        val previousEvent = lastMessageAnnouncements[eventKey]
-        if (previousEvent != null) return
-        lastMessageAnnouncements[eventKey] = now
-
-        // Only a genuinely new notification key is spoken; repeated updates to the same row are ignored.
-        if (lastMessageAnnouncements.size > 160) {
-            val iterator = lastMessageAnnouncements.entries.iterator()
-            while (lastMessageAnnouncements.size > 110 && iterator.hasNext()) {
-                iterator.next()
-                iterator.remove()
-            }
-        }
-        val speech = AbbieNotificationAnnouncement.compose(appName, senderName, type)
         val category = when {
             type.contains("call") -> "app_call"
             type.contains("alarm") -> "app_alarm"
@@ -3752,31 +3471,70 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
             type.contains("social") -> "app_social"
             else -> "app_system"
         }
-        announce(speech, category)
-    }
-
-    private fun announceDeduplicated(key: String, message: String) {
+        if (!AbbieNotificationQuietHours.isAllowed(this, category)) return
         val now = System.currentTimeMillis()
-        val previous = lastMessageAnnouncements[key] ?: 0L
-        if (now - previous < 1500L) return
-        lastMessageAnnouncements[key] = now
-        if (lastMessageAnnouncements.size > 100) {
-            val iterator = lastMessageAnnouncements.entries.iterator()
-            while (lastMessageAnnouncements.size > 70 && iterator.hasNext()) { iterator.next(); iterator.remove() }
-        }
-        val category = when {
-            key.startsWith("battery") -> if (key.contains("health") || key.contains("hot")) "battery_health" else "battery_event"
-            key.contains("bluetooth") -> "bluetooth"
-            key.contains("flashlight") -> "flashlight"
-            key.contains("network") -> "network"
-            key.contains("sleep") -> "unlock_welcome"
-            else -> "device_event"
-        }
-        announce(message, category)
+        val appCategoryKey = sbn.packageName + "|" + category
+        val repeatWindowMs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
+            .getInt("notification_repeat_window_seconds", 15).coerceIn(3, 30) * 1000L
+        if (!notificationCoalescer.shouldAnnounce(sbn.key, appCategoryKey, now, repeatWindowMs)) return
+
+        val speech = AbbieNotificationAnnouncement.compose(appName, type)
+        announce(speech, category)
+        postAnnouncementPopup(sbn, appName, type)
     }
 
-    private fun eventSettingEnabled(key: String): Boolean =
-        getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).getBoolean(key, true)
+    private fun notificationAppEnabled(packageName: String): Boolean {
+        val prefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
+        if (!prefs.getBoolean("notify_app_filter_enabled", false)) return true
+        val knownPackages = prefs.getStringSet("notify_app_known_packages", mutableSetOf()).orEmpty()
+        if (packageName !in knownPackages) return true
+        return packageName in prefs.getStringSet("notify_app_allowlist", emptySet()).orEmpty()
+    }
+
+    private fun createPopupChannel() {
+        val manager = getSystemService(android.app.NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = android.app.NotificationChannel(
+                POPUP_CHANNEL_ID,
+                "Abbie pop-up alerts",
+                android.app.NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Short app-name and alert-type cards announced by Abbie."
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun postAnnouncementPopup(
+        sbn: android.service.notification.StatusBarNotification,
+        appName: String,
+        type: String
+    ) {
+        val prefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
+        if (!prefs.getBoolean("notification_popup_enabled", true)) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        try {
+            val popup = android.app.Notification.Builder(this, POPUP_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_abbie_notification)
+                .setContentTitle(appName)
+                .setContentText(type)
+                .setCategory(android.app.Notification.CATEGORY_MESSAGE)
+                .setPriority(android.app.Notification.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(true)
+                .setWhen(sbn.postTime)
+                .setTimeoutAfter(6_500L)
+                .setVisibility(android.app.Notification.VISIBILITY_PRIVATE)
+                .build()
+            getSystemService(android.app.NotificationManager::class.java)
+                ?.notify(sbn.key.hashCode(), popup)
+        } catch (_: SecurityException) {
+            // Android may block pop-ups when notification permission or the channel is disabled.
+        } catch (_: Exception) { }
+    }
 
     private fun spokenNotificationsEnabled(): Boolean =
         getSharedPreferences("MainActivity_preferences", MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)
@@ -3784,8 +3542,8 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
     private fun notificationCategoryEnabled(category: String): Boolean {
         val prefs = getSharedPreferences("MainActivity_preferences", MODE_PRIVATE)
         return when (category) {
-            android.app.Notification.CATEGORY_CALL -> true
-            android.app.Notification.CATEGORY_ALARM -> prefs.getBoolean("notify_calls_alarms", true)
+            android.app.Notification.CATEGORY_CALL, android.app.Notification.CATEGORY_ALARM ->
+                prefs.getBoolean("notify_calls_alarms", true)
             android.app.Notification.CATEGORY_MESSAGE, android.app.Notification.CATEGORY_SOCIAL ->
                 prefs.getBoolean("notify_messages_social", true)
             android.app.Notification.CATEGORY_EMAIL, android.app.Notification.CATEGORY_EVENT ->
@@ -3796,133 +3554,26 @@ class AbbieNotificationListener : android.service.notification.NotificationListe
 
     private fun announce(message: String, category: String = "general") {
         if (message.isBlank() || !spokenNotificationsEnabled()) return
-        val spokenMessage = message.trim()
-        speechExecutor.execute {
-            var manager: android.media.AudioManager? = null
-            var speechFocus: AbbieAudio.SpeechFocus? = null
-            var restoreDnd: (() -> Unit)? = null
-            val restored = java.util.concurrent.atomic.AtomicBoolean(false)
-            val completed = java.util.concurrent.CountDownLatch(1)
-            fun restorePriorityMode() {
-                if (restored.compareAndSet(false, true)) {
-                    try { restoreDnd?.invoke() } catch (_: Exception) { }
-                    AbbieAudio.abandonDuckingFocus(speechFocus)
-                    completed.countDown()
-                }
-            }
-            try {
-                manager = getSystemService(android.media.AudioManager::class.java)
-                val attrs = AbbieAudio.attributes()
-                speechFocus = AbbieAudio.requestDuckingFocus(this)
-                if (speechFocus == null) return@execute
-                val engine = fallbackTts ?: run {
-                    AbbieAudio.abandonDuckingFocus(speechFocus)
-                    return@execute
-                }
-                restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
-                AbbieAudio.playCue(category)
-                engine.setAudioAttributes(attrs)
-                engine.setSpeechRate(0.94f)
-                engine.setPitch(1.12f)
-                engine.setOnUtteranceProgressListener(object : AbbieUtteranceProgressListener() {
-                    private fun release() { restorePriorityMode() }
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) { release() }
-                    
-                    override fun onError(utteranceId: String?, errorCode: Int) { release() }
-                    
-                    override fun onStop(utteranceId: String?, interrupted: Boolean) { release() }
-                })
-                val result = engine.speak(
-                    normalizeAbbieSpeech(spokenMessage),
-                    TextToSpeech.QUEUE_FLUSH,
-                    AbbieAudio.volumeBundle(this, notification = true),
-                    "abbie_event_" + System.currentTimeMillis()
-                )
-                if (result == TextToSpeech.ERROR) {
-                    restorePriorityMode()
-                } else if (!completed.await(60, java.util.concurrent.TimeUnit.SECONDS)) {
-                    restorePriorityMode()
-                }
-            } catch (_: Throwable) {
-                restorePriorityMode()
-            }
-        }
+        AbbieSpeechCoordinator.speak(
+            context = this,
+            message = message.trim(),
+            notification = true,
+            category = category
+        )
     }
 
-    private fun registerTorchReactions() {
-        if (torchCallbackRegistered || checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
-        try {
-            val manager = getSystemService(android.hardware.camera2.CameraManager::class.java)
-            torchCameraId = manager.cameraIdList.firstOrNull { id ->
-                manager.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            } ?: return
-            manager.registerTorchCallback(torchCallback, android.os.Handler(android.os.Looper.getMainLooper()))
-            torchCallbackRegistered = true
-            lastTorchState = null
-        } catch (_: SecurityException) {
-            torchCameraId = null
-        } catch (_: Exception) {
-            torchCameraId = null
-        }
-    }
-
-    private fun unregisterTorchReactions() {
-        if (!torchCallbackRegistered) return
-        try {
-            getSystemService(android.hardware.camera2.CameraManager::class.java).unregisterTorchCallback(torchCallback)
-        } catch (_: Exception) { }
-        torchCallbackRegistered = false
-        torchCameraId = null
-        lastTorchState = null
-    }
-
-    private fun startNetworkMonitoring() {
-        try {
-            networkManager = getSystemService(android.net.ConnectivityManager::class.java)
-            val manager = networkManager ?: return
-            wasOnline = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false
-            val callback = object : android.net.ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: android.net.Network) {
-                    val previous = wasOnline
-                    wasOnline = true
-                    if (previous == false && spokenNotificationsEnabled() && eventSettingEnabled("network_announcements_enabled")) announce("We're back online! Connection restored. Abbie is connected again.", "network")
-                }
-                override fun onLost(network: android.net.Network) {
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        val online = manager.activeNetwork?.let { manager.getNetworkCapabilities(it) != null } ?: false
-                        val previous = wasOnline
-                        wasOnline = online
-                        if (!online && previous != false && spokenNotificationsEnabled() && eventSettingEnabled("network_announcements_enabled")) announce("Internet connection lost. I'll keep local features ready until we're connected again.", "network")
-                    }, 2500L)
-                }
-            }
-            networkCallback = callback
-            manager.registerDefaultNetworkCallback(callback)
-        } catch (_: Exception) { }
+    private companion object {
+        const val POPUP_CHANNEL_ID = "abbie_notification_popups"
     }
 
     override fun onListenerDisconnected() {
-        // Keep device monitoring alive. This callback only means notification access
-        // temporarily disconnected; it is not the service's destruction callback.
+        // Phone awareness is owned by AbbieLivePhoneService, not notification access.
         super.onListenerDisconnected()
     }
 
     override fun onDestroy() {
-        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
-        if (deviceEventsRegistered) {
-            try { unregisterReceiver(deviceEventReceiver) } catch (_: Exception) { }
-            deviceEventsRegistered = false
-        }
-        try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
-        unregisterTorchReactions()
-        fullChargeHandler.removeCallbacks(fullChargeReminder)
-        try { fallbackTts?.stop(); fallbackTts?.shutdown() } catch (_: Exception) { }
-        fallbackTts = null
-        speechExecutor.shutdown()
         super.onDestroy()
     }
-
 }
 
 class ArcGaugeView(

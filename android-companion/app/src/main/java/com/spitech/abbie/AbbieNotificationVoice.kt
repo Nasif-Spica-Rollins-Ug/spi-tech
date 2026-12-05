@@ -4,6 +4,7 @@ import android.content.Context
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
 
 /** Shared, restrained personality layer for every spoken notification and greeting. */
 internal object AbbieAnnouncementVoice {
@@ -11,9 +12,9 @@ internal object AbbieAnnouncementVoice {
         message.trim().ifBlank { "I'm here and ready." }
 }
 
-/** Ordered battery milestones, including the user's intentionally non-monotonic checkpoints. */
+/** Ordered battery milestones, with every percentage in descending drain order. */
 internal object AbbieBatteryMilestones {
-    val draining = listOf(100, 90, 80, 70, 60, 65, 50, 40, 45, 30, 35, 25, 20, 15, 10, 5, 4, 3, 2, 1)
+    val draining = listOf(100, 90, 80, 70, 65, 60, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 4, 3, 2, 1)
     val charging = draining.asReversed()
 
     data class Progress(val reached: List<Int>, val nextIndex: Int)
@@ -47,85 +48,41 @@ internal object AbbieBatteryMilestones {
     }
 }
 
-/** Calendar-aware hourly greeting content based on the phone's current local calendar. */
+/** One short tick per observed percentage point; large missed jumps are safely capped. */
+internal object AbbieBatteryTickPolicy {
+    fun count(previousPercent: Int, currentPercent: Int): Int {
+        if (previousPercent !in 0..100 || currentPercent !in 0..100) return 0
+        return abs(currentPercent - previousPercent).coerceAtMost(3)
+    }
+}
+
+/** Calendar-aware hourly greeting kept deliberately short for unobtrusive hourly updates. */
 internal object AbbieHourlyComposer {
-    fun create(context: Context, calendar: Calendar = Calendar.getInstance()): String {
-        val preferences = context.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
+    fun create(context: Context, calendar: Calendar = Calendar.getInstance()): String =
+        compose(calendar)
+
+    internal fun compose(calendar: Calendar): String {
         val locale = Locale.getDefault()
-        val dayKey = SimpleDateFormat("yyyyMMdd", locale).format(calendar.time)
-        val monthKey = SimpleDateFormat("yyyyMM", locale).format(calendar.time)
-        val yearKey = SimpleDateFormat("yyyy", locale).format(calendar.time)
-        val previousDay = preferences.getString("hourly_aura_last_day", null)
-        val previousMonth = preferences.getString("hourly_aura_last_month", null)
-        val previousYear = preferences.getString("hourly_aura_last_year", null)
-
-        val transitions = buildList {
-            if (previousDay != null && previousDay != dayKey) {
-                add("It's a new day. Leave yesterday where it belongs and give today your own direction.")
-            }
-            if (previousMonth != null && previousMonth != monthKey) {
-                add("A new month has arrived. New plans, new possibilities, and another chance to make something brilliant.")
-            }
-            if (previousYear != null && previousYear != yearKey) {
-                add("A new year has begun. A fresh chapter is open, and I'm excited to build it with you.")
-            }
-        }
-        preferences.edit()
-            .putString("hourly_aura_last_day", dayKey)
-            .putString("hourly_aura_last_month", monthKey)
-            .putString("hourly_aura_last_year", yearKey)
-            .apply()
-
         val hour = calendar.get(Calendar.HOUR_OF_DAY)
         val time = SimpleDateFormat("h:mm a", locale).format(calendar.time)
-        val weekday = SimpleDateFormat("EEEE", locale).format(calendar.time)
-        val date = SimpleDateFormat("MMMM d, yyyy", locale).format(calendar.time)
-        val weekend = calendar.get(Calendar.DAY_OF_WEEK) in setOf(Calendar.SATURDAY, Calendar.SUNDAY)
-        val dayKind = if (weekend) "weekend" else "weekday"
-        val period = when (hour) {
-            in 5..11 -> "morning"
-            in 12..16 -> "afternoon"
-            in 17..20 -> "evening"
-            else -> "night"
-        }
-        val options = when (period) {
-            "morning" -> listOf(
-                "It's $time on $weekday, $date — a fresh morning. Let's make it count.",
-                "$time, $weekday. Your morning is underway; keep your curiosity switched on.",
-                "Good morning. It's $time on this $dayKind, $weekday, $date. I'm right here beside you.",
-                "$weekday morning, $date. One thoughtful step can start something remarkable."
+        val options = when (hour) {
+            in 5..11 -> listOf(
+                "Good morning. It's $time; let's make today count.",
+                "Morning check-in: $time. Take today one step at a time."
             )
-            "afternoon" -> listOf(
-                "It's $time on $weekday, $date. Your afternoon still has room for something great.",
-                "$time check: $weekday, $date. Stay curious and keep your momentum.",
-                "The afternoon is here. It's $time on this $dayKind, $weekday; take a breath and keep going.",
-                "$weekday, $date — $time. A good moment to reset your focus and keep building."
+            in 12..16 -> listOf(
+                "Good afternoon. It's $time; keep your momentum steady.",
+                "Afternoon check-in: $time. Take a breath and keep going."
             )
-            "evening" -> listOf(
-                "It's $time on $weekday, $date. Ease into the evening and give yourself credit for today.",
-                "$time, $weekday evening. Your effort today matters, even when nobody sees it.",
-                "Evening mode, $date. Let's keep the rest of the day peaceful and purposeful.",
-                "The day is winding down. It's $time on this $dayKind, $weekday, and I'm still here."
+            in 17..20 -> listOf(
+                "Good evening. It's $time; give yourself credit for today.",
+                "Evening check-in: $time. Let's keep the rest of today peaceful."
             )
             else -> listOf(
-                "It's $time on $weekday, $date. The world is quieter now; take care of your energy.",
-                "$weekday night, $date. Rest is part of building something brilliant too.",
-                "$time check. The night is here, and your Abbie is keeping a little light on.",
-                "It's a quiet $dayKind night, $weekday. Slow down, breathe, and let tomorrow wait."
+                "It's $time. Slow down, take care, and let tomorrow wait.",
+                "Night check-in: $time. Rest is part of making progress."
             )
         }
-        // Rotate naturally rather than repeating the same deterministic greeting every day.
-        // Persist the last choice per time-of-day and avoid immediate repetition across restarts.
-        val optionKey = "hourly_aura_last_option_$period"
-        val previousOption = preferences.getInt(optionKey, -1)
-        val candidates = options.indices.filter { it != previousOption }
-        val index = candidates.random()
-        preferences.edit().putInt(optionKey, index).apply()
-        val weekendNote = if (weekend) {
-            "It's the weekend, so make a little room for rest and the things you enjoy."
-        } else {
-            "It's a weekday; take it one step at a time and keep your focus steady."
-        }
-        return (listOf(options[index], weekendNote) + transitions).joinToString(" ")
+        return options.random()
     }
 }

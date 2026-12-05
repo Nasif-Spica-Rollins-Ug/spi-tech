@@ -49,8 +49,33 @@ internal object AbbieAudio {
         try { focus?.manager?.abandonAudioFocusRequest(focus.request) } catch (_: Exception) { }
     }
 
-    /** A short, restrained cue precedes selected events without changing stream volume. */
-    fun playCue(category: String) {
+    /** A quiet clock-like tick for each observed battery percentage point. */
+    fun playBatteryTicks(context: Context, charging: Boolean, count: Int) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("battery_percent_tick_enabled", true)) return
+        val volume = prefs.getInt("battery_tick_volume", 24).coerceIn(0, 100)
+        val ticks = count.coerceIn(0, 3)
+        if (volume == 0 || ticks == 0) return
+        try {
+            val generator = ToneGenerator(AudioManager.STREAM_ACCESSIBILITY, volume)
+            val tone = if (charging) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP
+            val handler = Handler(Looper.getMainLooper())
+            repeat(ticks) { index ->
+                handler.postDelayed({ try { generator.startTone(tone, 55) } catch (_: Exception) { } }, index * 95L)
+            }
+            handler.postDelayed({ try { generator.release() } catch (_: Exception) { } }, ticks * 95L + 100L)
+        } catch (_: Exception) {
+            // The spoken milestone remains available if the device cannot play a short tick.
+        }
+    }
+
+    /** A short event cue follows the same independent voice/notification volume policy. */
+    fun playCue(context: Context, category: String, notification: Boolean = true) {
+        val key = if (notification) NOTIFICATION_VOLUME else VOICE_VOLUME
+        val percent = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(key, 100).coerceIn(0, 150)
+        val volume = (percent * 65 / 100).coerceIn(0, 100)
+        if (volume == 0) return
         val tone = when {
             category == "charger_unplugged" -> ToneGenerator.TONE_PROP_NACK
             category == "charger_plugged" -> ToneGenerator.TONE_PROP_ACK
@@ -63,7 +88,7 @@ internal object AbbieAudio {
             else -> ToneGenerator.TONE_PROP_BEEP2
         }
         try {
-            val generator = ToneGenerator(AudioManager.STREAM_ACCESSIBILITY, 65)
+            val generator = ToneGenerator(AudioManager.STREAM_ACCESSIBILITY, volume)
             generator.startTone(tone, 150)
             Handler(Looper.getMainLooper()).postDelayed({ generator.release() }, 220L)
         } catch (_: Exception) {

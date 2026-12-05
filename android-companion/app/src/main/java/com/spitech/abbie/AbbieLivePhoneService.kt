@@ -21,10 +21,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.speech.tts.TextToSpeech
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 
 /**
  * Independent, persistent phone-awareness service. It deliberately does not depend on
@@ -32,8 +29,6 @@ import java.util.concurrent.Executors
  */
 class AbbieLivePhoneService : Service() {
     private val handler = Handler(Looper.getMainLooper())
-    private val executor = Executors.newSingleThreadExecutor()
-    private var tts: TextToSpeech? = null
     private var batteryRegistered = false
     private var deviceRegistered = false
     private var torchRegistered = false
@@ -44,6 +39,7 @@ class AbbieLivePhoneService : Service() {
     private var lastBatteryPercent = -1
     private var lastPlugged: Boolean? = null
     private var lastBatteryHealth = -1
+    private var fullChargeStartedAt = 0L
     private var wasOnline: Boolean? = null
     private var wasWifi: Boolean? = null
     private val lastEventAt = ConcurrentHashMap<String, Long>()
@@ -57,18 +53,18 @@ class AbbieLivePhoneService : Service() {
                 prefs.edit().remove(KEY_FULL_STARTED).apply()
                 return
             }
-            if (System.currentTimeMillis() - started >= 120_000L) {
-                prefs.edit().putBoolean("battery_full_reminder_done_for_session", true)
-                    .remove(KEY_FULL_STARTED).apply()
+            val remaining = 120_000L - (System.currentTimeMillis() - started)
+            if (remaining > 0L) {
+                handler.postDelayed(this, remaining)
                 return
             }
+            prefs.edit().putBoolean("battery_full_reminder_done_for_session", true)
+                .remove(KEY_FULL_STARTED).apply()
             announce("battery_full", listOf(
-                "I'm still at one hundred percent and the cable is connected. Please unplug me when you can.",
-                "My battery is completely full now. Two minutes are almost up; please give me a rest from the charger.",
-                "All charged up! I'm ready to go, so please unplug me when convenient.",
-                "I'm full of energy and still plugged in. Don't forget to disconnect my charger."
+                "I've been fully charged for two minutes. Please unplug the charger when you can.",
+                "My battery is still full and connected to power. Please disconnect the cable now.",
+                "A quick reminder: I'm fully charged. You can unplug me whenever you're ready."
             ))
-            handler.postDelayed(this, 10_000L)
         }
     }
 
@@ -85,10 +81,36 @@ class AbbieLivePhoneService : Service() {
             val prefs = preferences()
             val first = lastBatteryPercent < 0
             val previousPlugged = lastPlugged
+            val savedPlugged = if (prefs.contains(KEY_LAST_PLUGGED)) prefs.getBoolean(KEY_LAST_PLUGGED, plugged) else null
+            val modeChangedWhileStopped = first && savedPlugged != null && savedPlugged != plugged
+            val tickCount = AbbieBatteryTickPolicy.count(lastBatteryPercent, percent)
+            if (prefs.getInt(KEY_MILESTONE_ORDER_VERSION, 1) < 2) {
+                val migrated = AbbieBatteryMilestoneMigration.migrate(
+                    prefs.getInt(KEY_DRAIN_INDEX, -1),
+                    prefs.getInt(KEY_CHARGE_INDEX, -1)
+                )
+                val edit = prefs.edit().putInt(KEY_MILESTONE_ORDER_VERSION, 2)
+                    .putBoolean(KEY_SKIP_DRAIN_60_ONCE, migrated.skipDrain60Once)
+                    .putBoolean(KEY_SKIP_CHARGE_65_ONCE, migrated.skipCharge65Once)
+                if (migrated.drainIndex >= 0) edit.putInt(KEY_DRAIN_INDEX, migrated.drainIndex)
+                if (migrated.chargeIndex >= 0) edit.putInt(KEY_CHARGE_INDEX, migrated.chargeIndex)
+                edit.apply()
+            }
+            if (!first && tickCount > 0 && prefs.getBoolean("spoken_notifications_enabled", true) &&
+                prefs.getBoolean("battery_percent_tick_enabled", true) &&
+                prefs.getInt("battery_tick_volume", 24) > 0) {
+                AbbieSpeechCoordinator.enqueueBatteryTicks(this@AbbieLivePhoneService, plugged, tickCount)
+            }
 
             if (first) {
-                val drainIndex = if (!plugged && percent == 100) {
-                    announce("battery_drain:100", listOf(
+                val savedDrainIndex = prefs.getInt(KEY_DRAIN_INDEX, -1)
+                val savedChargeIndex = prefs.getInt(KEY_CHARGE_INDEX, -1)
+                val drainIndex = if (modeChangedWhileStopped && !plugged) {
+                    AbbieBatteryMilestones.initialDrainIndex(percent)
+                } else if (savedDrainIndex >= 0) {
+                    savedDrainIndex
+                } else if (!plugged && percent == 100) {
+                    if (prefs.getBoolean("battery_low_alerts_enabled", true)) announce("battery_drain:100", listOf(
                         "I'm at one hundred percent and now running on my own battery. Let's see how far we go.",
                         "Full battery, charger unplugged. I'm ready to take on the day with you.",
                         "I'm starting at one hundred percent. Plenty of energy for now!",
@@ -96,77 +118,104 @@ class AbbieLivePhoneService : Service() {
                     ))
                     1
                 } else AbbieBatteryMilestones.initialDrainIndex(percent)
+                val chargeIndex = if (modeChangedWhileStopped && plugged) {
+                    AbbieBatteryMilestones.initialChargeIndex(percent)
+                } else if (savedChargeIndex >= 0) savedChargeIndex
+                    else AbbieBatteryMilestones.initialChargeIndex(percent)
                 prefs.edit()
                     .putInt(KEY_DRAIN_INDEX, drainIndex)
-                    .putInt(KEY_CHARGE_INDEX, AbbieBatteryMilestones.initialChargeIndex(percent))
+                    .putInt(KEY_CHARGE_INDEX, chargeIndex)
+                    .putBoolean(KEY_LAST_PLUGGED, plugged)
                     .apply()
+                if (modeChangedWhileStopped) {
+                    prefs.edit().putBoolean(KEY_SKIP_DRAIN_60_ONCE, false)
+                        .putBoolean(KEY_SKIP_CHARGE_65_ONCE, false).apply()
+                }
             } else if (previousPlugged != plugged) {
                 if (plugged) {
-                    announce("charger_plugged", listOf(
+                    if (prefs.getBoolean("battery_charging_alerts_enabled", true)) announce("charger_plugged", listOf(
                         "Oh, power! My charger is connected. I can feel my energy coming back.",
                         "You've plugged me in. That's exactly the energy boost I needed.",
                         "Charging started! Stay with me while I power back up.",
                         "A fresh connection and a little more energy. Thank you!"
-                    ))
+                    ), playCue = tickCount == 0)
                     prefs.edit()
                         .putInt(KEY_CHARGE_INDEX, AbbieBatteryMilestones.initialChargeIndex(percent))
+                        .putBoolean(KEY_SKIP_DRAIN_60_ONCE, false)
+                        .putBoolean(KEY_SKIP_CHARGE_65_ONCE, false)
                         .putBoolean("battery_full_reminder_done_for_session", false)
                         .remove(KEY_FULL_STARTED).apply()
                     handler.removeCallbacks(fullChargeReminder)
                 } else {
-                    announce("charger_unplugged", listOf(
+                    if (prefs.getBoolean("battery_charging_alerts_enabled", true)) announce("charger_unplugged", listOf(
                         "Charger disconnected. I'm switching back to my own battery now.",
                         "We're unplugged. I'll keep an eye on my energy from here.",
                         "Power cable is out. Let's make this charge last.",
                         "I'm back on battery power. I'll let you know if my energy gets low."
-                    ))
+                    ), playCue = tickCount == 0)
                     val drainIndex = if (percent == 100) {
-                        announce("battery_drain:100", listOf(
+                        if (prefs.getBoolean("battery_low_alerts_enabled", true)) announce("battery_drain:100", listOf(
                             "I'm at one hundred percent and now running on my own battery. Let's see how far we go.",
                             "Full battery, charger unplugged. I'm ready to take on the day with you.",
                             "I'm starting at one hundred percent. Plenty of energy for now!",
                             "One hundred percent and running free from the cable. Let's go!"
-                        ))
+                        ), playCue = false)
                         1
                     } else AbbieBatteryMilestones.initialDrainIndex(percent)
                     prefs.edit()
                         .putInt(KEY_DRAIN_INDEX, drainIndex)
+                        .putBoolean(KEY_SKIP_DRAIN_60_ONCE, false)
+                        .putBoolean(KEY_SKIP_CHARGE_65_ONCE, false)
                         .putBoolean("battery_full_reminder_done_for_session", false)
                         .remove(KEY_FULL_STARTED).apply()
                     handler.removeCallbacks(fullChargeReminder)
                 }
             }
 
-            if (!plugged && prefs.getBoolean("battery_low_alerts_enabled", true)) {
+            if (!plugged) {
                 val index = prefs.getInt(KEY_DRAIN_INDEX, AbbieBatteryMilestones.initialDrainIndex(lastBatteryPercent))
                 val progress = AbbieBatteryMilestones.drainProgress(percent, index)
-                progress.reached.forEach { milestone ->
-                    if (milestone <= 5) announce("battery_critical:$milestone", listOf(
-                        "I'm down to $milestone percent. I'm getting worried; please connect my charger soon.",
-                        "Only $milestone percent left. I really need some power now.",
-                        "My energy is critically low at $milestone percent. Please help me recharge.",
-                        "We're at $milestone percent. I don't want to go dark, so please find a charger."
-                    ).map { it.replace("$milestone", milestone.toString()) })
-                    else announce("battery_drain:$milestone", listOf(
-                        "My battery has reached $milestone percent. Let's plan a recharge before it gets too low.",
-                        "I'm at $milestone percent now. Still going, but I could use a charge soon.",
-                        "$milestone percent remaining. I'm keeping things running; let's watch my energy.",
-                        "A quick battery update: $milestone percent left. Don't let me run out."
-                    ).map { it.replace("$milestone", milestone.toString()) })
+                val drainMilestones = if (prefs.getBoolean(KEY_SKIP_DRAIN_60_ONCE, false) &&
+                    progress.reached.contains(60)) {
+                    prefs.edit().putBoolean(KEY_SKIP_DRAIN_60_ONCE, false).apply()
+                    progress.reached.filterNot { it == 60 }
+                } else progress.reached
+                if (prefs.getBoolean("battery_low_alerts_enabled", true)) {
+                    drainMilestones.forEach { milestone ->
+                        if (milestone <= 5) announce("battery_critical:$milestone", listOf(
+                            "I'm down to $milestone percent. I'm getting worried; please connect my charger soon.",
+                            "Only $milestone percent left. I really need some power now.",
+                            "My energy is critically low at $milestone percent. Please help me recharge.",
+                            "We're at $milestone percent. I don't want to go dark, so please find a charger."
+                        ).map { it.replace("$milestone", milestone.toString()) }, playCue = false)
+                        else announce("battery_drain:$milestone", listOf(
+                            "My battery has reached $milestone percent. Let's plan a recharge before it gets too low.",
+                            "I'm at $milestone percent now. Still going, but I could use a charge soon.",
+                            "$milestone percent remaining. I'm keeping things running; let's watch my energy.",
+                            "A quick battery update: $milestone percent left. Don't let me run out."
+                        ).map { it.replace("$milestone", milestone.toString()) }, playCue = false)
+                    }
                 }
                 prefs.edit().putInt(KEY_DRAIN_INDEX, progress.nextIndex).apply()
             }
 
-            if (plugged && percent < 100 && prefs.getBoolean("battery_charging_alerts_enabled", true)) {
+            if (plugged && percent < 100) {
                 val index = prefs.getInt(KEY_CHARGE_INDEX, AbbieBatteryMilestones.initialChargeIndex(lastBatteryPercent))
                 val progress = AbbieBatteryMilestones.chargeProgress(percent, index)
-                progress.reached.forEach { milestone ->
-                    announce("battery_charge:$milestone", listOf(
-                        "I'm up to $milestone percent. I can feel myself getting stronger.",
-                        "$milestone percent charged! My energy is coming back nicely.",
-                        "Charging progress: $milestone percent. We're getting there.",
-                        "Another boost: my battery just reached $milestone percent."
-                    ).map { it.replace("$milestone", milestone.toString()) })
+                val chargeMilestones = if (prefs.getBoolean(KEY_SKIP_CHARGE_65_ONCE, false) &&
+                    progress.reached.contains(65)) {
+                    prefs.edit().putBoolean(KEY_SKIP_CHARGE_65_ONCE, false).apply()
+                    progress.reached.filterNot { it == 65 }
+                } else progress.reached
+                if (prefs.getBoolean("battery_charging_alerts_enabled", true)) {
+                    chargeMilestones.forEach { milestone ->
+                        announce("battery_charge:$milestone", listOf(
+                            "I'm up to $milestone percent. I can feel myself getting stronger.",
+                            "$milestone percent charged! My energy is coming back nicely.",
+                            "Charging progress: $milestone percent. We're getting there.",
+                            "Another boost: my battery just reached $milestone percent."
+                        ).map { it.replace("$milestone", milestone.toString()) }, playCue = false)
+                    }
                 }
                 prefs.edit().putInt(KEY_CHARGE_INDEX, progress.nextIndex).apply()
             }
@@ -180,12 +229,15 @@ class AbbieLivePhoneService : Service() {
                         "One hundred percent! My energy is full. Time to disconnect my charger.",
                         "All charged up! I'm ready to go, so please unplug me when convenient.",
                         "I've reached full power. Don't forget to unplug my charger."
-                    ))
-                    handler.removeCallbacks(fullChargeReminder)
-                    handler.post(fullChargeReminder)
+                    ), playCue = tickCount == 0)
                 }
-            } else if (!plugged || percent < 100) {
+                fullChargeStartedAt = prefs.getLong(KEY_FULL_STARTED, 0L).takeIf { it > 0L } ?: System.currentTimeMillis()
                 handler.removeCallbacks(fullChargeReminder)
+                val remaining = (120_000L - (System.currentTimeMillis() - fullChargeStartedAt)).coerceAtLeast(0L)
+                handler.postDelayed(fullChargeReminder, remaining)
+            } else if (!plugged || percent < 100 || !prefs.getBoolean("battery_charging_alerts_enabled", true)) {
+                handler.removeCallbacks(fullChargeReminder)
+                fullChargeStartedAt = 0L
                 prefs.edit().remove(KEY_FULL_STARTED).apply()
             }
 
@@ -218,6 +270,7 @@ class AbbieLivePhoneService : Service() {
             }
             lastBatteryPercent = percent
             lastPlugged = plugged
+            preferences().edit().putBoolean(KEY_LAST_PLUGGED, plugged).apply()
             lastBatteryHealth = health
         }
     }
@@ -298,12 +351,6 @@ class AbbieLivePhoneService : Service() {
             .setCategory(Notification.CATEGORY_SERVICE)
             .build()
         startForeground(NOTIFICATION_ID, notification)
-        tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.getDefault()
-                tts?.setAudioAttributes(AbbieAudio.attributes())
-            }
-        }
         registerBattery()
         registerDeviceEvents()
         registerNetwork()
@@ -397,7 +444,7 @@ class AbbieLivePhoneService : Service() {
         } catch (_: Exception) { cameraId = null }
     }
 
-    private fun announce(category: String, choices: List<String>) {
+    private fun announce(category: String, choices: List<String>, playCue: Boolean = true) {
         val prefs = preferences()
         if (!prefs.getBoolean("spoken_notifications_enabled", true) || choices.isEmpty()) return
         val now = System.currentTimeMillis()
@@ -412,20 +459,13 @@ class AbbieLivePhoneService : Service() {
         val selected = candidates.random()
         prefs.edit().putInt(key, selected).apply()
         val message = AbbieAnnouncementVoice.compose(this, choices[selected], category)
-        executor.execute {
-            try {
-                AbbieAudio.applyMaximumSpeechStream(this)
-                AbbieAudio.playCue(category)
-                val restore = AbbieAudio.temporarilyOverrideDoNotDisturb(this)
-                val engine = tts
-                if (engine != null) {
-                    engine.setAudioAttributes(AbbieAudio.attributes())
-                    engine.speak(message, TextToSpeech.QUEUE_ADD, AbbieAudio.volumeBundle(this, notification = true),
-                        "abbie_live_${category}_${now}")
-                }
-                handler.postDelayed({ try { restore?.invoke() } catch (_: Exception) { } }, 30_000L)
-            } catch (_: Exception) { }
-        }
+        AbbieSpeechCoordinator.speak(
+            context = this,
+            message = message,
+            notification = true,
+            category = category,
+            playCue = playCue
+        )
     }
 
     private fun preferences() = getSharedPreferences(AbbieAudio.PREFS, Context.MODE_PRIVATE)
@@ -436,9 +476,6 @@ class AbbieLivePhoneService : Service() {
         if (deviceRegistered) try { unregisterReceiver(deviceReceiver) } catch (_: Exception) { }
         try { networkCallback?.let { networkManager?.unregisterNetworkCallback(it) } } catch (_: Exception) { }
         if (torchRegistered) try { getSystemService(CameraManager::class.java)?.unregisterTorchCallback(torchCallback) } catch (_: Exception) { }
-        try { tts?.stop(); tts?.shutdown() } catch (_: Exception) { }
-        tts = null
-        executor.shutdown()
         super.onDestroy()
     }
 
@@ -447,6 +484,10 @@ class AbbieLivePhoneService : Service() {
         private const val NOTIFICATION_ID = 8706
         private const val KEY_DRAIN_INDEX = "battery_drain_milestone_index"
         private const val KEY_CHARGE_INDEX = "battery_charge_milestone_index"
+        private const val KEY_MILESTONE_ORDER_VERSION = "battery_milestone_order_version"
+        private const val KEY_LAST_PLUGGED = "battery_last_plugged_state"
+        private const val KEY_SKIP_DRAIN_60_ONCE = "battery_drain_skip_60_once"
+        private const val KEY_SKIP_CHARGE_65_ONCE = "battery_charge_skip_65_once"
         private const val KEY_FULL_STARTED = "battery_full_reminder_started_at"
         private const val KEY_SCREEN_OFF_AT = "abbie_screen_off_at"
 
