@@ -33,16 +33,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.9.3"
-      - name: Assemble debug APK
-        working-directory: android-companion
-        run: gradle --warning-mode all assembleDebug
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: abbie-companion-debug-apk
-          path: android-companion/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
       - name: Build release APK
         id: release_build
         working-directory: android-companion
@@ -53,19 +44,26 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
-            if [ "$GITHUB_REF" = "refs/tags/abbie-v0.9.8" ]; then
-              echo "::error::Release signing secrets are missing. A signed 0.9.8 release cannot be published safely."
+            if [ "$GITHUB_REF" = "refs/tags/abbie-v0.9.9" ]; then
+              echo "::error::Release signing secrets are missing. A signed 0.9.9 release cannot be published safely."
               exit 1
             fi
             echo "::warning::Release signing secrets are unavailable in this validation run. Building an unsigned release APK; this file cannot update an existing installation."
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            gradle --warning-mode all test lintRelease assembleRelease
+            gradle --warning-mode all test lintRelease assembleDebug assembleRelease
             test -s app/build/outputs/apk/release/app-release-unsigned.apk
           else
             echo "signed=true" >> "$GITHUB_OUTPUT"
-            gradle --warning-mode all test lintRelease assembleRelease
+            gradle --warning-mode all test lintRelease assembleDebug assembleRelease
             test -s app/build/outputs/apk/release/app-release.apk
           fi
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: abbie-companion-debug-apk
+          path: android-companion/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Confirm Android lint report
         if: always()
         run: |
@@ -97,7 +95,13 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -s "$APK"
           test -x "$AAPT"
-          "$AAPT" dump badging "$APK" | grep -E "package: name='com.spitech.abbie' versionCode='25' versionName='0.9.8'"
+          VERSION_CODE="$(sed -nE 's/.*versionCode = ([0-9]+).*/\\1/p' android-companion/app/build.gradle.kts | head -n 1)"
+          VERSION_NAME="$(sed -nE 's/.*versionName = \"([^\"]+)\".*/\\1/p' android-companion/app/build.gradle.kts | head -n 1)"
+          if [ -z "$VERSION_CODE" ] || [ -z "$VERSION_NAME" ]; then
+            echo "::error::Could not read Abbie version from app/build.gradle.kts."
+            exit 1
+          fi
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.spitech.abbie' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
       - name: Verify update signing identity matches installed Abbie release
         if: steps.release_build.outputs.signed == 'true'
         env:
@@ -149,7 +153,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Prepare update manifest and checksum
-        if: github.ref == 'refs/tags/abbie-v0.9.8' && steps.release_build.outputs.signed == 'true'
+        if: github.ref == 'refs/tags/abbie-v0.9.9' && steps.release_build.outputs.signed == 'true'
         working-directory: android-companion
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
@@ -157,21 +161,21 @@ jobs:
           printf '%s  %s\n' "$SHA256" "abbie-release.apk" > app/build/outputs/apk/release/abbie-release.apk.sha256
           cat > app/build/outputs/apk/release/abbie-update.json <<EOF
           {
-            "version": "0.9.8",
-            "versionCode": 25,
-            "notes": "Abbie 0.9.8: adds Android assistant voice selection and shortcut entry, Settings-organized controls, spoken hourly greetings, and Abbie call handling with answer, reject, ringtone silence, and in-call mute controls.",
-            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.9.8/abbie-release.apk",
+            "version": "0.9.9",
+            "versionCode": 26,
+            "notes": "Abbie 0.9.9: adds intelligent Spi_tech monitoring insights, clearer failure diagnosis, and reliable WhatsApp delivery telemetry.",
+            "downloadUrl": "https://github.com/Nasif-Spica-Rollins-Ug/spi-tech/releases/download/abbie-v0.9.9/abbie-release.apk",
             "sha256": "$SHA256"
           }
           EOF
           cp "$APK" app/build/outputs/apk/release/abbie-release.apk
 
       - name: Publish signed GitHub Release
-        if: github.ref == 'refs/tags/abbie-v0.9.8' && steps.release_build.outputs.signed == 'true'
+        if: github.ref == 'refs/tags/abbie-v0.9.9' && steps.release_build.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: Abbie 0.9.8
-          tag_name: abbie-v0.9.8
+          name: Abbie 0.9.9
+          tag_name: abbie-v0.9.9
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: |
