@@ -172,9 +172,16 @@ export function shapePrivateSmallTalkReply(userText, answer) {
 
   if (!simpleGreeting && !shortBoredomRemark) return reply;
 
-  // A sentence boundary is a safer cut than stripping punctuation: it keeps
-  // the model's own varied greeting/reaction and removes the engagement hook.
-  const firstSentence = reply.match(/^.*?(?:[.!…](?=\s|$)|$)/)?.[0]?.trim() || reply;
+  let shaped = reply;
+  if (shortBoredomRemark) {
+    const adviceOrInterview = /\s+(?=(?:any particular reason|what'?s|would you like|do you want|are you up for|if you(?:'re| are) up for|maybe (?:a |you |try)|you could|try a |i(?:'ve| have) got|we could)\b)/i;
+    const match = adviceOrInterview.exec(shaped);
+    if (match) shaped = shaped.slice(0, match.index).trim();
+  }
+
+  // Preserve the model's own wording while dropping an engagement question
+  // or advice tail. Include question marks as sentence boundaries.
+  const firstSentence = shaped.match(/^.*?(?:[.!?…](?=\s|$)|$)/)?.[0]?.trim() || shaped;
   if (!firstSentence || /^\s*\?/.test(firstSentence)) return reply;
   return firstSentence.slice(0, 220);
 }
