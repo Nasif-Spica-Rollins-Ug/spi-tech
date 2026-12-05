@@ -36,6 +36,17 @@ test('WhatsApp delivery and read receipts are accepted by monitoring', () => {
   assert.equal(sanitizeSpiTechMonitoringEvent({ eventType: 'message_read' }).eventType, 'message_read');
 });
 
+test('message processing failures are accepted for failure breakdowns', () => {
+  const event = sanitizeSpiTechMonitoringEvent({
+    eventType: 'message_processing_failed',
+    scope: 'private',
+    outcome: 'failed',
+    component: 'message_handler'
+  });
+  assert.equal(event.eventType, 'message_processing_failed');
+  assert.equal(event.outcome, 'failed');
+});
+
 test('unknown event types and malformed records are rejected', () => {
   assert.equal(sanitizeSpiTechMonitoringEvent(null), null);
   assert.equal(sanitizeSpiTechMonitoringEvent({ eventType: 'message_body_saved' }), null);
