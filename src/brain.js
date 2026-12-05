@@ -9,7 +9,7 @@ import { summarizePersonalLearning } from './personal-learning.js';
 import { resolveGroqModel } from './ai-models.js';
 import { getRetryAfterMs, getRetryDelayMs, isRetryableProviderStatus } from './ai-request-policy.js';
 import { queueEvictedConversationMessages, updateConversationMemory, formatConversationMemoryForPrompt } from './conversation-memory.js';
-import { buildPrivateConversationTurn, parsePrivateConversationDecision, commitPrivateConversationTurn, clearPrivateConversationState } from './conversation-core.js';
+import { buildPrivateConversationTurn, parsePrivateConversationDecision, commitPrivateConversationTurn, clearPrivateConversationState, shapePrivateSmallTalkReply } from './conversation-core.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
