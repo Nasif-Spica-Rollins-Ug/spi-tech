@@ -331,6 +331,7 @@ async function handleMessageInternal(sock, message) {
 
   if (remoteJid.endsWith('@g.us')) {
     await notifyOwnerOfContactRequest(sock, message, { text: getText(message), chatType: 'group' });
+    if (await handleVaultIncomingMessage(sock, message, { replyJid: remoteJid, aliases: [sender] })) return;
   }
 
   // The owner's private chat is Spi_tech's control centre.
