@@ -2,7 +2,7 @@
 
 SPI-Tech is an actively developed WhatsApp assistant built with Node.js, Express, and the Baileys WhatsApp Web library. The repository now includes AI conversation handling, moderation, persistent group memory and settings, owner controls, health/readiness endpoints, PostgreSQL-backed WhatsApp authentication, and an Android companion. See the feature sections below for configuration details.
 
-**Current version: 0.1.2** — see [CHANGELOG.md](CHANGELOG.md) for release-by-release improvements.
+**Current version: 0.1.3** — see [CHANGELOG.md](CHANGELOG.md) for release-by-release improvements.
 
 ## Important safety and reliability notes
 
@@ -43,7 +43,7 @@ Scan the QR shown in the logs using WhatsApp > Linked devices. On a phone-only w
 - `!kick @member` — admin
 - `!ban @member` — admin (removes the member; WhatsApp group removal is not a permanent platform-wide ban)
 
-The assistant's default identity is **Spi_tech**: an adaptive mix of intelligent, humorous, confident, warm, wise and thoughtful. It responds when mentioned or addressed by name, and can also recognize genuine questions in group messages. Context-dependent answers use that group's own chat history; general-knowledge questions use its AI knowledge. Change `BOT_NAME` in the environment to rename it.
+The assistant's service name is **Spi_tech**, and its personal name is **Abbie**. Its personality is an adaptive mix of intelligent, humorous, confident, warm, wise and thoughtful. It responds an adaptive mix of intelligent, humorous, confident, warm, wise and thoughtful. It responds when mentioned or addressed by name, and can also recognize genuine questions in group messages. Context-dependent answers use that group's own chat history; general-knowledge questions use its AI knowledge. Change `BOT_NAME` in the environment to rename it.
 
 
 ## Spi_tech's brain — stage 2
