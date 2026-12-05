@@ -223,9 +223,16 @@ function clearPending(pending) {
 
 export async function handleVaultIncomingMessage(sock, message, { replyJid, aliases = [] } = {}) {
   const chat = message?.key?.remoteJid;
-  if (!chat || chat.endsWith('@g.us')) return false;
+  if (!chat) return false;
   const text = String(message?.message?.conversation || message?.message?.extendedTextMessage?.text || '').trim();
   if (!text || !replyJid) return false;
+  if (chat.endsWith('@g.us')) {
+    if (isVaultKeyMessage(text) || isOwnerPersonalQuestion(text)) {
+      await sock.sendMessage(replyJid, { text: 'I cannot handle personal information or sensitive verification in a group chat. Please continue privately.' });
+      return true;
+    }
+    return false;
+  }
   const keys = aliases.map(normalizeJid).filter(Boolean);
   const primary = pendingKey(keys);
   const lock = primary ? failedAttempts.get(primary) : null;
@@ -305,7 +312,7 @@ export async function closePersonalVaultPool() {
 export function isOwnerPersonalQuestion(value) {
   const text = String(value || '');
   return /\b(?:spica|the owner|your creator|my creator)\b/i.test(text)
-    || /\b(?:his|her|he|she)\b.{0,70}\b(?:name|age|family|hobby|hobbies|favourite|favorite|relationship|girlfriend|school|work|job|background|birthday|address|phone|plans|dream|goal)\b/i.test(text);
+    || /\b(?:his|her|he|she)\b.{0,70}\b(?:name|age|family|hobby|hobbies|favourite|favorite|song|music|artist|movie|film|colour|color|food|interest|relationship|girlfriend|school|work|job|background|birthday|address|phone|plans|dream|goal)\b/i.test(text);
 }
 
 export async function addVaultRecord(vault, label, aliases, value, ownerAliases = []) {
