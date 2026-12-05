@@ -198,7 +198,8 @@ async function findQuestionRecord(question) {
     );
     for (const row of result.rows) {
       const record = decryptRecord(vault, row);
-      if (record.aliases.some((alias) => normalized.includes(alias))) matches.push({ vault, id: row.id, record });
+      const paddedQuestion = ' ' + normalized + ' ';
+      if (record.aliases.some((alias) => paddedQuestion.includes(' ' + alias + ' '))) matches.push({ vault, id: row.id, record });
     }
   }
   if (matches.length > 1) return { ambiguous: true };
