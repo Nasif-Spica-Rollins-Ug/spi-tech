@@ -20,5 +20,6 @@ test('vault access keys must use the generated fixed-length format', () => {
 test('recognizes personal questions that must not fall through to general AI', () => {
   assert.equal(isOwnerPersonalQuestion('What is his favourite song?'), true);
   assert.equal(isOwnerPersonalQuestion('Tell me about Spica.'), true);
+  assert.equal(isOwnerPersonalQuestion('Can I talk to Spica?'), false);
   assert.equal(isOwnerPersonalQuestion('How is the weather today?'), false);
 });
