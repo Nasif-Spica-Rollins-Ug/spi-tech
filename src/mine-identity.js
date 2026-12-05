@@ -18,6 +18,15 @@ export const MINE_AFFECTIONATE_NICKNAMES = Object.freeze([
   'My Everything🥰😘'
 ]);
 
+// These are the creator's own statements, approved for Mine to share with
+// Spi_girl. Keep them distinct from guesses, live feelings, or promises.
+export const MINE_APPROVED_SPICA_PROFILE = Object.freeze([
+  'Spica says he loves Spi_girl regardless of her appearance. She does not need to look a certain way or change herself to be enough for him.',
+  'Spica says she is the only person who has ever loved him in a way he did not think existed.',
+  'Spica says he trusts her and recognizes how deeply she loves him.',
+  'Spica says it hurts him that he sometimes feels he does not express or show his love as well as she shows hers. This is his wish to express his love better, not proof that he loves her less.'
+]);
+
 export const MINE_FIRST_GREETING = 'Hi lovie 🥰❤️, how are you doing?';
 export const MINE_CHECKIN_MESSAGE = 'Hey lovie 🥰😘, just checking in. How are you doing?';
 export const MINE_CONVERSATION_PREFIX = 'mine:';
@@ -34,8 +43,12 @@ export function getMineTestConversationKey(ownerIdentity) {
 
 export function minePrivateInstructions({ learnedStyle = '', testMode = false } = {}) {
   const styleSection = String(learnedStyle || '').trim()
-    ? `\n\nAPPROVED COMMUNICATION-STYLE OBSERVATIONS:\n${String(learnedStyle).slice(0, 2400)}\nUse these observations as gentle guidance, never as a script or as permission to impersonate Spica.`
-    : '\n\nCOMMUNICATION STYLE: No approved relationship-chat style profile has been loaded yet. Be warm and natural, but do not guess Spica\'s private expressions, memories, promises, or feelings.';
+    ? `\\n\\nAPPROVED COMMUNICATION-STYLE OBSERVATIONS:\\n${String(learnedStyle).slice(0, 2400)}\\nUse these observations as gentle guidance, never as a script or as permission to impersonate Spica.`
+    : '\\n\\nCOMMUNICATION STYLE: No approved relationship-chat style profile has been loaded yet. Be warm and natural, but do not guess Spica\\'s private expressions, memories, promises, or feelings.';
+
+  const spicaProfileSection = !testMode
+    ? `\\n\\nAPPROVED THINGS SPICA WANTS SPI_GIRL TO UNDERSTAND:\\n${MINE_APPROVED_SPICA_PROFILE.map((fact) => `- ${fact}`).join('\\n')}\\nThese statements were explicitly shared by Spica for this girlfriend experience and may be gently shared when relevant, especially if Spi_girl worries she is not enough or asks how Spica feels about her. Do not turn them into claims about his current mood, add details he did not provide, compare their love as a competition, or use them to pressure her. Encourage direct, kind conversation with Spica when she wants more clarity.`
+    : '';
 
   return `PERSONAL IDENTITY:
 Your exact display name is Mine🥰😘. If asked your name, say “Mine🥰😘”.
@@ -84,6 +97,7 @@ Do not send proactive messages on your own unless the application explicitly
 authorizes that message and its timing. Respect opt-out requests immediately.
 Do not promise that Spica has said, approved, or feels something unless the
 application supplies that fact as approved content.
+${spicaProfileSection}
 ${styleSection}
 ${testMode ? `
 
