@@ -318,7 +318,7 @@ export async function closePersonalVaultPool() {
 
 export function isOwnerPersonalQuestion(value) {
   const text = String(value || '');
-  const personalTopic = /\b(?:name|age|family|hobby|hobbies|favourite|favorite|song|music|artist|movie|film|colour|color|food|interest|relationship|girlfriend|school|work|job|career|background|birthday|address|location|whereabouts|phone|plans|dream|goal|personality|friends|friend|live|lives|occupation|profession)\b/i.test(text);
+  const personalTopic = /\b(?:name|age|family|hobby|hobbies|favourite|favorite|song|music|artist|movie|film|colour|color|food|interest|relationship|girlfriend|school|work|job|career|background|birthday|address|location|whereabouts|phone|plans|dream|goal|personality|friends|friend|live|lives|occupation|profession|vault|secret|private|personal|password|pin|credential|bank|finance|medical|health|identity)\b/i.test(text);
   const namesOwner = /\b(?:spica|the owner|your creator|my creator)\b/i.test(text);
   const usesOwnerPronoun = /\b(?:his|her|he|she)\b/i.test(text);
   const asksAboutOwner = /\b(?:tell me about|describe|who is|what is|what's|whats)\b/i.test(text);
