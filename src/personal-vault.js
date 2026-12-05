@@ -315,8 +315,6 @@ export async function closePersonalVaultPool() {
   schemaReady = null;
   await current.end();
 }
-).test(String(value || '').trim());
-}
 
 export function isOwnerPersonalQuestion(value) {
   const text = String(value || '');
