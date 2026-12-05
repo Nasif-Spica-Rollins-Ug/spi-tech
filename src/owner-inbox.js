@@ -8,7 +8,7 @@ const CONTACT_REQUEST_PATTERNS = [
 const preview = (value) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 700);
 const jidKind = (value) => String(value || '').endsWith('@g.us') ? 'group' : 'private';
 const phoneDigits = (value) => {
-  let digits = String(value || '').split('@')[0].replace(/\\D/g, '');
+  let digits = String(value || '').split('@')[0].replace(/\D/g, '');
   if (digits.startsWith('2560')) digits = '256' + digits.slice(4);
   if (digits.startsWith('0') && digits.length === 10) digits = '256' + digits.slice(1);
   return digits;
