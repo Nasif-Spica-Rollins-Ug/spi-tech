@@ -2,6 +2,15 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.5] - 2026-12-05
+
+### Improved
+- Added WhatsApp delivery and read receipt event support to monitoring telemetry.
+- Added Abbie's Android monitoring insights for connection health, processing gaps, failures, memory, CPU load, and uptime.
+
+### Fixed
+- Accepted delivery and read receipt event types that were previously emitted but rejected by the monitoring event sanitizer.
+
 ## [0.1.4] - 2026-12-05
 
 ### Fixed
@@ -28,5 +37,5 @@ All notable changes to Spi_tech are recorded here. Versions follow Semantic Vers
 - Preserved Spi_tech's established assistant name and identity.
 
 ### Versioning
-- The package version is now the source-of-truth release number.
+- The package version is the source-of-truth release number.
 - Future releases should update this changelog with their improvements and fixes.
