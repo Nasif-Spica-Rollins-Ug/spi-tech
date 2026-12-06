@@ -70,14 +70,17 @@ test('uses a valid explicitly configured fallback', async () => {
 test('rejects malformed configured and live versions', async () => {
   resetWhatsAppWebVersionCache();
   await assert.rejects(
-    resolveWhatsAppWebVersion(async () => ({ version: [2, 3000, 1], isLatest: true }), {
-      configuredVersion: '2.3000.invalid'
+    resolveWhatsAppWebVersion(async () => ({ isLatest: false }), {
+      configuredVersion: '2.3000.invalid',
+      fetchImpl: async () => ({ ok: false, status: 503 })
     }),
     /WHATSAPP_WEB_VERSION returned an invalid/
   );
   resetWhatsAppWebVersionCache();
   await assert.rejects(
-    resolveWhatsAppWebVersion(async () => ({ version: [2, 3000, 0], isLatest: true })),
+    resolveWhatsAppWebVersion(async () => ({ version: [2, 3000, 0], isLatest: true }), {
+      fetchImpl: async () => ({ ok: false, status: 503 })
+    }),
     /WhatsApp sw.js returned an invalid/
   );
 });
