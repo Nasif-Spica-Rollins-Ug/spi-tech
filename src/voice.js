@@ -212,6 +212,45 @@ async function synthesizeAzureWav(text) {
   return wav;
 }
 
+
+export function createAzureSpeechSsml(text, ratePercent = 98, pitchPercent = 118) {
+  const safeText = String(text || '').trim().slice(0, 1200);
+  if (!safeText) throw new Error('There is no text to synthesize.');
+  const rate = Math.max(-50, Math.min(50, Math.round(Number(ratePercent) - 100)));
+  const pitch = Math.max(-50, Math.min(50, Math.round(Number(pitchPercent) - 100)));
+  const signed = (value) => value > 0 ? '+' + value + '%' : value + '%';
+  return '<speak version="1.0" xml:lang="' + AZURE_SPEECH_LOCALE + '"><voice name="' +
+    AZURE_SPEECH_VOICE + '"><prosody rate="' + signed(rate) + '" pitch="' + signed(pitch) +
+    '">' + escapeSsmlText(safeText) + '</prosody></voice></speak>';
+}
+
+export async function synthesizeAzureSpeechAudio(text, ratePercent = 98, pitchPercent = 118) {
+  const key = process.env.AZURE_SPEECH_KEY;
+  const region = String(process.env.AZURE_SPEECH_REGION || '').trim().toLowerCase();
+  if (!key || !region || process.env.AZURE_SPEECH_F0_ONLY !== 'true') {
+    throw new Error('Azure Speech F0 is not configured.');
+  }
+  if (!/^[a-z0-9-]+$/.test(region)) throw new Error('Azure Speech region is invalid.');
+  const ssml = createAzureSpeechSsml(text, ratePercent, pitchPercent);
+  const response = await fetch('https://' + region + '.tts.speech.microsoft.com/cognitiveservices/v1', {
+    method: 'POST',
+    headers: {
+      'Ocp-Apim-Subscription-Key': key,
+      'Content-Type': 'application/ssml+xml',
+      'X-Microsoft-OutputFormat': 'ogg-24khz-16bit-mono-opus',
+      'User-Agent': 'Spi-tech-Abbie'
+    },
+    body: ssml,
+    signal: AbortSignal.timeout(30000)
+  });
+  if (!response.ok) throw new Error('Azure Speech synthesis failed (HTTP ' + response.status + ').');
+  const audio = Buffer.from(await response.arrayBuffer());
+  if (audio.length < 100 || audio.toString('ascii', 0, 4) !== 'OggS') {
+    throw new Error('Azure Speech returned invalid OGG/Opus audio.');
+  }
+  return audio;
+}
+
 function convertWavToOggOpus(wav) {
   if (!ffmpegPath) {
     return Promise.reject(new Error('The audio encoder is unavailable on this server.'));
