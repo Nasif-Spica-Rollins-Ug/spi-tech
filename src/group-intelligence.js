@@ -402,7 +402,7 @@ export async function getGroupSummary(groupId, periodDays = 7, { includeLeaderbo
 }
 
 export async function createMonthlyGroupReport(groupId, month) {
-  if (!/^\d{4}-\d{2}$/.test(String(month))) throw new Error('Use report month YYYY-MM.');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month))) throw new Error('Use report month YYYY-MM.');
   const group = await getGroup(groupId);
   const members = Object.values(group.members || {});
   const totals = members.map((member) => {
@@ -428,10 +428,10 @@ export async function createMonthlyGroupReport(groupId, month) {
     messages: totals.reduce((sum, item) => sum + item.messages, 0),
     activeMembers: totals.filter((item) => item.messages > 0).length,
     topContributors: top, dailyTotals,
-    pollCount: (group.polls || []).filter((item) => item.createdAt?.startsWith(month)).length,
-    decisions: (group.decisions || []).filter((item) => item.createdAt?.startsWith(month)).length,
-    events: (group.events || []).filter((item) => item.startsAt?.startsWith(month) && !item.cancelledAt).length,
-    protectionSignals: (group.securitySignals || []).filter((item) => item.at?.startsWith(month)).length
+    pollCount: (group.polls || []).filter((item) => item.createdAt && monthKey(item.createdAt) === month).length,
+    decisions: (group.decisions || []).filter((item) => item.createdAt && monthKey(item.createdAt) === month).length,
+    events: (group.events || []).filter((item) => item.startsAt && monthKey(item.startsAt) === month && !item.cancelledAt).length,
+    protectionSignals: (group.securitySignals || []).filter((item) => item.at && monthKey(item.at) === month).length
   };
   await updateGroup(groupId, (current) => {
     current.monthlyReports ||= {};
