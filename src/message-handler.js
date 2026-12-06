@@ -863,6 +863,9 @@ async function handleMessageInternal(sock, message) {
     return;
   }
 
+  // Keep the real socket for explicit sleep-control replies. All other group
+  // output remains subject to the persisted conversation-silence policy.
+  const controlReplySocket = sock;
   // All group-directed messages from existing commands, AI replies, and
   // moderation notices are silenced while asleep. Background state changes
   // still execute; the separate join-welcome queue remains enabled.
@@ -936,7 +939,7 @@ async function handleMessageInternal(sock, message) {
     const ranking = await getGroupLeaderboard(remoteJid, 30, 5000);
     const sleepController = selectGroupSleepController(ranking);
     if (!sleepController) {
-      return sock.sendMessage(remoteJid, {
+      return controlReplySocket.sendMessage(remoteJid, {
         text: '😂 Nobody has earned the sleep-controller crown yet. Keep participating and try again!'
       });
     }
@@ -947,12 +950,12 @@ async function handleMessageInternal(sock, message) {
         '😂 The sleep button is VIP today! Let the most active eligible member handle bedtime. Your turn will come! 🤣'
       ];
       const tease = teases[Math.floor(Math.random() * teases.length)];
-      return sock.sendMessage(remoteJid, {
+      return controlReplySocket.sendMessage(remoteJid, {
         text: tease + '\n🏆 Current sleep controller: ' + sleepController.displayName
       });
     }
     await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: true }));
-    await sock.sendMessage(remoteJid, {
+    await controlReplySocket.sendMessage(remoteJid, {
       text: '😴 Sleep mode activated by ' + sleepController.displayName + '. I’ll keep group intelligence running quietly. Wake me whenever you need me.'
     });
     return;
