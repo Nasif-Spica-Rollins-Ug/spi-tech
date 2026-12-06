@@ -1070,7 +1070,8 @@ async function handleMessageInternal(sock, message) {
     }
 
     if (command === 'members') {
-      const members = await getGroupMemberDirectory(remoteJid, { includePrivate: isAdmin });
+      const showAll = (args[0] || '').toLowerCase() === 'all' && isAdmin;
+      const members = await getGroupMemberDirectory(remoteJid, { includePrivate: isAdmin, includeInactive: showAll });
       if (!members.length) return sock.sendMessage(remoteJid, { text: 'I have not built this group’s member directory yet. It will populate as I receive group activity and roster updates.' });
       const lines = members.slice(0, 70).map((member, index) => {
         const role = member.role === 'admin' || member.role === 'superadmin' ? ' — admin' : '';
@@ -1078,7 +1079,7 @@ async function handleMessageInternal(sock, message) {
         return (index + 1) + '. ' + member.displayName + role + phone;
       });
       const extra = members.length > lines.length ? '\n…and ' + (members.length - lines.length) + ' more.' : '';
-      return sock.sendMessage(remoteJid, { text: 'Group member directory (' + members.length + ' active members):\n' + lines.join('\n') + extra });
+      return sock.sendMessage(remoteJid, { text: 'Group member directory (' + members.length + (showAll ? ' current and former members' : ' active members') + '):\n' + lines.join('\n') + extra });
     }
 
     if (command === 'activity') {
