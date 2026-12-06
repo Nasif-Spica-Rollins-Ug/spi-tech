@@ -547,9 +547,9 @@ class MainActivity : Activity() {
             val slider = SeekBar(this).apply {
                 max = maxValue - minValue
                 progress = currentValue - minValue
-                progressTintList = android.content.res.ColorStateList.valueOf(0xFF9B7BFF.toInt())
-                thumbTintList = android.content.res.ColorStateList.valueOf(0xFFF5F0FF.toInt())
-                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF343344.toInt())
+                progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
+                thumbTintList = android.content.res.ColorStateList.valueOf(uiColor("text"))
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(uiColor("border"))
                 elevation = dp(4).toFloat()
                 setPadding(dp(2), 0, dp(2), 0)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -682,10 +682,10 @@ class MainActivity : Activity() {
         val portraitStage = android.widget.FrameLayout(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFFFFE0ED.toInt(), 0xFFFFF7FB.toInt(), 0xFFEFE3FF.toInt())
+                intArrayOf(uiColor("heroStart"), uiColor("surface"), uiColor("heroEnd"))
             ).apply {
                 cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0xFFFFB8D3.toInt())
+                setStroke(dp(1), uiColor("accent"))
             }
             clipChildren = false
             clipToPadding = false
@@ -704,14 +704,14 @@ class MainActivity : Activity() {
                 text = glyph
                 textSize = size.toFloat()
                 setTextColor(color)
-                setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x55D94D8A)
+                setShadowLayer(dp(8).toFloat(), 0f, 0f, uiColor("accent"))
                 this.gravity = android.view.Gravity.CENTER
                 contentDescription = "Decorative heart"
             }, android.widget.FrameLayout.LayoutParams(dp(36), dp(36), gravity))
         }
-        floatingHeart("♥", 0xFFE84D91.toInt(), android.view.Gravity.TOP or android.view.Gravity.END, 24)
-        floatingHeart("♡", 0xFFD94D9A.toInt(), android.view.Gravity.TOP or android.view.Gravity.START, 28)
-        floatingHeart("♥", 0xFFB56AE8.toInt(), android.view.Gravity.BOTTOM or android.view.Gravity.END, 20)
+        floatingHeart("♥", uiColor("accent"), android.view.Gravity.TOP or android.view.Gravity.END, 24)
+        floatingHeart("♡", uiColor("accentSecondary"), android.view.Gravity.TOP or android.view.Gravity.START, 28)
+        floatingHeart("♥", uiColor("accent"), android.view.Gravity.BOTTOM or android.view.Gravity.END, 20)
         homeWelcome.addView(portraitStage, LinearLayout.LayoutParams(-1, dp(244)).apply {
             bottomMargin = dp(14)
         })
@@ -722,14 +722,7 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             parent.addView(row)
             items.forEachIndexed { index, item ->
-                val tint = when (item.second.lowercase()) {
-                    "network" -> 0xFF2998FF.toInt()
-                    "security" -> 0xFF32C987.toInt()
-                    "phone" -> 0xFF8B63FF.toInt()
-                    "battery" -> 0xFF35CDB4.toInt()
-                    "spi_tech" -> 0xFFFFA34D.toInt()
-                    else -> 0xFFB388FF.toInt()
-                }
+                val tint = if (item.second.equals("spi_tech", ignoreCase = true)) uiColor("accentSecondary") else uiColor("accent")
                 val tileView = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = android.view.Gravity.CENTER
@@ -746,10 +739,10 @@ class MainActivity : Activity() {
                 val iconDisc = android.widget.FrameLayout(this).apply {
                     background = GradientDrawable(
                         GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(tint, (tint and 0x00FFFFFF) or 0xFF20243A.toInt())
+                        intArrayOf(tint, uiColor("heroEnd"))
                     ).apply {
                         shape = GradientDrawable.OVAL
-                        setStroke(dp(1), 0x55FFFFFF)
+                        setStroke(dp(1), uiColor("border"))
                     }
                     elevation = dp(7).toFloat()
                     addView(AbbieIconView(this@MainActivity, item.second),
@@ -804,7 +797,7 @@ class MainActivity : Activity() {
                 text = getString(R.string.abbie_ui_a9cbac3a)
                 gravity = android.view.Gravity.CENTER
                 textSize = 13f
-                setTextColor(0xFFEDE7FF.toInt())
+                setTextColor(uiColor("muted"))
             })
             addView(TextView(this@MainActivity).apply {
                 text = getString(R.string.abbie_ui_489e4d65)
@@ -816,7 +809,7 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply {
                 text = getString(R.string.abbie_ui_81d69656)
                 textSize = 12f
-                setTextColor(0xFFF4EFFF.toInt())
+                setTextColor(uiColor("text"))
             })
             addView(actionButton("🎙   START TALKING") { startVoiceInput() },
                 LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
@@ -824,9 +817,9 @@ class MainActivity : Activity() {
         val voiceCard = card(voice)
         voiceCard.background = android.graphics.drawable.LayerDrawable(arrayOf(
             GradientDrawable().apply {
-                setColor(0xCC1A1A2E.toInt())
+                setColor(uiColor("surface"))
                 cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0x33FFFFFF)
+                setStroke(dp(1), uiColor("border"))
             },
             GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
