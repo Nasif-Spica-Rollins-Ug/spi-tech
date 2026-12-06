@@ -71,6 +71,8 @@ internal fun normalizeAbbieSpeech(message: String): String =
 private class PremiumPillSwitch(
     context: android.content.Context,
     initiallyChecked: Boolean,
+    private val accentColor: Int,
+    private val offTrackColor: Int,
     private val onChanged: (Boolean) -> Unit
 ) : View(context) {
     private val density = resources.displayMetrics.density
@@ -113,10 +115,10 @@ private class PremiumPillSwitch(
         trackPaint.style = android.graphics.Paint.Style.FILL
         trackPaint.shader = if (position > 0.001f) android.graphics.LinearGradient(
             0f, 0f, w, h,
-            intArrayOf(0xFF7C4DFF.toInt(), 0xFFB388FF.toInt()),
+            intArrayOf(accentColor, accentColor),
             null, android.graphics.Shader.TileMode.CLAMP
         ) else null
-        trackPaint.color = 0xFF3A3A4A.toInt()
+        trackPaint.color = offTrackColor
         canvas.drawRoundRect(0f, 0f, w, h, radius, radius, trackPaint)
         trackPaint.shader = null
 
@@ -505,7 +507,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(3), dp(8), 0)
             })
             row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-            val control = PremiumPillSwitch(this, checked, onToggle)
+            val control = PremiumPillSwitch(this, checked, uiColor("accent"), uiColor("border"), onToggle)
             row.addView(control, LinearLayout.LayoutParams(dp(52), dp(32)))
             row.setOnClickListener { control.performClick() }
             parent.addView(row)
@@ -3075,10 +3077,12 @@ class MainActivity : Activity() {
             textSize = 13f
             letterSpacing = .02f
             minHeight = (48 * resources.displayMetrics.density).toInt()
-            setTextColor(Color.WHITE)
+            setTextColor(uiColor("text"))
             backgroundTintList = null
             background = AbbieDesignSystem.actionSurface(this@MainActivity, selectedTheme)
             setPadding(18, 10, 18, 10)
+            elevation = 2f * resources.displayMetrics.density
+            stateListAnimator = null
             setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL), android.graphics.Typeface.NORMAL)
             setOnClickListener { action() }
         }
