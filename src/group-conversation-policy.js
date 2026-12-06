@@ -29,6 +29,19 @@ export function classifyGroupConversationControl(text) {
   return null;
 }
 
+/**
+ * The sleep privilege belongs to the highest-ranked active non-admin.
+ * Admins (including the group owner/superadmin) are skipped deliberately;
+ * wake remains unrestricted and is handled separately.
+ */
+export function selectGroupSleepController(ranking = []) {
+  if (!Array.isArray(ranking)) return null;
+  return ranking.find((member) =>
+    member?.active !== false &&
+    !['admin', 'superadmin'].includes(String(member?.role || 'member').toLowerCase())
+  ) || null;
+}
+
 
 // A sleeping group still runs its management and learning pipeline, but every
 // outgoing group message from that pipeline is suppressed. The participant
