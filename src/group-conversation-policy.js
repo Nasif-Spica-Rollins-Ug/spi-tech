@@ -40,7 +40,12 @@ export function withGroupConversationSilence(sock, groupId, sleeping) {
     get(target, property) {
       if (property === 'sendMessage') {
         return async (recipient, content, ...args) => {
-          if (recipient === groupId) {
+          let groupIsSleeping = sleeping;
+          if (typeof sleeping === 'function') {
+            try { groupIsSleeping = await sleeping(); }
+            catch { groupIsSleeping = true; }
+          }
+          if (recipient === groupId && groupIsSleeping) {
             return {
               key: { remoteJid: recipient, fromMe: true, id: 'sleep-suppressed' },
               message: content
