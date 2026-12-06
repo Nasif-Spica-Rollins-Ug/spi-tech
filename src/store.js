@@ -13,6 +13,7 @@ const STORE_FILE = path.join(DATA_DIR, 'group-memory.json');
 const emptyStore = () => ({
   groups: {},
   users: {},
+  groupIdentityRegistry: { salt: null, aliasToMember: {}, members: {} },
   wordCounts: {},
   bans: {},
   personalLearning: { messageCount: 0, avgWords: 0, emojiMessages: 0, questionMessages: 0, exclamationMessages: 0, categoryCounts: {}, shorthandCounts: {}, lastLearnedAt: null },
@@ -87,7 +88,7 @@ async function readStore() {
     if (queryMs > 250) console.warn(`Spi_tech timing: database store read took ${queryMs.toFixed(0)}ms.`);
     const parsed = result.rows[0]?.value;
     if (!parsed) return emptyStore();
-    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, personalLearning: parsed.personalLearning || emptyStore().personalLearning, mineAppreciation: { history: Array.isArray(parsed.mineAppreciation?.history) ? parsed.mineAppreciation.history : [] }, mineMonitoring: { totals: parsed.mineMonitoring?.totals || {}, events: Array.isArray(parsed.mineMonitoring?.events) ? parsed.mineMonitoring.events : [] }, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto', worldNews: { ...emptyStore().botSettings.worldNews, ...(parsed.botSettings?.worldNews || {}) } } };
+    return { ...emptyStore(), ...parsed, groups: parsed.groups || {}, users: parsed.users || {}, groupIdentityRegistry: parsed.groupIdentityRegistry || { salt: null, aliasToMember: {}, members: {} }, wordCounts: parsed.wordCounts || {}, bans: parsed.bans || {}, personalLearning: parsed.personalLearning || emptyStore().personalLearning, mineAppreciation: { history: Array.isArray(parsed.mineAppreciation?.history) ? parsed.mineAppreciation.history : [] }, mineMonitoring: { totals: parsed.mineMonitoring?.totals || {}, events: Array.isArray(parsed.mineMonitoring?.events) ? parsed.mineMonitoring.events : [] }, botSettings: { ...emptyStore().botSettings, ...(parsed.botSettings || {}), groupOverrides: parsed.botSettings?.groupOverrides || {}, aiMode: ['auto', 'groq', 'gemini'].includes(parsed.botSettings?.aiMode) ? parsed.botSettings.aiMode : 'auto', worldNews: { ...emptyStore().botSettings.worldNews, ...(parsed.botSettings?.worldNews || {}) } } };
   }
   await fs.mkdir(DATA_DIR, { recursive: true });
 
@@ -98,6 +99,7 @@ async function readStore() {
       ...parsed,
       groups: parsed.groups || {},
       users: parsed.users || {},
+      groupIdentityRegistry: parsed.groupIdentityRegistry || { salt: null, aliasToMember: {}, members: {} },
       wordCounts: parsed.wordCounts || {},
       bans: parsed.bans || {},
       personalLearning: parsed.personalLearning || emptyStore().personalLearning,
@@ -213,6 +215,21 @@ export async function updateGroup(groupId, updater) {
   });
 }
 
+/** Atomically mutate the existing persistent store document. */
+export async function updateStoreData(updater) {
+  return serialize(async () => {
+    const db = await readStore();
+    const result = updater(db);
+    await writeStore(db);
+    return result;
+  });
+}
+
+export async function listGroupIds() {
+  const db = await readStore();
+  return Object.keys(db.groups || {}).filter((id) => id.endsWith('@g.us'));
+}
+
 
 // Activity analytics store pseudonymous participant hashes only; message text
 // and raw WhatsApp identities are never written to this activity record.
@@ -233,7 +250,7 @@ export async function recordGroupActivity(groupId, senderId, at = new Date()) {
     bucket.participants[participantHash] = (bucket.participants[participantHash] || 0) + 1;
 
     const cutoff = new Date(Date.UTC(timestamp.getUTCFullYear(), timestamp.getUTCMonth(), timestamp.getUTCDate()));
-    cutoff.setUTCDate(cutoff.getUTCDate() - 29);
+    cutoff.setUTCDate(cutoff.getUTCDate() - 399);
     const cutoffKey = cutoff.toISOString().slice(0, 10);
     for (const storedDay of Object.keys(group.activity.days)) {
       if (storedDay < cutoffKey || storedDay > day) delete group.activity.days[storedDay];
