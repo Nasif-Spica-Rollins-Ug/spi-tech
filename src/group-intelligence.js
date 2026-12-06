@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { getGroup, updateGroup, updateStoreData, listGroupIds, isGroupEnabled } from './store.js';
+import { withGroupConversationSilence } from './group-conversation-policy.js';
 
 const KAMPALA_OFFSET_MS = 3 * 60 * 60 * 1000;
 const HISTORY_DAYS = 400;
@@ -480,9 +481,20 @@ export async function processGroupIntelligenceSchedules(sock, now = new Date()) 
       });
       if (!claimed) continue;
       try {
-        await sock.sendMessage(groupId, {
+        const guardedSock = withGroupConversationSilence(sock, groupId, async () =>
+          (await getGroup(groupId)).conversationSleeping !== false
+        );
+        const sent = await guardedSock.sendMessage(groupId, {
           text: ('Group event reminder: ' + event.title + '\nWhen: ' + formatKampalaDate(event.startsAt) + '\n' + (event.details || '')).trim()
         });
+        if (sent?.key?.id === 'sleep-suppressed') {
+          await updateGroup(groupId, (current) => {
+            const target = (current.events || []).find((item) => item.id === event.id);
+            if (target) delete target.reminderClaimedAt;
+            return current;
+          });
+          continue;
+        }
         await updateGroup(groupId, (current) => {
           const target = (current.events || []).find((item) => item.id === event.id);
           if (target) { target.reminderSentAt = now.toISOString(); delete target.reminderClaimedAt; }
