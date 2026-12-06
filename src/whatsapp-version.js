@@ -1,12 +1,17 @@
 /**
- * Resolve a current WhatsApp Web protocol version without ever accepting
- * Baileys' bundled fallback when a live lookup fails.
+ * Resolve a WhatsApp Web protocol version without making live scraping a
+ * hard dependency for starting the Baileys socket.
  *
- * Primary: Baileys' parser for WhatsApp's sw.js client_revision.
- * Secondary: WPPConnect's independently maintained parser for WhatsApp's
- * serviceworker.js assets-manifest version.
+ * Fresh live versions are preferred. A validated in-process last-known-good
+ * value or an explicitly configured version is used when both public sources
+ * are unavailable. If neither exists, omit the version option and let the
+ * installed Baileys release use its own bundled default.
  */
-function validateVersion(version, source) {
+const DEFAULT_TIMEOUT_MS = 5000;
+const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+let lastKnownGood = null;
+
+export function validateVersion(version, source = 'WhatsApp version') {
   if (!Array.isArray(version) ||
       version.length !== 3 ||
       !version.every((part) => Number.isSafeInteger(part) && part >= 0) ||
@@ -18,11 +23,15 @@ function validateVersion(version, source) {
   return [...version];
 }
 
+function parseConfiguredVersion(value) {
+  if (!value) return null;
+  const parts = String(value).trim().split('.').map((part) => /^\\d+$/.test(part) ? Number(part) : NaN);
+  return validateVersion(parts, 'WHATSAPP_WEB_VERSION');
+}
+
 function parseServiceWorkerVersion(body) {
-  // WPPConnect's maintained fetchCurrentVersion implementation extracts
-  // the normal (non-canary) version from assets-manifest-<version>.json.
-  const canary = body.match(/wa([\d.]+)\.canary/)?.[1] || null;
-  const expression = /assets-manifest-([\d.]+)\.json/g;
+  const canary = body.match(/wa([\\d.]+)\\.canary/)?.[1] || null;
+  const expression = /assets-manifest-([\\d.]+)\\.json/g;
   let match;
   while ((match = expression.exec(body)) !== null) {
     if (match[1] && match[1] !== canary) {
@@ -33,12 +42,24 @@ function parseServiceWorkerVersion(body) {
   throw new Error('WhatsApp serviceworker.js did not contain a normal assets-manifest version.');
 }
 
+export function resetWhatsAppWebVersionCache() {
+  lastKnownGood = null;
+}
+
 export async function resolveWhatsAppWebVersion(fetchLatestWaWebVersion, {
-  timeoutMs = 15000,
-  fetchImpl = globalThis.fetch
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  fetchImpl = globalThis.fetch,
+  now = Date.now,
+  cacheTtlMs = CACHE_TTL_MS,
+  configuredVersion = process.env.WHATSAPP_WEB_VERSION
 } = {}) {
   if (typeof fetchLatestWaWebVersion !== 'function') {
     throw new TypeError('Baileys live WhatsApp Web version resolver is unavailable.');
+  }
+
+  const timestamp = now();
+  if (lastKnownGood && timestamp - lastKnownGood.savedAt < cacheTtlMs) {
+    return { version: [...lastKnownGood.version], source: 'in-memory last-known-good cache' };
   }
 
   let primaryFailure = 'no verified version returned';
@@ -52,59 +73,62 @@ export async function resolveWhatsAppWebVersion(fetchLatestWaWebVersion, {
     });
 
     if (result?.isLatest === true) {
-      return {
-        version: validateVersion(result.version, 'WhatsApp sw.js'),
-        source: 'WhatsApp sw.js'
-      };
+      const version = validateVersion(result.version, 'WhatsApp sw.js');
+      lastKnownGood = { version, savedAt: timestamp };
+      return { version: [...version], source: 'WhatsApp sw.js' };
     }
-
     primaryFailure = result?.error?.message || 'Baileys did not confirm a live version';
   } catch (error) {
     primaryFailure = error?.message || String(error);
   }
 
-  // Baileys 6.7.23's own repository-version fallback points to a file that
-  // no longer exists on the current upstream branch and otherwise returns
-  // its stale bundled version. Do not use that fallback. WPPConnect's
-  // maintained implementation uses this separate live endpoint instead.
-  if (typeof fetchImpl !== 'function') {
-    throw new Error(
-      'Could not verify a live WhatsApp Web protocol version. sw.js: ' +
-      String(primaryFailure).slice(0, 160) +
-      '; serviceworker.js: fetch is unavailable.'
-    );
-  }
-
-  try {
-    const response = await fetchImpl('https://web.whatsapp.com/serviceworker.js', {
-      method: 'GET',
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: {
-        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        'accept-language': 'en-US,en;q=1',
-        'sec-fetch-mode': 'navigate',
-        'sec-fetch-site': 'none',
-        'cookie': 'wa_lang_pref=en',
-        'pragma': 'no-cache',
-        'cache-control': 'no-cache'
-      }
-    });
-
-    if (!response?.ok) {
-      throw new Error('HTTP ' + (response?.status || 'unknown'));
+  let secondaryFailure = 'fetch is unavailable';
+  if (typeof fetchImpl === 'function') {
+    try {
+      const response = await fetchImpl('https://web.whatsapp.com/serviceworker.js', {
+        method: 'GET',
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: {
+          'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          'accept-language': 'en-US,en;q=1',
+          'sec-fetch-mode': 'navigate',
+          'sec-fetch-site': 'none',
+          'cookie': 'wa_lang_pref=en',
+          'pragma': 'no-cache',
+          'cache-control': 'no-cache'
+        }
+      });
+      if (!response?.ok) throw new Error('HTTP ' + (response?.status || 'unknown'));
+      const version = parseServiceWorkerVersion(await response.text());
+      lastKnownGood = { version, savedAt: timestamp };
+      return { version: [...version], source: 'WhatsApp serviceworker.js' };
+    } catch (error) {
+      secondaryFailure = error?.message || String(error);
     }
-
-    const body = await response.text();
-    return {
-      version: parseServiceWorkerVersion(body),
-      source: 'WhatsApp serviceworker.js'
-    };
-  } catch (error) {
-    const secondaryFailure = error?.message || String(error);
-    throw new Error(
-      'Could not verify a live WhatsApp Web protocol version. ' +
-      'sw.js: ' + String(primaryFailure).slice(0, 120) + '; ' +
-      'serviceworker.js: ' + String(secondaryFailure).slice(0, 120)
-    );
   }
+
+  if (lastKnownGood && timestamp - lastKnownGood.savedAt < cacheTtlMs) {
+    return { version: [...lastKnownGood.version], source: 'in-memory last-known-good cache' };
+  }
+
+  const configured = parseConfiguredVersion(configuredVersion);
+  if (configured) {
+    return { version: configured, source: 'WHATSAPP_WEB_VERSION configuration' };
+  }
+
+  // A null version is intentional: makeWASocket then uses Baileys 6.7.23's
+  // bundled DEFAULT_CONNECTION_CONFIG.version rather than blocking startup.
+  console.warn(
+    'Live WhatsApp Web version lookup unavailable; using the installed Baileys bundled default. ' +
+    'sw.js: ' + String(primaryFailure).slice(0, 120) + '; ' +
+    'serviceworker.js: ' + String(secondaryFailure).slice(0, 120)
+  );
+  return {
+    version: null,
+    source: 'Baileys bundled default',
+    warning: {
+      primary: String(primaryFailure).slice(0, 160),
+      secondary: String(secondaryFailure).slice(0, 160)
+    }
+  };
 }
