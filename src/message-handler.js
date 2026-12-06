@@ -1317,14 +1317,14 @@ export async function handleParticipantUpdate(sock, update) {
         }
       }
 
+      const memberPhone = member?.phoneNumber || joinedParticipant?.phoneNumber;
       const memberJid =
         member?.id ||
         member?.jid ||
-        member?.phoneNumber ||
+        (memberPhone ? phoneNumberToJid(String(memberPhone)) : null) ||
         (typeof joinedParticipant === 'string' ? joinedParticipant : null) ||
         joinedParticipant?.id ||
-        joinedParticipant?.jid ||
-        joinedParticipant?.phoneNumber;
+        joinedParticipant?.jid;
 
       if (banned || activeSuspension) {
         if (!botIsAdmin || !memberJid) continue;
