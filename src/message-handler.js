@@ -1471,7 +1471,11 @@ export async function handleParticipantUpdate(sock, update) {
   if (!groupId?.endsWith('@g.us')) return;
   if (action === 'remove') {
     for (const participant of joinedParticipants) {
-      await markGroupMemberLeft(groupId, [...participantKeys(participant)]);
+      try {
+        await markGroupMemberLeft(groupId, [...participantKeys(participant)]);
+      } catch (error) {
+        console.error('Spi_tech group member departure tracking failed:', error.message);
+      }
     }
     return;
   }
