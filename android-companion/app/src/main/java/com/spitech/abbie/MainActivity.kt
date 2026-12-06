@@ -158,6 +158,8 @@ class MainActivity : Activity() {
     private var voiceAura: AuraOrbView? = null
     private var voiceWaveform: AudioWaveformView? = null
     private var speechOutput: TextToSpeech? = null
+    private var speechOutputEnginePackage: String? = null
+    private var speechOutputGeneration = 0L
     private var findPhoneRingtone: RingtoneLoopPlayer? = null
     private var phoneVibrator: Vibrator? = null
     @Volatile private var voiceChatInProgress = false
@@ -220,30 +222,7 @@ class MainActivity : Activity() {
         val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "abbie-bright") ?: "abbie-bright"
         selectedTheme = if (savedTheme == "futuristic") "abbie-bright" else savedTheme
         if (selectedTheme != savedTheme) getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
-        speechOutput = TextToSpeech(this) { result ->
-            if (result == TextToSpeech.SUCCESS) {
-                speechOutput?.language = Locale.getDefault()
-                val voicePrefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
-                val savedVoiceName = voicePrefs.getString("abbie_tts_voice_name", null)
-                AbbieVoiceSelector.choose(speechOutput!!, savedVoiceName)?.let { selectedVoice ->
-                    speechOutput?.voice = selectedVoice
-                    voicePrefs.edit().putString("abbie_tts_voice_name", selectedVoice.name).apply()
-                }
-                AbbieSpeechCoordinator.refreshVoiceSettings(this)
-                speechOutput?.setSpeechRate(0.98f)
-                speechOutput?.setPitch(1.18f)
-                speechOutput?.setAudioAttributes(AbbieAudio.attributes())
-                if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
-                    getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
-                    mainHandler.postDelayed({
-                        if (!isFinishing && !AbbieSpeechCoordinator.isSpeaking()) {
-                            AbbieAudio.playCue(this, "app_open", notification = false)
-                            speak(AbbieAnnouncementVoice.compose(this, "Hey, I'm here. What would you like to do?", "app_open"))
-                        }
-                    }, 900L)
-                }
-            }
-        }
+        initializeSpeechOutput()
         AbbieHourlyScheduler.scheduleNext(this)
         recordActivity("Abbie opened", "Your companion session started.", "session")
         render()
@@ -271,6 +250,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        refreshSpeechEngineAfterSettings()
         AbbieLivePhoneService.start(this) // Re-check optional camera permission after returning from Settings.
         if (::status.isInitialized) render()
         mainHandler.removeCallbacks(liveMetricsPoll)
@@ -318,6 +298,77 @@ class MainActivity : Activity() {
         speechOutput?.shutdown()
         speechOutput = null
         super.onDestroy()
+    }
+
+    private fun initializeSpeechOutput() {
+        val generation = ++speechOutputGeneration
+        val voicePrefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
+        val preferredEngine = voicePrefs.getString("abbie_tts_engine_package", null)?.takeIf { it.isNotBlank() }
+        val listener = TextToSpeech.OnInitListener { result ->
+            mainHandler.post {
+                if (generation != speechOutputGeneration) return@post
+                val output = speechOutput ?: return@post
+                if (result == TextToSpeech.SUCCESS) {
+                    speechOutputEnginePackage = preferredEngine ?: output.defaultEngine
+                    output.language = Locale.getDefault()
+                    val savedVoiceName = voicePrefs.getString("abbie_tts_voice_name", null)
+                    val allowOnline = voicePrefs.getBoolean("abbie_allow_online_tts", true)
+                    AbbieVoiceSelector.choose(output, savedVoiceName, allowOnline)?.let { selectedVoice ->
+                        output.voice = selectedVoice
+                        if (savedVoiceName.isNullOrBlank() || output.voices.orEmpty().none { it.name == savedVoiceName }) {
+                            voicePrefs.edit().putString("abbie_tts_voice_name", selectedVoice.name).apply()
+                        }
+                    }
+                    AbbieSpeechCoordinator.refreshVoiceSettings(this@MainActivity)
+                    output.setSpeechRate(voicePrefs.getInt("abbie_tts_speech_rate_percent", 98).coerceIn(50, 150) / 100f)
+                    output.setPitch(voicePrefs.getInt("abbie_tts_pitch_percent", 118).coerceIn(50, 150) / 100f)
+                    output.setAudioAttributes(AbbieAudio.attributes())
+                    if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
+                        getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
+                        mainHandler.postDelayed({
+                            if (!isFinishing && !AbbieSpeechCoordinator.isSpeaking()) {
+                                AbbieAudio.playCue(this@MainActivity, "app_open", notification = false)
+                                speak(AbbieAnnouncementVoice.compose(this@MainActivity, "Hey, I'm here. What would you like to do?", "app_open"))
+                            }
+                        }, 900L)
+                    }
+                } else if (preferredEngine != null) {
+                    // If an optional engine was removed or cannot initialize, return to Android's default.
+                    voicePrefs.edit().remove("abbie_tts_engine_package").apply()
+                    initializeSpeechOutput()
+                } else {
+                    speechOutputEnginePackage = null
+                }
+            }
+        }
+        speechOutput = try {
+            if (preferredEngine == null) TextToSpeech(this, listener)
+            else TextToSpeech(this, listener, preferredEngine)
+        } catch (_: Exception) {
+            if (preferredEngine != null) {
+                voicePrefs.edit().remove("abbie_tts_engine_package").apply()
+                speechOutputGeneration = generation
+                initializeSpeechOutput()
+            }
+            null
+        }
+        if (speechOutput != null && preferredEngine != null) {
+            speechOutputEnginePackage = preferredEngine
+        }
+    }
+
+    private fun refreshSpeechEngineAfterSettings() {
+        val prefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
+        val selectedEngine = prefs.getString("abbie_tts_engine_package", null)?.takeIf { it.isNotBlank() }
+        val desiredEngine = selectedEngine ?: runCatching { speechOutput?.defaultEngine }.getOrNull()
+        if (desiredEngine != null && desiredEngine != speechOutputEnginePackage) {
+            speechOutputGeneration += 1L
+            try { speechOutput?.shutdown() } catch (_: Exception) { }
+            speechOutput = null
+            speechOutputEnginePackage = null
+            initializeSpeechOutput()
+        }
+        AbbieSpeechCoordinator.refreshVoiceSettings(this)
     }
 
     private fun render() {
