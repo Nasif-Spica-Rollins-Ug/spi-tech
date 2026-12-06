@@ -1,7 +1,7 @@
 export const GROUP_ABOUT_ANSWER = [
   "I’m here to support the group, not replace its people or admins.",
   "",
-  "I can help answer questions when someone addresses me, keep track of group participation, welcome new members, remember short notes the admins choose to save, learn useful group context, track group participation, and apply the group’s approved rules where moderation is enabled.",
+  "I can help answer questions when someone addresses me, keep track of group participation, welcome new members, remember short notes the admins choose to save, learn useful group context, and apply the group’s approved rules where moderation is enabled.",
   "",
   "I can also help members understand group activity and provide a consistent place to ask for information. I don’t make decisions for the group, take sides, or replace human judgement.",
   "",
