@@ -7,7 +7,7 @@ import * as baileys from '@whiskeysockets/baileys';
 import { Pool } from 'pg';
 import { registerDashboardRoutes } from './dashboard.js';
 import { reconnectDelay } from './reliability.js';
-import { resolveWhatsAppWebVersion } from './whatsapp-version.js';
+import { resolveWhatsAppWebVersion, resetWhatsAppWebVersionCache } from './whatsapp-version.js';
 import { closeStore, getBotSettings, updateBotSettings, recordMineMonitoringEvent, archiveMineMessage } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
 import { acquireWhatsAppInstanceLock } from './whatsapp-instance-lock.js';
@@ -53,7 +53,7 @@ if (!useMultiFileAuthState || !fetchLatestWaWebVersion) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = '0.1.6';
+const APP_VERSION = '0.1.7';
 const RELEASE_REVISION = 'REV-001';
 
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
@@ -633,7 +633,8 @@ async function startWhatsApp() {
         }
 
         if (statusCode === 405) {
-          console.error('WhatsApp rejected the WebSocket handshake (405). The next attempt will fetch and validate a fresh live WhatsApp Web version; saved authentication will be preserved.');
+          resetWhatsAppWebVersionCache();
+          console.error('WhatsApp rejected the WebSocket handshake (405). Cleared the cached protocol revision; the next attempt will fetch a fresh version from WhatsApp or the maintained registry. Saved authentication will be preserved.');
           void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'version_rejected', component: 'whatsapp', detail: 'http_405_live_version_refresh' });
         }
 
