@@ -353,8 +353,8 @@ class MainActivity : Activity() {
             initializeSpeechOutput()
             return
         }
-        if (created != null && preferredEngine != null) {
-            speechOutputEnginePackage = preferredEngine
+        if (created != null) {
+            speechOutputEnginePackage = preferredEngine ?: runCatching { created.defaultEngine }.getOrNull()
         }
     }
 
