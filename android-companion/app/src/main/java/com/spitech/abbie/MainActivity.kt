@@ -71,6 +71,8 @@ internal fun normalizeAbbieSpeech(message: String): String =
 private class PremiumPillSwitch(
     context: android.content.Context,
     initiallyChecked: Boolean,
+    private val accentColor: Int,
+    private val offTrackColor: Int,
     private val onChanged: (Boolean) -> Unit
 ) : View(context) {
     private val density = resources.displayMetrics.density
@@ -113,10 +115,10 @@ private class PremiumPillSwitch(
         trackPaint.style = android.graphics.Paint.Style.FILL
         trackPaint.shader = if (position > 0.001f) android.graphics.LinearGradient(
             0f, 0f, w, h,
-            intArrayOf(0xFF7C4DFF.toInt(), 0xFFB388FF.toInt()),
+            intArrayOf(accentColor, accentColor),
             null, android.graphics.Shader.TileMode.CLAMP
         ) else null
-        trackPaint.color = 0xFF3A3A4A.toInt()
+        trackPaint.color = offTrackColor
         canvas.drawRoundRect(0f, 0f, w, h, radius, radius, trackPaint)
         trackPaint.shader = null
 
@@ -192,7 +194,7 @@ class MainActivity : Activity() {
         return samples.average()
     }
     private fun batteryVoltageFullScaleMv(): Int =
-        getPreferences(MODE_PRIVATE).getInt("battery_voltage_full_scale_mv", 4000).coerceIn(3500, 5000)
+        getPreferences(MODE_PRIVATE).getInt("battery_voltage_full_scale_mv", 4500).coerceIn(4500, 5000)
     private fun Double.formatTwo(): String = String.format(java.util.Locale.US, "%.2f", this)
 
     private var liveBatteryGauge: ArcGaugeView? = null
@@ -217,10 +219,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AbbieLivePhoneService.start(this)
-        selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings"
-            else getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
-        val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "abbie-bright") ?: "abbie-bright"
-        selectedTheme = if (savedTheme == "futuristic") "abbie-bright" else savedTheme
+        selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings" else "home"
+        val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "hybrid") ?: "hybrid"
+        selectedTheme = AbbieDesignSystem.normaliseTheme(savedTheme)
         if (selectedTheme != savedTheme) getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
         initializeSpeechOutput()
         AbbieHourlyScheduler.scheduleNext(this)
@@ -372,6 +373,17 @@ class MainActivity : Activity() {
         AbbieSpeechCoordinator.refreshVoiceSettings(this)
     }
 
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (selectedTab != "home") {
+            selectedTab = "home"
+            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+            render()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
     private fun render() {
         val previousScrollY = if (renderedScrollTab == selectedTab) renderedPage?.scrollY ?: 0 else 0
         val layoutPrefs = getPreferences(MODE_PRIVATE)
@@ -495,7 +507,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(3), dp(8), 0)
             })
             row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-            val control = PremiumPillSwitch(this, checked, onToggle)
+            val control = PremiumPillSwitch(this, checked, uiColor("accent"), uiColor("border"), onToggle)
             row.addView(control, LinearLayout.LayoutParams(dp(52), dp(32)))
             row.setOnClickListener { control.performClick() }
             parent.addView(row)
@@ -535,9 +547,9 @@ class MainActivity : Activity() {
             val slider = SeekBar(this).apply {
                 max = maxValue - minValue
                 progress = currentValue - minValue
-                progressTintList = android.content.res.ColorStateList.valueOf(0xFF9B7BFF.toInt())
-                thumbTintList = android.content.res.ColorStateList.valueOf(0xFFF5F0FF.toInt())
-                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF343344.toInt())
+                progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent"))
+                thumbTintList = android.content.res.ColorStateList.valueOf(uiColor("text"))
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(uiColor("border"))
                 elevation = dp(4).toFloat()
                 setPadding(dp(2), 0, dp(2), 0)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -597,6 +609,21 @@ class MainActivity : Activity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(15))
         }
+        if (selectedTab != "home") {
+            header.addView(TextView(this).apply {
+                text = "‹"
+                textSize = 32f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(uiColor("text"))
+                contentDescription = "Back to Home"
+                isFocusable = true
+                setOnClickListener {
+                    selectedTab = "home"
+                    getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+                    render()
+                }
+            }, LinearLayout.LayoutParams(dp(42), dp(44)).apply { rightMargin = dp(8) })
+        }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
             text = getString(R.string.abbie_brand_title, getString(R.string.abbie_ui_81f38cf2))
@@ -655,10 +682,10 @@ class MainActivity : Activity() {
         val portraitStage = android.widget.FrameLayout(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFFFFE0ED.toInt(), 0xFFFFF7FB.toInt(), 0xFFEFE3FF.toInt())
+                intArrayOf(uiColor("heroStart"), uiColor("surface"), uiColor("heroEnd"))
             ).apply {
                 cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0xFFFFB8D3.toInt())
+                setStroke(dp(1), uiColor("accent"))
             }
             clipChildren = false
             clipToPadding = false
@@ -677,14 +704,14 @@ class MainActivity : Activity() {
                 text = glyph
                 textSize = size.toFloat()
                 setTextColor(color)
-                setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x55D94D8A)
+                setShadowLayer(dp(8).toFloat(), 0f, 0f, uiColor("accent"))
                 this.gravity = android.view.Gravity.CENTER
                 contentDescription = "Decorative heart"
             }, android.widget.FrameLayout.LayoutParams(dp(36), dp(36), gravity))
         }
-        floatingHeart("♥", 0xFFE84D91.toInt(), android.view.Gravity.TOP or android.view.Gravity.END, 24)
-        floatingHeart("♡", 0xFFD94D9A.toInt(), android.view.Gravity.TOP or android.view.Gravity.START, 28)
-        floatingHeart("♥", 0xFFB56AE8.toInt(), android.view.Gravity.BOTTOM or android.view.Gravity.END, 20)
+        floatingHeart("♥", uiColor("accent"), android.view.Gravity.TOP or android.view.Gravity.END, 24)
+        floatingHeart("♡", uiColor("accentSecondary"), android.view.Gravity.TOP or android.view.Gravity.START, 28)
+        floatingHeart("♥", uiColor("accent"), android.view.Gravity.BOTTOM or android.view.Gravity.END, 20)
         homeWelcome.addView(portraitStage, LinearLayout.LayoutParams(-1, dp(244)).apply {
             bottomMargin = dp(14)
         })
@@ -695,14 +722,7 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             parent.addView(row)
             items.forEachIndexed { index, item ->
-                val tint = when (item.second.lowercase()) {
-                    "network" -> 0xFF2998FF.toInt()
-                    "security" -> 0xFF32C987.toInt()
-                    "phone" -> 0xFF8B63FF.toInt()
-                    "battery" -> 0xFF35CDB4.toInt()
-                    "spi_tech" -> 0xFFFFA34D.toInt()
-                    else -> 0xFFB388FF.toInt()
-                }
+                val tint = if (item.second.equals("spi_tech", ignoreCase = true)) uiColor("accentSecondary") else uiColor("accent")
                 val tileView = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = android.view.Gravity.CENTER
@@ -719,14 +739,14 @@ class MainActivity : Activity() {
                 val iconDisc = android.widget.FrameLayout(this).apply {
                     background = GradientDrawable(
                         GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(tint, (tint and 0x00FFFFFF) or 0xFF20243A.toInt())
+                        intArrayOf(tint, uiColor("heroEnd"))
                     ).apply {
                         shape = GradientDrawable.OVAL
-                        setStroke(dp(1), 0x55FFFFFF)
+                        setStroke(dp(1), uiColor("border"))
                     }
                     elevation = dp(7).toFloat()
                     addView(AbbieIconView(this@MainActivity, item.second),
-                        android.widget.FrameLayout.LayoutParams(dp((30 * iconScale).toInt()), dp((30 * iconScale).toInt()), android.view.Gravity.CENTER))
+                        android.widget.FrameLayout.LayoutParams(dp((38 * iconScale).toInt()), dp((38 * iconScale).toInt()), android.view.Gravity.CENTER))
                 }
                 tileView.addView(iconDisc, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                     gravity = android.view.Gravity.CENTER_HORIZONTAL
@@ -777,7 +797,7 @@ class MainActivity : Activity() {
                 text = getString(R.string.abbie_ui_a9cbac3a)
                 gravity = android.view.Gravity.CENTER
                 textSize = 13f
-                setTextColor(0xFFEDE7FF.toInt())
+                setTextColor(uiColor("muted"))
             })
             addView(TextView(this@MainActivity).apply {
                 text = getString(R.string.abbie_ui_489e4d65)
@@ -789,7 +809,7 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply {
                 text = getString(R.string.abbie_ui_81d69656)
                 textSize = 12f
-                setTextColor(0xFFF4EFFF.toInt())
+                setTextColor(uiColor("text"))
             })
             addView(actionButton("🎙   START TALKING") { startVoiceInput() },
                 LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
@@ -797,9 +817,9 @@ class MainActivity : Activity() {
         val voiceCard = card(voice)
         voiceCard.background = android.graphics.drawable.LayerDrawable(arrayOf(
             GradientDrawable().apply {
-                setColor(0xCC1A1A2E.toInt())
+                setColor(uiColor("surface"))
                 cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), 0x33FFFFFF)
+                setStroke(dp(1), uiColor("border"))
             },
             GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -875,26 +895,49 @@ class MainActivity : Activity() {
         liveEnergyGauge = energyGauge
         liveChargingGauge = chargingGauge
         val batteryPanel = accentPanel(batteryPage) {
-            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(238)).apply {
-                bottomMargin = dp(12)
+            setPadding(dp(12), dp(14), dp(12), dp(12))
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF8194A2.toInt(), 0xFF263746.toInt(), 0xFF0B141E.toInt())
+                ).apply {
+                    cornerRadius = dp(25).toFloat()
+                    setStroke(dp(2), 0xFF8298A8.toInt())
+                },
+                GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0xFF1C2B38.toInt(), 0xFF0A121B.toInt(), 0xFF101D28.toInt())
+                ).apply {
+                    cornerRadius = dp(22).toFloat()
+                    setStroke(dp(1), 0xFF526B7B.toInt())
+                }
+            )).apply { setLayerInset(1, dp(3), dp(3), dp(3), dp(3)) }
+            elevation = dp(14).toFloat()
+            heading(this, "POWERTRAIN  /  LIVE TELEMETRY", "PRECISION BATTERY INSTRUMENTS · LIVE ANDROID READINGS")
+            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(224)).apply {
+                bottomMargin = dp(5)
             })
             fun instrumentSection(title: String, first: View, second: View) {
                 val sectionLabel = TextView(this@MainActivity).apply {
                     text = title
-                    textSize = 10f
-                    letterSpacing = .13f
-                    setTextColor(0xFF9EAFBE.toInt())
+                    textSize = 9f
+                    letterSpacing = .14f
+                    setTextColor(0xFFB3C5D1.toInt())
                     setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD))
-                    setPadding(dp(4), dp(10), dp(4), dp(7))
+                    setPadding(dp(3), dp(5), dp(3), dp(3))
                 }
                 addView(sectionLabel, LinearLayout.LayoutParams(-1, -2))
                 val row = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER
                 }
-                row.addView(first, LinearLayout.LayoutParams(0, dp(174), 1f).apply { rightMargin = dp(6) })
-                row.addView(second, LinearLayout.LayoutParams(0, dp(174), 1f).apply { leftMargin = dp(6) })
-                addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+                row.addView(first, LinearLayout.LayoutParams(0, dp(164), 1f).apply {
+                    rightMargin = dp(3)
+                })
+                row.addView(second, LinearLayout.LayoutParams(0, dp(164), 1f).apply {
+                    leftMargin = dp(3)
+                })
+                addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
             }
             instrumentSection("THERMAL  /  ELECTRICAL", temperatureGauge, voltageGauge)
             instrumentSection("LIVE POWER FLOW", currentGauge, chargingGauge)
@@ -927,20 +970,9 @@ class MainActivity : Activity() {
         sectionButton(batteryInfo, "↻  Refresh battery instruments") {
             updateLiveMetrics()
         }
-        val appPowerCard = card(batteryPage)
-        heading(appPowerCard, "App-by-app power usage", "Android battery attribution · all installed apps")
-        note(appPowerCard, "Android restricts direct per-app battery statistics for ordinary apps. Abbie opens the system's own battery-usage view so you can inspect app drain without displaying guessed or fabricated rankings.")
-        sectionButton(appPowerCard, "Open Android app battery usage") {
-            try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
-            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        }
-        sectionButton(appPowerCard, "Open Android app usage access") {
-            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        }
         val batteryTip = card(batteryPage)
         heading(batteryTip, "Power-analysis instruments")
-        note(batteryTip, "Charging-only instruments appear when external power is connected. Unsupported measurements remain unavailable. Per-app battery attribution is provided by Android's system battery screen because the underlying statistics are protected on standard devices.")
+        note(batteryTip, "Charging-only instruments appear when external power is connected. Unsupported measurements remain unavailable on this device.")
 
         val network = pages["network"]!!
         heading(card(network), "Network & connections", "Live throughput, cellular radio type and nearby Bluetooth devices.")
@@ -2160,14 +2192,10 @@ class MainActivity : Activity() {
         }
 
         val appUsageCard = card(settingsGroups["system"]!!)
-        heading(appUsageCard, "App data & battery usage", "Use Android's own per-app usage attribution.")
-        note(appUsageCard, "Abbie does not request the protected PACKAGE_USAGE_STATS permission. Release lint flags it as a protected permission for third-party apps, and I will not suppress that finding. Android's system screens provide the authoritative per-app mobile-data and battery-usage views.")
+        heading(appUsageCard, "Mobile data usage", "Android's per-app network attribution.")
+        note(appUsageCard, "Open Android's system view to inspect mobile-data use by installed apps.")
         sectionButton(appUsageCard, "Open Android mobile data usage") {
             try { startActivity(Intent("android.settings.DATA_USAGE_SETTINGS")) }
-            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        }
-        sectionButton(appUsageCard, "Open Android battery usage") {
-            try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
 
@@ -2210,7 +2238,7 @@ class MainActivity : Activity() {
         sectionButton(themeCard, "Spacious preset") { layoutPrefs.edit().putString("abbie_layout_preset", "spacious").putFloat("abbie_layout_scale", 1.10f).apply(); render() }
         val scaleLabel = TextView(this).apply { text = getString(R.string.abbie_interface_scale, (layoutPrefs.getFloat("abbie_layout_scale", 1.0f) * 100).toInt()); textSize = 14f; setTextColor(uiColor("text")); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(0, dp(12), 0, dp(4)) }
         themeCard.addView(scaleLabel)
-        val scaleControl = SeekBar(this).apply { max = 40; progress = ((layoutPrefs.getFloat("abbie_layout_scale", 1.0f).coerceIn(0.80f, 1.20f) - 0.80f) * 100).toInt(); progressTintList = android.content.res.ColorStateList.valueOf(0xFF9B7BFF.toInt()); thumbTintList = android.content.res.ColorStateList.valueOf(0xFFF5F0FF.toInt()); progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF343344.toInt()); elevation = dp(4).toFloat(); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { scaleLabel.text = getString(R.string.abbie_interface_scale, 80 + value) }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) { val scale = (80 + (seekBar?.progress ?: 20)) / 100f; layoutPrefs.edit().putFloat("abbie_layout_scale", scale).putString("abbie_layout_preset", "custom").apply(); render() } }) }
+        val scaleControl = SeekBar(this).apply { max = 40; progress = ((layoutPrefs.getFloat("abbie_layout_scale", 1.0f).coerceIn(0.80f, 1.20f) - 0.80f) * 100).toInt(); progressTintList = android.content.res.ColorStateList.valueOf(uiColor("accent")); thumbTintList = android.content.res.ColorStateList.valueOf(uiColor("text")); progressBackgroundTintList = android.content.res.ColorStateList.valueOf(uiColor("border")); elevation = dp(4).toFloat(); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { scaleLabel.text = getString(R.string.abbie_interface_scale, 80 + value) }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) { val scale = (80 + (seekBar?.progress ?: 20)) / 100f; layoutPrefs.edit().putFloat("abbie_layout_scale", scale).putString("abbie_layout_preset", "custom").apply(); render() } }) }
         themeCard.addView(scaleControl, LinearLayout.LayoutParams(-1, dp(48)))
         fun addLayoutSlider(title: String, key: String, minimum: Int, maximum: Int, defaultValue: Int, suffix: String) {
             val current = layoutPrefs.getInt(key, defaultValue).coerceIn(minimum, maximum)
@@ -2377,6 +2405,11 @@ class MainActivity : Activity() {
             }
             permissions.addView(row)
         }
+        note(permissions, "Special app access is managed by Android. Only enable usage access when you intentionally need an app-usage feature.")
+        sectionButton(permissions, "Open Android usage access settings") {
+            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
         val about = card(activity)
         heading(about, "About Abbie")
         note(about, "Your personal assistant companion, connected to Spi_tech. Some controls depend on Android permissions and system restrictions. Abbie will be honest when a feature is not yet available.")
@@ -2421,139 +2454,9 @@ class MainActivity : Activity() {
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         }
         lastRenderedTab = selectedTab
-        val wideLayout = resources.configuration.screenWidthDp >= 600
-        val shell = LinearLayout(this).apply {
-            orientation = if (wideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
-        }
-        fun isMoreDestination(): Boolean = selectedTab in setOf(
-            "apps", "more", "network", "phone", "security", "connection", "activity"
-        )
-        fun navigationItem(key: String, label: String, rail: Boolean): View {
-            val selected = when (key) {
-                "apps" -> selectedTab in setOf(
-                    "apps", "more", "network", "phone", "security", "connection", "activity"
-                )
-                else -> selectedTab == key
-            }
-            return LinearLayout(this).apply {
-                orientation = if (rail) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(if (rail) dp(12) else dp(3), dp(10), if (rail) dp(10) else dp(3), dp(10))
-                background = GradientDrawable().apply {
-                    setColor(if (selected) (uiColor("accent") and 0x33FFFFFF) else Color.TRANSPARENT)
-                    cornerRadius = dp(15).toFloat()
-                    if (selected) setStroke(dp(1), uiColor("accent"))
-                }
-                val iconKind = when (key) {
-                    "connection" -> "spi_tech"
-                    "battery" -> "dashboard"
-                    "apps", "more" -> "apps"
-                    else -> key
-                }
-                addView(AbbieIconView(this@MainActivity, iconKind).apply {
-                    alpha = if (selected) 1f else 0.72f
-                    contentDescription = label
-                }, LinearLayout.LayoutParams(dp((34 * iconScale).toInt()), dp((34 * iconScale).toInt())))
-                addView(TextView(this@MainActivity).apply {
-                    text = label
-                    textSize = (if (rail) 12f else 10f) * fontScale
-                    gravity = android.view.Gravity.CENTER
-                    setPadding(if (rail) dp(10) else 0, if (rail) 0 else dp(3), 0, 0)
-                    setTextColor(if (selected) uiColor("text") else uiColor("muted"))
-                    setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                }, if (rail) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
-                setOnClickListener {
-                    selectedTab = key
-                    getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
-                    render()
-                }
-                contentDescription = label
-                isFocusable = true
-                isClickable = true
-            }
-        }
-        if (wideLayout) {
-            val rail = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(18), dp(10), dp(18))
-                background = GradientDrawable().apply {
-                    setColor(0xE90B1020.toInt())
-                    setStroke(dp(1), uiColor("border"))
-                }
-            }
-            rail.addView(TextView(this).apply {
-                text = getString(R.string.abbie_ui_c40bf6cc)
-                textSize = 24f
-                gravity = android.view.Gravity.CENTER
-                setTextColor(uiColor("accent"))
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(0, dp(8), 0, dp(24))
-            }, LinearLayout.LayoutParams(-1, -2))
-            listOf(
-                Triple("home", "Home", "⌂"),
-                Triple("voice", "Speaking", "◉"),
-                Triple("battery", "Dashboard", "▦"),
-                Triple("apps", "Apps", "⊞")
-            ).forEach { item ->
-                rail.addView(navigationItem(item.first, item.second, true),
-                    LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
-            }
-            shell.addView(rail, LinearLayout.LayoutParams(dp(178), -1))
-            val mainColumn = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
-            }
-            val topNav = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
-                elevation = dp(8).toFloat()
-            }
-            listOf(
-                Triple("home", "Home", "⌂"),
-                Triple("voice", "Speaking", "◉"),
-                Triple("battery", "Dashboard", "▦"),
-                Triple("apps", "Apps", "⊞")
-            ).forEach { item ->
-                topNav.addView(navigationItem(item.first, item.second, false),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-            }
-            mainColumn.addView(topNav, LinearLayout.LayoutParams(-1, -2).apply {
-                leftMargin = dp(14)
-                rightMargin = dp(14)
-                topMargin = dp(10)
-                bottomMargin = dp(4)
-            })
-            mainColumn.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
-            shell.addView(mainColumn, LinearLayout.LayoutParams(0, -1, 1f))
-        } else {
-            shell.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
-            val nav = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(dp(6), dp(7), dp(6), dp(7))
-                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 22f)
-                elevation = dp(12).toFloat()
-            }
-            listOf(
-                Triple("home", "Home", "⌂"),
-                Triple("voice", "Speaking", "◉"),
-                Triple("battery", "Dashboard", "▦"),
-                Triple("apps", "Apps", "⊞")
-            ).forEach { item ->
-                nav.addView(navigationItem(item.first, item.second, false),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
-            }
-            shell.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
-                leftMargin = dp(10)
-                rightMargin = dp(10)
-                bottomMargin = dp(8)
-                topMargin = dp(4)
-            })
-        }
-        setContentView(shell)
+        // Home is the only top-level destination. Feature pages remain reachable
+        // from Home shortcuts and use the header back control to return here.
+        setContentView(page)
         renderedPage = page
         renderedScrollTab = selectedTab
         page.post { page.scrollTo(0, previousScrollY) }
@@ -3167,10 +3070,12 @@ class MainActivity : Activity() {
             textSize = 13f
             letterSpacing = .02f
             minHeight = (48 * resources.displayMetrics.density).toInt()
-            setTextColor(Color.WHITE)
+            setTextColor(uiColor("text"))
             backgroundTintList = null
             background = AbbieDesignSystem.actionSurface(this@MainActivity, selectedTheme)
             setPadding(18, 10, 18, 10)
+            elevation = 2f * resources.displayMetrics.density
+            stateListAnimator = null
             setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL), android.graphics.Typeface.NORMAL)
             setOnClickListener { action() }
         }
@@ -3714,13 +3619,12 @@ class ArcGaugeView(
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val bounds = android.graphics.RectF()
     private val glassBounds = android.graphics.RectF()
-    private val outerGradientColors = intArrayOf(0xFF344657.toInt(), 0xFF172430.toInt(), 0xFF080F18.toInt())
-    private val faceGradientColors = intArrayOf(0xFF253746.toInt(), 0xFF101B26.toInt(), 0xFF0A111A.toInt())
-    private val hubGradientColors = intArrayOf(0xFFFFFFFF.toInt(), 0xFF9DAFBC.toInt(), 0xFF273744.toInt())
-    private val batteryZoneColors = intArrayOf(0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFFFFD15A.toInt(), 0xFF35C98A.toInt())
-    private val riskZoneColors = intArrayOf(0xFF35C98A.toInt(), 0xFFB9CF55.toInt(), 0xFFFFB34D.toInt(), 0xFFE94E55.toInt())
-    private val centerZoneColors = intArrayOf(0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFF35C98A.toInt(), 0xFFFF9848.toInt(), 0xFFE94E55.toInt())
-    private var outerGradient: android.graphics.RadialGradient? = null
+    private val housingColors = intArrayOf(0xFF8296A4.toInt(), 0xFF263947.toInt(), 0xFF08121B.toInt())
+    private val faceColors = intArrayOf(0xFF263B4A.toInt(), 0xFF101D28.toInt(), 0xFF080F17.toInt())
+    private val hubColors = intArrayOf(0xFFFFFFFF.toInt(), 0xFFB7C7D1.toInt(), 0xFF344956.toInt())
+    private val standardZones = intArrayOf(0xFFFF5964.toInt(), 0xFFFFC34D.toInt(), 0xFF43E6A0.toInt())
+    private val riskZones = intArrayOf(0xFF43E6A0.toInt(), 0xFFFFC34D.toInt(), 0xFFFF5964.toInt())
+    private var housingGradient: android.graphics.RadialGradient? = null
     private var faceGradient: android.graphics.RadialGradient? = null
     private var hubGradient: android.graphics.RadialGradient? = null
 
@@ -3735,17 +3639,17 @@ class ArcGaugeView(
         val cx = w / 2f
         val cy = h * .57f
         val radius = minOf(w * .39f, h * .34f).coerceAtLeast(1f)
-        outerGradient = android.graphics.RadialGradient(
+        housingGradient = android.graphics.RadialGradient(
             cx - radius * .22f, cy - radius * .32f, radius * 1.7f,
-            outerGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+            housingColors, null, android.graphics.Shader.TileMode.CLAMP
         )
         faceGradient = android.graphics.RadialGradient(
             cx - radius * .18f, cy - radius * .24f, radius * 1.15f,
-            faceGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+            faceColors, null, android.graphics.Shader.TileMode.CLAMP
         )
         hubGradient = android.graphics.RadialGradient(
             cx - 2f * density, cy - 2f * density, 10f * density,
-            hubGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+            hubColors, null, android.graphics.Shader.TileMode.CLAMP
         )
         glassBounds.set(cx - radius * .92f, cy - radius * .92f, cx + radius * .92f, cy + radius * .92f)
     }
@@ -3759,15 +3663,13 @@ class ArcGaugeView(
         invalidate()
     }
 
+    private fun zoneColors(): IntArray = if (riskHigh) riskZones else standardZones
+
     private fun zoneColor(position: Float): Int {
         val p = position.coerceIn(0f, 1f)
-        val colors = when {
-            centerHealthy -> centerZoneColors
-            riskHigh -> riskZoneColors
-            else -> batteryZoneColors
-        }
-        val scaled = p * (colors.size - 1)
-        val index = scaled.toInt().coerceIn(0, colors.size - 2)
+        val colors = zoneColors()
+        val scaled = p * 2f
+        val index = scaled.toInt().coerceIn(0, 1)
         val t = scaled - index
         fun channel(shift: Int): Int {
             val a = (colors[index] ushr shift) and 0xFF
@@ -3776,6 +3678,10 @@ class ArcGaugeView(
         }
         return android.graphics.Color.argb(255, channel(16), channel(8), channel(0))
     }
+
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        android.graphics.Color.argb(alpha, android.graphics.Color.red(color),
+            android.graphics.Color.green(color), android.graphics.Color.blue(color))
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
@@ -3789,139 +3695,153 @@ class ArcGaugeView(
         val start = 135f
         bounds.set(cx - radius, cy - radius, cx + radius, cy + radius)
 
+        // Machined metal housing and recessed glass dial.
         paint.style = android.graphics.Paint.Style.FILL
-        paint.shader = outerGradient
-        paint.setShadowLayer(9f * density, 0f, 5f * density, 0xAA000000.toInt())
-        canvas.drawCircle(cx, cy, radius * 1.12f, paint)
+        paint.shader = housingGradient
+        paint.setShadowLayer(10f * density, 0f, 5f * density, 0xBB000000.toInt())
+        canvas.drawCircle(cx, cy, radius * 1.13f, paint)
         paint.clearShadowLayer()
         paint.shader = null
 
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = 5f * density
-        paint.color = if (charging) accent else 0xFF8496A5.toInt()
-        canvas.drawCircle(cx, cy, radius * 1.07f, paint)
+        paint.shader = android.graphics.LinearGradient(
+            0f, cy - radius, w, cy + radius,
+            intArrayOf(0xFFD5E0E6.toInt(), accent, 0xFF172A37.toInt()),
+            null, android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, radius * 1.075f, paint)
+        paint.shader = null
+        paint.strokeWidth = 1.5f * density
+        paint.color = 0xFFB5C5CE.toInt()
+        canvas.drawCircle(cx, cy, radius * 1.015f, paint)
+        paint.color = 0xFF09131D.toInt()
         paint.strokeWidth = 2f * density
-        paint.color = 0xFF263B4A.toInt()
-        canvas.drawCircle(cx, cy, radius * 1.01f, paint)
+        canvas.drawCircle(cx, cy, radius * .985f, paint)
 
         paint.style = android.graphics.Paint.Style.FILL
         paint.shader = faceGradient
-        canvas.drawCircle(cx, cy, radius, paint)
+        canvas.drawCircle(cx, cy, radius * .97f, paint)
         paint.shader = null
 
+        // Three equal colour zones; the unvisited portion stays subdued.
+        // Only the completed sweep behind the needle is brightly illuminated.
+        val colors = zoneColors()
         paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeCap = android.graphics.Paint.Cap.ROUND
-        paint.strokeWidth = 9f * density
-        val isBatteryLevel = heading == "BATTERY LEVEL"
-        if (isBatteryLevel) {
-            val zones = listOf(
-                Triple(0f, .20f, 0xFFFF4D57.toInt()),
-                Triple(.20f, .50f, 0xFFFFC247.toInt()),
-                Triple(.50f, 1f, 0xFF35D18A.toInt())
-            )
-            // The complete scale remains visible as a quiet guide; only the
-            // portion reached by the live pointer is illuminated.
-            zones.forEach { (from, to, color) ->
-                paint.color = (color and 0x00FFFFFF) or 0x44000000
-                canvas.drawArc(bounds, start + sweep * from, sweep * (to - from) - 1.5f, false, paint)
-            }
+        paint.strokeCap = android.graphics.Paint.Cap.BUTT
+        paint.strokeWidth = 10f * density
+        paint.color = 0xFF050B11.toInt()
+        canvas.drawArc(bounds, start, sweep, false, paint)
+        for (segment in 0 until 3) {
+            val segmentStart = segment / 3f
+            val segmentEnd = (segment + 1) / 3f
+            val segmentSweep = sweep / 3f
+            paint.color = withAlpha(colors[segment], 66)
+            canvas.drawArc(bounds, start + segmentStart * sweep, segmentSweep - 1.8f, false, paint)
             val progress = (fraction ?: 0f).coerceIn(0f, 1f)
-            zones.forEach { (from, to, color) ->
-                val reached = (progress - from).coerceIn(0f, to - from)
-                if (reached > 0f) {
-                    paint.color = color
-                    paint.setShadowLayer(10f * density, 0f, 0f, color)
-                    canvas.drawArc(bounds, start + sweep * from, sweep * reached, false, paint)
-                    paint.clearShadowLayer()
-                }
-            }
-        } else {
-            for (segment in 0 until 3) {
-                paint.color = zoneColor((segment + .5f) / 3f)
-                canvas.drawArc(bounds, start + segment * (sweep / 3f), sweep / 3f - 2f, false, paint)
+            val reached = (progress - segmentStart).coerceIn(0f, segmentEnd - segmentStart)
+            if (reached > 0f) {
+                val color = colors[segment]
+                paint.strokeWidth = 10f * density
+                paint.color = color
+                paint.setShadowLayer(11f * density, 0f, 0f, color)
+                canvas.drawArc(bounds, start + segmentStart * sweep, reached * sweep, false, paint)
+                paint.clearShadowLayer()
+                paint.strokeWidth = 3.2f * density
+                paint.color = withAlpha(0xFFFFFFFF.toInt(), 210)
+                canvas.drawArc(bounds, start + segmentStart * sweep, reached * sweep, false, paint)
             }
         }
-        paint.strokeWidth = 1.2f * density
-        paint.color = 0xFFCFD9E0.toInt()
+
+        // Precision tick marks sit just inside the illuminated perimeter.
+        paint.shader = null
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeCap = android.graphics.Paint.Cap.BUTT
         for (tick in 0..40) {
             val angle = Math.toRadians((start + sweep * tick / 40f).toDouble())
             val major = tick % 5 == 0
-            val inner = radius * if (major) .78f else .83f
-            val outer = radius * .91f
+            val inner = radius * if (major) .77f else .82f
+            val outer = radius * .90f
             val x1 = cx + kotlin.math.cos(angle).toFloat() * inner
             val y1 = cy + kotlin.math.sin(angle).toFloat() * inner
             val x2 = cx + kotlin.math.cos(angle).toFloat() * outer
             val y2 = cy + kotlin.math.sin(angle).toFloat() * outer
             paint.strokeWidth = if (major) 1.8f * density else .8f * density
+            paint.color = if (major) 0xFFD5E0E6.toInt() else 0xFF718695.toInt()
             canvas.drawLine(x1, y1, x2, y2, paint)
         }
 
         paint.style = android.graphics.Paint.Style.FILL
         paint.textAlign = android.graphics.Paint.Align.CENTER
         paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-        paint.textSize = 9f * density
-        paint.color = 0xFFCFDCE5.toInt()
+        paint.textSize = 8.5f * density
+        paint.color = 0xFFD2DEE5.toInt()
         canvas.drawText(heading, cx, 15f * density, paint)
 
+        // A sharply tapered silver pointer. It has no glow or coloured halo;
+        // the arc behind it provides the only luminous progress indication.
         val f = fraction
         if (f != null) {
             val angle = Math.toRadians((start + sweep * f).toDouble())
-            val tipX = cx + kotlin.math.cos(angle).toFloat() * radius * .76f
-            val tipY = cy + kotlin.math.sin(angle).toFloat() * radius * .76f
-            paint.color = 0x99000000.toInt()
-            paint.strokeWidth = 7f * density
-            paint.strokeCap = android.graphics.Paint.Cap.ROUND
-            canvas.drawLine(cx + 2f * density, cy + 3f * density, tipX + 2f * density, tipY + 3f * density, paint)
-            val needleColor = if (heading == "BATTERY LEVEL") {
-                when {
-                    f <= .20f -> 0xFFFF626B.toInt()
-                    f <= .50f -> 0xFFFFD166.toInt()
-                    else -> 0xFF63E6A5.toInt()
-                }
-            } else zoneColor(f)
-            paint.color = needleColor
-            paint.strokeWidth = 4.2f * density
-            paint.setShadowLayer(5f * density, 0f, 0f, needleColor)
-            canvas.drawLine(cx, cy, tipX, tipY, paint)
-            paint.clearShadowLayer()
-            paint.color = 0xFFF8FCFF.toInt()
-            paint.strokeWidth = 1.15f * density
-            canvas.drawLine(cx, cy, tipX, tipY, paint)
-            // Fine tapered pointer tip for a machined-instrument finish.
-            val angleRad = Math.toRadians((start + sweep * f).toDouble())
-            val sideX = kotlin.math.cos(angleRad + Math.PI / 2).toFloat() * 3.4f * density
-            val sideY = kotlin.math.sin(angleRad + Math.PI / 2).toFloat() * 3.4f * density
+            val ux = kotlin.math.cos(angle).toFloat()
+            val uy = kotlin.math.sin(angle).toFloat()
+            val tipX = cx + ux * radius * .79f
+            val tipY = cy + uy * radius * .79f
+            val baseX = cx + ux * radius * .10f
+            val baseY = cy + uy * radius * .10f
+            val arrowBaseX = tipX - ux * 12f * density
+            val arrowBaseY = tipY - uy * 12f * density
+            val sideX = -uy * 3.6f * density
+            val sideY = ux * 3.6f * density
+
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeCap = android.graphics.Paint.Cap.BUTT
+            paint.strokeWidth = 4.6f * density
+            paint.color = 0xCC02070C.toInt()
+            canvas.drawLine(baseX + 1.5f * density, baseY + 1.5f * density,
+                arrowBaseX + 1.5f * density, arrowBaseY + 1.5f * density, paint)
+            paint.strokeWidth = 2.4f * density
+            paint.color = 0xFFEAF2F6.toInt()
+            canvas.drawLine(baseX, baseY, arrowBaseX, arrowBaseY, paint)
+
             val pointer = android.graphics.Path().apply {
                 moveTo(tipX, tipY)
-                lineTo(tipX - sideX, tipY - sideY)
-                lineTo(tipX - kotlin.math.cos(angleRad).toFloat() * 12f * density,
-                    tipY - kotlin.math.sin(angleRad).toFloat() * 12f * density)
-                lineTo(tipX + sideX, tipY + sideY)
+                lineTo(arrowBaseX + sideX, arrowBaseY + sideY)
+                lineTo(arrowBaseX - sideX, arrowBaseY - sideY)
                 close()
             }
             paint.style = android.graphics.Paint.Style.FILL
-            paint.color = 0xFFEAF2F8.toInt()
+            paint.shader = android.graphics.LinearGradient(
+                arrowBaseX - sideX, arrowBaseY - sideY, arrowBaseX + sideX, arrowBaseY + sideY,
+                intArrayOf(0xFF718695.toInt(), 0xFFFFFFFF.toInt(), 0xFFB7C8D2.toInt()),
+                null, android.graphics.Shader.TileMode.CLAMP
+            )
             canvas.drawPath(pointer, paint)
-            paint.style = android.graphics.Paint.Style.STROKE
+            paint.shader = null
         }
 
+        // Layered metal pivot cap gives the centre a raised, machined finish.
         paint.style = android.graphics.Paint.Style.FILL
+        paint.color = 0xFF050B10.toInt()
+        canvas.drawCircle(cx + density, cy + density, 9f * density, paint)
         paint.shader = hubGradient
         canvas.drawCircle(cx, cy, 7f * density, paint)
         paint.shader = null
+        paint.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(cx - 1.7f * density, cy - 1.7f * density, 1.7f * density, paint)
 
         paint.color = 0xFFF3F7FA.toInt()
-        paint.textSize = 21f * density
+        paint.textSize = 20f * density
         paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         canvas.drawText(value, cx, cy + radius * .36f, paint)
-        paint.color = 0xFF9FB2C0.toInt()
-        paint.textSize = 7.5f * density
+        paint.color = 0xFFAFC0CA.toInt()
+        paint.textSize = 7f * density
         paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         canvas.drawText(subtitle.uppercase(), cx, h - 5f * density, paint)
 
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = 1.2f * density
-        paint.color = 0x55FFFFFF
+        paint.color = 0x66FFFFFF
         canvas.drawArc(glassBounds, 205f, 125f, false, paint)
     }
 }
