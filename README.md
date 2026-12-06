@@ -37,6 +37,7 @@ Scan the QR shown in the logs using WhatsApp > Linked devices. On a phone-only w
 ## Commands
 
 - `!help`
+- `!about` — explain Spi_tech's purpose, capabilities, and limits in the group.
 - `!ask your question`
 - `!warnings @member`
 - `!warn @member [reason]` — admin
