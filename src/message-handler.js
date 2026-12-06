@@ -332,7 +332,6 @@ async function handleMessageInternal(sock, message) {
   if (!remoteJid || !sender || message.key?.fromMe) return;
 
   if (remoteJid.endsWith('@g.us')) {
-    const groupSleepingAtArrival = (await getGroup(remoteJid)).conversationSleeping !== false;
     const earlyGroupSock = withGroupConversationSilence(sock, remoteJid, async () => (await getGroup(remoteJid)).conversationSleeping !== false);
     await notifyOwnerOfContactRequest(earlyGroupSock, message, { text: getText(message), chatType: 'group' });
     if (await handleVaultIncomingMessage(earlyGroupSock, message, { replyJid: remoteJid, aliases: [sender], text: getText(message) })) return;
