@@ -112,13 +112,17 @@ export async function syncGroupRoster(groupId, participants = [], at = new Date(
     }
     const group = db.groups[groupId] ||= {};
     group.members ||= {};
-    for (const [id, member] of Object.entries(group.members)) {
-      if (!seen.has(id) && member.active !== false) {
-        member.active = false;
-        member.leftAt = new Date(at).toISOString();
-        group.membershipEvents ||= [];
-        group.membershipEvents.push({ type: 'leave', memberId: id, at: member.leftAt });
-        group.membershipEvents = group.membershipEvents.slice(-5000);
+    // If WhatsApp returns ambiguous aliases, the roster is incomplete for
+    // identity purposes. Do not mark unresolved existing members as departed.
+    if (conflicts === 0) {
+      for (const [id, member] of Object.entries(group.members)) {
+        if (!seen.has(id) && member.active !== false) {
+          member.active = false;
+          member.leftAt = new Date(at).toISOString();
+          group.membershipEvents ||= [];
+          group.membershipEvents.push({ type: 'leave', memberId: id, at: member.leftAt });
+          group.membershipEvents = group.membershipEvents.slice(-5000);
+        }
       }
     }
     group.rosterSyncedAt = new Date(at).toISOString();
