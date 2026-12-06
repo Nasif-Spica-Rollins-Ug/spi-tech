@@ -87,7 +87,7 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     assert.ok(weekly.messages >= 12);
     assert.equal((await api.getWeeklyGroupReport(groupA, '2026-12-07')).weekStart, '2026-12-07');
     assert.match(api.formatWeeklyGroupReport(weekly), /WEEKLY GROUP REPORT/);
-    assert.throws(() => api.createWeeklyGroupReport(groupA, '2026-12-08'), /Monday/);
+    await assert.rejects(api.createWeeklyGroupReport(groupA, '2026-12-08'), /Monday/);
     assert.deepEqual(
       api.getCompletedWeeklyReportWindow(new Date('2026-12-13T16:59:00.000Z')),
       { weekStart: '2026-11-30', weekEnd: '2026-12-06', key: '2026-11-30' }
