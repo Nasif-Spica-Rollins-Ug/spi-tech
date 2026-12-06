@@ -31,7 +31,8 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
 
     const recorded = await api.recordGroupMemberMessage(groupA, {
       identities: ['100000000001@lid'],
-      name: 'Amina'
+      name: 'Amina',
+      at: new Date('2026-12-08T10:00:00+03:00')
     });
     assert.ok(recorded.memberId);
     const privateRecognition = await api.touchKnownMemberFromPrivateChat(['256700000001@s.whatsapp.net']);
@@ -69,7 +70,7 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
       await api.recordGroupMemberMessage(groupA, {
         identities: ['100000000001@lid'],
         name: 'Amina',
-        at: new Date(Date.now() + i * 1000)
+        at: new Date(new Date('2026-12-08T10:00:00+03:00').getTime() + i * 1000)
       });
     }
     const signals = await api.getGroupProtectionSignals(groupA);
@@ -128,12 +129,13 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     } };
     const { processGroupIntelligenceSchedules } = api;
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 0);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].payload.text, /WEEKLY GROUP REPORT/);
     await updateGroup(groupA, (group) => ({ ...group, conversationSleeping: false }));
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 2);
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 2);
     assert.ok(event.id);
 
     await api.markGroupMemberLeft(groupA, ['100000000001@lid']);
