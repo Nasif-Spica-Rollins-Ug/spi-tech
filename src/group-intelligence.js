@@ -74,7 +74,7 @@ function upsertMemberInDb(db, groupId, options = {}) {
   const phone = normalizePhone(options.phoneNumber);
   if (phone) member.phoneNumber = phone;
   if (options.role === 'admin' || options.role === 'superadmin') member.role = options.role;
-  else if (options.role === 'member' && !['admin', 'superadmin'].includes(member.role)) member.role = 'member';
+  else if (options.role === 'member') member.role = 'member';
   if (member.leftAt) member.rejoinedAt = now;
   member.active = options.active !== false;
   member.leftAt = member.active ? null : (member.leftAt || now);
