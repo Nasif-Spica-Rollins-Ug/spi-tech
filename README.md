@@ -155,6 +155,8 @@ The owner inbox sends a private alert when a contact explicitly asks to reach or
 ## Group automation and sticker safety
 
 - Spi_tech batches welcome messages when new members join, including while the group conversation is asleep. Existing ban and suspension checks run before a welcome is sent.
+- Group sleep silences all ordinary group-directed messages without stopping activity tracking, learning, rule processing, moderation actions, or new-member welcomes. Only the explicit wake control ends sleep; mentions and `!ask` do not wake the group.
+- When awake, Spi_tech replies only when directly mentioned, when someone replies to it, or when a voice response is explicitly requested.
 - Use `!about` or directly ask Spi_tech what it does in the group to see its purpose and limits.
 
 - `IGNORED_BOT_NUMBERS` is an optional comma-separated list of international phone numbers (digits only) for automation accounts that Spi_tech must ignore. The competitor account visible in the reported test chat is excluded by default; set this variable to override or extend that list.
