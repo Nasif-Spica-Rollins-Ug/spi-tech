@@ -1,11 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyGroupConversationControl, withGroupConversationSilence } from '../src/group-conversation-policy.js';
+import { classifyGroupConversationControl, selectGroupSleepController, withGroupConversationSilence } from '../src/group-conversation-policy.js';
 
 test('sleep and wake controls remain explicit', () => {
   assert.equal(classifyGroupConversationControl('!sleep'), 'sleep');
   assert.equal(classifyGroupConversationControl('!wake'), 'wake');
   assert.equal(classifyGroupConversationControl('Spi_tech, are you there?'), null);
+});
+
+test('sleep controller is the highest-ranked active non-admin, skipping admins and owner', () => {
+  const ranking = [
+    { memberId: 'owner', role: 'superadmin', active: true },
+    { memberId: 'admin', role: 'admin', active: true },
+    { memberId: 'former', role: 'member', active: false },
+    { memberId: 'top-member', role: 'member', active: true },
+    { memberId: 'next-member', role: 'member', active: true }
+  ];
+  assert.equal(selectGroupSleepController(ranking).memberId, 'top-member');
+});
+
+test('sleep controller selection fails closed when no active non-admin exists', () => {
+  assert.equal(selectGroupSleepController([
+    { memberId: 'owner', role: 'superadmin', active: true },
+    { memberId: 'admin', role: 'admin', active: true },
+    { memberId: 'former', role: 'member', active: false }
+  ]), null);
+  assert.equal(selectGroupSleepController(null), null);
 });
 
 test('sleeping proxy suppresses group output but permits private owner notifications', async () => {

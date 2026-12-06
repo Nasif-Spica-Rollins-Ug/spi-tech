@@ -216,13 +216,14 @@ export async function getGroupLeaderboard(groupId, periodDays = 30, limit = 10) 
   const startKey = start.toISOString().slice(0, 10);
   return members.map((member) => ({
     memberId: member.memberId, displayName: member.displayName || 'Unknown member',
+    role: member.role || 'member',
     messages: Object.entries(member.dailyMessages || {})
       .filter(([day]) => day >= startKey && day <= today)
       .reduce((sum, [, count]) => sum + (Number(count) || 0), 0),
     active: member.active !== false
   })).filter((member) => member.messages > 0)
     .sort((a, b) => b.messages - a.messages || a.displayName.localeCompare(b.displayName))
-    .slice(0, Math.min(50, Math.max(1, Number(limit) || 10)));
+    .slice(0, Math.min(5000, Math.max(1, Number(limit) || 10)));
 }
 
 export async function getGroupActivityOverview(groupId, periodDays = 30) {
