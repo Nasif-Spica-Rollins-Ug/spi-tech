@@ -908,8 +908,8 @@ async function handleMessageInternal(sock, message) {
       console.error('Spi_tech group activity tracking error:', error.message);
     }
   }
-  if (!text) return;
-  if (isPersonalLearningOwnerMessage(message) && personalLearningText && !personalLearningText.startsWith(prefix)) {
+  if (!text && !incomingMedia?.kind) return;
+  if (text && isPersonalLearningOwnerMessage(message) && personalLearningText && !personalLearningText.startsWith(prefix)) {
     await learnPersonalStyleFromMessage(personalLearningText);
   }
 
@@ -930,12 +930,13 @@ async function handleMessageInternal(sock, message) {
       identities: memberIdentities,
       name: message.pushName || senderParticipant?.notify || senderParticipant?.name || '',
       phoneNumber: senderParticipant?.phoneNumber,
-      role: senderParticipant?.admin || 'member'
+      role: senderParticipant ? (senderParticipant.admin || 'member') : undefined
     });
     currentMember = recorded.memberId;
   } catch (error) {
     console.error('Spi_tech group intelligence identity tracking failed:', error.message);
   }
+  if (!text) return;
 
   const groupModerationPolicy = getGroupModerationPolicy((await getGroup(remoteJid)).rules || []);
 
