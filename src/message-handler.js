@@ -919,7 +919,7 @@ async function handleMessageInternal(sock, message) {
   let currentMember = null;
   if (metadataAvailable) {
     try {
-      await syncGroupRosterIfStale(remoteJid, participants);
+      if (participants.length) await syncGroupRosterIfStale(remoteJid, participants);
       const senderParticipant = participants.find((participant) =>
         identitiesMatch(participantKeys(participant), identityKeys(sender))
       );
