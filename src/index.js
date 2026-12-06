@@ -7,6 +7,7 @@ import * as baileys from '@whiskeysockets/baileys';
 import { Pool } from 'pg';
 import { registerDashboardRoutes } from './dashboard.js';
 import { reconnectDelay } from './reliability.js';
+import { resolveWhatsAppWebVersion } from './whatsapp-version.js';
 import { closeStore, getBotSettings, updateBotSettings, recordMineMonitoringEvent, archiveMineMessage } from './store.js';
 import { useSupabaseAuthState, clearSupabaseAuthState } from './supabase-auth.js';
 import { acquireWhatsAppInstanceLock } from './whatsapp-instance-lock.js';
@@ -38,7 +39,7 @@ const makeWASocket =
 const {
   DisconnectReason,
   useMultiFileAuthState,
-  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   makeCacheableSignalKeyStore
 } = baileys;
 
@@ -46,7 +47,7 @@ if (typeof makeWASocket !== 'function') {
   throw new Error('Baileys makeWASocket function was not found.');
 }
 
-if (!useMultiFileAuthState || !fetchLatestBaileysVersion) {
+if (!useMultiFileAuthState || !fetchLatestWaWebVersion) {
   throw new Error('Required Baileys functions are missing.');
 }
 
@@ -455,7 +456,8 @@ async function startWhatsApp() {
     // Negotiate the WhatsApp Web version supported by the installed Baileys
     // release before creating each socket; this avoids an outdated default
     // protocol version causing immediate 405 connection closures.
-    const { version } = await fetchLatestBaileysVersion();
+    const version = await resolveWhatsAppWebVersion(fetchLatestWaWebVersion);
+    console.info(`Negotiated live WhatsApp Web protocol version: ${version.join('.')}`);
     if (shuttingDown) return;
     const currentSock = makeWASocket({
       version,
@@ -611,6 +613,10 @@ async function startWhatsApp() {
           'WhatsApp connection closed. Status:',
           statusCode || 'unknown'
         );
+        if (statusCode === 405) {
+          console.error('WhatsApp rejected the WebSocket handshake (405). The next attempt will fetch and validate a fresh live WhatsApp Web version; saved authentication will be preserved.');
+          void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'version_rejected', component: 'whatsapp', detail: 'http_405_live_version_refresh' });
+        }
 
         if (statusCode === DisconnectReason.loggedOut) {
           console.error('WhatsApp reported loggedOut (401). Saved authentication is being preserved for diagnosis.');
