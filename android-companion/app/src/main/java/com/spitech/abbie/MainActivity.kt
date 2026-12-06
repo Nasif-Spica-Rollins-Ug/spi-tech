@@ -751,7 +751,7 @@ class MainActivity : Activity() {
                     }
                     elevation = dp(7).toFloat()
                     addView(AbbieIconView(this@MainActivity, item.second),
-                        android.widget.FrameLayout.LayoutParams(dp((30 * iconScale).toInt()), dp((30 * iconScale).toInt()), android.view.Gravity.CENTER))
+                        android.widget.FrameLayout.LayoutParams(dp((38 * iconScale).toInt()), dp((38 * iconScale).toInt()), android.view.Gravity.CENTER))
                 }
                 tileView.addView(iconDisc, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                     gravity = android.view.Gravity.CENTER_HORIZONTAL
