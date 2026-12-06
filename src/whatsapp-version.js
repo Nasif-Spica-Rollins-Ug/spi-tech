@@ -27,13 +27,13 @@ export function validateVersion(version, source = 'WhatsApp version') {
 
 function parseConfiguredVersion(value) {
   if (!value) return null;
-  const parts = String(value).trim().split('.').map((part) => /^\\d+$/.test(part) ? Number(part) : NaN);
+  const parts = String(value).trim().split('.').map((part) => /^\d+$/.test(part) ? Number(part) : NaN);
   return validateVersion(parts, 'WHATSAPP_WEB_VERSION');
 }
 
 function parseServiceWorkerVersion(body) {
-  const canary = body.match(/wa([\\d.]+)\\.canary/)?.[1] || null;
-  const expression = /assets-manifest-([\\d.]+)\\.json/g;
+  const canary = body.match(/wa([\d.]+)\.canary/)?.[1] || null;
+  const expression = /assets-manifest-([\d.]+)\.json/g;
   let match;
   while ((match = expression.exec(body)) !== null) {
     if (match[1] && match[1] !== canary) {
@@ -51,7 +51,7 @@ function parseRegistryVersion(registry, timestamp) {
 
   const candidates = [...new Set([registry.currentAlpha, registry.currentVersion].filter(Boolean))];
   for (const candidate of candidates) {
-    const match = String(candidate).match(/^(2\\.3000\\.\\d+)(?:-alpha)?$/);
+    const match = String(candidate).match(/^(2\.3000\.\d+)(?:-alpha)?$/);
     if (!match) continue;
     const entry = registry.versions.find((item) => item?.version === candidate);
     if (!entry || !Number.isFinite(Date.parse(entry.expire)) || Date.parse(entry.expire) <= timestamp) {
