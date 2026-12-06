@@ -7,9 +7,8 @@ import java.util.Locale
 /**
  * Chooses only installed, on-device voices so the fallback never depends on mobile data.
  *
- * Keeping synthesis on-device means the same voice is available with or without
- * internet access. Network-only voices are offered only when the TTS engine has
- * no installed on-device voice at all.
+ * Online synthesis is handled separately. This picker is deliberately restricted
+ * to voices that are already installed on the phone.
  */
 internal object AbbieVoiceSelector {
     fun orderedForPicker(tts: TextToSpeech): List<Voice> {
