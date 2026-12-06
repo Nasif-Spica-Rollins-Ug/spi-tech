@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyGroupConversationControl, selectGroupSleepController, withGroupConversationSilence } from '../src/group-conversation-policy.js';
+import { classifyGroupConversationControl, selectGroupSleepController, isConfiguredGroupOwner, withGroupConversationSilence } from '../src/group-conversation-policy.js';
 
 test('sleep and wake controls remain explicit', () => {
   assert.equal(classifyGroupConversationControl('!sleep'), 'sleep');
@@ -17,6 +17,19 @@ test('sleep controller is the highest-ranked active non-admin, skipping admins a
     { memberId: 'next-member', role: 'member', active: true }
   ];
   assert.equal(selectGroupSleepController(ranking).memberId, 'top-member');
+});
+
+test('sleep controller rotates at each hourly boundary and keeps the only eligible member', () => {
+  const ranking = [
+    { memberId: 'first', role: 'member', active: true },
+    { memberId: 'second', role: 'member', active: true },
+    { memberId: 'admin', role: 'admin', active: true }
+  ];
+  assert.equal(selectGroupSleepController(ranking, 0).memberId, 'first');
+  assert.equal(selectGroupSleepController(ranking, 3599999).memberId, 'first');
+  assert.equal(selectGroupSleepController(ranking, 3600000).memberId, 'second');
+  assert.equal(selectGroupSleepController(ranking, 7200000).memberId, 'first');
+  assert.equal(selectGroupSleepController([ranking[0]], 3600000).memberId, 'first');
 });
 
 test('sleep controller selection fails closed when no active non-admin exists', () => {
@@ -58,4 +71,12 @@ test('silence follows the latest persisted sleep state at send time', async () =
   await proxy.sendMessage('group@g.us', { text: 'Allowed after wake' });
   assert.equal(sent.length, 1);
   assert.equal(sent[0].payload.text, 'Allowed after wake');
+});
+
+
+test('verified owner identity matches Ugandan local and international phone formats', () => {
+  assert.equal(isConfiguredGroupOwner(['256703294413@s.whatsapp.net'], '0703294413'), true);
+  assert.equal(isConfiguredGroupOwner(['0703294413'], '+256703294413'), true);
+  assert.equal(isConfiguredGroupOwner(['256700000000@s.whatsapp.net'], '0703294413'), false);
+  assert.equal(isConfiguredGroupOwner(['256703294413@lid'], ''), false);
 });

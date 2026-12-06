@@ -34,12 +34,20 @@ export function classifyGroupConversationControl(text) {
  * Admins (including the group owner/superadmin) are skipped deliberately;
  * wake remains unrestricted and is handled separately.
  */
-export function selectGroupSleepController(ranking = []) {
+export function selectGroupSleepController(ranking = [], at = Date.now()) {
   if (!Array.isArray(ranking)) return null;
-  return ranking.find((member) =>
+  const eligible = ranking.filter((member) =>
     member?.active !== false &&
     !['admin', 'superadmin'].includes(String(member?.role || 'member').toLowerCase())
-  ) || null;
+  );
+  if (!eligible.length) return null;
+  if (eligible.length === 1) return eligible[0];
+
+  // Rotate deterministically at each UTC hour boundary. This needs no timer,
+  // survives restarts, and always advances when another eligible member exists.
+  const timestamp = at instanceof Date ? at.getTime() : Number(at);
+  const hourSlot = Math.floor((Number.isFinite(timestamp) ? timestamp : Date.now()) / 3600000);
+  return eligible[((hourSlot % eligible.length) + eligible.length) % eligible.length];
 }
 
 
@@ -71,4 +79,18 @@ export function withGroupConversationSilence(sock, groupId, sleeping) {
       return typeof value === 'function' ? value.bind(target) : value;
     }
   });
+}
+
+
+function normalizeOwnerDigits(value) {
+  let digits = String(value || '').split('@')[0].replace(/[^0-9]/g, '');
+  if (digits.startsWith('2560')) digits = '256' + digits.slice(4);
+  else if (digits.startsWith('0') && digits.length === 10) digits = '256' + digits.slice(1);
+  return digits;
+}
+
+/** Verify owner identity across PN/LID aliases without relying on group role. */
+export function isConfiguredGroupOwner(aliases = [], configuredNumber = '') {
+  const expected = normalizeOwnerDigits(configuredNumber);
+  return Boolean(expected && aliases.some((alias) => normalizeOwnerDigits(alias) === expected));
 }

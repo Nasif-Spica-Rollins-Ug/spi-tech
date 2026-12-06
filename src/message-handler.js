@@ -59,7 +59,7 @@ import {
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
-import { classifyGroupConversationControl, selectGroupSleepController, withGroupConversationSilence } from './group-conversation-policy.js';
+import { classifyGroupConversationControl, selectGroupSleepController, isConfiguredGroupOwner, withGroupConversationSilence } from './group-conversation-policy.js';
 import { runWithMineArchiveContext } from './mine-archive-context.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
@@ -914,6 +914,16 @@ async function handleMessageInternal(sock, message) {
   const { isAdmin, botIsAdmin, participants, metadataAvailable } =
     await getGroupRoles(sock, remoteJid, sender);
 
+  // The verified creator has Spi_tech command authority independently of
+  // WhatsApp's group-admin badge. Keep isAdmin separate for moderation logic
+  // and botIsAdmin separate for actions WhatsApp itself restricts.
+  const groupSenderAliases = [
+    sender, message.key?.participantAlt, message.key?.senderPn,
+    message.key?.remoteJidAlt, message.key?.participant
+  ].filter(Boolean);
+  const isOwner = isConfiguredGroupOwner(groupSenderAliases, process.env.OWNER_PHONE_NUMBER);
+  const isGroupCommandAdmin = isAdmin || isOwner;
+
   let currentMember = null;
   try {
     if (metadataAvailable && participants.length) await syncGroupRosterIfStale(remoteJid, participants);
@@ -937,13 +947,13 @@ async function handleMessageInternal(sock, message) {
 
   if (groupConversationControl === 'sleep') {
     const ranking = await getGroupLeaderboard(remoteJid, 30, 5000);
-    const sleepController = selectGroupSleepController(ranking);
+    const sleepController = selectGroupSleepController(ranking, Date.now());
     if (!sleepController) {
       return controlReplySocket.sendMessage(remoteJid, {
         text: '😂 Nobody has earned the sleep-controller crown yet. Keep participating and try again!'
       });
     }
-    if (!currentMember || sleepController.memberId !== currentMember) {
+    if (!isOwner && (!currentMember || sleepController.memberId !== currentMember)) {
       const teases = [
         '😂😂 Ehhh, who gave you the sleeping button? The top participant has that privilege. Relax, champion! 🤣',
         '🤣 Nice try! You can wake me anytime, but bedtime is reserved for the group’s top non-admin participant. Keep chatting! 😂',
@@ -1096,12 +1106,12 @@ async function handleMessageInternal(sock, message) {
     }
 
     if (command === 'members') {
-      const showAll = (args[0] || '').toLowerCase() === 'all' && isAdmin;
-      const members = await getGroupMemberDirectory(remoteJid, { includePrivate: isAdmin, includeInactive: showAll });
+      const showAll = (args[0] || '').toLowerCase() === 'all' && isGroupCommandAdmin;
+      const members = await getGroupMemberDirectory(remoteJid, { includePrivate: isGroupCommandAdmin, includeInactive: showAll });
       if (!members.length) return sock.sendMessage(remoteJid, { text: 'I have not built this group’s member directory yet. It will populate as I receive group activity and roster updates.' });
       const lines = members.slice(0, 70).map((member, index) => {
         const role = member.role === 'admin' || member.role === 'superadmin' ? ' — admin' : '';
-        const phone = isAdmin && member.phoneNumber ? ' — +' + member.phoneNumber : '';
+        const phone = isGroupCommandAdmin && member.phoneNumber ? ' — +' + member.phoneNumber : '';
         return (index + 1) + '. ' + member.displayName + role + phone;
       });
       const extra = members.length > lines.length ? '\n…and ' + (members.length - lines.length) + ' more.' : '';
@@ -1115,7 +1125,7 @@ async function handleMessageInternal(sock, message) {
     }
 
     if (command === 'leaderboard') {
-      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Detailed participant rankings are available to group admins only. Members can use !activity for the group-wide totals.' });
+      if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Detailed participant rankings are available to group admins only. Members can use !activity for the group-wide totals.' });
       const period = Number((args[0] || '30d').replace(/d$/i, '')) || 30;
       const ranking = await getGroupLeaderboard(remoteJid, period, 10);
       const lines = ranking.map((member, index) => (index + 1) + '. ' + member.displayName + ' — ' + member.messages + ' messages');
@@ -1124,12 +1134,12 @@ async function handleMessageInternal(sock, message) {
 
     if (command === 'summary') {
       const period = Number((args[0] || '7d').replace(/d$/i, '')) || 7;
-      return sock.sendMessage(remoteJid, { text: await getGroupSummary(remoteJid, period, { includeLeaderboard: isAdmin }) });
+      return sock.sendMessage(remoteJid, { text: await getGroupSummary(remoteJid, period, { includeLeaderboard: isGroupCommandAdmin }) });
     }
 
     if (command === 'decision') {
       if ((args[0] || '').toLowerCase() !== 'add') return sock.sendMessage(remoteJid, { text: 'Use !decision add <agreed decision> or !decisions to view the record.' });
-      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can record official group decisions.' });
+      if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can record official group decisions.' });
       const decisionText = args.slice(1).join(' ').trim();
       if (!decisionText) return sock.sendMessage(remoteJid, { text: 'Usage: !decision add <agreed decision>' });
       const saved = await addGroupDecision(remoteJid, decisionText, currentMember);
@@ -1149,7 +1159,7 @@ async function handleMessageInternal(sock, message) {
     if (command === 'event') {
       const action = (args[0] || '').toLowerCase();
       if (action === 'add') {
-        if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can schedule official group events.' });
+        if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can schedule official group events.' });
         const payload = text.slice(prefix.length).replace(/^event\s+add\s+/i, '');
         const parts = payload.split('|').map((part) => part.trim());
         if (parts.length < 2) return sock.sendMessage(remoteJid, { text: 'Usage: !event add YYYY-MM-DD HH:mm | event title | optional details (Kampala time; reminder defaults to 1 hour before).' });
@@ -1159,7 +1169,7 @@ async function handleMessageInternal(sock, message) {
         } catch (error) { return sock.sendMessage(remoteJid, { text: error.message || 'I could not save that event.' }); }
       }
       if (action === 'cancel') {
-        if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can cancel group events.' });
+        if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can cancel group events.' });
         const removed = await cancelGroupEvent(remoteJid, args[1]);
         return sock.sendMessage(remoteJid, { text: removed ? 'Event cancelled.' : 'I could not find that event ID.' });
       }
@@ -1169,7 +1179,7 @@ async function handleMessageInternal(sock, message) {
     if (command === 'poll') {
       const action = (args[0] || '').toLowerCase();
       if (action === 'create') {
-        if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can create official group polls.' });
+        if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can create official group polls.' });
         const payload = text.slice(prefix.length).replace(/^poll\s+create\s+/i, '');
         const parts = payload.split('|');
         if (parts.length < 2) return sock.sendMessage(remoteJid, { text: 'Usage: !poll create question | option 1; option 2; option 3' });
@@ -1180,7 +1190,7 @@ async function handleMessageInternal(sock, message) {
         } catch (error) { return sock.sendMessage(remoteJid, { text: error.message || 'I could not create that poll.' }); }
       }
       if (action === 'close') {
-        if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can close a poll.' });
+        if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can close a poll.' });
         const closed = await closeGroupPoll(remoteJid, args[1]);
         return sock.sendMessage(remoteJid, { text: closed ? 'Poll closed. Use !polls to view its final result.' : 'I could not find an open poll with that ID.' });
       }
@@ -1204,7 +1214,7 @@ async function handleMessageInternal(sock, message) {
     }
 
     if (command === 'report') {
-      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Monthly reports contain sensitive individual statistics and are available to group admins only.' });
+      if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Monthly reports contain sensitive individual statistics and are available to group admins only.' });
       let month = args[0];
       if (!month) {
         const local = new Date(Date.now() + 3 * 60 * 60 * 1000);
@@ -1220,7 +1230,7 @@ async function handleMessageInternal(sock, message) {
     }
 
     if (command === 'protection') {
-      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Group protection signals are visible to group admins only.' });
+      if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Group protection signals are visible to group admins only.' });
       if ((args[0] || '').toLowerCase() === 'review' && args[1]) {
         const reviewed = await reviewGroupProtectionSignal(remoteJid, args[1]);
         return sock.sendMessage(remoteJid, { text: reviewed ? 'Protection signal marked as reviewed.' : 'I could not find that signal ID.' });
@@ -1261,7 +1271,7 @@ async function handleMessageInternal(sock, message) {
     }
 
     if (command === 'tone') {
-      if (!isAdmin) {
+      if (!isGroupCommandAdmin) {
         return sock.sendMessage(remoteJid, {
           text: 'Only group admins can change my group tone.'
         });
@@ -1279,7 +1289,7 @@ async function handleMessageInternal(sock, message) {
     }
 
     if (command === 'clearstyle') {
-      if (!isAdmin) {
+      if (!isGroupCommandAdmin) {
         return sock.sendMessage(remoteJid, {
           text: 'Only group admins can clear learned group-style words.'
         });
@@ -1291,7 +1301,7 @@ async function handleMessageInternal(sock, message) {
     }
 
     if (command === 'remember') {
-      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can save long-term group notes.' });
+      if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can save long-term group notes.' });
       const fact = args.join(' ').trim();
       if (!fact) return sock.sendMessage(remoteJid, { text: `Usage: ${prefix}remember <short group fact>` });
       if (fact.length > 300) return sock.sendMessage(remoteJid, { text: 'Keep each saved note under 300 characters.' });
@@ -1311,7 +1321,7 @@ async function handleMessageInternal(sock, message) {
     }
 
     if (command === 'forget') {
-      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can remove long-term group notes.' });
+      if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can remove long-term group notes.' });
       if ((args[0] || '').toLowerCase() === 'all' && (args[1] || '').toLowerCase() === 'confirm') {
         await clearGroupMemoryFacts(remoteJid);
         return sock.sendMessage(remoteJid, { text: 'All admin-saved group notes have been cleared.' });
@@ -1331,7 +1341,7 @@ async function handleMessageInternal(sock, message) {
     }
 
     if (['warn', 'kick', 'ban', 'unban'].includes(command)) {
-      if (!isAdmin) {
+      if (!isGroupCommandAdmin) {
         return sock.sendMessage(remoteJid, {
           text: 'Only group admins can use that command.'
         });
