@@ -31,7 +31,8 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
 
     const recorded = await api.recordGroupMemberMessage(groupA, {
       identities: ['100000000001@lid'],
-      name: 'Amina'
+      name: 'Amina',
+      at: new Date('2026-12-07T10:00:00+03:00')
     });
     assert.ok(recorded.memberId);
     const privateRecognition = await api.touchKnownMemberFromPrivateChat(['256700000001@s.whatsapp.net']);
@@ -69,7 +70,7 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
       await api.recordGroupMemberMessage(groupA, {
         identities: ['100000000001@lid'],
         name: 'Amina',
-        at: new Date(Date.now() + i * 1000)
+        at: new Date(new Date('2026-12-07T10:00:00+03:00').getTime() + i * 1000)
       });
     }
     const signals = await api.getGroupProtectionSignals(groupA);
@@ -79,6 +80,22 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     assert.doesNotMatch(summary, /Top contributors:/);
     const adminSummary = await api.getGroupSummary(groupA, 7, { includeLeaderboard: true });
     assert.match(adminSummary, /Top contributors:/);
+
+
+    const weekly = await api.createWeeklyGroupReport(groupA, '2026-12-07');
+    assert.equal(weekly.weekEnd, '2026-12-13');
+    assert.ok(weekly.messages >= 12);
+    assert.equal((await api.getWeeklyGroupReport(groupA, '2026-12-07')).weekStart, '2026-12-07');
+    assert.match(api.formatWeeklyGroupReport(weekly), /WEEKLY GROUP REPORT/);
+    await assert.rejects(api.createWeeklyGroupReport(groupA, '2026-12-08'), /Monday/);
+    assert.deepEqual(
+      api.getCompletedWeeklyReportWindow(new Date('2026-12-13T16:59:00.000Z')),
+      { weekStart: '2026-11-30', weekEnd: '2026-12-06', key: '2026-11-30' }
+    );
+    assert.deepEqual(
+      api.getCompletedWeeklyReportWindow(new Date('2026-12-13T17:00:00.000Z')),
+      { weekStart: '2026-12-07', weekEnd: '2026-12-13', key: '2026-12-07' }
+    );
 
     const report = await api.createMonthlyGroupReport(groupA, '2026-12');
     assert.ok(report.messages >= 12);
@@ -112,12 +129,13 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     } };
     const { processGroupIntelligenceSchedules } = api;
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 0);
+    assert.equal(sent.length, 3);
+    assert.ok(sent.every((item) => /WEEKLY GROUP REPORT/.test(item.payload.text)));
     await updateGroup(groupA, (group) => ({ ...group, conversationSleeping: false }));
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 4);
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 4);
     assert.ok(event.id);
 
     await api.markGroupMemberLeft(groupA, ['100000000001@lid']);

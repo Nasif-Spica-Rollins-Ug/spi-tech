@@ -452,6 +452,99 @@ export async function getMonthlyGroupReport(groupId, month) {
   const group = await getGroup(groupId);
   return group.monthlyReports?.[month] || null;
 }
+export function getCompletedWeeklyReportWindow(now = new Date()) {
+  const currentDay = dayKey(now);
+  const localParts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Kampala', weekday: 'short', hour: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date(now));
+  const parts = Object.fromEntries(localParts.map((part) => [part.type, part.value]));
+  const weekday = parts.weekday;
+  const localHour = Number(parts.hour);
+  const isSundayAfterReportTime = weekday === 'Sun' && localHour >= 20;
+  const date = new Date(currentDay + 'T00:00:00.000Z');
+  const day = date.getUTCDay();
+  date.setUTCDate(date.getUTCDate() - ((day + 6) % 7));
+  if (!isSundayAfterReportTime) date.setUTCDate(date.getUTCDate() - 7);
+  const weekStart = date.toISOString().slice(0, 10);
+  date.setUTCDate(date.getUTCDate() + 6);
+  return { weekStart, weekEnd: date.toISOString().slice(0, 10), key: weekStart };
+}
+
+export async function createWeeklyGroupReport(groupId, weekStart) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(weekStart))) throw new Error('Use a Monday date YYYY-MM-DD.');
+  const start = new Date(weekStart + 'T00:00:00.000Z');
+  if (Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== weekStart || start.getUTCDay() !== 1) {
+    throw new Error('The weekly report period must start on a valid Monday.');
+  }
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  const weekEnd = end.toISOString().slice(0, 10);
+  const group = await getGroup(groupId);
+  const members = Object.values(group.members || {});
+  const totals = members.map((member) => {
+    const daily = Object.entries(member.dailyMessages || {}).filter(([day]) => day >= weekStart && day <= weekEnd);
+    return {
+      memberId: member.memberId, name: member.displayName || 'Unknown member',
+      messages: daily.reduce((sum, [, count]) => sum + (Number(count) || 0), 0),
+      activeDays: daily.filter(([, count]) => Number(count) > 0).length
+    };
+  });
+  const topContributors = totals.filter((item) => item.messages > 0)
+    .sort((a, b) => b.messages - a.messages || a.name.localeCompare(b.name)).slice(0, 10);
+  const dailyTotals = {};
+  for (const member of members) for (const [day, count] of Object.entries(member.dailyMessages || {})) {
+    if (day >= weekStart && day <= weekEnd) dailyTotals[day] = (dailyTotals[day] || 0) + (Number(count) || 0);
+  }
+  const report = {
+    weekStart, weekEnd, generatedAt: new Date().toISOString(),
+    currentMembers: members.filter((member) => member.active !== false).length,
+    joins: (group.membershipEvents || []).filter((event) => event.type === 'join' && dayKey(event.at) >= weekStart && dayKey(event.at) <= weekEnd).length,
+    leaves: (group.membershipEvents || []).filter((event) => event.type === 'leave' && dayKey(event.at) >= weekStart && dayKey(event.at) <= weekEnd).length,
+    messages: totals.reduce((sum, item) => sum + item.messages, 0),
+    activeMembers: totals.filter((item) => item.messages > 0).length,
+    topContributors, dailyTotals,
+    pollCount: (group.polls || []).filter((item) => item.createdAt && dayKey(item.createdAt) >= weekStart && dayKey(item.createdAt) <= weekEnd).length,
+    decisions: (group.decisions || []).filter((item) => item.createdAt && dayKey(item.createdAt) >= weekStart && dayKey(item.createdAt) <= weekEnd).length,
+    events: (group.events || []).filter((item) => item.startsAt && dayKey(item.startsAt) >= weekStart && dayKey(item.startsAt) <= weekEnd && !item.cancelledAt).length,
+    protectionSignals: (group.securitySignals || []).filter((item) => item.at && dayKey(item.at) >= weekStart && dayKey(item.at) <= weekEnd).length
+  };
+  await updateGroup(groupId, (current) => {
+    current.weeklyReports ||= {};
+    current.weeklyReports[weekStart] = report;
+    const weeks = Object.keys(current.weeklyReports).sort();
+    for (const old of weeks.slice(0, -52)) delete current.weeklyReports[old];
+    return current;
+  });
+  return report;
+}
+
+export async function getWeeklyGroupReport(groupId, weekStart) {
+  const group = await getGroup(groupId);
+  return group.weeklyReports?.[weekStart] || null;
+}
+
+export function formatWeeklyGroupReport(report) {
+  if (!report) return 'No weekly group report is available.';
+  const top = report.topContributors?.length
+    ? report.topContributors.map((item, index) => (index + 1) + '. ' + item.name + ' — ' + item.messages + ' messages (' + item.activeDays + ' active days)').join('\n')
+    : 'No participation was recorded.';
+  const busiest = Object.entries(report.dailyTotals || {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return [
+    '📊 WEEKLY GROUP REPORT',
+    'Period: ' + report.weekStart + ' to ' + report.weekEnd + ' (Kampala time)',
+    'Members: ' + report.currentMembers + ' currently; ' + report.joins + ' joined; ' + report.leaves + ' left',
+    'Activity: ' + report.messages + ' messages from ' + report.activeMembers + ' active contributors',
+    '', '🏆 Top contributors:', top,
+    busiest.length ? '' : null,
+    busiest.length ? 'Busiest days: ' + busiest.map(([day, count]) => day + ' (' + count + ')').join(', ') : null,
+    '',
+    'Polls: ' + report.pollCount + ' | Decisions: ' + report.decisions + ' | Events: ' + report.events,
+    'Protection signals for admin review: ' + report.protectionSignals,
+    '',
+    'Based on recorded group activity. No private-chat content is included.'
+  ].filter((line) => line !== null).join('\n');
+}
+
 export async function ensurePreviousMonthReports(now = new Date()) {
   const current = monthKey(now);
   const [year, month] = current.split('-').map(Number);
@@ -468,10 +561,44 @@ export async function ensurePreviousMonthReports(now = new Date()) {
 }
 export async function processGroupIntelligenceSchedules(sock, now = new Date()) {
   const reports = await ensurePreviousMonthReports(now);
+  const weeklyWindow = getCompletedWeeklyReportWindow(now);
+  let weeklyReports = 0;
   let reminders = 0;
   for (const groupId of await listGroupIds()) {
     if (!(await isGroupEnabled(groupId))) continue;
-    const group = await getGroup(groupId);
+    let group = await getGroup(groupId);
+    let weeklyReport = group.weeklyReports?.[weeklyWindow.key] || null;
+    if (!weeklyReport) weeklyReport = await createWeeklyGroupReport(groupId, weeklyWindow.weekStart);
+    if (!weeklyReport.sentAt) {
+      let claimed = false;
+      await updateGroup(groupId, (current) => {
+        current.weeklyReports ||= {};
+        const target = current.weeklyReports[weeklyWindow.key];
+        if (!target || target.sentAt || (target.claimedAt && now.getTime() - new Date(target.claimedAt).getTime() < 5 * 60 * 1000)) return current;
+        target.claimedAt = now.toISOString();
+        claimed = true;
+        return current;
+      });
+      if (claimed) {
+        try {
+          await sock.sendMessage(groupId, { text: formatWeeklyGroupReport(weeklyReport) });
+          await updateGroup(groupId, (current) => {
+            const target = current.weeklyReports?.[weeklyWindow.key];
+            if (target) { target.sentAt = now.toISOString(); delete target.claimedAt; }
+            return current;
+          });
+          weeklyReports += 1;
+        } catch (error) {
+          await updateGroup(groupId, (current) => {
+            const target = current.weeklyReports?.[weeklyWindow.key];
+            if (target) delete target.claimedAt;
+            return current;
+          });
+          console.warn('Spi_tech weekly group report failed for ' + groupId + ':', error.message);
+        }
+      }
+    }
+    group = await getGroup(groupId);
     if (group.conversationSleeping !== false) continue;
     const due = (group.events || []).filter((event) =>
       !event.cancelledAt && !event.reminderSentAt && event.reminderAt &&
@@ -519,7 +646,7 @@ export async function processGroupIntelligenceSchedules(sock, now = new Date()) 
       }
     }
   }
-  return { reports, reminders };
+  return { reports, weeklyReports, reminders };
 }
 
 export function formatMonthlyGroupReport(report) {
