@@ -13,7 +13,7 @@ All notable changes to Spi_tech are recorded here. Versions follow Semantic Vers
 - Added `!about` and natural-language purpose-question recognition when Spi_tech is awake and directly addressed.
 
 ### Verification
-- Added focused tests for group-purpose question recognition, the human-centred explanation, and batching of simultaneous group joins.
+- Added focused tests for group-purpose question recognition, the human-centred explanation, batching of simultaneous group joins, and group-output suppression while asleep.
 - Full regression and live WhatsApp verification are still required before release approval.
 
 ## [0.1.7] - 2026-12-06
