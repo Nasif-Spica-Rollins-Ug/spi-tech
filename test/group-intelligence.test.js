@@ -32,7 +32,7 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     const recorded = await api.recordGroupMemberMessage(groupA, {
       identities: ['100000000001@lid'],
       name: 'Amina',
-      at: new Date('2026-12-08T10:00:00+03:00')
+      at: new Date('2026-12-07T10:00:00+03:00')
     });
     assert.ok(recorded.memberId);
     const privateRecognition = await api.touchKnownMemberFromPrivateChat(['256700000001@s.whatsapp.net']);
@@ -70,7 +70,7 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
       await api.recordGroupMemberMessage(groupA, {
         identities: ['100000000001@lid'],
         name: 'Amina',
-        at: new Date(new Date('2026-12-08T10:00:00+03:00').getTime() + i * 1000)
+        at: new Date(new Date('2026-12-07T10:00:00+03:00').getTime() + i * 1000)
       });
     }
     const signals = await api.getGroupProtectionSignals(groupA);
