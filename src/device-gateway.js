@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, createPublicKey, verify } from 'nod
 import { Pool } from 'pg';
 import { generateAIText } from './brain.js';
 import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
+import { synthesizeAzureSpeechAudio } from './voice.js';
 import { SPI_TECH_MONITORING_API_VERSION, SPI_TECH_MONITORING_SCHEMA_VERSION, sanitizeSpiTechMonitoringEvent, normalizeMonitoringPeriod, monitoringRange, normalizeMonitoringLimit } from './spi-tech-monitoring.js';
 
 let pool = null;
@@ -9,6 +10,7 @@ let tablesReady = null;
 const startAttempts = new Map();
 let lastNonceCleanupAt = 0;
 const assistantChatLastRequest = new Map();
+const deviceSpeechRequestTimes = new Map();
 
 function database() {
   if (!process.env.DATABASE_URL) throw new Error('Device pairing requires the existing DATABASE_URL database.');
@@ -493,6 +495,52 @@ If a question needs current web information, say you cannot verify it from this 
     } catch (error) {
       console.error('Abbie device voice chat failed:', error.message);
       return res.status(503).json({ error: 'Abbie’s conversation service is temporarily unavailable.' });
+    }
+  });
+
+
+  // Device-authenticated neural speech. Azure credentials remain on Render.
+  app.post('/api/device/speech/synthesize', async (req, res) => {
+    try {
+      const body = JSON.stringify(req.body || {});
+      const auth = await authenticateDeviceRequest(req, 'POST', '/api/device/speech/synthesize', body);
+      if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+
+      const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+      const ratePercent = Number(req.body?.ratePercent ?? 98);
+      const pitchPercent = Number(req.body?.pitchPercent ?? 118);
+      if (!text || text.length > 1200 ||
+          !Number.isFinite(ratePercent) || !Number.isFinite(pitchPercent)) {
+        return res.status(400).json({ error: 'Speech text or voice settings are invalid.' });
+      }
+
+      const now = Date.now();
+      const recent = (deviceSpeechRequestTimes.get(auth.deviceId) || [])
+        .filter((time) => now - time < 60 * 1000);
+      if (recent.length >= 12) {
+        deviceSpeechRequestTimes.set(auth.deviceId, recent);
+        return res.status(429).json({ error: 'Online voice is temporarily rate-limited. Use the offline voice.' });
+      }
+      recent.push(now);
+      deviceSpeechRequestTimes.set(auth.deviceId, recent);
+      if (deviceSpeechRequestTimes.size > 1000) {
+        for (const [id, times] of deviceSpeechRequestTimes) {
+          if (!times.some((time) => now - time < 60 * 1000)) deviceSpeechRequestTimes.delete(id);
+        }
+      }
+
+      const audio = await synthesizeAzureSpeechAudio(
+        text,
+        Math.max(50, Math.min(150, Math.round(ratePercent))),
+        Math.max(50, Math.min(150, Math.round(pitchPercent)))
+      );
+      res.set('Cache-Control', 'no-store');
+      res.set('Content-Type', 'audio/ogg');
+      res.set('Content-Length', String(audio.length));
+      return res.status(200).send(audio);
+    } catch (error) {
+      console.warn('Abbie online speech unavailable:', error.message);
+      return res.status(503).json({ error: 'Online voice is unavailable. Use the installed offline voice.' });
     }
   });
 
