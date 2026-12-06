@@ -154,6 +154,9 @@ The owner inbox sends a private alert when a contact explicitly asks to reach or
 
 ## Group automation and sticker safety
 
+- Spi_tech batches welcome messages when new members join, including while the group conversation is asleep. Existing ban and suspension checks run before a welcome is sent.
+- Use `!about` or directly ask Spi_tech what it does in the group to see its purpose and limits.
+
 - `IGNORED_BOT_NUMBERS` is an optional comma-separated list of international phone numbers (digits only) for automation accounts that Spi_tech must ignore. The competitor account visible in the reported test chat is excluded by default; set this variable to override or extend that list.
 - Sticker moderation requires `GEMINI_API_KEY`. Stickers are checked for clearly explicit sexual content; only high-confidence detections trigger automatic action. Automatic deletion and warnings require Spi_tech to have group-admin permissions. Ambiguous classifications are not automatically punished.
 - WhatsApp outgoing-message delivery acknowledgements are logged to help diagnose linked-device synchronization issues. These logs do not reveal message contents.
