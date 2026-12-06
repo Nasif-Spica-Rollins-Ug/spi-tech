@@ -15,7 +15,8 @@ export function normalizeGroupIdentity(value) {
 }
 function normalizePhone(value) {
   const digits = String(value || '').replace(/\D/g, '');
-  return digits.length >= 7 && digits.length <= 15 ? digits : null;
+  const normalized = digits.startsWith('2560') ? '256' + digits.slice(4) : digits;
+  return normalized.length >= 7 && normalized.length <= 15 ? normalized : null;
 }
 function identityHash(identity, salt) {
   return createHmac('sha256', salt).update(identity).digest('hex');
@@ -96,7 +97,8 @@ export async function syncGroupRoster(groupId, participants = [], at = new Date(
     const seen = new Set();
     for (const participant of participants) {
       const phone = participant && typeof participant === 'object' ? participant.phoneNumber : null;
-      const phoneJid = phone ? normalizePhone(phone) + '@s.whatsapp.net' : null;
+      const normalizedPhone = phone ? normalizePhone(phone) : null;
+      const phoneJid = normalizedPhone ? normalizedPhone + '@s.whatsapp.net' : null;
       const identities = typeof participant === 'string'
         ? [participant]
         : [participant?.id, participant?.jid, participant?.lid, phoneJid];
