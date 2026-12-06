@@ -11,6 +11,7 @@ const startAttempts = new Map();
 let lastNonceCleanupAt = 0;
 const assistantChatLastRequest = new Map();
 const deviceSpeechRequestTimes = new Map();
+const globalDeviceSpeechRequestTimes = [];
 
 function database() {
   if (!process.env.DATABASE_URL) throw new Error('Device pairing requires the existing DATABASE_URL database.');
@@ -517,12 +518,16 @@ If a question needs current web information, say you cannot verify it from this 
       const now = Date.now();
       const recent = (deviceSpeechRequestTimes.get(auth.deviceId) || [])
         .filter((time) => now - time < 60 * 1000);
-      if (recent.length >= 12) {
+      const globalRecent = globalDeviceSpeechRequestTimes.filter((time) => now - time < 60 * 1000);
+      if (recent.length >= 12 || globalRecent.length >= 16) {
         deviceSpeechRequestTimes.set(auth.deviceId, recent);
+        globalDeviceSpeechRequestTimes.splice(0, globalDeviceSpeechRequestTimes.length, ...globalRecent);
         return res.status(429).json({ error: 'Online voice is temporarily rate-limited. Use the offline voice.' });
       }
       recent.push(now);
+      globalRecent.push(now);
       deviceSpeechRequestTimes.set(auth.deviceId, recent);
+      globalDeviceSpeechRequestTimes.splice(0, globalDeviceSpeechRequestTimes.length, ...globalRecent);
       if (deviceSpeechRequestTimes.size > 1000) {
         for (const [id, times] of deviceSpeechRequestTimes) {
           if (!times.some((time) => now - time < 60 * 1000)) deviceSpeechRequestTimes.delete(id);
