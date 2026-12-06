@@ -80,3 +80,17 @@ export function withGroupConversationSilence(sock, groupId, sleeping) {
     }
   });
 }
+
+
+function normalizeOwnerDigits(value) {
+  let digits = String(value || '').replace(/:\\d+(?=@)/, '').replace(/\\D/g, '');
+  if (digits.startsWith('2560')) digits = '256' + digits.slice(4);
+  else if (digits.startsWith('0') && digits.length === 10) digits = '256' + digits.slice(1);
+  return digits;
+}
+
+/** Verify owner identity across PN/LID aliases without relying on group role. */
+export function isConfiguredGroupOwner(aliases = [], configuredNumber = '') {
+  const expected = normalizeOwnerDigits(configuredNumber);
+  return Boolean(expected && aliases.some((alias) => normalizeOwnerDigits(alias) === expected));
+}
