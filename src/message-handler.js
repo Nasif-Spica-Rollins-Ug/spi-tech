@@ -917,26 +917,24 @@ async function handleMessageInternal(sock, message) {
     await getGroupRoles(sock, remoteJid, sender);
 
   let currentMember = null;
-  if (metadataAvailable) {
-    try {
-      if (participants.length) await syncGroupRosterIfStale(remoteJid, participants);
-      const senderParticipant = participants.find((participant) =>
-        identitiesMatch(participantKeys(participant), identityKeys(sender))
-      );
-      const memberIdentities = [
-        sender, message.key?.participantAlt, message.key?.senderPn, message.key?.remoteJidAlt,
-        ...participantKeys(senderParticipant)
-      ].filter(Boolean);
-      const recorded = await recordGroupMemberMessage(remoteJid, {
-        identities: memberIdentities,
-        name: message.pushName || senderParticipant?.notify || senderParticipant?.name || '',
-        phoneNumber: senderParticipant?.phoneNumber,
-        role: senderParticipant?.admin || 'member'
-      });
-      currentMember = recorded.memberId;
-    } catch (error) {
-      console.error('Spi_tech group intelligence identity tracking failed:', error.message);
-    }
+  try {
+    if (metadataAvailable && participants.length) await syncGroupRosterIfStale(remoteJid, participants);
+    const senderParticipant = metadataAvailable ? participants.find((participant) =>
+      identitiesMatch(participantKeys(participant), identityKeys(sender))
+    ) : null;
+    const memberIdentities = [
+      sender, message.key?.participantAlt, message.key?.senderPn, message.key?.remoteJidAlt,
+      ...participantKeys(senderParticipant)
+    ].filter(Boolean);
+    const recorded = await recordGroupMemberMessage(remoteJid, {
+      identities: memberIdentities,
+      name: message.pushName || senderParticipant?.notify || senderParticipant?.name || '',
+      phoneNumber: senderParticipant?.phoneNumber,
+      role: senderParticipant?.admin || 'member'
+    });
+    currentMember = recorded.memberId;
+  } catch (error) {
+    console.error('Spi_tech group intelligence identity tracking failed:', error.message);
   }
 
   const groupModerationPolicy = getGroupModerationPolicy((await getGroup(remoteJid)).rules || []);
