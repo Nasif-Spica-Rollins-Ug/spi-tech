@@ -333,7 +333,7 @@ async function handleMessageInternal(sock, message) {
 
   if (remoteJid.endsWith('@g.us')) {
     const groupSleepingAtArrival = (await getGroup(remoteJid)).conversationSleeping !== false;
-    const earlyGroupSock = withGroupConversationSilence(sock, remoteJid, groupSleepingAtArrival);
+    const earlyGroupSock = withGroupConversationSilence(sock, remoteJid, async () => (await getGroup(remoteJid)).conversationSleeping !== false);
     await notifyOwnerOfContactRequest(earlyGroupSock, message, { text: getText(message), chatType: 'group' });
     if (await handleVaultIncomingMessage(earlyGroupSock, message, { replyJid: remoteJid, aliases: [sender], text: getText(message) })) return;
   }
@@ -857,7 +857,7 @@ async function handleMessageInternal(sock, message) {
   // All group-directed messages from existing commands, AI replies, and
   // moderation notices are silenced while asleep. Background state changes
   // still execute; the separate join-welcome queue remains enabled.
-  sock = withGroupConversationSilence(sock, remoteJid, conversationSleeping);
+  sock = withGroupConversationSilence(sock, remoteJid, async () => (await getGroup(remoteJid)).conversationSleeping !== false);
 
   // Sleep controls conversational output only. Continue the existing
   // activity, learning, rule and moderation pipelines while asleep; the
