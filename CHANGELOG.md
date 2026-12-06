@@ -2,6 +2,23 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.6] - 2026-12-06
+
+### Fixed
+- Prevented live WhatsApp Web version endpoint rate limits or malformed responses from blocking Baileys socket startup.
+- Added bounded live lookup, a 12-hour in-process last-known-good cache, strict configured fallback validation, and Baileys bundled-default fallback.
+- Added WhatsApp version-source and release metadata to `/health`.
+- Validated the configured WhatsApp pairing number before requesting a code while preserving the existing duplicate-request guard.
+- Preserved existing Supabase authentication records and the PostgreSQL advisory session lock.
+
+### Verification
+- Added regression tests for live source priority, HTTP 429 fallback, cache reuse, configured fallback, and malformed versions.
+- Production WhatsApp connection and restart persistence require post-deployment verification.
+
+# Changelog
+
+All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
+
 ## [0.1.5] - 2026-12-05
 
 ### Added
