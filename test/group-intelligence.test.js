@@ -84,6 +84,42 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     assert.ok(report.messages >= 12);
     assert.equal((await api.getMonthlyGroupReport(groupA, '2026-12')).month, '2026-12');
 
+    // Conflicting alias sets are deliberately not merged into one person.
+    const groupC = 'gamma@g.us';
+    await api.syncGroupRoster(groupC, [
+      { id: '256700000010@s.whatsapp.net', notify: 'Member One' },
+      { id: '256700000011@s.whatsapp.net', notify: 'Member Two' }
+    ]);
+    const conflict = await api.upsertGroupMember(groupC, {
+      identities: ['256700000010@s.whatsapp.net', '256700000011@s.whatsapp.net'],
+      name: 'Ambiguous'
+    });
+    assert.equal(conflict.conflict, true);
+    assert.equal((await api.getGroupMemberDirectory(groupC)).length, 2);
+
+    // A due reminder waits while the group sleeps and is delivered once after wake.
+    const { updateGroup } = await import('../src/store.js');
+    const startsAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const event = await api.addGroupEvent(groupA, {
+      title: 'Planning session',
+      startsAt,
+      reminderMinutes: 180
+    });
+    const sent = [];
+    const fakeSock = { sendMessage: async (jid, payload) => {
+      sent.push({ jid, payload });
+      return { key: { remoteJid: jid, id: 'sent-' + sent.length } };
+    } };
+    const { processGroupIntelligenceSchedules } = api;
+    await processGroupIntelligenceSchedules(fakeSock);
+    assert.equal(sent.length, 0);
+    await updateGroup(groupA, (group) => ({ ...group, conversationSleeping: false }));
+    await processGroupIntelligenceSchedules(fakeSock);
+    assert.equal(sent.length, 1);
+    await processGroupIntelligenceSchedules(fakeSock);
+    assert.equal(sent.length, 1);
+    assert.ok(event.id);
+
     await api.markGroupMemberLeft(groupA, ['100000000001@lid']);
     assert.equal((await api.getGroupMemberDirectory(groupA)).length, 0);
     assert.equal((await api.getGroupMemberDirectory(groupA, { includeInactive: true })).length, 1);
