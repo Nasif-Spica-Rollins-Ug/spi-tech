@@ -17,7 +17,7 @@ test('prefers a verified live WhatsApp sw.js version', async () => {
   assert.deepEqual(result, { version: expected, source: 'WhatsApp sw.js' });
   assert.equal(options.timeout, 15000);
   assert.equal(options.headers['sec-fetch-site'], 'none');
-  assert.match(options.headers['user-agent'], /Mozilla\\/5\\.0.*Chrome/);
+  assert.ok(options.headers['user-agent'].includes('Mozilla/5.0') && options.headers['user-agent'].includes('Chrome'));
 });
 
 test('uses the independent serviceworker.js live source when sw.js is rate limited', async () => {
