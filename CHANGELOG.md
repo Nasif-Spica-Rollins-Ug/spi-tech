@@ -9,10 +9,11 @@ All notable changes to Spi_tech are recorded here. Versions follow Semantic Vers
 - Removed automatic waking caused by a mention or an ordinary `!ask` command; only the explicit group wake control ends sleep.
 - Restricted awake group conversation replies to direct mentions, replies to Spi_tech, or explicit voice requests, reducing unsolicited interruptions.
 - Added a clear, human-centred explanation of Spi_tech's role, including its limits and its purpose as a helper rather than a replacement for group members or admins.
+- Added batched welcome messages for eligible new group members, including when the group conversation is asleep; existing ban and suspension rejoin enforcement remains in place.
 - Added `!about` and natural-language purpose-question recognition when Spi_tech is awake and directly addressed.
 
 ### Verification
-- Added focused tests for group-purpose question recognition and the human-centred explanation.
+- Added focused tests for group-purpose question recognition, the human-centred explanation, and batching of simultaneous group joins.
 - Full regression and live WhatsApp verification are still required before release approval.
 
 ## [0.1.7] - 2026-12-06
