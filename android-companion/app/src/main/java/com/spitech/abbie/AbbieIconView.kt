@@ -140,7 +140,7 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
         }
         radial(32f, 48f, 11f, 0xFFFFFFFF.toInt(), 0xFF79D8FF.toInt(), 0xFF1675DB.toInt())
         c.drawCircle(32f, 48f, 6.2f, p)
-        solid(0x88FFFFFF, Paint.Style.STROKE, 0.9f)
+        solid(0x88FFFFFF.toInt(), Paint.Style.STROKE, 0.9f)
         c.drawCircle(30f, 46f, 4.8f, p)
     }
 
