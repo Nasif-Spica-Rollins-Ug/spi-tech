@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveWhatsAppWebVersion } from '../src/whatsapp-version.js';
 
-test('uses a verified live WhatsApp Web version', async () => {
+test('uses a verified live WhatsApp Web version with anti-bot headers', async () => {
   const expected = [2, 3000, 1056491763];
   let options;
   const version = await resolveWhatsAppWebVersion(async (value) => {
@@ -11,7 +11,9 @@ test('uses a verified live WhatsApp Web version', async () => {
   });
 
   assert.deepEqual(version, expected);
-  assert.deepEqual(options, { timeout: 15000 });
+  assert.equal(options.timeout, 15000);
+  assert.equal(options.headers['sec-fetch-site'], 'none');
+  assert.match(options.headers['user-agent'], /Mozilla\/5\.0.*Chrome/);
 });
 
 test('rejects the stale bundled fallback when live lookup fails', async () => {
