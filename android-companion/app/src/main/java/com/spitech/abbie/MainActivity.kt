@@ -2197,14 +2197,10 @@ class MainActivity : Activity() {
         }
 
         val appUsageCard = card(settingsGroups["system"]!!)
-        heading(appUsageCard, "App data & battery usage", "Use Android's own per-app usage attribution.")
-        note(appUsageCard, "Abbie does not request the protected PACKAGE_USAGE_STATS permission. Release lint flags it as a protected permission for third-party apps, and I will not suppress that finding. Android's system screens provide the authoritative per-app mobile-data and battery-usage views.")
+        heading(appUsageCard, "Mobile data usage", "Android's per-app network attribution.")
+        note(appUsageCard, "Open Android's system view to inspect mobile-data use by installed apps.")
         sectionButton(appUsageCard, "Open Android mobile data usage") {
             try { startActivity(Intent("android.settings.DATA_USAGE_SETTINGS")) }
-            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        }
-        sectionButton(appUsageCard, "Open Android battery usage") {
-            try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
 
