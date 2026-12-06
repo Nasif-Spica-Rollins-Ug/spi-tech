@@ -14,7 +14,7 @@ All notable changes to Spi_tech are recorded here. Versions follow Semantic Vers
 
 ### Verification
 - Added focused tests for group-purpose question recognition, the human-centred explanation, batching of simultaneous group joins, and group-output suppression while asleep.
-- Full regression and live WhatsApp verification are still required before release approval.
+- All three GitHub Actions workflows passed, including the full Node test suite, JavaScript syntax checks, dependency audit, PostgreSQL concurrency checks, and device replay-protection checks. Live WhatsApp verification remains required before production approval.
 
 ## [0.1.7] - 2026-12-06
 
