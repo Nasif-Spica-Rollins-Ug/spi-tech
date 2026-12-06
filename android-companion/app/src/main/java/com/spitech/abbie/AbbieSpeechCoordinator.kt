@@ -1,6 +1,8 @@
 package com.spitech.abbie
 
 import android.content.Context
+import android.media.MediaPlayer
+import java.io.File
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -35,6 +37,7 @@ internal object AbbieSpeechCoordinator {
     private var restoreDnd: (() -> Unit)? = null
     private var cueDelay: Runnable? = null
     private var timeout: Runnable? = null
+    private var onlinePlayer: MediaPlayer? = null
     private var sequence = 0L
 
     @Volatile private var speaking = false
@@ -237,18 +240,15 @@ internal object AbbieSpeechCoordinator {
                 activeFocus = AbbieAudio.requestDuckingFocus(activeContext)
                 restoreDnd = AbbieAudio.temporarilyOverrideDoNotDisturb(activeContext)
                 safely(request.onStart)
-                val result = tts.speak(
-                    request.message,
-                    TextToSpeech.QUEUE_FLUSH,
-                    AbbieAudio.volumeBundle(activeContext, notification = request.notification),
-                    request.id
-                )
-                if (result == TextToSpeech.ERROR) {
-                    finish(request.id)
-                } else {
-                    val watchdog = Runnable { finish(request.id) }
-                    timeout = watchdog
-                    handler.postDelayed(watchdog, 60_000L)
+                val watchdog = Runnable { finish(request.id) }
+                timeout = watchdog
+                handler.postDelayed(watchdog, 60_000L)
+                AbbieOnlineSpeech.synthesize(activeContext, request.message) { audioFile ->
+                    if (current?.id != request.id) return@synthesize
+                    if (audioFile != null && playOnlineAudio(audioFile, request, activeContext, tts)) {
+                        return@synthesize
+                    }
+                    speakWithAndroidTts(tts, request, activeContext)
                 }
             } catch (_: Exception) {
                 finish(request.id)
@@ -264,11 +264,80 @@ internal object AbbieSpeechCoordinator {
         }
     }
 
+
+    private fun speakWithAndroidTts(tts: TextToSpeech, request: Request, context: Context) {
+        if (current?.id != request.id) return
+        try {
+            val result = tts.speak(
+                request.message,
+                TextToSpeech.QUEUE_FLUSH,
+                AbbieAudio.volumeBundle(context, notification = request.notification),
+                request.id
+            )
+            if (result == TextToSpeech.ERROR) finish(request.id)
+        } catch (_: Exception) {
+            finish(request.id)
+        }
+    }
+
+    private fun playOnlineAudio(file: File, request: Request, context: Context, tts: TextToSpeech): Boolean {
+        if (current?.id != request.id) return false
+        return try {
+            releaseOnlinePlayer()
+            val player = MediaPlayer()
+            player.setAudioAttributes(AbbieAudio.attributes())
+            val volumeKey = if (request.notification) AbbieAudio.NOTIFICATION_VOLUME else AbbieAudio.VOICE_VOLUME
+            val volume = context.getSharedPreferences(AbbieAudio.PREFS, Context.MODE_PRIVATE)
+                .getInt(volumeKey, 100).coerceIn(0, 100) / 100f
+            player.setVolume(volume, volume)
+            player.setOnPreparedListener { prepared ->
+                if (current?.id == request.id) {
+                    try { prepared.start() } catch (_: Exception) {
+                        releaseOnlinePlayer()
+                        speakWithAndroidTts(tts, request, context)
+                    }
+                } else {
+                    releaseOnlinePlayer()
+                }
+            }
+            player.setOnCompletionListener {
+                handler.post { if (current?.id == request.id) finish(request.id) }
+            }
+            player.setOnErrorListener { _, _, _ ->
+                handler.post {
+                    if (current?.id == request.id) {
+                        releaseOnlinePlayer()
+                        speakWithAndroidTts(tts, request, context)
+                    }
+                }
+                true
+            }
+            onlinePlayer = player
+            player.setDataSource(file.absolutePath)
+            player.prepareAsync()
+            true
+        } catch (_: Exception) {
+            releaseOnlinePlayer()
+            false
+        }
+    }
+
+    private fun releaseOnlinePlayer() {
+        val player = onlinePlayer
+        onlinePlayer = null
+        try { player?.setOnPreparedListener(null) } catch (_: Exception) { }
+        try { player?.setOnCompletionListener(null) } catch (_: Exception) { }
+        try { player?.setOnErrorListener(null) } catch (_: Exception) { }
+        try { player?.stop() } catch (_: Exception) { }
+        try { player?.release() } catch (_: Exception) { }
+    }
+
     private fun finish(id: String) {
         val request = current ?: return
         if (request.id != id) return
         cueDelay?.let(handler::removeCallbacks)
         cueDelay = null
+        releaseOnlinePlayer()
         timeout?.let(handler::removeCallbacks)
         timeout = null
         try { restoreDnd?.invoke() } catch (_: Exception) { }
