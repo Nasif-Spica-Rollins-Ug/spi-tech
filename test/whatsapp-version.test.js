@@ -2,49 +2,113 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveWhatsAppWebVersion } from '../src/whatsapp-version.js';
 
-test('uses a verified live WhatsApp Web version with anti-bot headers', async () => {
-  const expected = [2, 3000, 1056491763];
+test('prefers a verified live WhatsApp sw.js version', async () => {
+  const expected = [2, 3000, 1057574009];
   let options;
-  const version = await resolveWhatsAppWebVersion(async (value) => {
+  const result = await resolveWhatsAppWebVersion(async (value) => {
     options = value;
     return { version: expected, isLatest: true };
+  }, {
+    fetchImpl: async () => {
+      throw new Error('secondary source should not be called');
+    }
   });
 
-  assert.deepEqual(version, expected);
+  assert.deepEqual(result, { version: expected, source: 'WhatsApp sw.js' });
   assert.equal(options.timeout, 15000);
   assert.equal(options.headers['sec-fetch-site'], 'none');
-  assert.match(options.headers['user-agent'], /Mozilla\/5\.0.*Chrome/);
+  assert.ok(options.headers['user-agent'].includes('Mozilla/5.0') && options.headers['user-agent'].includes('Chrome'));
 });
 
-test('rejects the stale bundled fallback when live lookup fails', async () => {
+test('uses the independent serviceworker.js live source when sw.js is rate limited', async () => {
+  const expected = [2, 3000, 1057597896];
+  let request;
+  const result = await resolveWhatsAppWebVersion(async () => ({
+    version: [2, 3000, 1023223821],
+    isLatest: false,
+    error: { message: 'Request failed with status code 429' }
+  }), {
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return {
+        ok: true,
+        status: 200,
+        text: async () => `const manifest = "assets-manifest-${expected.join('.')}.json";`
+      };
+    }
+  });
+
+  assert.deepEqual(result, { version: expected, source: 'WhatsApp serviceworker.js' });
+  assert.equal(request.url, 'https://web.whatsapp.com/serviceworker.js');
+  assert.equal(request.options.method, 'GET');
+  assert.equal(request.options.headers['sec-fetch-mode'], 'navigate');
+  assert.equal(request.options.headers['accept-language'], 'en-US,en;q=1');
+  assert.equal(request.options.headers.cookie, 'wa_lang_pref=en');
+});
+
+test('rejects a canary-only manifest when no normal version is present', async () => {
+  await assert.rejects(
+    resolveWhatsAppWebVersion(async () => ({
+      isLatest: false,
+      error: { message: 'HTTP 429' }
+    }), {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        text: async () => [
+          'wa2.3000.1057600000.canary',
+          'assets-manifest-2.3000.1057600000.json'
+        ].join(' ')
+      })
+    }),
+    /did not contain a normal assets-manifest version/
+  );
+});
+
+test('rejects when both live WhatsApp version sources fail', async () => {
   await assert.rejects(
     resolveWhatsAppWebVersion(async () => ({
       version: [2, 3000, 1023223821],
       isLatest: false,
-      error: { message: 'HTTP 404' }
-    })),
-    /Could not verify the live WhatsApp Web protocol version.*HTTP 404/
+      error: { message: 'Request failed with status code 429' }
+    }), {
+      fetchImpl: async () => ({
+        ok: false,
+        status: 429,
+        text: async () => ''
+      })
+    }),
+    /sw.js: Request failed with status code 429; serviceworker.js: HTTP 429/
   );
 });
 
-test('rejects malformed or unexpected protocol versions', async () => {
-  for (const version of [
-    null,
-    [2, 3000],
-    [2, 3000, -1],
-    [2, 3000, 1.5],
-    [1, 3000, 123]
-  ]) {
-    await assert.rejects(
-      resolveWhatsAppWebVersion(async () => ({ version, isLatest: true })),
-      /invalid live WhatsApp Web protocol version/
-    );
-  }
+test('rejects malformed serviceworker.js manifest versions', async () => {
+  await assert.rejects(
+    resolveWhatsAppWebVersion(async () => ({
+      isLatest: false,
+      error: { message: 'HTTP 429' }
+    }), {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        text: async () => 'assets-manifest-1.2.3.4.json'
+      })
+    }),
+    /invalid WhatsApp Web protocol version/
+  );
 });
 
-test('rejects resolver results that do not explicitly confirm freshness', async () => {
+test('rejects a live resolver result that does not explicitly confirm freshness', async () => {
   await assert.rejects(
-    resolveWhatsAppWebVersion(async () => ({ version: [2, 3000, 1056491763] })),
-    /Could not verify the live WhatsApp Web protocol version/
+    resolveWhatsAppWebVersion(async () => ({
+      version: [2, 3000, 1056491763]
+    }), {
+      fetchImpl: async () => ({
+        ok: false,
+        status: 503,
+        text: async () => ''
+      })
+    }),
+    /Could not verify a live WhatsApp Web protocol version/
   );
 });
