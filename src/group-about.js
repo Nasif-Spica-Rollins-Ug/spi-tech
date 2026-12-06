@@ -11,5 +11,5 @@ export const GROUP_ABOUT_ANSWER = [
 export function isGroupAboutQuestion(text) {
   const value = String(text || "").trim().toLowerCase().replace(/[’]/g, "'");
   if (!value) return false;
-  return /\\b(?:what(?:'s| is) your (?:use|purpose|role)|what do you do (?:here|in (?:this|our|the) group)|why are you (?:here|in (?:this|our|the) group)|what are you here for|how can you help (?:us|the group)|what can you do (?:for us|in (?:this|our|the) group))\\b/.test(value);
+  return /\b(?:what(?:'s| is) your (?:use|purpose|role)|what do you do (?:here|in (?:this|our|the) group)|why are you (?:here|in (?:this|our|the) group)|what are you here for|how can you help (?:us|the group)|what can you do (?:for us|in (?:this|our|the) group))\b/.test(value);
 }
