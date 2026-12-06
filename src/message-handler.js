@@ -50,7 +50,7 @@ import { queueGroupWelcome } from './group-welcome.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
-import { classifyGroupConversationControl } from './group-conversation-policy.js';
+import { classifyGroupConversationControl, withGroupConversationSilence } from './group-conversation-policy.js';
 import { runWithMineArchiveContext } from './mine-archive-context.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
@@ -851,6 +851,11 @@ async function handleMessageInternal(sock, message) {
     await sock.sendMessage(remoteJid, { text: 'I’m awake. What’s up?' });
     return;
   }
+
+  // All group-directed messages from existing commands, AI replies, and
+  // moderation notices are silenced while asleep. Background state changes
+  // still execute; the separate join-welcome queue remains enabled.
+  sock = withGroupConversationSilence(sock, remoteJid, conversationSleeping);
 
   // Sleep controls conversational output only. Continue the existing
   // activity, learning, rule and moderation pipelines while asleep; the
