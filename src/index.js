@@ -57,7 +57,7 @@ const APP_VERSION = '0.1.6';
 const RELEASE_REVISION = 'REV-001';
 
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
-const isValidPairingPhoneNumber = /^\\d{7,15}$/.test(phoneNumber);
+const isValidPairingPhoneNumber = /^[0-9]{7,15}$/.test(phoneNumber);
 
 // Baileys info/debug logs can dump Signal session internals. Keep protocol logs at warn.
 // Never enable verbose protocol logging: Signal session objects can contain cryptographic state.
