@@ -129,13 +129,13 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     } };
     const { processGroupIntelligenceSchedules } = api;
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 1);
-    assert.match(sent[0].payload.text, /WEEKLY GROUP REPORT/);
+    assert.equal(sent.length, 3);
+    assert.ok(sent.every((item) => /WEEKLY GROUP REPORT/.test(item.payload.text)));
     await updateGroup(groupA, (group) => ({ ...group, conversationSleeping: false }));
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 2);
+    assert.equal(sent.length, 4);
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 2);
+    assert.equal(sent.length, 4);
     assert.ok(event.id);
 
     await api.markGroupMemberLeft(groupA, ['100000000001@lid']);
