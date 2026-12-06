@@ -123,6 +123,12 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     await api.markGroupMemberLeft(groupA, ['100000000001@lid']);
     assert.equal((await api.getGroupMemberDirectory(groupA)).length, 0);
     assert.equal((await api.getGroupMemberDirectory(groupA, { includeInactive: true })).length, 1);
+
+    const { resetGroupData } = await import('../src/store.js');
+    await resetGroupData(groupA);
+    assert.equal((await api.getGroupMemberDirectory(groupA, { includeInactive: true })).length, 0);
+    const afterReset = await api.touchKnownMemberFromPrivateChat(['256700000001@s.whatsapp.net']);
+    assert.equal(afterReset.groupCount, 1);
   } finally {
     process.chdir(originalCwd);
     if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
