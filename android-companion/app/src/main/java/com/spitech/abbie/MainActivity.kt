@@ -217,8 +217,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AbbieLivePhoneService.start(this)
-        selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings"
-            else getPreferences(MODE_PRIVATE).getString("abbie_selected_tab", "home") ?: "home"
+        selectedTab = if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) "settings" else "home"
         val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "abbie-bright") ?: "abbie-bright"
         selectedTheme = if (savedTheme == "futuristic") "abbie-bright" else savedTheme
         if (selectedTheme != savedTheme) getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
@@ -370,6 +369,17 @@ class MainActivity : Activity() {
             initializeSpeechOutput()
         }
         AbbieSpeechCoordinator.refreshVoiceSettings(this)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (selectedTab != "home") {
+            selectedTab = "home"
+            getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+            render()
+        } else {
+            super.onBackPressed()
+        }
     }
 
     private fun render() {
@@ -596,6 +606,21 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(15))
+        }
+        if (selectedTab != "home") {
+            header.addView(TextView(this).apply {
+                text = "‹"
+                textSize = 32f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(uiColor("text"))
+                contentDescription = "Back to Home"
+                isFocusable = true
+                setOnClickListener {
+                    selectedTab = "home"
+                    getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
+                    render()
+                }
+            }, LinearLayout.LayoutParams(dp(42), dp(44)).apply { rightMargin = dp(8) })
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
@@ -2421,139 +2446,9 @@ class MainActivity : Activity() {
                 .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
         }
         lastRenderedTab = selectedTab
-        val wideLayout = resources.configuration.screenWidthDp >= 600
-        val shell = LinearLayout(this).apply {
-            orientation = if (wideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
-        }
-        fun isMoreDestination(): Boolean = selectedTab in setOf(
-            "apps", "more", "network", "phone", "security", "connection", "activity"
-        )
-        fun navigationItem(key: String, label: String, rail: Boolean): View {
-            val selected = when (key) {
-                "apps" -> selectedTab in setOf(
-                    "apps", "more", "network", "phone", "security", "connection", "activity"
-                )
-                else -> selectedTab == key
-            }
-            return LinearLayout(this).apply {
-                orientation = if (rail) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(if (rail) dp(12) else dp(3), dp(10), if (rail) dp(10) else dp(3), dp(10))
-                background = GradientDrawable().apply {
-                    setColor(if (selected) (uiColor("accent") and 0x33FFFFFF) else Color.TRANSPARENT)
-                    cornerRadius = dp(15).toFloat()
-                    if (selected) setStroke(dp(1), uiColor("accent"))
-                }
-                val iconKind = when (key) {
-                    "connection" -> "spi_tech"
-                    "battery" -> "dashboard"
-                    "apps", "more" -> "apps"
-                    else -> key
-                }
-                addView(AbbieIconView(this@MainActivity, iconKind).apply {
-                    alpha = if (selected) 1f else 0.72f
-                    contentDescription = label
-                }, LinearLayout.LayoutParams(dp((34 * iconScale).toInt()), dp((34 * iconScale).toInt())))
-                addView(TextView(this@MainActivity).apply {
-                    text = label
-                    textSize = (if (rail) 12f else 10f) * fontScale
-                    gravity = android.view.Gravity.CENTER
-                    setPadding(if (rail) dp(10) else 0, if (rail) 0 else dp(3), 0, 0)
-                    setTextColor(if (selected) uiColor("text") else uiColor("muted"))
-                    setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                }, if (rail) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
-                setOnClickListener {
-                    selectedTab = key
-                    getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply()
-                    render()
-                }
-                contentDescription = label
-                isFocusable = true
-                isClickable = true
-            }
-        }
-        if (wideLayout) {
-            val rail = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(18), dp(10), dp(18))
-                background = GradientDrawable().apply {
-                    setColor(0xE90B1020.toInt())
-                    setStroke(dp(1), uiColor("border"))
-                }
-            }
-            rail.addView(TextView(this).apply {
-                text = getString(R.string.abbie_ui_c40bf6cc)
-                textSize = 24f
-                gravity = android.view.Gravity.CENTER
-                setTextColor(uiColor("accent"))
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(0, dp(8), 0, dp(24))
-            }, LinearLayout.LayoutParams(-1, -2))
-            listOf(
-                Triple("home", "Home", "⌂"),
-                Triple("voice", "Speaking", "◉"),
-                Triple("battery", "Dashboard", "▦"),
-                Triple("apps", "Apps", "⊞")
-            ).forEach { item ->
-                rail.addView(navigationItem(item.first, item.second, true),
-                    LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
-            }
-            shell.addView(rail, LinearLayout.LayoutParams(dp(178), -1))
-            val mainColumn = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = AbbieDesignSystem.pageSurface(this@MainActivity, selectedTheme)
-            }
-            val topNav = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 18f)
-                elevation = dp(8).toFloat()
-            }
-            listOf(
-                Triple("home", "Home", "⌂"),
-                Triple("voice", "Speaking", "◉"),
-                Triple("battery", "Dashboard", "▦"),
-                Triple("apps", "Apps", "⊞")
-            ).forEach { item ->
-                topNav.addView(navigationItem(item.first, item.second, false),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-            }
-            mainColumn.addView(topNav, LinearLayout.LayoutParams(-1, -2).apply {
-                leftMargin = dp(14)
-                rightMargin = dp(14)
-                topMargin = dp(10)
-                bottomMargin = dp(4)
-            })
-            mainColumn.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
-            shell.addView(mainColumn, LinearLayout.LayoutParams(0, -1, 1f))
-        } else {
-            shell.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
-            val nav = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(dp(6), dp(7), dp(6), dp(7))
-                background = AbbieDesignSystem.glassSurface(this@MainActivity, selectedTheme, 22f)
-                elevation = dp(12).toFloat()
-            }
-            listOf(
-                Triple("home", "Home", "⌂"),
-                Triple("voice", "Speaking", "◉"),
-                Triple("battery", "Dashboard", "▦"),
-                Triple("apps", "Apps", "⊞")
-            ).forEach { item ->
-                nav.addView(navigationItem(item.first, item.second, false),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
-            }
-            shell.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
-                leftMargin = dp(10)
-                rightMargin = dp(10)
-                bottomMargin = dp(8)
-                topMargin = dp(4)
-            })
-        }
-        setContentView(shell)
+        // Home is the only top-level destination. Feature pages remain reachable
+        // from Home shortcuts and use the header back control to return here.
+        setContentView(page)
         renderedPage = page
         renderedScrollTab = selectedTab
         page.post { page.scrollTo(0, previousScrollY) }
