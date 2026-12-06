@@ -592,6 +592,7 @@ async function startWhatsApp() {
               console.warn('TEMPORARY SECURITY OVERRIDE: WhatsApp pairing-code logging is enabled.');
               console.log('WhatsApp pairing code:', code);
               console.log('Enter it in WhatsApp > Linked Devices > Link with phone number instead.');
+              process.env.WHATSAPP_PAIRING_CODE_LOGGING = 'false';
             } else {
               console.info('WhatsApp pairing code generated; plaintext logging is disabled. If a fresh pairing is required, enable WHATSAPP_PAIRING_CODE_LOGGING temporarily and disable it immediately after pairing.');
             }
@@ -648,6 +649,7 @@ async function startWhatsApp() {
               process.env.DATABASE_URL && globalThis.spiTechSupabasePool) {
             try {
               const deleted = await clearSupabaseAuthState(globalThis.spiTechSupabasePool);
+              process.env.WHATSAPP_CLEAR_AUTH_ON_LOGGED_OUT = 'false';
               console.warn(`Owner-enabled auth reset cleared ${deleted} WhatsApp auth record(s). A fresh pairing will be requested.`);
               pairingCodeRequested = false;
               void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'auth_reset', component: 'whatsapp', detail: 'owner_opt_in=true' });
