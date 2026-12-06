@@ -53,9 +53,11 @@ if (!useMultiFileAuthState || !fetchLatestWaWebVersion) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const APP_VERSION = '0.1.6';
+const RELEASE_REVISION = 'REV-001';
 
-const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '')
-  .replace(/\D/g, '');
+const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
+const isValidPairingPhoneNumber = /^\\d{7,15}$/.test(phoneNumber);
 
 // Baileys info/debug logs can dump Signal session internals. Keep protocol logs at warn.
 // Never enable verbose protocol logging: Signal session objects can contain cryptographic state.
@@ -90,6 +92,7 @@ let shuttingDown = false;
 let proactiveCheckinRunning = false;
 let pairingCodeRequested = false;
 let lastConnectionUpdate = null;
+let whatsAppVersionSource = null;
 let lastIncomingMessageAt = null;
 let runtimeErrorCount = 0;
 let lastRuntimeError = null;
@@ -108,8 +111,14 @@ app.get('/', (req, res) => {
 app.get('/health', (req, res) => {
   res.json({
     service: 'Spi_tech',
+    appVersion: APP_VERSION,
+    revision: RELEASE_REVISION,
+    gitSha: process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT_SHA || null,
+    deployId: process.env.RENDER_DEPLOY_ID || null,
     server: 'running',
     whatsapp: isConnected ? 'connected' : 'not connected',
+    connectionState: isConnected ? 'open' : (isStarting ? 'connecting' : 'close'),
+    whatsAppVersionSource,
     starting: isStarting,
     uptimeSeconds: Math.floor(process.uptime()),
     runtimeErrorCount,
@@ -458,10 +467,13 @@ async function startWhatsApp() {
     // protocol version causing immediate 405 connection closures.
     const negotiated = await resolveWhatsAppWebVersion(fetchLatestWaWebVersion);
     const { version, source } = negotiated;
-    console.info(`Negotiated live WhatsApp Web protocol version: ${version.join('.')} (source: ${source})`);
+    whatsAppVersionSource = source;
+    console.info(version
+      ? `Selected WhatsApp Web protocol version: ${version.join('.')} (source: ${source})`
+      : `Selected installed Baileys bundled WhatsApp Web version (source: ${source}).`);
     if (shuttingDown) return;
     const currentSock = makeWASocket({
-      version,
+      ...(version ? { version } : {}),
       logger,
       auth: {
         creds: state.creds,
@@ -564,9 +576,9 @@ async function startWhatsApp() {
 
       if (qr && !state.creds.registered && !pairingCodeRequested) {
         if (!phoneNumber) {
-          console.error(
-            'Pairing required, but WHATSAPP_PHONE_NUMBER is missing.'
-          );
+          console.error('Pairing required, but WHATSAPP_PHONE_NUMBER is missing.');
+        } else if (!isValidPairingPhoneNumber) {
+          console.error('Pairing required, but WHATSAPP_PHONE_NUMBER must contain 7–15 digits including the country code.');
         } else {
           pairingCodeRequested = true;
 
@@ -614,6 +626,12 @@ async function startWhatsApp() {
           'WhatsApp connection closed. Status:',
           statusCode || 'unknown'
         );
+        if (statusCode === DisconnectReason.restartRequired) {
+          console.info('WhatsApp requested a normal restart after pairing (515). Saved credentials are preserved; reconnecting once.');
+          scheduleReconnect(1500);
+          return;
+        }
+
         if (statusCode === 405) {
           console.error('WhatsApp rejected the WebSocket handshake (405). The next attempt will fetch and validate a fresh live WhatsApp Web version; saved authentication will be preserved.');
           void recordSpiTechEvent({ eventType: 'connection_changed', scope: 'system', outcome: 'version_rejected', component: 'whatsapp', detail: 'http_405_live_version_refresh' });
