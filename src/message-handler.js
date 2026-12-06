@@ -332,8 +332,10 @@ async function handleMessageInternal(sock, message) {
   if (!remoteJid || !sender || message.key?.fromMe) return;
 
   if (remoteJid.endsWith('@g.us')) {
-    await notifyOwnerOfContactRequest(sock, message, { text: getText(message), chatType: 'group' });
-    if (await handleVaultIncomingMessage(sock, message, { replyJid: remoteJid, aliases: [sender], text: getText(message) })) return;
+    const groupSleepingAtArrival = (await getGroup(remoteJid)).conversationSleeping !== false;
+    const earlyGroupSock = withGroupConversationSilence(sock, remoteJid, groupSleepingAtArrival);
+    await notifyOwnerOfContactRequest(earlyGroupSock, message, { text: getText(message), chatType: 'group' });
+    if (await handleVaultIncomingMessage(earlyGroupSock, message, { replyJid: remoteJid, aliases: [sender], text: getText(message) })) return;
   }
 
   // The owner's private chat is Spi_tech's control centre.
