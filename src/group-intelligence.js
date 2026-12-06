@@ -55,12 +55,19 @@ function upsertMemberInDb(db, groupId, options = {}) {
   db.groups ||= {};
   const group = db.groups[groupId] ||= {};
   group.members ||= {};
-  const member = group.members[memberId] ||= {
+  const existingMember = group.members[memberId];
+  const member = existingMember || (group.members[memberId] = {
     memberId, displayName: globalMember.displayName || name || 'Unknown member',
     identityHashes: [], phoneNumber: null, role: 'member', active: true,
     joinedAt: options.joinedAt || now, lastSeenAt: now, leftAt: null,
     totalMessages: 0, dailyMessages: {}, recentMessageTimes: [], lastBurstSignalAt: null
-  };
+  });
+  const rejoined = Boolean(member.leftAt);
+  if (!existingMember || rejoined) {
+    group.membershipEvents ||= [];
+    group.membershipEvents.push({ type: 'join', memberId, at: now });
+    group.membershipEvents = group.membershipEvents.slice(-5000);
+  }
   for (const hash of hashes) if (!member.identityHashes.includes(hash)) member.identityHashes.push(hash);
   if (name && !/^\+?[\d\s()-]{7,}$/.test(name)) member.displayName = name;
   const phone = normalizePhone(options.phoneNumber);
@@ -105,6 +112,9 @@ export async function syncGroupRoster(groupId, participants = [], at = new Date(
       if (!seen.has(id) && member.active !== false) {
         member.active = false;
         member.leftAt = new Date(at).toISOString();
+        group.membershipEvents ||= [];
+        group.membershipEvents.push({ type: 'leave', memberId: id, at: member.leftAt });
+        group.membershipEvents = group.membershipEvents.slice(-5000);
       }
     }
     group.rosterSyncedAt = new Date(at).toISOString();
@@ -229,7 +239,14 @@ export async function markGroupMemberLeft(groupId, identities = [], at = new Dat
     if (!group?.members) return false;
     for (const id of ids) {
       const member = group.members[id];
-      if (member) { member.active = false; member.leftAt = new Date(at).toISOString(); changed = true; }
+      if (member && member.active !== false) {
+        member.active = false;
+        member.leftAt = new Date(at).toISOString();
+        group.membershipEvents ||= [];
+        group.membershipEvents.push({ type: 'leave', memberId: id, at: member.leftAt });
+        group.membershipEvents = group.membershipEvents.slice(-5000);
+        changed = true;
+      }
     }
     return changed;
   });
@@ -402,8 +419,9 @@ export async function createMonthlyGroupReport(groupId, month) {
   const report = {
     month, generatedAt: new Date().toISOString(),
     currentMembers: members.filter((member) => member.active !== false).length,
-    joins: totals.filter((member) => member.joinedAt && monthKey(member.joinedAt) === month).length,
-    leaves: totals.filter((member) => member.leftAt && monthKey(member.leftAt) === month).length,
+    joins: (group.membershipEvents || []).filter((event) => event.type === 'join' && monthKey(event.at) === month).length
+      || totals.filter((member) => member.joinedAt && monthKey(member.joinedAt) === month).length,
+    leaves: (group.membershipEvents || []).filter((event) => event.type === 'leave' && monthKey(event.at) === month).length,
     messages: totals.reduce((sum, item) => sum + item.messages, 0),
     activeMembers: totals.filter((item) => item.messages > 0).length,
     topContributors: top, dailyTotals,
