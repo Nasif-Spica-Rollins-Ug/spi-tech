@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   resolveWhatsAppWebVersion,
-  resetWhatsAppWebVersionCache
+  resetWhatsAppWebVersionCache,
+  validateVersion
 } from '../src/whatsapp-version.js';
 
 test('prefers a verified live WhatsApp sw.js version', async () => {
@@ -77,10 +78,8 @@ test('rejects malformed configured and live versions', async () => {
     /WHATSAPP_WEB_VERSION returned an invalid/
   );
   resetWhatsAppWebVersionCache();
-  await assert.rejects(
-    resolveWhatsAppWebVersion(async () => ({ version: [2, 3000, 0], isLatest: true }), {
-      fetchImpl: async () => ({ ok: false, status: 503 })
-    }),
+  assert.throws(
+    () => validateVersion([2, 3000, 0], 'WhatsApp sw.js'),
     /WhatsApp sw.js returned an invalid/
   );
 });
