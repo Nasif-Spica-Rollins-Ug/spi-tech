@@ -34,12 +34,20 @@ export function classifyGroupConversationControl(text) {
  * Admins (including the group owner/superadmin) are skipped deliberately;
  * wake remains unrestricted and is handled separately.
  */
-export function selectGroupSleepController(ranking = []) {
+export function selectGroupSleepController(ranking = [], at = Date.now()) {
   if (!Array.isArray(ranking)) return null;
-  return ranking.find((member) =>
+  const eligible = ranking.filter((member) =>
     member?.active !== false &&
     !['admin', 'superadmin'].includes(String(member?.role || 'member').toLowerCase())
-  ) || null;
+  );
+  if (!eligible.length) return null;
+  if (eligible.length === 1) return eligible[0];
+
+  // Rotate deterministically at each UTC hour boundary. This needs no timer,
+  // survives restarts, and always advances when another eligible member exists.
+  const timestamp = at instanceof Date ? at.getTime() : Number(at);
+  const hourSlot = Math.floor((Number.isFinite(timestamp) ? timestamp : Date.now()) / 3600000);
+  return eligible[((hourSlot % eligible.length) + eligible.length) % eligible.length];
 }
 
 
