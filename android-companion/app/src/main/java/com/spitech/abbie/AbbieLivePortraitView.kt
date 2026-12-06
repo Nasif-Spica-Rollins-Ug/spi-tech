@@ -62,7 +62,7 @@ internal class AbbieLivePortraitView(context: Context) : ImageView(context) {
         scaleType = ScaleType.CENTER_CROP
         background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF9B7BFF.toInt(), 0xFF4CCED0.toInt())
+            intArrayOf(0xFF65DCC8.toInt(), 0xFF789FA6.toInt())
         ).apply {
             cornerRadius = 24f * density
         }
@@ -108,10 +108,10 @@ internal class AbbieLivePortraitView(context: Context) : ImageView(context) {
             else -> "idle"
         }
         val (accent, label) = when (mood) {
-            "listening" -> 0xFF58DDFB.toInt() to "Listening"
-            "thinking" -> 0xFFB28AFF.toInt() to "Thinking"
-            "speaking" -> 0xFFFF77CE.toInt() to "Speaking"
-            else -> 0xFF8D9AB8.toInt() to "Ready"
+            "listening" -> 0xFF65DCC8.toInt() to "Listening"
+            "thinking" -> 0xFFB9C5D0.toInt() to "Thinking"
+            "speaking" -> 0xFF8AE0D0.toInt() to "Speaking"
+            else -> 0xFF9DAFB5.toInt() to "Ready"
         }
         foreground = GradientDrawable().apply {
             setColor(Color.TRANSPARENT)
