@@ -72,8 +72,9 @@ function upsertMemberInDb(db, groupId, options = {}) {
   }
   for (const hash of hashes) if (!member.identityHashes.includes(hash)) member.identityHashes.push(hash);
   if (name && !/^\+?[\d\s()-]{7,}$/.test(name)) member.displayName = name;
-  const phone = normalizePhone(options.phoneNumber);
-  if (phone) member.phoneNumber = phone;
+  const phoneIdentity = identities.find((identity) => identity.endsWith('@s.whatsapp.net'));
+  const phone = normalizePhone(options.phoneNumber || phoneIdentity?.split('@')[0]);
+  if (phone) member.phoneNumber = '+' + '•'.repeat(Math.max(3, phone.length - 4)) + phone.slice(-4);
   if (options.role === 'admin' || options.role === 'superadmin') member.role = options.role;
   else if (options.role === 'member') member.role = 'member';
   if (member.leftAt) member.rejoinedAt = now;
