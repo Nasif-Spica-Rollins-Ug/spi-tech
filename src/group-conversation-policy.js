@@ -28,3 +28,29 @@ export function classifyGroupConversationControl(text) {
   if (WAKE_PATTERNS.some((pattern) => pattern.test(value))) return 'wake';
   return null;
 }
+
+
+// A sleeping group still runs its management and learning pipeline, but every
+// outgoing group message from that pipeline is suppressed. The participant
+// welcome queue uses the real socket separately and remains an intentional
+// background-management exception.
+export function withGroupConversationSilence(sock, groupId, sleeping) {
+  if (!sleeping || !sock || typeof sock.sendMessage !== 'function') return sock;
+  return new Proxy(sock, {
+    get(target, property) {
+      if (property === 'sendMessage') {
+        return async (recipient, content, ...args) => {
+          if (recipient === groupId) {
+            return {
+              key: { remoteJid: recipient, fromMe: true, id: 'sleep-suppressed' },
+              message: content
+            };
+          }
+          return target.sendMessage(recipient, content, ...args);
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  });
+}
