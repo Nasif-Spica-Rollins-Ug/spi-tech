@@ -59,7 +59,7 @@ import {
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
-import { classifyGroupConversationControl, selectGroupSleepController, withGroupConversationSilence } from './group-conversation-policy.js';
+import { classifyGroupConversationControl, selectGroupSleepController, isConfiguredGroupOwner, withGroupConversationSilence } from './group-conversation-policy.js';
 import { runWithMineArchiveContext } from './mine-archive-context.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
@@ -917,12 +917,11 @@ async function handleMessageInternal(sock, message) {
   // The verified creator has Spi_tech command authority independently of
   // WhatsApp's group-admin badge. Keep isAdmin separate for moderation logic
   // and botIsAdmin separate for actions WhatsApp itself restricts.
-  const ownerDigits = normalizeLearningNumber(process.env.OWNER_PHONE_NUMBER);
   const groupSenderAliases = [
     sender, message.key?.participantAlt, message.key?.senderPn,
     message.key?.remoteJidAlt, message.key?.participant
-  ].filter(Boolean).map(normalizeLearningNumber);
-  const isOwner = Boolean(ownerDigits && groupSenderAliases.includes(ownerDigits));
+  ].filter(Boolean);
+  const isOwner = isConfiguredGroupOwner(groupSenderAliases, process.env.OWNER_PHONE_NUMBER);
   const isGroupCommandAdmin = isAdmin || isOwner;
 
   let currentMember = null;
