@@ -13,7 +13,7 @@ function validateVersion(version, source) {
       version[0] !== 2 ||
       version[1] !== 3000 ||
       version[2] < 1) {
-    throw new Error(\`\${source} returned an invalid WhatsApp Web protocol version.\`);
+    throw new Error(source + ' returned an invalid WhatsApp Web protocol version.');
   }
   return [...version];
 }
@@ -68,7 +68,11 @@ export async function resolveWhatsAppWebVersion(fetchLatestWaWebVersion, {
   // its stale bundled version. Do not use that fallback. WPPConnect's
   // maintained implementation uses this separate live endpoint instead.
   if (typeof fetchImpl !== 'function') {
-    throw new Error(\`Could not verify a live WhatsApp Web protocol version. sw.js: \${String(primaryFailure).slice(0, 160)}; serviceworker.js: fetch is unavailable.\`);
+    throw new Error(
+      'Could not verify a live WhatsApp Web protocol version. sw.js: ' +
+      String(primaryFailure).slice(0, 160) +
+      '; serviceworker.js: fetch is unavailable.'
+    );
   }
 
   try {
@@ -87,7 +91,7 @@ export async function resolveWhatsAppWebVersion(fetchLatestWaWebVersion, {
     });
 
     if (!response?.ok) {
-      throw new Error(\`HTTP \${response?.status || 'unknown'}\`);
+      throw new Error('HTTP ' + (response?.status || 'unknown'));
     }
 
     const body = await response.text();
@@ -99,8 +103,8 @@ export async function resolveWhatsAppWebVersion(fetchLatestWaWebVersion, {
     const secondaryFailure = error?.message || String(error);
     throw new Error(
       'Could not verify a live WhatsApp Web protocol version. ' +
-      \`sw.js: \${String(primaryFailure).slice(0, 120)}; \` +
-      \`serviceworker.js: \${String(secondaryFailure).slice(0, 120)}\`
+      'sw.js: ' + String(primaryFailure).slice(0, 120) + '; ' +
+      'serviceworker.js: ' + String(secondaryFailure).slice(0, 120)
     );
   }
 }
