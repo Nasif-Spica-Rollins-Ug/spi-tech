@@ -120,7 +120,7 @@ internal object AbbieOnlineSpeech {
         val connection = (URL(BASE_URL + PATH).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10000
-            readTimeout = 25000
+            readTimeout = 35000
             doOutput = true
             setRequestProperty("Accept", "audio/ogg")
             setRequestProperty("Content-Type", "application/json")
