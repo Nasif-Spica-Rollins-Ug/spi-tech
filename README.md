@@ -49,11 +49,11 @@ The assistant's service name is **Spi_tech**, and its personal name is **Abbie**
 
 ## Group intelligence and privacy (0.1.9)
 
-Spi_tech maintains a persistent directory for each group and records participation totals from group messages only. WhatsApp JID/LID/phone aliases are linked only when WhatsApp supplies a reliable identity bridge; ambiguous identities are not merged. The shared identity registry stores keyed hashes of identifiers, while group-specific names, membership status and activity remain separated by group. Private-chat messages can refresh an already-known identity but never add to group message counts or appear in group reports.
+Spi_tech maintains a persistent directory for each group and records participation totals from group messages only. WhatsApp JID/LID/phone aliases are linked only when WhatsApp supplies a reliable identity bridge; ambiguous identities are not merged. The shared identity registry stores keyed hashes of identifiers, while group-specific names, membership status and activity remain separated by group. Admin-visible phone hints are masked to the final four digits; full phone numbers are never displayed. Private-chat messages can refresh an already-known identity but never add to group message counts or appear in group reports.
 
 ### Group commands
 
-- `!members` — list current members. Only admins see available phone numbers.
+- `!members` — list current members; admins may use `!members all` to include former members. Admins see only masked phone hints (last four digits), never full numbers.
 - `!activity [7d|30d|90d|365d]` — non-sensitive group-wide participation totals.
 - `!leaderboard [7d|30d|90d|365d]` — named rankings; admin only.
 - `!summary [7d|30d]` — saved group notes, decisions, upcoming events and aggregate activity. Named rankings appear only for admins.
