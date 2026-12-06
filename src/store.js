@@ -765,6 +765,20 @@ export async function resetGroupData(groupId) {
     delete db.groups[groupId];
     delete db.bans[groupId];
     delete db.wordCounts[groupId];
+    // A full group reset must also remove its cross-group identity links so
+    // deleted group membership cannot remain discoverable through the registry.
+    const registry = db.groupIdentityRegistry;
+    if (registry?.members && registry?.aliasToMember) {
+      for (const [memberId, member] of Object.entries(registry.members)) {
+        member.groupIds = (member.groupIds || []).filter((id) => id !== groupId);
+        if (!member.groupIds.length) {
+          for (const hash of member.identityHashes || []) {
+            if (registry.aliasToMember[hash] === memberId) delete registry.aliasToMember[hash];
+          }
+          delete registry.members[memberId];
+        }
+      }
+    }
     if (db.botSettings?.groupOverrides) delete db.botSettings.groupOverrides[groupId];
     await writeStore(db);
     return true;
