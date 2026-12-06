@@ -83,7 +83,7 @@ export function withGroupConversationSilence(sock, groupId, sleeping) {
 
 
 function normalizeOwnerDigits(value) {
-  let digits = String(value || '').replace(/:\\d+(?=@)/, '').replace(/\\D/g, '');
+  let digits = String(value || '').split('@')[0].replace(/[^0-9]/g, '');
   if (digits.startsWith('2560')) digits = '256' + digits.slice(4);
   else if (digits.startsWith('0') && digits.length === 10) digits = '256' + digits.slice(1);
   return digits;
