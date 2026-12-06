@@ -1680,16 +1680,21 @@ class MainActivity : Activity() {
         addAuraColorPicker("Outer ring", "color_ring", android.graphics.Color.parseColor("#FF70D9C8"))
 
         val voiceChoiceSettings = card(settingsGroups["voice"]!!)
-        heading(voiceChoiceSettings, "Abbie's voice", "Abbie uses the best installed on-device voice so her voice stays consistent online and offline. Install a high-quality voice in Android Text-to-speech settings for the best result.")
+        heading(voiceChoiceSettings, "Abbie's voice", "Abbie uses Microsoft's natural East African voice on Wi-Fi and your installed Android voice offline.")
+        settingSwitch(voiceChoiceSettings, "Use online neural voice on Wi-Fi",
+            "Use the online voice only on Wi-Fi. Abbie never uses mobile data for speech; without Wi-Fi she uses your installed offline Android voice.",
+            getPreferences(MODE_PRIVATE).getBoolean("abbie_online_voice_wifi_enabled", true)) { enabled ->
+            getPreferences(MODE_PRIVATE).edit().putBoolean("abbie_online_voice_wifi_enabled", enabled).apply()
+        }
         val currentVoice = speechOutput?.voice
         val voiceDescription = note(voiceChoiceSettings,
             currentVoice?.let { it.name + " · " + it.locale.displayName + if (it.isNetworkConnectionRequired) " · Online" else " · On-device" }
                 ?: "Android's default voice", 12f)
-        sectionButton(voiceChoiceSettings, "Choose speaking voice") {
+        sectionButton(voiceChoiceSettings, "Choose offline speaking voice") {
             val engine = speechOutput
             val voices = engine?.let(AbbieVoiceSelector::orderedForPicker).orEmpty()
             if (engine == null || voices.isEmpty()) {
-                voiceDescription.text = "No voices are available. Install one in Android Text-to-speech settings."
+                voiceDescription.text = "No offline voices are installed. Install English voice data in Android Text-to-speech settings."
             } else {
                 val labels = voices.map { voice ->
                     voice.name + " · " + voice.locale.displayName + if (voice.isNetworkConnectionRequired) " · Online" else " · On-device"
@@ -1714,7 +1719,7 @@ class MainActivity : Activity() {
                     .show()
             }
         }
-        sectionButton(voiceChoiceSettings, "Open Android voice installation") {
+        sectionButton(voiceChoiceSettings, "Install an offline voice on this phone") {
             try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }
