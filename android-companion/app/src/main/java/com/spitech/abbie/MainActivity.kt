@@ -975,83 +975,9 @@ class MainActivity : Activity() {
         sectionButton(batteryInfo, "↻  Refresh battery instruments") {
             updateLiveMetrics()
         }
-        val appPowerCard = card(batteryPage)
-        heading(appPowerCard, "App battery report", "Per-app drain · Android system attribution")
-        val batteryReportPortal = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(13), dp(12), dp(13))
-            background = android.graphics.drawable.LayerDrawable(arrayOf(
-                GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(0xFF435A69.toInt(), 0xFF182B39.toInt(), 0xFF101B26.toInt())
-                ).apply {
-                    cornerRadius = dp(18).toFloat()
-                    setStroke(dp(1), 0xFF8AA3B3.toInt())
-                },
-                GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(0xFF243847.toInt(), 0xFF111E29.toInt())
-                ).apply { cornerRadius = dp(17).toFloat() }
-            )).apply { setLayerInset(1, dp(2), dp(2), dp(2), dp(2)) }
-            elevation = dp(8).toFloat()
-            isClickable = true
-            isFocusable = true
-            contentDescription = "Open Android's real per-app battery usage report"
-            setOnClickListener {
-                try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
-                catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-            }
-        }
-        val reportIcon = TextView(this).apply {
-            text = "▰"
-            textSize = 30f
-            gravity = android.view.Gravity.CENTER
-            setTextColor(0xFF6AF0C0.toInt())
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF526C7A.toInt(), 0xFF172A37.toInt())
-            ).apply {
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), 0xFF9BB5C4.toInt())
-            }
-            elevation = dp(6).toFloat()
-        }
-        batteryReportPortal.addView(reportIcon, LinearLayout.LayoutParams(dp(54), dp(54)).apply {
-            rightMargin = dp(13)
-        })
-        val reportCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        reportCopy.addView(TextView(this).apply {
-            text = "ANDROID BATTERY REPORT"
-            textSize = 10f
-            letterSpacing = .10f
-            setTextColor(0xFFB8C9D4.toInt())
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        })
-        reportCopy.addView(TextView(this).apply {
-            text = "View actual app-by-app battery drain"
-            textSize = 13f
-            setTextColor(0xFFF3F8FB.toInt())
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setPadding(0, dp(4), 0, 0)
-        })
-        reportCopy.addView(TextView(this).apply {
-            text = "Open system report  ·  Tap panel"
-            textSize = 10f
-            setTextColor(0xFF91A9B8.toInt())
-            setPadding(0, dp(4), 0, 0)
-        })
-        batteryReportPortal.addView(reportCopy, LinearLayout.LayoutParams(0, -2, 1f))
-        batteryReportPortal.addView(TextView(this).apply {
-            text = "›"
-            textSize = 28f
-            setTextColor(0xFF75EBC2.toInt())
-        })
-        appPowerCard.addView(batteryReportPortal, LinearLayout.LayoutParams(-1, -2))
-        note(appPowerCard, "Android protects per-app battery statistics from ordinary apps. This panel opens Android's own report, so the figures remain genuine rather than estimated or fabricated.")
         val batteryTip = card(batteryPage)
         heading(batteryTip, "Power-analysis instruments")
-        note(batteryTip, "Charging-only instruments appear when external power is connected. Unsupported measurements remain unavailable. Per-app battery attribution is provided by Android's system battery screen because the underlying statistics are protected on standard devices.")
+        note(batteryTip, "Charging-only instruments appear when external power is connected. Unsupported measurements remain unavailable on this device.")
 
         val network = pages["network"]!!
         heading(card(network), "Network & connections", "Live throughput, cellular radio type and nearby Bluetooth devices.")
