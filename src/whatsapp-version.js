@@ -1,14 +1,16 @@
 /**
- * Resolve a WhatsApp Web protocol version without making live scraping a
- * hard dependency for starting the Baileys socket.
+ * Resolve a WhatsApp Web protocol version without ever silently using the
+ * obsolete version bundled in Baileys 6.7.23.
  *
- * Fresh live versions are preferred. A validated in-process last-known-good
- * value or an explicitly configured version is used when both public sources
- * are unavailable. If neither exists, omit the version option and let the
- * installed Baileys release use its own bundled default.
+ * Source order:
+ * 1. Baileys' live WhatsApp sw.js resolver.
+ * 2. WhatsApp's serviceworker.js asset manifest.
+ * 3. WPPConnect's maintained public version registry (GitHub raw JSON).
+ * 4. An explicit operator override, only when all live sources are unavailable.
  */
 const DEFAULT_TIMEOUT_MS = 5000;
-const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const CACHE_TTL_MS = 60 * 60 * 1000;
+const REGISTRY_URL = 'https://raw.githubusercontent.com/wppconnect-team/wa-version/main/versions.json';
 let lastKnownGood = null;
 
 export function validateVersion(version, source = 'WhatsApp version') {
@@ -40,6 +42,25 @@ function parseServiceWorkerVersion(body) {
     }
   }
   throw new Error('WhatsApp serviceworker.js did not contain a normal assets-manifest version.');
+}
+
+function parseRegistryVersion(registry, timestamp) {
+  if (!registry || typeof registry !== 'object' || !Array.isArray(registry.versions)) {
+    throw new Error('WPPConnect version registry has an invalid structure.');
+  }
+
+  const candidates = [...new Set([registry.currentAlpha, registry.currentVersion].filter(Boolean))];
+  for (const candidate of candidates) {
+    const match = String(candidate).match(/^(2\.3000\.\d+)(?:-alpha)?$/);
+    if (!match) continue;
+    const entry = registry.versions.find((item) => item?.version === candidate);
+    if (!entry || !Number.isFinite(Date.parse(entry.expire)) || Date.parse(entry.expire) <= timestamp) {
+      continue;
+    }
+    const version = validateVersion(match[1].split('.').map(Number), 'WPPConnect version registry');
+    return version;
+  }
+  throw new Error('WPPConnect registry has no current, unexpired WhatsApp Web version.');
 }
 
 export function resetWhatsAppWebVersionCache() {
@@ -105,30 +126,46 @@ export async function resolveWhatsAppWebVersion(fetchLatestWaWebVersion, {
     } catch (error) {
       secondaryFailure = error?.message || String(error);
     }
-  }
 
-  if (lastKnownGood && timestamp - lastKnownGood.savedAt < cacheTtlMs) {
-    return { version: [...lastKnownGood.version], source: 'in-memory last-known-good cache' };
+    let registryFailure = 'registry fetch was not attempted';
+    try {
+      const response = await fetchImpl(REGISTRY_URL, {
+        method: 'GET',
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: {
+          'accept': 'application/json',
+          'user-agent': 'Spi_tech WhatsApp version resolver'
+        }
+      });
+      if (!response?.ok) throw new Error('HTTP ' + (response?.status || 'unknown'));
+      const registry = typeof response.json === 'function'
+        ? await response.json()
+        : JSON.parse(await response.text());
+      const version = parseRegistryVersion(registry, timestamp);
+      lastKnownGood = { version, savedAt: timestamp };
+      return { version: [...version], source: 'WPPConnect live version registry' };
+    } catch (error) {
+      registryFailure = error?.message || String(error);
+    }
+
+    if (lastKnownGood && timestamp - lastKnownGood.savedAt < cacheTtlMs) {
+      return { version: [...lastKnownGood.version], source: 'in-memory last-known-good cache' };
+    }
+
+    const configured = parseConfiguredVersion(configuredVersion);
+    if (configured) {
+      return { version: configured, source: 'WHATSAPP_WEB_VERSION configuration' };
+    }
+
+    throw new Error(
+      'No current WhatsApp Web version could be verified; refusing Baileys bundled default. ' +
+      'sw.js: ' + String(primaryFailure).slice(0, 100) +
+      '; serviceworker.js: ' + String(secondaryFailure).slice(0, 100) +
+      '; registry: ' + String(registryFailure).slice(0, 100)
+    );
   }
 
   const configured = parseConfiguredVersion(configuredVersion);
-  if (configured) {
-    return { version: configured, source: 'WHATSAPP_WEB_VERSION configuration' };
-  }
-
-  // A null version is intentional: makeWASocket then uses Baileys 6.7.23's
-  // bundled DEFAULT_CONNECTION_CONFIG.version rather than blocking startup.
-  console.warn(
-    'Live WhatsApp Web version lookup unavailable; using the installed Baileys bundled default. ' +
-    'sw.js: ' + String(primaryFailure).slice(0, 120) + '; ' +
-    'serviceworker.js: ' + String(secondaryFailure).slice(0, 120)
-  );
-  return {
-    version: null,
-    source: 'Baileys bundled default',
-    warning: {
-      primary: String(primaryFailure).slice(0, 160),
-      secondary: String(secondaryFailure).slice(0, 160)
-    }
-  };
+  if (configured) return { version: configured, source: 'WHATSAPP_WEB_VERSION configuration' };
+  throw new Error('No current WhatsApp Web version source is available and no explicit fallback is configured.');
 }
