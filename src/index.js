@@ -456,8 +456,9 @@ async function startWhatsApp() {
     // Negotiate the WhatsApp Web version supported by the installed Baileys
     // release before creating each socket; this avoids an outdated default
     // protocol version causing immediate 405 connection closures.
-    const version = await resolveWhatsAppWebVersion(fetchLatestWaWebVersion);
-    console.info(`Negotiated live WhatsApp Web protocol version: ${version.join('.')}`);
+    const negotiated = await resolveWhatsAppWebVersion(fetchLatestWaWebVersion);
+    const { version, source } = negotiated;
+    console.info(`Negotiated live WhatsApp Web protocol version: ${version.join('.')} (source: ${source})`);
     if (shuttingDown) return;
     const currentSock = makeWASocket({
       version,
