@@ -13,6 +13,7 @@ test('Baileys exposes the APIs required by Spi-tech', () => {
   assert.equal(typeof makeWASocket, 'function', 'makeWASocket must be available');
   assert.ok(baileys.DisconnectReason, 'DisconnectReason must be available');
   assert.equal(typeof baileys.fetchLatestBaileysVersion, 'function');
+  assert.equal(typeof baileys.fetchLatestWaWebVersion, 'function');
   assert.equal(typeof baileys.makeCacheableSignalKeyStore, 'function');
   assert.equal(typeof baileys.useMultiFileAuthState, 'function');
 });

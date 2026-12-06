@@ -81,3 +81,12 @@ Free services and third-party free quotas can change, sleep, throttle, or become
 ## Existing Render service configuration
 
 The connected production service was inspected on 2026-11-30. Its dashboard settings use the build command `yarn install` and start command `yarn start`, but its Render health-check path is unset. The first post-merge deployment selected Node 26.13.1 because the package engine range was unbounded. This follow-up pins the repository root `.node-version` to 22.23.5 and bounds the supported engine range to `>=20.9.0 <23.0.0`. The service is dashboard-managed, so render.yaml changes do not automatically rewrite its build/start/health settings. The committed yarn.lock makes its existing `yarn install` reproducible. Until the live Render health-check setting is synchronized, keep UptimeRobot monitoring `/health` and do not assume Render itself is checking that endpoint.
+
+
+## WhatsApp Web protocol version negotiation (405 recovery)
+
+- Baileys 6.7.23's `fetchLatestBaileysVersion()` reads the library's bundled protocol version and attempts to refresh it from an upstream JSON path that may no longer exist. It can silently return the bundled version with `isLatest: false`.
+- Spi_tech must use Baileys' `fetchLatestWaWebVersion()` to resolve the live WhatsApp Web client revision. Startup validates `isLatest` and the expected three-part version shape before creating a socket. A failed lookup is treated as a startup error and retried with the existing capped exponential backoff; the stale bundled fallback is never sent to WhatsApp.
+- A WebSocket HTTP 405 is logged as a version-rejection diagnostic. The next socket attempt performs a new live lookup. Authentication rows are preserved.
+- If live version lookup fails repeatedly, inspect outbound HTTPS access from Render to `web.whatsapp.com`, DNS/TLS errors, and the Baileys package compatibility before changing dependencies. Do not switch to a major Baileys release or reset authentication as a first response.
+- After deploying a fix, verify `/health`, `/ready`, the negotiated protocol version log, and a real inbound/outbound test message. A successful Render deployment alone does not prove WhatsApp is connected.
