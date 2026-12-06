@@ -45,6 +45,7 @@ import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRul
 import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
+import { isGroupAboutQuestion, GROUP_ABOUT_ANSWER } from './group-about.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
@@ -839,11 +840,9 @@ async function handleMessageInternal(sock, message) {
 
   const storedGroup = await getGroup(remoteJid);
   let conversationSleeping = storedGroup.conversationSleeping !== false;
-  const explicitWake = groupConversationControl === 'wake'
-    || explicitlyAddressed
-    || (isCommand && /^ask(?:\s|$)/i.test(text.slice(prefix.length).trim()));
-
-  if (explicitWake && conversationSleeping) {
+  // Mentioning Spi_tech or issuing an ordinary command never silently
+  // overrides an explicit group sleep state. Only the wake control does.
+  if (groupConversationControl === 'wake' && conversationSleeping) {
     await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: false }));
     conversationSleeping = false;
   }
@@ -852,22 +851,9 @@ async function handleMessageInternal(sock, message) {
     return;
   }
 
-  // The sleep switch is group-wide and persistent. While asleep, ordinary
-  // messages are retained only as short-lived context; explicit commands
-  // continue to work, but no conversational response is generated.
-  if (conversationSleeping && !isCommand) {
-    if (text) {
-      try {
-        await recordGroupActivity(remoteJid, sender);
-      } catch (error) {
-        console.error('Spi_tech group activity tracking error:', error.message);
-      }
-      rememberGroupMessage(remoteJid, text, speaker, quotedText
-        ? { speaker: 'another group member', text: quotedText }
-        : null);
-    }
-    return;
-  }
+  // Sleep controls conversational output only. Continue the existing
+  // activity, learning, rule and moderation pipelines while asleep; the
+  // final response gate below is responsible for conversational silence.
 
   let personalLearningText = text;
   // Route text commands before attempting media downloads or AI media analysis.
@@ -998,11 +984,16 @@ async function handleMessageInternal(sock, message) {
     const command = (rawCommand || '').toLowerCase();
     const target = mentionedJids[0] || (command === 'unban' ? phoneNumberToJid(args[0]) : null);
 
+    if (command === 'about') {
+      return sock.sendMessage(remoteJid, { text: GROUP_ABOUT_ANSWER });
+    }
+
     if (command === 'help') {
       return sock.sendMessage(remoteJid, {
         text:
           `Commands:\n` +
           `${prefix}help\n` +
+          `${prefix}about (what I do here)\n` +
           `${prefix}wake (wake Spi_tech for the whole group)\n` +
           `${prefix}sleep (put Spi_tech to sleep for the whole group)\n` +
           `${prefix}ask your question\n` +
@@ -1214,7 +1205,11 @@ async function handleMessageInternal(sock, message) {
     return;
   }
 
-  if (isGroupActivityQuestion(text)) {
+  if (!conversationSleeping && isGroupAboutQuestion(text) && (explicitlyAddressed || isReplyToBot)) {
+    return sock.sendMessage(remoteJid, { text: GROUP_ABOUT_ANSWER });
+  }
+
+  if (!conversationSleeping && (explicitlyAddressed || isReplyToBot) && isGroupActivityQuestion(text)) {
     if (!metadataAvailable) {
       return sock.sendMessage(remoteJid, { text: 'I could not fetch this group’s member list right now. Please try again.' });
     }
@@ -1238,7 +1233,9 @@ async function handleMessageInternal(sock, message) {
   );
   const groupReplyKey = String(remoteJid) + ':' + String(senderIdentity);
 
-  if (!conversationSleeping && (text || incomingMedia?.kind)) {
+  // Awake is not permission to interrupt: answer only when directly addressed,
+  // explicitly replied to, or asked for a voice response.
+  if (!conversationSleeping && (explicitlyAddressed || isReplyToBot || voiceRequested) && (text || incomingMedia?.kind)) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
