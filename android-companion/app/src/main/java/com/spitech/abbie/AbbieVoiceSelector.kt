@@ -10,7 +10,7 @@ import java.util.Locale
  */
 internal object AbbieVoiceSelector {
     fun orderedForPicker(tts: TextToSpeech, allowOnline: Boolean = true): List<Voice> {
-        val voices = tts.voices.orEmpty()
+        val voices = tts.voices.orEmpty().filter(::isReady)
         val candidates = if (allowOnline) voices else voices.filterNot { it.isNetworkConnectionRequired }
         return candidates.sortedWith(voiceComparator())
     }
@@ -28,9 +28,13 @@ internal object AbbieVoiceSelector {
 
     fun chooseOffline(tts: TextToSpeech): Voice? =
         tts.voices.orEmpty()
+            .filter(::isReady)
             .filterNot { it.isNetworkConnectionRequired }
             .sortedWith(voiceComparator())
             .firstOrNull()
+
+    private fun isReady(voice: Voice): Boolean =
+        !voice.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
 
     private fun voiceComparator(): Comparator<Voice> {
         val preferredLanguage = Locale.getDefault().language
