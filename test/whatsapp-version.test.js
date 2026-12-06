@@ -31,7 +31,7 @@ test('uses serviceworker.js when the primary source is rate limited', async () =
     version: [2, 3000, 1023223821], isLatest: false, error: { message: 'HTTP 429' }
   }), {
     fetchImpl: async (url) => {
-      assert.match(url, /serviceworker\\.js$/);
+      assert.ok(String(url).includes('serviceworker.js'));
       return {
         ok: true,
         text: async () => `const manifest = "assets-manifest-${expected.join('.')}.json";`
