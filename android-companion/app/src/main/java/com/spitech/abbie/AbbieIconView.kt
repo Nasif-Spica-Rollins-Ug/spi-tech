@@ -92,7 +92,7 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
         p.setShadowLayer(2f, 0.5f, 1.5f, 0x99000000.toInt())
         c.drawPath(shape, p)
         p.clearShadowLayer()
-        solid(0x99FFFFFF, Paint.Style.STROKE, maxOf(0.8f, width * 0.13f))
+        solid(0x99FFFFFF.toInt(), Paint.Style.STROKE, maxOf(0.8f, width * 0.13f))
         c.drawPath(shape, p)
     }
 
@@ -170,7 +170,7 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
         c.drawCircle(32f, 42f, 3f, p)
         linear(26f, 7f, 38f, 9f, 0xFFD8F1FF.toInt(), 0xFF526E83.toInt())
         rounded(c, 27f, 7f, 36f, 8.5f, 1f)
-        solid(0x99FFFFFF, Paint.Style.STROKE, 0.8f)
+        solid(0x99FFFFFF.toInt(), Paint.Style.STROKE, 0.8f)
         rect.set(16f, 5f, 49f, 58f); c.drawRoundRect(rect, 7f, 7f, p)
         c.restore()
     }
@@ -220,7 +220,7 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
         path.reset()
         path.moveTo(13f, 27f); path.cubicTo(16f, 19f, 23f, 19f, 28f, 22f)
         path.cubicTo(34f, 12f, 44f, 15f, 47f, 22f)
-        solid(0x99FFFFFF, Paint.Style.STROKE, 1.5f)
+        solid(0x99FFFFFF.toInt(), Paint.Style.STROKE, 1.5f)
         c.drawPath(path, p)
     }
 
@@ -266,8 +266,8 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
     /** Existing non-home glyphs remain available and visually unchanged in purpose. */
     private fun drawLegacy(c: Canvas) {
         val scale = 2f
-        canvas.save()
-        canvas.scale(scale, scale)
+        c.save()
+        c.scale(scale, scale)
         val accent = 0xFFB9F7EE.toInt()
         solid(accent, Paint.Style.STROKE, 2.2f)
         when (kind.lowercase()) {
@@ -275,17 +275,17 @@ class AbbieIconView(context: Context, private val kind: String) : View(context) 
                 path.reset(); path.moveTo(4f, 15f); path.lineTo(16f, 5f); path.lineTo(28f, 15f)
                 path.lineTo(25f, 15f); path.lineTo(25f, 27f); path.lineTo(18f, 27f); path.lineTo(18f, 19f)
                 path.lineTo(14f, 19f); path.lineTo(14f, 27f); path.lineTo(7f, 27f); path.lineTo(7f, 15f); path.close()
-                canvas.drawPath(path, p)
+                c.drawPath(path, p)
             }
-            "voice" -> { rect.set(10f, 5f, 22f, 20f); canvas.drawRoundRect(rect, 6f, 6f, p); rect.set(6f, 9f, 26f, 27f); canvas.drawArc(rect, 0f, 180f, false, p); canvas.drawLine(16f, 27f, 16f, 30f, p); canvas.drawLine(11f, 30f, 21f, 30f, p) }
-            "dashboard" -> { rect.set(4f, 4f, 28f, 28f); canvas.drawRoundRect(rect, 3f, 3f, p); canvas.drawLine(16f, 5f, 16f, 27f, p); canvas.drawLine(5f, 16f, 27f, 16f, p); canvas.drawCircle(16f, 16f, 4f, p) }
-            "apps", "more" -> for (y in 0..2) for (x in 0..2) { rect.set(x * 9f + 4f, y * 9f + 4f, x * 9f + 9f, y * 9f + 9f); canvas.drawRoundRect(rect, 1.5f, 1.5f, p) }
-            "data" -> { canvas.drawLine(6f, 25f, 6f, 18f, p); canvas.drawLine(13f, 25f, 13f, 11f, p); canvas.drawLine(20f, 25f, 20f, 15f, p); canvas.drawLine(27f, 25f, 27f, 6f, p); canvas.drawLine(4f, 27f, 29f, 27f, p) }
-            "abbie" -> { canvas.drawCircle(16f, 16f, 11f, p); canvas.drawCircle(16f, 16f, 6f, p); canvas.drawCircle(16f, 16f, 1.8f, p) }
-            "settings" -> { canvas.drawCircle(16f, 16f, 5f, p); for (a in 0..7) { val angle = Math.toRadians(a * 45.0); canvas.drawLine(16f + kotlin.math.cos(angle).toFloat() * 8f, 16f + kotlin.math.sin(angle).toFloat() * 8f, 16f + kotlin.math.cos(angle).toFloat() * 12f, 16f + kotlin.math.sin(angle).toFloat() * 12f, p) } }
-            "files" -> { path.reset(); path.moveTo(3f, 9f); path.lineTo(13f, 9f); path.lineTo(16f, 12f); path.lineTo(29f, 12f); path.lineTo(27f, 26f); path.lineTo(5f, 26f); path.close(); canvas.drawPath(path, p) }
-            else -> { canvas.drawCircle(16f, 16f, 10f, p); canvas.drawCircle(16f, 16f, 3f, p) }
+            "voice" -> { rect.set(10f, 5f, 22f, 20f); c.drawRoundRect(rect, 6f, 6f, p); rect.set(6f, 9f, 26f, 27f); c.drawArc(rect, 0f, 180f, false, p); c.drawLine(16f, 27f, 16f, 30f, p); c.drawLine(11f, 30f, 21f, 30f, p) }
+            "dashboard" -> { rect.set(4f, 4f, 28f, 28f); c.drawRoundRect(rect, 3f, 3f, p); c.drawLine(16f, 5f, 16f, 27f, p); c.drawLine(5f, 16f, 27f, 16f, p); c.drawCircle(16f, 16f, 4f, p) }
+            "apps", "more" -> for (y in 0..2) for (x in 0..2) { rect.set(x * 9f + 4f, y * 9f + 4f, x * 9f + 9f, y * 9f + 9f); c.drawRoundRect(rect, 1.5f, 1.5f, p) }
+            "data" -> { c.drawLine(6f, 25f, 6f, 18f, p); c.drawLine(13f, 25f, 13f, 11f, p); c.drawLine(20f, 25f, 20f, 15f, p); c.drawLine(27f, 25f, 27f, 6f, p); c.drawLine(4f, 27f, 29f, 27f, p) }
+            "abbie" -> { c.drawCircle(16f, 16f, 11f, p); c.drawCircle(16f, 16f, 6f, p); c.drawCircle(16f, 16f, 1.8f, p) }
+            "settings" -> { c.drawCircle(16f, 16f, 5f, p); for (a in 0..7) { val angle = Math.toRadians(a * 45.0); c.drawLine(16f + kotlin.math.cos(angle).toFloat() * 8f, 16f + kotlin.math.sin(angle).toFloat() * 8f, 16f + kotlin.math.cos(angle).toFloat() * 12f, 16f + kotlin.math.sin(angle).toFloat() * 12f, p) } }
+            "files" -> { path.reset(); path.moveTo(3f, 9f); path.lineTo(13f, 9f); path.lineTo(16f, 12f); path.lineTo(29f, 12f); path.lineTo(27f, 26f); path.lineTo(5f, 26f); path.close(); c.drawPath(path, p) }
+            else -> { c.drawCircle(16f, 16f, 10f, p); c.drawCircle(16f, 16f, 3f, p) }
         }
-        canvas.restore()
+        c.restore()
     }
 }
