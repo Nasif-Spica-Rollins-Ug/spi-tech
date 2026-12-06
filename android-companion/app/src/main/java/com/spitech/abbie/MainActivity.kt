@@ -341,18 +341,19 @@ class MainActivity : Activity() {
                 }
             }
         }
-        speechOutput = try {
+        val created = try {
             if (preferredEngine == null) TextToSpeech(this, listener)
             else TextToSpeech(this, listener, preferredEngine)
         } catch (_: Exception) {
-            if (preferredEngine != null) {
-                voicePrefs.edit().remove("abbie_tts_engine_package").apply()
-                speechOutputGeneration = generation
-                initializeSpeechOutput()
-            }
             null
         }
-        if (speechOutput != null && preferredEngine != null) {
+        speechOutput = created
+        if (created == null && preferredEngine != null) {
+            voicePrefs.edit().remove("abbie_tts_engine_package").apply()
+            initializeSpeechOutput()
+            return
+        }
+        if (created != null && preferredEngine != null) {
             speechOutputEnginePackage = preferredEngine
         }
     }
