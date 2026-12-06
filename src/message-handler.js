@@ -953,7 +953,7 @@ async function handleMessageInternal(sock, message) {
         text: '😂 Nobody has earned the sleep-controller crown yet. Keep participating and try again!'
       });
     }
-    if (!currentMember || sleepController.memberId !== currentMember) {
+    if (!isOwner && (!currentMember || sleepController.memberId !== currentMember)) {
       const teases = [
         '😂😂 Ehhh, who gave you the sleeping button? The top participant has that privilege. Relax, champion! 🤣',
         '🤣 Nice try! You can wake me anytime, but bedtime is reserved for the group’s top non-admin participant. Keep chatting! 😂',
