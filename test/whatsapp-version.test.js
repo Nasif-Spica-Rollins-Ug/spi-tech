@@ -46,25 +46,23 @@ test('uses the independent serviceworker.js live source when sw.js is rate limit
   assert.equal(request.options.headers.cookie, 'wa_lang_pref=en');
 });
 
-test('does not accept a canary manifest as the normal WhatsApp version', async () => {
-  const result = await resolveWhatsAppWebVersion(async () => ({
-    isLatest: false,
-    error: { message: 'HTTP 429' }
-  }), {
-    fetchImpl: async () => ({
-      ok: true,
-      status: 200,
-      text: async () => [
-        'wa2.3000.1057600000.canary',
-        'assets-manifest-2.3000.1057600000.json'
-      ].join(' ')
-    })
-  });
-
-  assert.deepEqual(result, {
-    version: [2, 3000, 1057600000],
-    source: 'WhatsApp serviceworker.js'
-  });
+test('rejects a canary-only manifest when no normal version is present', async () => {
+  await assert.rejects(
+    resolveWhatsAppWebVersion(async () => ({
+      isLatest: false,
+      error: { message: 'HTTP 429' }
+    }), {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        text: async () => [
+          'wa2.3000.1057600000.canary',
+          'assets-manifest-2.3000.1057600000.json'
+        ].join(' ')
+      })
+    }),
+    /did not contain a normal assets-manifest version/
+  );
 });
 
 test('rejects when both live WhatsApp version sources fail', async () => {
