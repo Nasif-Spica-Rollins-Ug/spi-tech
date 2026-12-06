@@ -26,3 +26,16 @@ test('awake socket sends group messages normally', async () => {
   await proxy.sendMessage('group@g.us', { text: 'Allowed while awake' });
   assert.equal(sent.length, 1);
 });
+
+
+test('silence follows the latest persisted sleep state at send time', async () => {
+  const sent = [];
+  let sleeping = true;
+  const original = { sendMessage: async (jid, payload) => sent.push({ jid, payload }) };
+  const proxy = withGroupConversationSilence(original, 'group@g.us', async () => sleeping);
+  await proxy.sendMessage('group@g.us', { text: 'Suppressed' });
+  sleeping = false;
+  await proxy.sendMessage('group@g.us', { text: 'Allowed after wake' });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].payload.text, 'Allowed after wake');
+});
