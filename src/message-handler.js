@@ -1052,8 +1052,160 @@ async function handleMessageInternal(sock, message) {
           `${prefix}remember <group fact> (admin)\n` +
           `${prefix}memories\n` +
           `${prefix}forget <note-id> (admin)\n` +
-          `${prefix}suggest-rule <rule text> (send for owner approval)`
+          prefix + 'members (member directory; phone numbers admin-only)\n' +
+          prefix + 'activity [7d|30d|90d] (group totals)\n' +
+          prefix + 'leaderboard [7d|30d|90d] (admin)\n' +
+          prefix + 'summary [7d|30d]\n' +
+          prefix + 'decision add <decision> (admin)\n' +
+          prefix + 'decisions\n' +
+          prefix + 'event add YYYY-MM-DD HH:mm | title | details (admin)\n' +
+          prefix + 'events\n' +
+          prefix + 'event cancel <id> (admin)\n' +
+          prefix + 'poll create question | option1; option2 (admin)\n' +
+          prefix + 'vote <poll-id> <option-number>\n' +
+          prefix + 'polls\n' +
+          prefix + 'poll close <id> (admin)\n' +
+          prefix + 'report [YYYY-MM] (admin)\n' +
+          prefix + 'protection [review id] (admin)\n' +
+          prefix + 'suggest-rule <rule text> (send for owner approval)'
       });
+    }
+
+    if (command === 'members') {
+      const members = await getGroupMemberDirectory(remoteJid, { includePrivate: isAdmin });
+      if (!members.length) return sock.sendMessage(remoteJid, { text: 'I have not built this group’s member directory yet. It will populate as I receive group activity and roster updates.' });
+      const lines = members.slice(0, 70).map((member, index) => {
+        const role = member.role === 'admin' || member.role === 'superadmin' ? ' — admin' : '';
+        const phone = isAdmin && member.phoneNumber ? ' — +' + member.phoneNumber : '';
+        return (index + 1) + '. ' + member.displayName + role + phone;
+      });
+      const extra = members.length > lines.length ? '\n…and ' + (members.length - lines.length) + ' more.' : '';
+      return sock.sendMessage(remoteJid, { text: 'Group member directory (' + members.length + ' active members):\n' + lines.join('\n') + extra });
+    }
+
+    if (command === 'activity') {
+      const period = Number((args[0] || '30d').replace(/d$/i, '')) || 30;
+      const stats = await getGroupActivityOverview(remoteJid, period);
+      return sock.sendMessage(remoteJid, { text: 'Group activity — last ' + stats.periodDays + ' days\nCurrent members: ' + stats.totalMembers + '\nActive contributors: ' + stats.activeMembers + '\nMessages counted: ' + stats.messages + '\nPrivate chats are excluded.' });
+    }
+
+    if (command === 'leaderboard') {
+      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Detailed participant rankings are available to group admins only. Members can use !activity for the group-wide totals.' });
+      const period = Number((args[0] || '30d').replace(/d$/i, '')) || 30;
+      const ranking = await getGroupLeaderboard(remoteJid, period, 10);
+      const lines = ranking.map((member, index) => (index + 1) + '. ' + member.displayName + ' — ' + member.messages + ' messages');
+      return sock.sendMessage(remoteJid, { text: 'Group participation leaderboard — last ' + Math.min(400, Math.max(1, period)) + ' days\n' + (lines.join('\n') || 'No activity recorded for this period.') });
+    }
+
+    if (command === 'summary') {
+      const period = Number((args[0] || '7d').replace(/d$/i, '')) || 7;
+      return sock.sendMessage(remoteJid, { text: await getGroupSummary(remoteJid, period, { includeLeaderboard: isAdmin }) });
+    }
+
+    if (command === 'decision') {
+      if ((args[0] || '').toLowerCase() !== 'add') return sock.sendMessage(remoteJid, { text: 'Use !decision add <agreed decision> or !decisions to view the record.' });
+      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can record official group decisions.' });
+      const decisionText = args.slice(1).join(' ').trim();
+      if (!decisionText) return sock.sendMessage(remoteJid, { text: 'Usage: !decision add <agreed decision>' });
+      const saved = await addGroupDecision(remoteJid, decisionText, currentMember);
+      return sock.sendMessage(remoteJid, { text: 'Recorded official group decision [' + saved.id + '].' });
+    }
+
+    if (command === 'decisions') {
+      const decisions = await listGroupDecisions(remoteJid, 15);
+      return sock.sendMessage(remoteJid, { text: decisions.length ? 'Recorded group decisions:\n' + decisions.map((item) => '• [' + item.id + '] ' + item.text).join('\n') : 'No official group decisions have been recorded yet.' });
+    }
+
+    if (command === 'events') {
+      const events = await listGroupEvents(remoteJid);
+      return sock.sendMessage(remoteJid, { text: events.length ? 'Upcoming group events:\n' + events.map((event) => '• [' + event.id + '] ' + event.title + ' — ' + formatKampalaDate(event.startsAt)).join('\n') : 'There are no upcoming group events.' });
+    }
+
+    if (command === 'event') {
+      const action = (args[0] || '').toLowerCase();
+      if (action === 'add') {
+        if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can schedule official group events.' });
+        const payload = text.slice(prefix.length).replace(/^event\s+add\s+/i, '');
+        const parts = payload.split('|').map((part) => part.trim());
+        if (parts.length < 2) return sock.sendMessage(remoteJid, { text: 'Usage: !event add YYYY-MM-DD HH:mm | event title | optional details (Kampala time; reminder defaults to 1 hour before).' });
+        try {
+          const event = await addGroupEvent(remoteJid, { startsAt: parseKampalaDateTime(parts[0]), title: parts[1], details: parts.slice(2).join(' | '), reminderMinutes: 60, createdBy: currentMember });
+          return sock.sendMessage(remoteJid, { text: 'Event saved: ' + event.title + '\nWhen: ' + formatKampalaDate(event.startsAt) + '\nReminder: 1 hour before, when the group is awake.\nEvent ID: ' + event.id });
+        } catch (error) { return sock.sendMessage(remoteJid, { text: error.message || 'I could not save that event.' }); }
+      }
+      if (action === 'cancel') {
+        if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can cancel group events.' });
+        const removed = await cancelGroupEvent(remoteJid, args[1]);
+        return sock.sendMessage(remoteJid, { text: removed ? 'Event cancelled.' : 'I could not find that event ID.' });
+      }
+      return sock.sendMessage(remoteJid, { text: 'Use !event add YYYY-MM-DD HH:mm | title | details or !event cancel <event-id>. Use !events to list events.' });
+    }
+
+    if (command === 'poll') {
+      const action = (args[0] || '').toLowerCase();
+      if (action === 'create') {
+        if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can create official group polls.' });
+        const payload = text.slice(prefix.length).replace(/^poll\s+create\s+/i, '');
+        const parts = payload.split('|');
+        if (parts.length < 2) return sock.sendMessage(remoteJid, { text: 'Usage: !poll create question | option 1; option 2; option 3' });
+        try {
+          const poll = await createGroupPoll(remoteJid, { question: parts[0], options: parts.slice(1).join('|').split(';'), createdBy: currentMember });
+          const options = poll.options.map((option, index) => (index + 1) + '. ' + option).join('\n');
+          return sock.sendMessage(remoteJid, { text: 'GROUP POLL [' + poll.id + ']\n' + poll.question + '\n' + options + '\n\nVote with !vote ' + poll.id + ' <option number>. One vote per member; you may change your vote until the poll closes.' });
+        } catch (error) { return sock.sendMessage(remoteJid, { text: error.message || 'I could not create that poll.' }); }
+      }
+      if (action === 'close') {
+        if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can close a poll.' });
+        const closed = await closeGroupPoll(remoteJid, args[1]);
+        return sock.sendMessage(remoteJid, { text: closed ? 'Poll closed. Use !polls to view its final result.' : 'I could not find an open poll with that ID.' });
+      }
+      return sock.sendMessage(remoteJid, { text: 'Use !poll create question | option 1; option 2 or !poll close <poll-id>. Use !polls to view results.' });
+    }
+
+    if (command === 'vote') {
+      if (!currentMember) return sock.sendMessage(remoteJid, { text: 'I could not reliably identify your group account, so I did not record a vote.' });
+      const result = await castGroupPollVote(remoteJid, args[0], currentMember, args[1]);
+      if (result.ok) return sock.sendMessage(remoteJid, { text: result.changed ? 'Your vote has been recorded.' : 'Your vote is unchanged.' });
+      return sock.sendMessage(remoteJid, { text: result.reason === 'closed' ? 'That poll is already closed.' : result.reason === 'invalid_option' ? 'That option number is invalid. Check !polls.' : 'I could not find that poll ID.' });
+    }
+
+    if (command === 'polls') {
+      const polls = await listGroupPolls(remoteJid, { includeClosed: true });
+      return sock.sendMessage(remoteJid, { text: polls.length ? polls.map((poll) =>
+        'POLL [' + poll.id + '] ' + (poll.closedAt ? '(closed)' : '(open)') + '\n' + poll.question + '\n' +
+        poll.options.map((option, index) => (index + 1) + '. ' + option + ' — ' + poll.counts[index] + ' vote(s)').join('\n') +
+        '\nTotal votes: ' + poll.totalVotes
+      ).join('\n\n') : 'There are no group polls yet.' });
+    }
+
+    if (command === 'report') {
+      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Monthly reports contain sensitive individual statistics and are available to group admins only.' });
+      let month = args[0];
+      if (!month) {
+        const local = new Date(Date.now() + 3 * 60 * 60 * 1000);
+        local.setUTCDate(1);
+        local.setUTCMonth(local.getUTCMonth() - 1);
+        month = local.getUTCFullYear() + '-' + String(local.getUTCMonth() + 1).padStart(2, '0');
+      }
+      try {
+        let report = await getMonthlyGroupReport(remoteJid, month);
+        if (!report) report = await createMonthlyGroupReport(remoteJid, month);
+        return sock.sendMessage(remoteJid, { text: formatMonthlyGroupReport(report) });
+      } catch (error) { return sock.sendMessage(remoteJid, { text: error.message || 'I could not prepare that report.' }); }
+    }
+
+    if (command === 'protection') {
+      if (!isAdmin) return sock.sendMessage(remoteJid, { text: 'Group protection signals are visible to group admins only.' });
+      if ((args[0] || '').toLowerCase() === 'review' && args[1]) {
+        const reviewed = await reviewGroupProtectionSignal(remoteJid, args[1]);
+        return sock.sendMessage(remoteJid, { text: reviewed ? 'Protection signal marked as reviewed.' : 'I could not find that signal ID.' });
+      }
+      const signals = await getGroupProtectionSignals(remoteJid, 15);
+      return sock.sendMessage(remoteJid, { text: signals.length
+        ? 'Recent protection signals (review required; no automatic punishment is applied):\n' +
+          signals.map((signal) => '• [' + signal.id + '] ' + signal.type + ' — ' + signal.count + ' messages in about one minute — ' + (signal.reviewed ? 'reviewed' : 'needs review')).join('\n') +
+          '\nMark one reviewed with !protection review <signal-id>.'
+        : 'No message-burst protection signals have been recorded.' });
     }
 
     if (command === 'suggest-rule') {
