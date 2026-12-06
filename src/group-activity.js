@@ -20,10 +20,11 @@ export function isGroupActivityQuestion(text) {
     || /\b(group activity|participation stats|how active is (the |this )?group)\b/.test(value);
 }
 
-export function summarizeGroupActivity(activity, participantAliases = [], now = new Date()) {
+export function summarizeGroupActivity(activity, participantAliases = [], now = new Date(), periodDays = GROUP_ACTIVITY_WINDOW_DAYS) {
+  const safePeriodDays = Math.min(400, Math.max(1, Number(periodDays) || GROUP_ACTIVITY_WINDOW_DAYS));
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const start = new Date(today);
-  start.setUTCDate(start.getUTCDate() - (GROUP_ACTIVITY_WINDOW_DAYS - 1));
+  start.setUTCDate(start.getUTCDate() - (safePeriodDays - 1));
   const startKey = start.toISOString().slice(0, 10);
   const todayKey = today.toISOString().slice(0, 10);
   const counts = new Map();
@@ -58,7 +59,7 @@ export function summarizeGroupActivity(activity, participantAliases = [], now = 
     totalMembers: participantAliases.length,
     activeMembers,
     messages,
-    periodDays: GROUP_ACTIVITY_WINDOW_DAYS,
+    periodDays: safePeriodDays,
     trackedSince: trackedDays[0] || null,
     averageMessagesPerActiveMember: activeMembers
       ? Math.round((messages / activeMembers) * 10) / 10
@@ -78,5 +79,5 @@ export function formatGroupActivityAnswer(stats) {
     ? ` That's about ${stats.averageMessagesPerActiveMember} messages per active member.`
     : '';
 
-  return `This group has ${stats.totalMembers} members. Since tracking began on ${stats.trackedSince} (up to 30 days), ${stats.activeMembers} current members sent ${stats.messages} messages (${participation}% of the group).${average}`;
+  return `This group has ${stats.totalMembers} members. Since tracking began on ${stats.trackedSince} (up to ${stats.periodDays} days), ${stats.activeMembers} current members sent ${stats.messages} messages (${participation}% of the group).${average}`;
 }
