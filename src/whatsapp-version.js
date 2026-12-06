@@ -12,7 +12,16 @@ export async function resolveWhatsAppWebVersion(fetchLatestWaWebVersion, {
     throw new TypeError('Baileys live WhatsApp Web version resolver is unavailable.');
   }
 
-  const result = await fetchLatestWaWebVersion({ timeout: timeoutMs });
+  // Baileys 6.7.23 does not add these headers itself. Newer Baileys
+  // implementations use them specifically to avoid WhatsApp's anti-bot
+  // filtering on the sw.js version endpoint.
+  const result = await fetchLatestWaWebVersion({
+    timeout: timeoutMs,
+    headers: {
+      'sec-fetch-site': 'none',
+      'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+    }
+  });
   const version = result?.version;
 
   if (result?.isLatest !== true) {
