@@ -26,6 +26,7 @@ import { isMineCheckinDue } from './mine-experience.js';
 import { MINE_CHECKIN_MESSAGE } from './mine-identity.js';
 import { findOwnerPrivateChatJid, processOwnerGreeting, recordOwnerActivity } from './owner-greetings.js';
 import { processDueSuspensions } from './moderation.js';
+import { processGroupIntelligenceSchedules } from './group-intelligence.js';
 import { fetchTopUgandaNews, fetchUgandaBreakingNews, createUgandaNewsBriefing, createBreakingNewsAlert, articleFingerprint, isImportantUgandaStory } from './world-news.js';
 import { claimAICorePlanningWindow, createAICoreProposal, formatAICoreProposalNotification, getAICoreProposalsNeedingPreparation, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
 
@@ -53,7 +54,7 @@ if (!useMultiFileAuthState || !fetchLatestWaWebVersion) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = '0.1.7';
+const APP_VERSION = '0.1.9';
 const RELEASE_REVISION = 'REV-001';
 
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
@@ -172,6 +173,25 @@ const suspensionTimer = setInterval(async () => {
   }
 }, 60 * 1000);
 suspensionTimer.unref?.();
+
+// Persistent group-intelligence scheduler: monthly report preparation and
+// event reminders. Reminders are sent only while the relevant group is awake.
+let groupIntelligenceRunning = false;
+const groupIntelligenceTimer = setInterval(async () => {
+  if (!sock || !isConnected || groupIntelligenceRunning || shuttingDown) return;
+  groupIntelligenceRunning = true;
+  try {
+    const result = await processGroupIntelligenceSchedules(sock);
+    if (result.reports || result.reminders) {
+      console.info('Spi_tech group intelligence: prepared ' + result.reports + ' monthly report(s), sent ' + result.reminders + ' event reminder(s).');
+    }
+  } catch (error) {
+    recordRuntimeError('Group intelligence scheduler', error);
+  } finally {
+    groupIntelligenceRunning = false;
+  }
+}, 60 * 1000);
+groupIntelligenceTimer.unref?.();
 
 // Proactive check-ins are isolated from normal message handling and run only
 // while WhatsApp is connected. A missed run is harmless; due recipients are
@@ -756,6 +776,7 @@ async function shutdown(signal) {
   clearInterval(ownerGreetingTimer);
   clearInterval(worldNewsTimer);
   clearInterval(suspensionTimer);
+  clearInterval(groupIntelligenceTimer);
   clearInterval(aiCoreTimer);
   clearIdleTimers();
   const activeSocket = sock;

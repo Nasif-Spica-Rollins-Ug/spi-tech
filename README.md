@@ -2,7 +2,7 @@
 
 SPI-Tech is an actively developed WhatsApp assistant built with Node.js, Express, and the Baileys WhatsApp Web library. The repository now includes AI conversation handling, moderation, persistent group memory and settings, owner controls, health/readiness endpoints, PostgreSQL-backed WhatsApp authentication, and an Android companion. See the feature sections below for configuration details.
 
-**Current version: 0.1.8** — see [CHANGELOG.md](CHANGELOG.md) for release-by-release improvements.
+**Current version: 0.1.9** — see [CHANGELOG.md](CHANGELOG.md) for release-by-release improvements.
 
 ## Important safety and reliability notes
 
@@ -46,6 +46,32 @@ Scan the QR shown in the logs using WhatsApp > Linked devices. On a phone-only w
 
 The assistant's service name is **Spi_tech**, and its personal name is **Abbie**. Its personality is an adaptive mix of intelligent, humorous, confident, warm, wise and thoughtful. It responds when mentioned or addressed by name, and can also recognize genuine questions in group messages. Context-dependent answers use that group's own chat history; general-knowledge questions use its AI knowledge. Change `BOT_NAME` in the environment to rename it.
 
+
+## Group intelligence and privacy (0.1.9)
+
+Spi_tech maintains a persistent directory for each group and records participation totals from group messages only. WhatsApp JID/LID/phone aliases are linked only when WhatsApp supplies a reliable identity bridge; ambiguous identities are not merged. The shared identity registry stores keyed hashes of identifiers, while group-specific names, membership status and activity remain separated by group. Admin-visible phone hints are masked to the final four digits; full phone numbers are never displayed. Private-chat messages can refresh an already-known identity but never add to group message counts or appear in group reports.
+
+### Group commands
+
+- `!members` — list current members; admins may use `!members all` to include former members. Admins see only masked phone hints (last four digits), never full numbers.
+- `!activity [7d|30d|90d|365d]` — non-sensitive group-wide participation totals.
+- `!leaderboard [7d|30d|90d|365d]` — named rankings; admin only.
+- `!summary [7d|30d]` — saved group notes, decisions, upcoming events and aggregate activity. Named rankings appear only for admins.
+- `!decision add <agreed decision>` — record an official decision; admin only.
+- `!decisions` — view recorded decisions.
+- `!event add YYYY-MM-DD HH:mm | title | details` — schedule an event using Kampala time; admin only. A reminder is scheduled one hour before.
+- `!events` — list upcoming events.
+- `!event cancel <id>` — cancel an event; admin only.
+- `!poll create question | option 1; option 2` — create a text poll; admin only.
+- `!vote <poll-id> <option-number>` — vote once per member; a vote can be changed until the poll closes.
+- `!polls` — view open and closed poll results.
+- `!poll close <id>` — close a poll; admin only.
+- `!report [YYYY-MM]` — generate or retrieve a monthly report; admin only.
+- `!protection [review id]` — review message-burst signals; admin only.
+
+Monthly reports are automatically prepared for the previous calendar month after the month changes and can be retrieved with `!report`. They include membership changes, message totals, active contributors, daily activity, top contributors, polls, decisions, events and protection signals. Daily participation history is retained for up to 400 days; monthly reports are retained for 24 months.
+
+A message-burst signal is raised when a member sends at least 12 messages within about one minute. This is a review signal only; it does not automatically punish or remove anyone. Existing approved group rules remain the authority for moderation. Event reminders are delayed while a group is asleep and sent only after it is awake. Group sleep does not stop member tracking, directory updates, reports, or other approved background work.
 
 ## Spi_tech's brain — stage 2
 
