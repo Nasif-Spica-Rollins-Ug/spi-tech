@@ -2,6 +2,28 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.9] - 2026-12-06
+
+### Added
+- Added a persistent per-group member directory with WhatsApp JID/LID/phone alias resolution. The shared identity index stores keyed hashes; ambiguous alias sets are not merged.
+- Added group-to-private identity recognition without importing private message content into group statistics or reports.
+- Added per-member daily participation counts, 400-day activity history, group-wide activity summaries and admin-only leaderboards.
+- Added automatically prepared monthly reports, retained for 24 months and available only to current group admins.
+- Added group decisions, text polls with one changeable vote per member, event scheduling and awake-only reminders using Africa/Kampala time.
+- Added admin-only message-burst review signals; these signals do not trigger automatic punishment.
+- Added group summary and member-directory commands with role-based disclosure of phone numbers and individual statistics.
+- Preserved group sleep semantics: all background tracking and reporting continue, while event reminders wait until the group is awake.
+
+### Privacy and compatibility
+- Private chats only refresh a known identity through exact WhatsApp aliases; private content is never used for group participation counts, summaries or reports.
+- Group membership, notes, decisions, polls, events, reports and statistics remain scoped to their group.
+- Full group reset now removes its cross-group identity links.
+- Existing WhatsApp authentication, Baileys 6.7.23 pin, moderation, owner commands, group rules, private-chat behaviour and Abbie Android version remain unchanged.
+
+### Verification
+- Added regression coverage for identity bridging, ambiguity rejection, group isolation, private-chat privacy, poll voting, Kampala event times, burst review, monthly reports and sleep-aware reminders.
+- CI and live WhatsApp verification pending.
+
 ## [0.1.8] - 2026-12-06
 
 ### Improved
