@@ -1275,10 +1275,9 @@ export async function handleParticipantUpdate(sock, update) {
   if (!groupId?.endsWith('@g.us') || action !== 'add') return;
 
   try {
-    // Group-level disable remains distinct from sleep: disabled groups keep
-    // their existing opt-out behaviour, while sleeping groups still welcome.
-    if (!(await isGroupEnabled(groupId))) return;
-
+    // Keep existing ban/suspension enforcement active even if group features
+    // are disabled. The enable switch gates only the new welcome behaviour.
+    const groupEnabled = await isGroupEnabled(groupId);
     const metadata = await sock.groupMetadata(groupId);
     const participants = metadata.participants || [];
     const botKeys = getBotKeys(sock);
@@ -1347,7 +1346,7 @@ export async function handleParticipantUpdate(sock, update) {
 
     // Welcome is a group-management task, not conversation. It intentionally
     // remains active while the group conversation is asleep.
-    if (welcomeMembers.length) queueGroupWelcome(sock, groupId, welcomeMembers);
+    if (groupEnabled && welcomeMembers.length) queueGroupWelcome(sock, groupId, welcomeMembers);
   } catch (error) {
     console.error('Spi_tech participant update error:', error.message);
   }
