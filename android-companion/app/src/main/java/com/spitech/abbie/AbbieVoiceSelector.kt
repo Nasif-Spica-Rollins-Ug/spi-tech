@@ -5,7 +5,7 @@ import android.speech.tts.Voice
 import java.util.Locale
 
 /**
- * Chooses one installed, on-device voice as Abbie's stable voice identity.
+ * Chooses only installed, on-device voices so the fallback never depends on mobile data.
  *
  * Keeping synthesis on-device means the same voice is available with or without
  * internet access. Network-only voices are offered only when the TTS engine has
@@ -15,17 +15,15 @@ internal object AbbieVoiceSelector {
     fun orderedForPicker(tts: TextToSpeech): List<Voice> {
         val voices = tts.voices.orEmpty()
         val offline = voices.filterNot { it.isNetworkConnectionRequired }
-        val candidates = if (offline.isNotEmpty()) offline else voices
-        return candidates.sortedWith(voiceComparator())
+        return offline.sortedWith(voiceComparator())
     }
 
     fun choose(tts: TextToSpeech, savedVoiceName: String?): Voice? {
         val voices = tts.voices.orEmpty()
         val offline = voices.filterNot { it.isNetworkConnectionRequired }
-        val candidates = if (offline.isNotEmpty()) offline else voices
-        val saved = candidates.firstOrNull { it.name == savedVoiceName }
+        val saved = offline.firstOrNull { it.name == savedVoiceName }
         if (saved != null) return saved
-        return candidates.sortedWith(voiceComparator()).firstOrNull()
+        return offline.sortedWith(voiceComparator()).firstOrNull()
     }
 
     private fun voiceComparator(): Comparator<Voice> {
