@@ -80,6 +80,22 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     const adminSummary = await api.getGroupSummary(groupA, 7, { includeLeaderboard: true });
     assert.match(adminSummary, /Top contributors:/);
 
+
+    const weekly = await api.createWeeklyGroupReport(groupA, '2026-12-07');
+    assert.equal(weekly.weekEnd, '2026-12-13');
+    assert.ok(weekly.messages >= 12);
+    assert.equal((await api.getWeeklyGroupReport(groupA, '2026-12-07')).weekStart, '2026-12-07');
+    assert.match(api.formatWeeklyGroupReport(weekly), /WEEKLY GROUP REPORT/);
+    assert.throws(() => api.createWeeklyGroupReport(groupA, '2026-12-08'), /Monday/);
+    assert.deepEqual(
+      api.getCompletedWeeklyReportWindow(new Date('2026-12-13T16:59:00.000Z')),
+      { weekStart: '2026-11-30', weekEnd: '2026-12-06', key: '2026-11-30' }
+    );
+    assert.deepEqual(
+      api.getCompletedWeeklyReportWindow(new Date('2026-12-13T17:00:00.000Z')),
+      { weekStart: '2026-12-07', weekEnd: '2026-12-13', key: '2026-12-07' }
+    );
+
     const report = await api.createMonthlyGroupReport(groupA, '2026-12');
     assert.ok(report.messages >= 12);
     assert.equal((await api.getMonthlyGroupReport(groupA, '2026-12')).month, '2026-12');
