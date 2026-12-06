@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
 import java.util.ArrayDeque
 import java.util.Locale
 
@@ -269,15 +268,26 @@ internal object AbbieSpeechCoordinator {
         return try {
             if (tts.setVoice(offlineVoice) != TextToSpeech.SUCCESS) return false
             offlineFallbackAttemptedFor = request.id
-            tts.speak(
+            val result = tts.speak(
                 request.message,
                 TextToSpeech.QUEUE_FLUSH,
                 AbbieAudio.volumeBundle(context, notification = request.notification),
                 request.id
-            ) != TextToSpeech.ERROR
+            )
+            if (result == TextToSpeech.ERROR) false else {
+                scheduleWatchdog(request)
+                true
+            }
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun scheduleWatchdog(request: Request) {
+        timeout?.let(handler::removeCallbacks)
+        val watchdog = Runnable { finish(request.id) }
+        timeout = watchdog
+        handler.postDelayed(watchdog, 60_000L)
     }
 
     private fun pump() {
@@ -326,9 +336,7 @@ internal object AbbieSpeechCoordinator {
                 if (result == TextToSpeech.ERROR) {
                     if (!tryOfflineFallback(request, tts, activeContext)) finish(request.id)
                 } else {
-                    val watchdog = Runnable { finish(request.id) }
-                    timeout = watchdog
-                    handler.postDelayed(watchdog, 60_000L)
+                    scheduleWatchdog(request)
                 }
             } catch (_: Exception) {
                 if (!tryOfflineFallback(request, tts, activeContext)) finish(request.id)
