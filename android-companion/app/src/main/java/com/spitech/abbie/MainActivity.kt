@@ -1731,19 +1731,88 @@ class MainActivity : Activity() {
         addAuraColorPicker("Outer ring", "color_ring", android.graphics.Color.parseColor("#FF70D9C8"))
 
         val voiceChoiceSettings = card(settingsGroups["voice"]!!)
-        heading(voiceChoiceSettings, "Abbie's voice", "Abbie uses the best installed on-device voice so her voice stays consistent online and offline. Install a high-quality voice in Android Text-to-speech settings for the best result.")
+        heading(voiceChoiceSettings, "Abbie Voice Centre",
+            "Choose any speech engine installed on your phone. Add separate neural voice packs without increasing Abbie's APK size. Online voices can use mobile data; offline voices work without internet.")
+        val voicePrefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
+        val installedEngines = speechOutput?.engines.orEmpty().sortedBy {
+            (it.label?.toString() ?: it.name).lowercase(Locale.ROOT)
+        }
+        val activeEnginePackage = speechOutputEnginePackage ?: speechOutput?.defaultEngine
+        val activeEngineLabel = installedEngines.firstOrNull { it.name == activeEnginePackage }
+            ?.label?.toString() ?: activeEnginePackage ?: "Phone default engine"
         val currentVoice = speechOutput?.voice
         val voiceDescription = note(voiceChoiceSettings,
-            currentVoice?.let { it.name + " · " + it.locale.displayName + if (it.isNetworkConnectionRequired) " · Online" else " · On-device" }
-                ?: "Android's default voice", 12f)
+            "Engine: $activeEngineLabel\nVoice: " +
+                (currentVoice?.let {
+                    it.name + " · " + it.locale.displayName +
+                        if (it.isNetworkConnectionRequired) " · Online (mobile data)" else " · On-device (offline)"
+                } ?: "Android's default voice"), 12f)
+
+        sectionButton(voiceChoiceSettings, "Choose speech engine") {
+            val engine = speechOutput
+            val engines = engine?.engines.orEmpty().sortedBy {
+                (it.label?.toString() ?: it.name).lowercase(Locale.ROOT)
+            }
+            if (engine == null || engines.isEmpty()) {
+                voiceDescription.text = "No additional Android speech engines are installed. You can still use the phone's default engine."
+            } else {
+                val defaultPackage = engine.defaultEngine
+                val defaultLabel = engines.firstOrNull { it.name == defaultPackage }?.label?.toString()
+                    ?: "Android default"
+                val labels = (listOf("Use phone default · $defaultLabel") +
+                    engines.map { (it.label?.toString() ?: it.name) + " · " + it.name }).toTypedArray()
+                val savedEngine = voicePrefs.getString("abbie_tts_engine_package", null)
+                val selectedIndex = if (savedEngine.isNullOrBlank()) 0
+                    else (engines.indexOfFirst { it.name == savedEngine } + 1).coerceAtLeast(0)
+                AlertDialog.Builder(this)
+                    .setTitle("Abbie speech engine")
+                    .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
+                        if (which == 0) {
+                            voicePrefs.edit().remove("abbie_tts_engine_package").apply()
+                        } else {
+                            voicePrefs.edit().putString("abbie_tts_engine_package", engines[which - 1].name).apply()
+                        }
+                        speechOutputGeneration += 1L
+                        try { speechOutput?.shutdown() } catch (_: Exception) { }
+                        speechOutput = null
+                        speechOutputEnginePackage = null
+                        initializeSpeechOutput()
+                        AbbieSpeechCoordinator.refreshVoiceSettings(this@MainActivity)
+                        voiceDescription.text = "Speech engine changed. Test Abbie's voice after the new engine initializes."
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+
+        settingSwitch(voiceChoiceSettings, "Allow online voices over mobile data",
+            "Network-required voices may use mobile data. If online synthesis fails, Abbie tries an installed offline voice.",
+            voicePrefs.getBoolean("abbie_allow_online_tts", true)) { enabled ->
+            voicePrefs.edit().putBoolean("abbie_allow_online_tts", enabled).apply()
+            val engine = speechOutput
+            if (engine != null) {
+                val savedVoice = voicePrefs.getString("abbie_tts_voice_name", null)
+                AbbieVoiceSelector.choose(engine, savedVoice, enabled)?.let { selectedVoice ->
+                    engine.voice = selectedVoice
+                    voiceDescription.text = "Engine: $activeEngineLabel\nVoice: " +
+                        selectedVoice.name + " · " + selectedVoice.locale.displayName +
+                        if (selectedVoice.isNetworkConnectionRequired) " · Online (mobile data)" else " · On-device (offline)"
+                }
+            }
+            AbbieSpeechCoordinator.refreshVoiceSettings(this@MainActivity)
+        }
+
         sectionButton(voiceChoiceSettings, "Choose speaking voice") {
             val engine = speechOutput
-            val voices = engine?.let(AbbieVoiceSelector::orderedForPicker).orEmpty()
+            val allowOnline = voicePrefs.getBoolean("abbie_allow_online_tts", true)
+            val voices = engine?.let { AbbieVoiceSelector.orderedForPicker(it, allowOnline) }.orEmpty()
             if (engine == null || voices.isEmpty()) {
-                voiceDescription.text = "No voices are available. Install one in Android Text-to-speech settings."
+                voiceDescription.text = "No compatible voices are available. Install voice data or another speech engine in Android text-to-speech settings."
             } else {
                 val labels = voices.map { voice ->
-                    voice.name + " · " + voice.locale.displayName + if (voice.isNetworkConnectionRequired) " · Online" else " · On-device"
+                    voice.name + " · " + voice.locale.displayName +
+                        if (voice.isNetworkConnectionRequired) " · Online (mobile data)" else " · On-device (offline)"
                 }.toTypedArray()
                 val selectedIndex = voices.indexOfFirst { it.name == engine.voice?.name }.coerceAtLeast(0)
                 AlertDialog.Builder(this)
@@ -1751,10 +1820,9 @@ class MainActivity : Activity() {
                     .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
                         val chosen = voices[which]
                         if (engine.setVoice(chosen) == TextToSpeech.SUCCESS) {
-                            getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE).edit()
-                                .putString("abbie_tts_voice_name", chosen.name).apply()
+                            voicePrefs.edit().putString("abbie_tts_voice_name", chosen.name).apply()
                             AbbieSpeechCoordinator.refreshVoiceSettings(this@MainActivity)
-                            voiceDescription.text = labels[which]
+                            voiceDescription.text = "Engine: $activeEngineLabel\nVoice: " + labels[which]
                             speak("Hey! It's Abbie. I'm right here with you.")
                         } else {
                             voiceDescription.text = "Android could not activate that voice. Please choose another."
@@ -1765,9 +1833,13 @@ class MainActivity : Activity() {
                     .show()
             }
         }
-        sectionButton(voiceChoiceSettings, "Open Android voice installation") {
+        sectionButton(voiceChoiceSettings, "Manage engines and install voice data") {
             try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) }
             catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+        sectionButton(voiceChoiceSettings, "Browse additional neural voice engines") {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/HayaiApp/HayaiTTS/releases"))) }
+            catch (_: Exception) { voiceDescription.text = "Open the HayaiTTS releases page in your browser to find additional offline voice packs." }
         }
 
         val assistantSettings = card(settingsGroups["voice"]!!)
