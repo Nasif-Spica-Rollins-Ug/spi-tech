@@ -1051,7 +1051,7 @@ async function handleMessageInternal(sock, message) {
           `${prefix}remember <group fact> (admin)\n` +
           `${prefix}memories\n` +
           `${prefix}forget <note-id> (admin)\n` +
-          prefix + 'members (member directory; phone numbers admin-only)\n' +
+          prefix + 'members [all] (directory; admins see masked phone hints and former members)\n' +
           prefix + 'activity [7d|30d|90d] (group totals)\n' +
           prefix + 'leaderboard [7d|30d|90d] (admin)\n' +
           prefix + 'summary [7d|30d]\n' +
