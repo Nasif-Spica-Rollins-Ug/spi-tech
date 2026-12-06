@@ -46,6 +46,7 @@ import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { isGroupAboutQuestion, GROUP_ABOUT_ANSWER } from './group-about.js';
+import { queueGroupWelcome } from './group-welcome.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
@@ -1274,14 +1275,18 @@ export async function handleParticipantUpdate(sock, update) {
   if (!groupId?.endsWith('@g.us') || action !== 'add') return;
 
   try {
+    // Group-level disable remains distinct from sleep: disabled groups keep
+    // their existing opt-out behaviour, while sleeping groups still welcome.
+    if (!(await isGroupEnabled(groupId))) return;
+
     const metadata = await sock.groupMetadata(groupId);
     const participants = metadata.participants || [];
     const botKeys = getBotKeys(sock);
     const botParticipant = participants.find((participant) =>
       identitiesMatch(participantKeys(participant), botKeys)
     );
-
-    if (!botParticipant?.admin) return;
+    const botIsAdmin = Boolean(botParticipant?.admin);
+    const welcomeMembers = [];
 
     for (const joinedParticipant of joinedParticipants) {
       const joinedKeys = participantKeys(joinedParticipant);
@@ -1311,25 +1316,38 @@ export async function handleParticipantUpdate(sock, update) {
           await completeTemporarySuspension(groupId, key);
         }
       }
-      if (!banned && !activeSuspension) continue;
 
       const memberJid =
         member?.id ||
         member?.jid ||
         member?.phoneNumber ||
+        (typeof joinedParticipant === 'string' ? joinedParticipant : null) ||
         joinedParticipant?.id ||
         joinedParticipant?.jid ||
-        (typeof joinedParticipant === 'string' ? joinedParticipant : null);
+        joinedParticipant?.phoneNumber;
 
-      if (!memberJid) continue;
+      if (banned || activeSuspension) {
+        if (!botIsAdmin || !memberJid) continue;
+        console.log(banned ? 'Spi_tech: Enforcing a permanent bot-managed ban.' : 'Spi_tech: Enforcing an active 24-hour suspension.');
+        try {
+          await removeMember(sock, groupId, memberJid);
+        } catch (error) {
+          console.error('Spi_tech could not enforce a rejoin ban:', error.message);
+        }
+        continue;
+      }
 
-      console.log(banned ? 'Spi_tech: Enforcing a permanent bot-managed ban.' : 'Spi_tech: Enforcing an active 24-hour suspension.');
-      try {
-        await removeMember(sock, groupId, memberJid);
-      } catch (error) {
-        console.error('Spi_tech could not enforce a rejoin ban:', error.message);
+      if (memberJid) {
+        welcomeMembers.push({
+          jid: memberJid,
+          name: member?.notify || member?.name || joinedParticipant?.notify || joinedParticipant?.name || ''
+        });
       }
     }
+
+    // Welcome is a group-management task, not conversation. It intentionally
+    // remains active while the group conversation is asleep.
+    if (welcomeMembers.length) queueGroupWelcome(sock, groupId, welcomeMembers);
   } catch (error) {
     console.error('Spi_tech participant update error:', error.message);
   }
