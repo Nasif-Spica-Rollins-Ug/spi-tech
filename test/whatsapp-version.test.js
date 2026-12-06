@@ -57,7 +57,7 @@ test('uses the maintained registry when both WhatsApp endpoints fail', async () 
   });
   assert.deepEqual(result, { version: expected, source: 'WPPConnect live version registry' });
   assert.equal(urls.length, 2);
-  assert.match(urls[1], /wppconnect-team\\/wa-version\\/main\\/versions\\.json$/);
+  assert.ok(String(urls[1]).includes('/wppconnect-team/wa-version/main/versions.json'));
 });
 
 test('rejects an expired or malformed registry version', async () => {
