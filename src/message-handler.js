@@ -59,7 +59,7 @@ import {
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
-import { classifyGroupConversationControl, withGroupConversationSilence } from './group-conversation-policy.js';
+import { classifyGroupConversationControl, selectGroupSleepController, withGroupConversationSilence } from './group-conversation-policy.js';
 import { runWithMineArchiveContext } from './mine-archive-context.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
@@ -849,11 +849,6 @@ async function handleMessageInternal(sock, message) {
   const isReplyToBot = identitiesMatch(identityKeys(contextInfo.participant), botKeys);
 
   const groupConversationControl = classifyGroupConversationControl(text);
-  if (groupConversationControl === 'sleep') {
-    await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: true }));
-    await sock.sendMessage(remoteJid, { text: 'Okay, I’m going to sleep. Wake me when you need me.' });
-    return;
-  }
 
   const storedGroup = await getGroup(remoteJid);
   let conversationSleeping = storedGroup.conversationSleeping !== false;
@@ -936,6 +931,33 @@ async function handleMessageInternal(sock, message) {
   } catch (error) {
     console.error('Spi_tech group intelligence identity tracking failed:', error.message);
   }
+
+  if (groupConversationControl === 'sleep') {
+    const ranking = await getGroupLeaderboard(remoteJid, 30, 5000);
+    const sleepController = selectGroupSleepController(ranking);
+    if (!sleepController) {
+      return sock.sendMessage(remoteJid, {
+        text: '😂 Nobody has earned the sleep-controller crown yet. Keep participating and try again!'
+      });
+    }
+    if (!currentMember || sleepController.memberId !== currentMember) {
+      const teases = [
+        '😂😂 Ehhh, who gave you the sleeping button? The top participant has that privilege. Relax, champion! 🤣',
+        '🤣 Nice try! You can wake me anytime, but bedtime is reserved for the group’s top non-admin participant. Keep chatting! 😂',
+        '😂 The sleep button is VIP today! Let the most active eligible member handle bedtime. Your turn will come! 🤣'
+      ];
+      const tease = teases[Math.floor(Math.random() * teases.length)];
+      return sock.sendMessage(remoteJid, {
+        text: tease + '\n🏆 Current sleep controller: ' + sleepController.displayName
+      });
+    }
+    await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: true }));
+    await sock.sendMessage(remoteJid, {
+      text: '😴 Sleep mode activated by ' + sleepController.displayName + '. I’ll keep group intelligence running quietly. Wake me whenever you need me.'
+    });
+    return;
+  }
+
   if (!text) return;
 
   const groupModerationPolicy = getGroupModerationPolicy((await getGroup(remoteJid)).rules || []);
@@ -1038,8 +1060,8 @@ async function handleMessageInternal(sock, message) {
           `Commands:\n` +
           `${prefix}help\n` +
           `${prefix}about (what I do here)\n` +
-          `${prefix}wake (wake Spi_tech for the whole group)\n` +
-          `${prefix}sleep (put Spi_tech to sleep for the whole group)\n` +
+          `${prefix}wake (any member can wake Spi_tech for the whole group)\n` +
+          `${prefix}sleep (top active non-admin participant only)\n` +
           `${prefix}ask your question\n` +
           `${prefix}warnings @member\n` +
           `${prefix}warn @member [reason] (admin)\n` +
