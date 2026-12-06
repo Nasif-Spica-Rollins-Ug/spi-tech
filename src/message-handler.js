@@ -1468,7 +1468,14 @@ export async function handleParticipantUpdate(sock, update) {
   const action = update?.action;
   const joinedParticipants = update?.participants || [];
 
-  if (!groupId?.endsWith('@g.us') || action !== 'add') return;
+  if (!groupId?.endsWith('@g.us')) return;
+  if (action === 'remove') {
+    for (const participant of joinedParticipants) {
+      await markGroupMemberLeft(groupId, [...participantKeys(participant)]);
+    }
+    return;
+  }
+  if (!['add', 'promote', 'demote'].includes(action)) return;
 
   try {
     // Keep existing ban/suspension enforcement active even if group features
@@ -1533,10 +1540,16 @@ export async function handleParticipantUpdate(sock, update) {
       }
 
       if (memberJid) {
-        welcomeMembers.push({
-          jid: memberJid,
-          name: member?.notify || member?.name || joinedParticipant?.notify || joinedParticipant?.name || ''
+        const displayName = member?.notify || member?.name || joinedParticipant?.notify || joinedParticipant?.name || '';
+        await upsertGroupMember(groupId, {
+          identities: [...allKeys],
+          name: displayName,
+          phoneNumber: memberPhone,
+          role: member?.admin || 'member',
+          joinedAt: action === 'add' ? new Date().toISOString() : undefined,
+          active: true
         });
+        if (action === 'add') welcomeMembers.push({ jid: memberJid, name: displayName });
       }
     }
 
