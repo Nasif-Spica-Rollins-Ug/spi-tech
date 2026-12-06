@@ -471,7 +471,7 @@ export function getCompletedWeeklyReportWindow(now = new Date()) {
 }
 
 export async function createWeeklyGroupReport(groupId, weekStart) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(weekStart))) throw new Error('Use a Monday date YYYY-MM-DD.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(weekStart))) throw new Error('Use a Monday date YYYY-MM-DD.');
   const start = new Date(weekStart + 'T00:00:00.000Z');
   if (Number.isNaN(start.getTime()) || start.toISOString().slice(0, 10) !== weekStart || start.getUTCDay() !== 1) {
     throw new Error('The weekly report period must start on a valid Monday.');
@@ -526,7 +526,7 @@ export async function getWeeklyGroupReport(groupId, weekStart) {
 export function formatWeeklyGroupReport(report) {
   if (!report) return 'No weekly group report is available.';
   const top = report.topContributors?.length
-    ? report.topContributors.map((item, index) => (index + 1) + '. ' + item.name + ' — ' + item.messages + ' messages (' + item.activeDays + ' active days)').join('\\n')
+    ? report.topContributors.map((item, index) => (index + 1) + '. ' + item.name + ' — ' + item.messages + ' messages (' + item.activeDays + ' active days)').join('\n')
     : 'No participation was recorded.';
   const busiest = Object.entries(report.dailyTotals || {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
   return [
@@ -542,7 +542,7 @@ export function formatWeeklyGroupReport(report) {
     'Protection signals for admin review: ' + report.protectionSignals,
     '',
     'Based on recorded group activity. No private-chat content is included.'
-  ].filter((line) => line !== null).join('\\n');
+  ].filter((line) => line !== null).join('\n');
 }
 
 export async function ensurePreviousMonthReports(now = new Date()) {
