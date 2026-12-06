@@ -937,7 +937,7 @@ async function handleMessageInternal(sock, message) {
 
   if (groupConversationControl === 'sleep') {
     const ranking = await getGroupLeaderboard(remoteJid, 30, 5000);
-    const sleepController = selectGroupSleepController(ranking);
+    const sleepController = selectGroupSleepController(ranking, Date.now());
     if (!sleepController) {
       return controlReplySocket.sendMessage(remoteJid, {
         text: '😂 Nobody has earned the sleep-controller crown yet. Keep participating and try again!'
