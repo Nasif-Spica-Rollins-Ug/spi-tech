@@ -47,6 +47,15 @@ import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from '.
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { isGroupAboutQuestion, GROUP_ABOUT_ANSWER } from './group-about.js';
 import { queueGroupWelcome } from './group-welcome.js';
+import {
+  syncGroupRosterIfStale, recordGroupMemberMessage, touchKnownMemberFromPrivateChat,
+  upsertGroupMember, markGroupMemberLeft, getGroupMemberDirectory,
+  getGroupLeaderboard, getGroupActivityOverview, getGroupSummary,
+  addGroupEvent, listGroupEvents, cancelGroupEvent, parseKampalaDateTime, formatKampalaDate,
+  createGroupPoll, castGroupPollVote, closeGroupPoll, listGroupPolls,
+  addGroupDecision, listGroupDecisions, getMonthlyGroupReport, createMonthlyGroupReport,
+  formatMonthlyGroupReport, getGroupProtectionSignals, reviewGroupProtectionSignal
+} from './group-intelligence.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
@@ -365,6 +374,12 @@ async function handleMessageInternal(sock, message) {
       remoteJid, message.key?.remoteJidAlt, message.key?.senderPn,
       message.key?.participant, message.key?.participantAlt
     ].filter(Boolean);
+
+    // Resolve the same WhatsApp identity across private and group contexts
+    // only through verified JID/LID/phone aliases. Private messages never
+    // increment group participation or contribute private content to reports.
+    try { await touchKnownMemberFromPrivateChat(privateAliases); }
+    catch (error) { console.warn('Cross-chat group identity lookup failed:', error.message); }
 
     // Keep the exact private-chat JID WhatsApp used for the incoming message.
     // In LID-addressed chats, replying to the phone-number alias can select a
@@ -900,6 +915,29 @@ async function handleMessageInternal(sock, message) {
 
   const { isAdmin, botIsAdmin, participants, metadataAvailable } =
     await getGroupRoles(sock, remoteJid, sender);
+
+  let currentMember = null;
+  if (metadataAvailable) {
+    try {
+      await syncGroupRosterIfStale(remoteJid, participants);
+      const senderParticipant = participants.find((participant) =>
+        identitiesMatch(participantKeys(participant), identityKeys(sender))
+      );
+      const memberIdentities = [
+        sender, message.key?.participantAlt, message.key?.senderPn, message.key?.remoteJidAlt,
+        ...participantKeys(senderParticipant)
+      ].filter(Boolean);
+      const recorded = await recordGroupMemberMessage(remoteJid, {
+        identities: memberIdentities,
+        name: message.pushName || senderParticipant?.notify || senderParticipant?.name || '',
+        phoneNumber: senderParticipant?.phoneNumber,
+        role: senderParticipant?.admin || 'member'
+      });
+      currentMember = recorded.memberId;
+    } catch (error) {
+      console.error('Spi_tech group intelligence identity tracking failed:', error.message);
+    }
+  }
 
   const groupModerationPolicy = getGroupModerationPolicy((await getGroup(remoteJid)).rules || []);
 
