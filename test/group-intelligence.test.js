@@ -27,7 +27,7 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     assert.equal(publicDirectory.length, 1);
     assert.equal(publicDirectory[0].displayName, 'Amina');
     assert.equal(Object.hasOwn(publicDirectory[0], 'phoneNumber'), false);
-    assert.equal(adminDirectory[0].phoneNumber, '256700000001');
+    assert.equal(adminDirectory[0].phoneNumber, '+••••••••0001');
 
     const recorded = await api.recordGroupMemberMessage(groupA, {
       identities: ['100000000001@lid'],
