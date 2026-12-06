@@ -34,13 +34,13 @@ internal object AbbieOnlineSpeech {
     fun synthesize(context: Context, text: String, callback: (File?) -> Unit) {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(AbbieAudio.PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("abbie_online_voice_wifi_enabled", true) || !isValidatedWifi(app)) {
+        if (!prefs.getBoolean("abbie_online_voice_wifi_enabled", true) || text.isBlank()) {
             main.post { callback(null) }
             return
         }
         val deviceId = app.getSharedPreferences("abbie_device_gateway", Context.MODE_PRIVATE)
             .getString(PAIRED_DEVICE_ID, null)
-        if (deviceId.isNullOrBlank() || text.isBlank()) {
+        if (deviceId.isNullOrBlank()) {
             main.post { callback(null) }
             return
         }
@@ -48,11 +48,16 @@ internal object AbbieOnlineSpeech {
         val rate = prefs.getInt("abbie_tts_speech_rate_percent", 98).coerceIn(50, 150)
         val pitch = prefs.getInt("abbie_tts_pitch_percent", 118).coerceIn(50, 150)
         val cacheKey = sha256("asili-v1|$rate|$pitch|$text")
-        val directory = File(app.cacheDir, "abbie-online-voice")
+        // filesDir survives ordinary APK updates and Android cache cleanup.
+        val directory = File(app.filesDir, "abbie-online-voice")
         val cached = File(directory, "$cacheKey.ogg")
         if (cached.isFile && cached.length() > 100L) {
             cached.setLastModified(System.currentTimeMillis())
             main.post { callback(cached) }
+            return
+        }
+        if (!isValidatedWifi(app)) {
+            main.post { callback(null) }
             return
         }
 
