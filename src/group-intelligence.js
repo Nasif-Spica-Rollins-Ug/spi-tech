@@ -362,11 +362,12 @@ export async function reviewGroupProtectionSignal(groupId, signalId) {
   return reviewed;
 }
 
-export async function getGroupSummary(groupId, periodDays = 7) {
-  const [group, activity, leaderboard, events, decisions] = await Promise.all([
+export async function getGroupSummary(groupId, periodDays = 7, { includeLeaderboard = false } = {}) {
+  const [group, activity, events, decisions] = await Promise.all([
     getGroup(groupId), getGroupActivityOverview(groupId, periodDays),
-    getGroupLeaderboard(groupId, periodDays, 5), listGroupEvents(groupId), listGroupDecisions(groupId, 5)
+    listGroupEvents(groupId), listGroupDecisions(groupId, 5)
   ]);
+  const leaderboard = includeLeaderboard ? await getGroupLeaderboard(groupId, periodDays, 5) : [];
   const lines = [
     'Group summary — last ' + activity.periodDays + ' days',
     'Members: ' + activity.totalMembers + ' active in the group',
