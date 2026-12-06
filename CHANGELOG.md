@@ -2,6 +2,20 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.8] - 2026-12-06
+
+### Improved
+- Separated group sleep from the background intelligence pipeline so ordinary group messages continue through activity tracking, learning, rule processing, and moderation while a send-time socket guard suppresses all group-directed messages during sleep. The independent batched welcome queue is the intentional group-message exception; private owner notifications remain routable.
+- Removed automatic waking caused by a mention or an ordinary `!ask` command; only the explicit group wake control ends sleep.
+- Restricted awake group conversation replies to direct mentions, replies to Spi_tech, or explicit voice requests, reducing unsolicited interruptions.
+- Added a clear, human-centred explanation of Spi_tech's role, including its limits and its purpose as a helper rather than a replacement for group members or admins.
+- Added batched welcome messages for eligible new group members, including when the group conversation is asleep; existing ban and suspension rejoin enforcement remains in place.
+- Added `!about` and natural-language purpose-question recognition when Spi_tech is awake and directly addressed.
+
+### Verification
+- Added focused tests for group-purpose question recognition, the human-centred explanation, batching of simultaneous group joins, and group-output suppression while asleep.
+- All three GitHub Actions workflows passed, including the full Node test suite, JavaScript syntax checks, dependency audit, PostgreSQL concurrency checks, and device replay-protection checks. Live WhatsApp verification remains required before production approval.
+
 ## [0.1.7] - 2026-12-06
 
 ### Fixed

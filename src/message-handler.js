@@ -45,10 +45,12 @@ import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRul
 import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
+import { isGroupAboutQuestion, GROUP_ABOUT_ANSWER } from './group-about.js';
+import { queueGroupWelcome } from './group-welcome.js';
 import { handleCheckinsCommand, recordPrivateCheckinActivity, recordGroupCheckinActivity } from './checkins.js';
 import { MINE_FIRST_GREETING, getMineConversationKey, getMineTestConversationKey } from './mine-identity.js';
 import { isMineContact, activateMineOnInbound, optInMine, optOutMine, enableMineTestMode, disableMineTestMode, isMineTestModeActive } from './mine-experience.js';
-import { classifyGroupConversationControl } from './group-conversation-policy.js';
+import { classifyGroupConversationControl, withGroupConversationSilence } from './group-conversation-policy.js';
 import { runWithMineArchiveContext } from './mine-archive-context.js';
 import { sendReplyByMode, withReplyMode } from './reply.js';
 import { parseVoiceModerationCommand } from './voice-commands.js';
@@ -330,8 +332,9 @@ async function handleMessageInternal(sock, message) {
   if (!remoteJid || !sender || message.key?.fromMe) return;
 
   if (remoteJid.endsWith('@g.us')) {
-    await notifyOwnerOfContactRequest(sock, message, { text: getText(message), chatType: 'group' });
-    if (await handleVaultIncomingMessage(sock, message, { replyJid: remoteJid, aliases: [sender], text: getText(message) })) return;
+    const earlyGroupSock = withGroupConversationSilence(sock, remoteJid, async () => (await getGroup(remoteJid)).conversationSleeping !== false);
+    await notifyOwnerOfContactRequest(earlyGroupSock, message, { text: getText(message), chatType: 'group' });
+    if (await handleVaultIncomingMessage(earlyGroupSock, message, { replyJid: remoteJid, aliases: [sender], text: getText(message) })) return;
   }
 
   // The owner's private chat is Spi_tech's control centre.
@@ -839,11 +842,9 @@ async function handleMessageInternal(sock, message) {
 
   const storedGroup = await getGroup(remoteJid);
   let conversationSleeping = storedGroup.conversationSleeping !== false;
-  const explicitWake = groupConversationControl === 'wake'
-    || explicitlyAddressed
-    || (isCommand && /^ask(?:\s|$)/i.test(text.slice(prefix.length).trim()));
-
-  if (explicitWake && conversationSleeping) {
+  // Mentioning Spi_tech or issuing an ordinary command never silently
+  // overrides an explicit group sleep state. Only the wake control does.
+  if (groupConversationControl === 'wake' && conversationSleeping) {
     await updateGroup(remoteJid, (current) => ({ ...current, conversationSleeping: false }));
     conversationSleeping = false;
   }
@@ -852,22 +853,14 @@ async function handleMessageInternal(sock, message) {
     return;
   }
 
-  // The sleep switch is group-wide and persistent. While asleep, ordinary
-  // messages are retained only as short-lived context; explicit commands
-  // continue to work, but no conversational response is generated.
-  if (conversationSleeping && !isCommand) {
-    if (text) {
-      try {
-        await recordGroupActivity(remoteJid, sender);
-      } catch (error) {
-        console.error('Spi_tech group activity tracking error:', error.message);
-      }
-      rememberGroupMessage(remoteJid, text, speaker, quotedText
-        ? { speaker: 'another group member', text: quotedText }
-        : null);
-    }
-    return;
-  }
+  // All group-directed messages from existing commands, AI replies, and
+  // moderation notices are silenced while asleep. Background state changes
+  // still execute; the separate join-welcome queue remains enabled.
+  sock = withGroupConversationSilence(sock, remoteJid, async () => (await getGroup(remoteJid)).conversationSleeping !== false);
+
+  // Sleep controls conversational output only. Continue the existing
+  // activity, learning, rule and moderation pipelines while asleep; the
+  // final response gate below is responsible for conversational silence.
 
   let personalLearningText = text;
   // Route text commands before attempting media downloads or AI media analysis.
@@ -998,11 +991,16 @@ async function handleMessageInternal(sock, message) {
     const command = (rawCommand || '').toLowerCase();
     const target = mentionedJids[0] || (command === 'unban' ? phoneNumberToJid(args[0]) : null);
 
+    if (command === 'about') {
+      return sock.sendMessage(remoteJid, { text: GROUP_ABOUT_ANSWER });
+    }
+
     if (command === 'help') {
       return sock.sendMessage(remoteJid, {
         text:
           `Commands:\n` +
           `${prefix}help\n` +
+          `${prefix}about (what I do here)\n` +
           `${prefix}wake (wake Spi_tech for the whole group)\n` +
           `${prefix}sleep (put Spi_tech to sleep for the whole group)\n` +
           `${prefix}ask your question\n` +
@@ -1214,7 +1212,11 @@ async function handleMessageInternal(sock, message) {
     return;
   }
 
-  if (isGroupActivityQuestion(text)) {
+  if (!conversationSleeping && isGroupAboutQuestion(text) && (explicitlyAddressed || isReplyToBot)) {
+    return sock.sendMessage(remoteJid, { text: GROUP_ABOUT_ANSWER });
+  }
+
+  if (!conversationSleeping && (explicitlyAddressed || isReplyToBot) && isGroupActivityQuestion(text)) {
     if (!metadataAvailable) {
       return sock.sendMessage(remoteJid, { text: 'I could not fetch this group’s member list right now. Please try again.' });
     }
@@ -1238,7 +1240,9 @@ async function handleMessageInternal(sock, message) {
   );
   const groupReplyKey = String(remoteJid) + ':' + String(senderIdentity);
 
-  if (!conversationSleeping && (text || incomingMedia?.kind)) {
+  // Awake is not permission to interrupt: answer only when directly addressed,
+  // explicitly replied to, or asked for a voice response.
+  if (!conversationSleeping && (explicitlyAddressed || isReplyToBot || voiceRequested) && (text || incomingMedia?.kind)) {
     const cleaned = addressedByName
       ? text
           .replace(botNamePattern, '$1')
@@ -1277,14 +1281,17 @@ export async function handleParticipantUpdate(sock, update) {
   if (!groupId?.endsWith('@g.us') || action !== 'add') return;
 
   try {
+    // Keep existing ban/suspension enforcement active even if group features
+    // are disabled. The enable switch gates only the new welcome behaviour.
+    const groupEnabled = await isGroupEnabled(groupId);
     const metadata = await sock.groupMetadata(groupId);
     const participants = metadata.participants || [];
     const botKeys = getBotKeys(sock);
     const botParticipant = participants.find((participant) =>
       identitiesMatch(participantKeys(participant), botKeys)
     );
-
-    if (!botParticipant?.admin) return;
+    const botIsAdmin = Boolean(botParticipant?.admin);
+    const welcomeMembers = [];
 
     for (const joinedParticipant of joinedParticipants) {
       const joinedKeys = participantKeys(joinedParticipant);
@@ -1314,25 +1321,38 @@ export async function handleParticipantUpdate(sock, update) {
           await completeTemporarySuspension(groupId, key);
         }
       }
-      if (!banned && !activeSuspension) continue;
 
+      const memberPhone = member?.phoneNumber || joinedParticipant?.phoneNumber;
       const memberJid =
         member?.id ||
         member?.jid ||
-        member?.phoneNumber ||
+        (memberPhone ? phoneNumberToJid(String(memberPhone)) : null) ||
+        (typeof joinedParticipant === 'string' ? joinedParticipant : null) ||
         joinedParticipant?.id ||
-        joinedParticipant?.jid ||
-        (typeof joinedParticipant === 'string' ? joinedParticipant : null);
+        joinedParticipant?.jid;
 
-      if (!memberJid) continue;
+      if (banned || activeSuspension) {
+        if (!botIsAdmin || !memberJid) continue;
+        console.log(banned ? 'Spi_tech: Enforcing a permanent bot-managed ban.' : 'Spi_tech: Enforcing an active 24-hour suspension.');
+        try {
+          await removeMember(sock, groupId, memberJid);
+        } catch (error) {
+          console.error('Spi_tech could not enforce a rejoin ban:', error.message);
+        }
+        continue;
+      }
 
-      console.log(banned ? 'Spi_tech: Enforcing a permanent bot-managed ban.' : 'Spi_tech: Enforcing an active 24-hour suspension.');
-      try {
-        await removeMember(sock, groupId, memberJid);
-      } catch (error) {
-        console.error('Spi_tech could not enforce a rejoin ban:', error.message);
+      if (memberJid) {
+        welcomeMembers.push({
+          jid: memberJid,
+          name: member?.notify || member?.name || joinedParticipant?.notify || joinedParticipant?.name || ''
+        });
       }
     }
+
+    // Welcome is a group-management task, not conversation. It intentionally
+    // remains active while the group conversation is asleep.
+    if (groupEnabled && welcomeMembers.length) queueGroupWelcome(sock, groupId, welcomeMembers);
   } catch (error) {
     console.error('Spi_tech participant update error:', error.message);
   }

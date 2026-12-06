@@ -2,7 +2,7 @@
 
 SPI-Tech is an actively developed WhatsApp assistant built with Node.js, Express, and the Baileys WhatsApp Web library. The repository now includes AI conversation handling, moderation, persistent group memory and settings, owner controls, health/readiness endpoints, PostgreSQL-backed WhatsApp authentication, and an Android companion. See the feature sections below for configuration details.
 
-**Current version: 0.1.3** — see [CHANGELOG.md](CHANGELOG.md) for release-by-release improvements.
+**Current version: 0.1.8** — see [CHANGELOG.md](CHANGELOG.md) for release-by-release improvements.
 
 ## Important safety and reliability notes
 
@@ -37,6 +37,7 @@ Scan the QR shown in the logs using WhatsApp > Linked devices. On a phone-only w
 ## Commands
 
 - `!help`
+- `!about` — explain Spi_tech's purpose, capabilities, and limits in the group.
 - `!ask your question`
 - `!warnings @member`
 - `!warn @member [reason]` — admin
@@ -152,6 +153,11 @@ Personal questions and credentials are refused in group chats. The system does n
 The owner inbox sends a private alert when a contact explicitly asks to reach or speak with Spica, asks a protected personal question that has no single approved answer, or triggers repeated invalid-key lockout. Alerts include the sender, chat source, and a short message preview. It does not forward ordinary conversations. The owner must have opened the private control chat since the current process start for SPI-TECH to know the exact WhatsApp reply JID.
 
 ## Group automation and sticker safety
+
+- Spi_tech batches welcome messages when new members join, including while the group conversation is asleep. Existing ban and suspension checks run before a welcome is sent.
+- Group sleep silences all ordinary group-directed messages without stopping activity tracking, learning, rule processing, moderation actions, or new-member welcomes. Only the explicit wake control ends sleep; mentions and `!ask` do not wake the group.
+- When awake, Spi_tech replies only when directly mentioned, when someone replies to it, or when a voice response is explicitly requested.
+- Use `!about` or directly ask Spi_tech what it does in the group to see its purpose and limits.
 
 - `IGNORED_BOT_NUMBERS` is an optional comma-separated list of international phone numbers (digits only) for automation accounts that Spi_tech must ignore. The competitor account visible in the reported test chat is excluded by default; set this variable to override or extend that list.
 - Sticker moderation requires `GEMINI_API_KEY`. Stickers are checked for clearly explicit sexual content; only high-confidence detections trigger automatic action. Automatic deletion and warnings require Spi_tech to have group-admin permissions. Ambiguous classifications are not automatically punished.
