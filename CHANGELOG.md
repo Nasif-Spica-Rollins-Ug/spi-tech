@@ -2,6 +2,18 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.7] - 2026-12-06
+
+### Fixed
+- Added a maintained WhatsApp Web version-registry fallback after both WhatsApp-hosted version endpoints fail.
+- Rejects expired or malformed registry entries and no longer silently starts with the obsolete Baileys 6.7.23 bundled protocol revision.
+- Reduced the in-process version cache to one hour and invalidates it immediately after a WhatsApp 405 rejection.
+- Preserves Supabase auth during protocol-version rejection; existing 401-only owner-authorized reset path remains unchanged.
+
+### Verification
+- Added tests for registry fallback, expiration checks, malformed responses, cache behavior, and fail-closed behavior.
+- Production pairing and WhatsApp OPEN state require post-deployment verification.
+
 ## [0.1.6] - 2026-12-06
 
 ### Fixed
