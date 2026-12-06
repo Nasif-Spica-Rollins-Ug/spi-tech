@@ -7,7 +7,7 @@ on:
       - ".github/workflows/android-companion.yml"
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/abbie-home-only-navigation]
     tags: ["abbie-v*"]
     paths:
       - "android-companion/**"
