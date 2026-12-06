@@ -192,7 +192,7 @@ class MainActivity : Activity() {
         return samples.average()
     }
     private fun batteryVoltageFullScaleMv(): Int =
-        getPreferences(MODE_PRIVATE).getInt("battery_voltage_full_scale_mv", 4000).coerceIn(3500, 5000)
+        getPreferences(MODE_PRIVATE).getInt("battery_voltage_full_scale_mv", 4500).coerceIn(4500, 5000)
     private fun Double.formatTwo(): String = String.format(java.util.Locale.US, "%.2f", this)
 
     private var liveBatteryGauge: ArcGaugeView? = null
@@ -900,26 +900,49 @@ class MainActivity : Activity() {
         liveEnergyGauge = energyGauge
         liveChargingGauge = chargingGauge
         val batteryPanel = accentPanel(batteryPage) {
-            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(238)).apply {
-                bottomMargin = dp(12)
+            setPadding(dp(12), dp(14), dp(12), dp(12))
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF8194A2.toInt(), 0xFF263746.toInt(), 0xFF0B141E.toInt())
+                ).apply {
+                    cornerRadius = dp(25).toFloat()
+                    setStroke(dp(2), 0xFF8298A8.toInt())
+                },
+                GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0xFF1C2B38.toInt(), 0xFF0A121B.toInt(), 0xFF101D28.toInt())
+                ).apply {
+                    cornerRadius = dp(22).toFloat()
+                    setStroke(dp(1), 0xFF526B7B.toInt())
+                }
+            )).apply { setLayerInset(1, dp(3), dp(3), dp(3), dp(3)) }
+            elevation = dp(14).toFloat()
+            heading(this, "POWERTRAIN  /  LIVE TELEMETRY", "PRECISION BATTERY INSTRUMENTS · LIVE ANDROID READINGS")
+            addView(batteryGauge, LinearLayout.LayoutParams(-1, dp(224)).apply {
+                bottomMargin = dp(5)
             })
             fun instrumentSection(title: String, first: View, second: View) {
                 val sectionLabel = TextView(this@MainActivity).apply {
                     text = title
-                    textSize = 10f
-                    letterSpacing = .13f
-                    setTextColor(0xFF9EAFBE.toInt())
+                    textSize = 9f
+                    letterSpacing = .14f
+                    setTextColor(0xFFB3C5D1.toInt())
                     setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD))
-                    setPadding(dp(4), dp(10), dp(4), dp(7))
+                    setPadding(dp(3), dp(5), dp(3), dp(3))
                 }
                 addView(sectionLabel, LinearLayout.LayoutParams(-1, -2))
                 val row = LinearLayout(this@MainActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER
                 }
-                row.addView(first, LinearLayout.LayoutParams(0, dp(174), 1f).apply { rightMargin = dp(6) })
-                row.addView(second, LinearLayout.LayoutParams(0, dp(174), 1f).apply { leftMargin = dp(6) })
-                addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+                row.addView(first, LinearLayout.LayoutParams(0, dp(164), 1f).apply {
+                    rightMargin = dp(3)
+                })
+                row.addView(second, LinearLayout.LayoutParams(0, dp(164), 1f).apply {
+                    leftMargin = dp(3)
+                })
+                addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
             }
             instrumentSection("THERMAL  /  ELECTRICAL", temperatureGauge, voltageGauge)
             instrumentSection("LIVE POWER FLOW", currentGauge, chargingGauge)
@@ -953,16 +976,79 @@ class MainActivity : Activity() {
             updateLiveMetrics()
         }
         val appPowerCard = card(batteryPage)
-        heading(appPowerCard, "App-by-app power usage", "Android battery attribution · all installed apps")
-        note(appPowerCard, "Android restricts direct per-app battery statistics for ordinary apps. Abbie opens the system's own battery-usage view so you can inspect app drain without displaying guessed or fabricated rankings.")
-        sectionButton(appPowerCard, "Open Android app battery usage") {
-            try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
-            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        heading(appPowerCard, "App battery report", "Per-app drain · Android system attribution")
+        val batteryReportPortal = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(13), dp(12), dp(13))
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xFF435A69.toInt(), 0xFF182B39.toInt(), 0xFF101B26.toInt())
+                ).apply {
+                    cornerRadius = dp(18).toFloat()
+                    setStroke(dp(1), 0xFF8AA3B3.toInt())
+                },
+                GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0xFF243847.toInt(), 0xFF111E29.toInt())
+                ).apply { cornerRadius = dp(17).toFloat() }
+            )).apply { setLayerInset(1, dp(2), dp(2), dp(2), dp(2)) }
+            elevation = dp(8).toFloat()
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Open Android's real per-app battery usage report"
+            setOnClickListener {
+                try { startActivity(Intent("android.intent.action.POWER_USAGE_SUMMARY")) }
+                catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }
         }
-        sectionButton(appPowerCard, "Open Android app usage access") {
-            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        val reportIcon = TextView(this).apply {
+            text = "▰"
+            textSize = 30f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(0xFF6AF0C0.toInt())
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF526C7A.toInt(), 0xFF172A37.toInt())
+            ).apply {
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), 0xFF9BB5C4.toInt())
+            }
+            elevation = dp(6).toFloat()
         }
+        batteryReportPortal.addView(reportIcon, LinearLayout.LayoutParams(dp(54), dp(54)).apply {
+            rightMargin = dp(13)
+        })
+        val reportCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        reportCopy.addView(TextView(this).apply {
+            text = "ANDROID BATTERY REPORT"
+            textSize = 10f
+            letterSpacing = .10f
+            setTextColor(0xFFB8C9D4.toInt())
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        reportCopy.addView(TextView(this).apply {
+            text = "View actual app-by-app battery drain"
+            textSize = 13f
+            setTextColor(0xFFF3F8FB.toInt())
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(4), 0, 0)
+        })
+        reportCopy.addView(TextView(this).apply {
+            text = "Open system report  ·  Tap panel"
+            textSize = 10f
+            setTextColor(0xFF91A9B8.toInt())
+            setPadding(0, dp(4), 0, 0)
+        })
+        batteryReportPortal.addView(reportCopy, LinearLayout.LayoutParams(0, -2, 1f))
+        batteryReportPortal.addView(TextView(this).apply {
+            text = "›"
+            textSize = 28f
+            setTextColor(0xFF75EBC2.toInt())
+        })
+        appPowerCard.addView(batteryReportPortal, LinearLayout.LayoutParams(-1, -2))
+        note(appPowerCard, "Android protects per-app battery statistics from ordinary apps. This panel opens Android's own report, so the figures remain genuine rather than estimated or fabricated.")
         val batteryTip = card(batteryPage)
         heading(batteryTip, "Power-analysis instruments")
         note(batteryTip, "Charging-only instruments appear when external power is connected. Unsupported measurements remain unavailable. Per-app battery attribution is provided by Android's system battery screen because the underlying statistics are protected on standard devices.")
@@ -2402,6 +2488,11 @@ class MainActivity : Activity() {
             }
             permissions.addView(row)
         }
+        note(permissions, "Special app access is managed by Android. Only enable usage access when you intentionally need an app-usage feature.")
+        sectionButton(permissions, "Open Android usage access settings") {
+            try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
         val about = card(activity)
         heading(about, "About Abbie")
         note(about, "Your personal assistant companion, connected to Spi_tech. Some controls depend on Android permissions and system restrictions. Abbie will be honest when a feature is not yet available.")
@@ -3609,13 +3700,12 @@ class ArcGaugeView(
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val bounds = android.graphics.RectF()
     private val glassBounds = android.graphics.RectF()
-    private val outerGradientColors = intArrayOf(0xFF344657.toInt(), 0xFF172430.toInt(), 0xFF080F18.toInt())
-    private val faceGradientColors = intArrayOf(0xFF253746.toInt(), 0xFF101B26.toInt(), 0xFF0A111A.toInt())
-    private val hubGradientColors = intArrayOf(0xFFFFFFFF.toInt(), 0xFF9DAFBC.toInt(), 0xFF273744.toInt())
-    private val batteryZoneColors = intArrayOf(0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFFFFD15A.toInt(), 0xFF35C98A.toInt())
-    private val riskZoneColors = intArrayOf(0xFF35C98A.toInt(), 0xFFB9CF55.toInt(), 0xFFFFB34D.toInt(), 0xFFE94E55.toInt())
-    private val centerZoneColors = intArrayOf(0xFFE94E55.toInt(), 0xFFFF9848.toInt(), 0xFF35C98A.toInt(), 0xFFFF9848.toInt(), 0xFFE94E55.toInt())
-    private var outerGradient: android.graphics.RadialGradient? = null
+    private val housingColors = intArrayOf(0xFF8296A4.toInt(), 0xFF263947.toInt(), 0xFF08121B.toInt())
+    private val faceColors = intArrayOf(0xFF263B4A.toInt(), 0xFF101D28.toInt(), 0xFF080F17.toInt())
+    private val hubColors = intArrayOf(0xFFFFFFFF.toInt(), 0xFFB7C7D1.toInt(), 0xFF344956.toInt())
+    private val standardZones = intArrayOf(0xFFFF5964.toInt(), 0xFFFFC34D.toInt(), 0xFF43E6A0.toInt())
+    private val riskZones = intArrayOf(0xFF43E6A0.toInt(), 0xFFFFC34D.toInt(), 0xFFFF5964.toInt())
+    private var housingGradient: android.graphics.RadialGradient? = null
     private var faceGradient: android.graphics.RadialGradient? = null
     private var hubGradient: android.graphics.RadialGradient? = null
 
@@ -3630,17 +3720,17 @@ class ArcGaugeView(
         val cx = w / 2f
         val cy = h * .57f
         val radius = minOf(w * .39f, h * .34f).coerceAtLeast(1f)
-        outerGradient = android.graphics.RadialGradient(
+        housingGradient = android.graphics.RadialGradient(
             cx - radius * .22f, cy - radius * .32f, radius * 1.7f,
-            outerGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+            housingColors, null, android.graphics.Shader.TileMode.CLAMP
         )
         faceGradient = android.graphics.RadialGradient(
             cx - radius * .18f, cy - radius * .24f, radius * 1.15f,
-            faceGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+            faceColors, null, android.graphics.Shader.TileMode.CLAMP
         )
         hubGradient = android.graphics.RadialGradient(
             cx - 2f * density, cy - 2f * density, 10f * density,
-            hubGradientColors, null, android.graphics.Shader.TileMode.CLAMP
+            hubColors, null, android.graphics.Shader.TileMode.CLAMP
         )
         glassBounds.set(cx - radius * .92f, cy - radius * .92f, cx + radius * .92f, cy + radius * .92f)
     }
@@ -3654,15 +3744,13 @@ class ArcGaugeView(
         invalidate()
     }
 
+    private fun zoneColors(): IntArray = if (riskHigh) riskZones else standardZones
+
     private fun zoneColor(position: Float): Int {
         val p = position.coerceIn(0f, 1f)
-        val colors = when {
-            centerHealthy -> centerZoneColors
-            riskHigh -> riskZoneColors
-            else -> batteryZoneColors
-        }
-        val scaled = p * (colors.size - 1)
-        val index = scaled.toInt().coerceIn(0, colors.size - 2)
+        val colors = zoneColors()
+        val scaled = p * 2f
+        val index = scaled.toInt().coerceIn(0, 1)
         val t = scaled - index
         fun channel(shift: Int): Int {
             val a = (colors[index] ushr shift) and 0xFF
@@ -3671,6 +3759,10 @@ class ArcGaugeView(
         }
         return android.graphics.Color.argb(255, channel(16), channel(8), channel(0))
     }
+
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        android.graphics.Color.argb(alpha, android.graphics.Color.red(color),
+            android.graphics.Color.green(color), android.graphics.Color.blue(color))
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
@@ -3684,139 +3776,153 @@ class ArcGaugeView(
         val start = 135f
         bounds.set(cx - radius, cy - radius, cx + radius, cy + radius)
 
+        // Machined metal housing and recessed glass dial.
         paint.style = android.graphics.Paint.Style.FILL
-        paint.shader = outerGradient
-        paint.setShadowLayer(9f * density, 0f, 5f * density, 0xAA000000.toInt())
-        canvas.drawCircle(cx, cy, radius * 1.12f, paint)
+        paint.shader = housingGradient
+        paint.setShadowLayer(10f * density, 0f, 5f * density, 0xBB000000.toInt())
+        canvas.drawCircle(cx, cy, radius * 1.13f, paint)
         paint.clearShadowLayer()
         paint.shader = null
 
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = 5f * density
-        paint.color = if (charging) accent else 0xFF8496A5.toInt()
-        canvas.drawCircle(cx, cy, radius * 1.07f, paint)
+        paint.shader = android.graphics.LinearGradient(
+            0f, cy - radius, w, cy + radius,
+            intArrayOf(0xFFD5E0E6.toInt(), accent, 0xFF172A37.toInt()),
+            null, android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, radius * 1.075f, paint)
+        paint.shader = null
+        paint.strokeWidth = 1.5f * density
+        paint.color = 0xFFB5C5CE.toInt()
+        canvas.drawCircle(cx, cy, radius * 1.015f, paint)
+        paint.color = 0xFF09131D.toInt()
         paint.strokeWidth = 2f * density
-        paint.color = 0xFF263B4A.toInt()
-        canvas.drawCircle(cx, cy, radius * 1.01f, paint)
+        canvas.drawCircle(cx, cy, radius * .985f, paint)
 
         paint.style = android.graphics.Paint.Style.FILL
         paint.shader = faceGradient
-        canvas.drawCircle(cx, cy, radius, paint)
+        canvas.drawCircle(cx, cy, radius * .97f, paint)
         paint.shader = null
 
+        // Three equal colour zones; the unvisited portion stays subdued.
+        // Only the completed sweep behind the needle is brightly illuminated.
+        val colors = zoneColors()
         paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeCap = android.graphics.Paint.Cap.ROUND
-        paint.strokeWidth = 9f * density
-        val isBatteryLevel = heading == "BATTERY LEVEL"
-        if (isBatteryLevel) {
-            val zones = listOf(
-                Triple(0f, .20f, 0xFFFF4D57.toInt()),
-                Triple(.20f, .50f, 0xFFFFC247.toInt()),
-                Triple(.50f, 1f, 0xFF35D18A.toInt())
-            )
-            // The complete scale remains visible as a quiet guide; only the
-            // portion reached by the live pointer is illuminated.
-            zones.forEach { (from, to, color) ->
-                paint.color = (color and 0x00FFFFFF) or 0x44000000
-                canvas.drawArc(bounds, start + sweep * from, sweep * (to - from) - 1.5f, false, paint)
-            }
+        paint.strokeCap = android.graphics.Paint.Cap.BUTT
+        paint.strokeWidth = 10f * density
+        paint.color = 0xFF050B11.toInt()
+        canvas.drawArc(bounds, start, sweep, false, paint)
+        for (segment in 0 until 3) {
+            val segmentStart = segment / 3f
+            val segmentEnd = (segment + 1) / 3f
+            val segmentSweep = sweep / 3f
+            paint.color = withAlpha(colors[segment], 66)
+            canvas.drawArc(bounds, start + segmentStart * sweep, segmentSweep - 1.8f, false, paint)
             val progress = (fraction ?: 0f).coerceIn(0f, 1f)
-            zones.forEach { (from, to, color) ->
-                val reached = (progress - from).coerceIn(0f, to - from)
-                if (reached > 0f) {
-                    paint.color = color
-                    paint.setShadowLayer(10f * density, 0f, 0f, color)
-                    canvas.drawArc(bounds, start + sweep * from, sweep * reached, false, paint)
-                    paint.clearShadowLayer()
-                }
-            }
-        } else {
-            for (segment in 0 until 3) {
-                paint.color = zoneColor((segment + .5f) / 3f)
-                canvas.drawArc(bounds, start + segment * (sweep / 3f), sweep / 3f - 2f, false, paint)
+            val reached = (progress - segmentStart).coerceIn(0f, segmentEnd - segmentStart)
+            if (reached > 0f) {
+                val color = colors[segment]
+                paint.strokeWidth = 10f * density
+                paint.color = color
+                paint.setShadowLayer(11f * density, 0f, 0f, color)
+                canvas.drawArc(bounds, start + segmentStart * sweep, reached * sweep, false, paint)
+                paint.clearShadowLayer()
+                paint.strokeWidth = 3.2f * density
+                paint.color = withAlpha(0xFFFFFFFF.toInt(), 210)
+                canvas.drawArc(bounds, start + segmentStart * sweep, reached * sweep, false, paint)
             }
         }
-        paint.strokeWidth = 1.2f * density
-        paint.color = 0xFFCFD9E0.toInt()
+
+        // Precision tick marks sit just inside the illuminated perimeter.
+        paint.shader = null
+        paint.style = android.graphics.Paint.Style.STROKE
+        paint.strokeCap = android.graphics.Paint.Cap.BUTT
         for (tick in 0..40) {
             val angle = Math.toRadians((start + sweep * tick / 40f).toDouble())
             val major = tick % 5 == 0
-            val inner = radius * if (major) .78f else .83f
-            val outer = radius * .91f
+            val inner = radius * if (major) .77f else .82f
+            val outer = radius * .90f
             val x1 = cx + kotlin.math.cos(angle).toFloat() * inner
             val y1 = cy + kotlin.math.sin(angle).toFloat() * inner
             val x2 = cx + kotlin.math.cos(angle).toFloat() * outer
             val y2 = cy + kotlin.math.sin(angle).toFloat() * outer
             paint.strokeWidth = if (major) 1.8f * density else .8f * density
+            paint.color = if (major) 0xFFD5E0E6.toInt() else 0xFF718695.toInt()
             canvas.drawLine(x1, y1, x2, y2, paint)
         }
 
         paint.style = android.graphics.Paint.Style.FILL
         paint.textAlign = android.graphics.Paint.Align.CENTER
         paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
-        paint.textSize = 9f * density
-        paint.color = 0xFFCFDCE5.toInt()
+        paint.textSize = 8.5f * density
+        paint.color = 0xFFD2DEE5.toInt()
         canvas.drawText(heading, cx, 15f * density, paint)
 
+        // A sharply tapered silver pointer. It has no glow or coloured halo;
+        // the arc behind it provides the only luminous progress indication.
         val f = fraction
         if (f != null) {
             val angle = Math.toRadians((start + sweep * f).toDouble())
-            val tipX = cx + kotlin.math.cos(angle).toFloat() * radius * .76f
-            val tipY = cy + kotlin.math.sin(angle).toFloat() * radius * .76f
-            paint.color = 0x99000000.toInt()
-            paint.strokeWidth = 7f * density
-            paint.strokeCap = android.graphics.Paint.Cap.ROUND
-            canvas.drawLine(cx + 2f * density, cy + 3f * density, tipX + 2f * density, tipY + 3f * density, paint)
-            val needleColor = if (heading == "BATTERY LEVEL") {
-                when {
-                    f <= .20f -> 0xFFFF626B.toInt()
-                    f <= .50f -> 0xFFFFD166.toInt()
-                    else -> 0xFF63E6A5.toInt()
-                }
-            } else zoneColor(f)
-            paint.color = needleColor
-            paint.strokeWidth = 4.2f * density
-            paint.setShadowLayer(5f * density, 0f, 0f, needleColor)
-            canvas.drawLine(cx, cy, tipX, tipY, paint)
-            paint.clearShadowLayer()
-            paint.color = 0xFFF8FCFF.toInt()
-            paint.strokeWidth = 1.15f * density
-            canvas.drawLine(cx, cy, tipX, tipY, paint)
-            // Fine tapered pointer tip for a machined-instrument finish.
-            val angleRad = Math.toRadians((start + sweep * f).toDouble())
-            val sideX = kotlin.math.cos(angleRad + Math.PI / 2).toFloat() * 3.4f * density
-            val sideY = kotlin.math.sin(angleRad + Math.PI / 2).toFloat() * 3.4f * density
+            val ux = kotlin.math.cos(angle).toFloat()
+            val uy = kotlin.math.sin(angle).toFloat()
+            val tipX = cx + ux * radius * .79f
+            val tipY = cy + uy * radius * .79f
+            val baseX = cx + ux * radius * .10f
+            val baseY = cy + uy * radius * .10f
+            val arrowBaseX = tipX - ux * 12f * density
+            val arrowBaseY = tipY - uy * 12f * density
+            val sideX = -uy * 3.6f * density
+            val sideY = ux * 3.6f * density
+
+            paint.style = android.graphics.Paint.Style.STROKE
+            paint.strokeCap = android.graphics.Paint.Cap.BUTT
+            paint.strokeWidth = 4.6f * density
+            paint.color = 0xCC02070C.toInt()
+            canvas.drawLine(baseX + 1.5f * density, baseY + 1.5f * density,
+                arrowBaseX + 1.5f * density, arrowBaseY + 1.5f * density, paint)
+            paint.strokeWidth = 2.4f * density
+            paint.color = 0xFFEAF2F6.toInt()
+            canvas.drawLine(baseX, baseY, arrowBaseX, arrowBaseY, paint)
+
             val pointer = android.graphics.Path().apply {
                 moveTo(tipX, tipY)
-                lineTo(tipX - sideX, tipY - sideY)
-                lineTo(tipX - kotlin.math.cos(angleRad).toFloat() * 12f * density,
-                    tipY - kotlin.math.sin(angleRad).toFloat() * 12f * density)
-                lineTo(tipX + sideX, tipY + sideY)
+                lineTo(arrowBaseX + sideX, arrowBaseY + sideY)
+                lineTo(arrowBaseX - sideX, arrowBaseY - sideY)
                 close()
             }
             paint.style = android.graphics.Paint.Style.FILL
-            paint.color = 0xFFEAF2F8.toInt()
+            paint.shader = android.graphics.LinearGradient(
+                arrowBaseX - sideX, arrowBaseY - sideY, arrowBaseX + sideX, arrowBaseY + sideY,
+                intArrayOf(0xFF718695.toInt(), 0xFFFFFFFF.toInt(), 0xFFB7C8D2.toInt()),
+                null, android.graphics.Shader.TileMode.CLAMP
+            )
             canvas.drawPath(pointer, paint)
-            paint.style = android.graphics.Paint.Style.STROKE
+            paint.shader = null
         }
 
+        // Layered metal pivot cap gives the centre a raised, machined finish.
         paint.style = android.graphics.Paint.Style.FILL
+        paint.color = 0xFF050B10.toInt()
+        canvas.drawCircle(cx + density, cy + density, 9f * density, paint)
         paint.shader = hubGradient
         canvas.drawCircle(cx, cy, 7f * density, paint)
         paint.shader = null
+        paint.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(cx - 1.7f * density, cy - 1.7f * density, 1.7f * density, paint)
 
         paint.color = 0xFFF3F7FA.toInt()
-        paint.textSize = 21f * density
+        paint.textSize = 20f * density
         paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         canvas.drawText(value, cx, cy + radius * .36f, paint)
-        paint.color = 0xFF9FB2C0.toInt()
-        paint.textSize = 7.5f * density
+        paint.color = 0xFFAFC0CA.toInt()
+        paint.textSize = 7f * density
         paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         canvas.drawText(subtitle.uppercase(), cx, h - 5f * density, paint)
 
         paint.style = android.graphics.Paint.Style.STROKE
         paint.strokeWidth = 1.2f * density
-        paint.color = 0x55FFFFFF
+        paint.color = 0x66FFFFFF
         canvas.drawArc(glassBounds, 205f, 125f, false, paint)
     }
 }
