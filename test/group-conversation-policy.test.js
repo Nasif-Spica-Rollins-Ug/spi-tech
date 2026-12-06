@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyGroupConversationControl, selectGroupSleepController, withGroupConversationSilence } from '../src/group-conversation-policy.js';
+import { classifyGroupConversationControl, selectGroupSleepController, isConfiguredGroupOwner, withGroupConversationSilence } from '../src/group-conversation-policy.js';
 
 test('sleep and wake controls remain explicit', () => {
   assert.equal(classifyGroupConversationControl('!sleep'), 'sleep');
@@ -71,4 +71,12 @@ test('silence follows the latest persisted sleep state at send time', async () =
   await proxy.sendMessage('group@g.us', { text: 'Allowed after wake' });
   assert.equal(sent.length, 1);
   assert.equal(sent[0].payload.text, 'Allowed after wake');
+});
+
+
+test('verified owner identity matches Ugandan local and international phone formats', () => {
+  assert.equal(isConfiguredGroupOwner(['256703294413@s.whatsapp.net'], '0703294413'), true);
+  assert.equal(isConfiguredGroupOwner(['0703294413'], '+256703294413'), true);
+  assert.equal(isConfiguredGroupOwner(['256700000000@s.whatsapp.net'], '0703294413'), false);
+  assert.equal(isConfiguredGroupOwner(['256703294413@lid'], ''), false);
 });
