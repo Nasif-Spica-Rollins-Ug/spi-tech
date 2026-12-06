@@ -717,7 +717,7 @@ async function startWhatsApp() {
 
     // A rate-limited version source should not be hammered on the normal
     // short reconnect cadence. Wait 15 minutes before trying both live sources again.
-    scheduleReconnect(/\\b429\\b/.test(String(error?.message || '')) ? 15 * 60 * 1000 : null);
+    scheduleReconnect(/\b429\b/.test(String(error?.message || '')) ? 15 * 60 * 1000 : null);
   } finally {
     isStarting = false;
   }
