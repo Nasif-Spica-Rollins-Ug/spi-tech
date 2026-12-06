@@ -10,7 +10,7 @@ import java.util.Locale
 
 /**
  * One process-wide speech engine and queue for Abbie's foreground and background features.
- * Every announcement uses the same saved voice, rate, pitch, audio focus and volume policy.
+ * Every announcement uses the same selected Android TTS engine, voice, audio focus and volume policy.
  */
 internal object AbbieSpeechCoordinator {
     private data class Request(
@@ -30,29 +30,52 @@ internal object AbbieSpeechCoordinator {
     private var appContext: Context? = null
     private var engine: TextToSpeech? = null
     private var initializing = false
+    private var engineGeneration = 0L
+    private var activeEnginePackage: String? = null
     private var current: Request? = null
     private var activeFocus: AbbieAudio.SpeechFocus? = null
     private var restoreDnd: (() -> Unit)? = null
     private var cueDelay: Runnable? = null
     private var timeout: Runnable? = null
+    private var offlineFallbackAttemptedFor: String? = null
     private var sequence = 0L
 
     @Volatile private var speaking = false
 
     fun isSpeaking(): Boolean = speaking
 
-    /** Apply voice-picker and speech-style changes to the active shared engine immediately. */
+    /** Apply engine, voice and speech-style changes immediately, including changes made in Android Settings. */
     fun refreshVoiceSettings(context: Context) {
         val app = context.applicationContext
         handler.post {
             appContext = app
-            val tts = engine ?: return@post
             val prefs = app.getSharedPreferences(AbbieAudio.PREFS, Context.MODE_PRIVATE)
+            val requestedEngine = prefs.getString("abbie_tts_engine_package", null)?.takeIf { it.isNotBlank() }
+            val desiredEngine = requestedEngine ?: runCatching { engine?.defaultEngine }.getOrNull()
+
+            val active = engine
+            if (active != null && desiredEngine != activeEnginePackage) {
+                engine = null
+                initializing = false
+                engineGeneration += 1L
+                activeEnginePackage = null
+                try { active.stop() } catch (_: Exception) { }
+                try { active.shutdown() } catch (_: Exception) { }
+                val activeRequest = current
+                if (activeRequest != null) finish(activeRequest.id) else ensureEngine(app)
+                return@post
+            }
+
+            val tts = engine ?: run {
+                ensureEngine(app)
+                return@post
+            }
             try {
                 val savedVoice = prefs.getString("abbie_tts_voice_name", null)
-                AbbieVoiceSelector.choose(tts, savedVoice)?.let { selectedVoice ->
+                val allowOnline = prefs.getBoolean("abbie_allow_online_tts", true)
+                AbbieVoiceSelector.choose(tts, savedVoice, allowOnline)?.let { selectedVoice ->
                     tts.voice = selectedVoice
-                    if (savedVoice != selectedVoice.name) {
+                    if (savedVoice.isNullOrBlank() || tts.voices.orEmpty().none { it.name == savedVoice }) {
                         prefs.edit().putString("abbie_tts_voice_name", selectedVoice.name).apply()
                     }
                 }
@@ -138,25 +161,48 @@ internal object AbbieSpeechCoordinator {
         if (initializing) return
         initializing = true
         appContext = context
+        val prefs = context.getSharedPreferences(AbbieAudio.PREFS, Context.MODE_PRIVATE)
+        val requestedEngine = prefs.getString("abbie_tts_engine_package", null)?.takeIf { it.isNotBlank() }
+        val generation = ++engineGeneration
         try {
-            engine = TextToSpeech(context) { status ->
+            val listener = TextToSpeech.OnInitListener { status ->
                 handler.post {
+                    if (generation != engineGeneration) return@post
                     initializing = false
                     val ready = engine
                     if (status == TextToSpeech.SUCCESS && ready != null) {
+                        activeEnginePackage = requestedEngine ?: ready.defaultEngine
                         configure(ready, context)
                         pump()
                     } else {
                         try { ready?.shutdown() } catch (_: Exception) { }
                         engine = null
-                        failQueuedRequests()
+                        activeEnginePackage = null
+                        if (requestedEngine != null) {
+                            // A removed or broken optional engine must never leave Abbie silent.
+                            prefs.edit().remove("abbie_tts_engine_package").apply()
+                            ensureEngine(context)
+                        } else {
+                            failQueuedRequests()
+                        }
                     }
                 }
+            }
+            engine = if (requestedEngine == null) {
+                TextToSpeech(context, listener)
+            } else {
+                TextToSpeech(context, listener, requestedEngine)
             }
         } catch (_: Exception) {
             initializing = false
             engine = null
-            failQueuedRequests()
+            activeEnginePackage = null
+            if (requestedEngine != null) {
+                prefs.edit().remove("abbie_tts_engine_package").apply()
+                ensureEngine(context)
+            } else {
+                failQueuedRequests()
+            }
         }
     }
 
@@ -165,9 +211,10 @@ internal object AbbieSpeechCoordinator {
         try {
             tts.setLanguage(Locale.getDefault())
             val savedVoice = prefs.getString("abbie_tts_voice_name", null)
-            AbbieVoiceSelector.choose(tts, savedVoice)?.let { selectedVoice ->
+            val allowOnline = prefs.getBoolean("abbie_allow_online_tts", true)
+            AbbieVoiceSelector.choose(tts, savedVoice, allowOnline)?.let { selectedVoice ->
                 tts.voice = selectedVoice
-                if (savedVoice != selectedVoice.name) {
+                if (savedVoice.isNullOrBlank() || tts.voices.orEmpty().none { it.name == savedVoice }) {
                     prefs.edit().putString("abbie_tts_voice_name", selectedVoice.name).apply()
                 }
             }
@@ -183,11 +230,11 @@ internal object AbbieSpeechCoordinator {
 
                 @Deprecated("Deprecated by Android")
                 override fun onError(utteranceId: String?) {
-                    handler.post { if (utteranceId != null) finish(utteranceId) }
+                    handleTtsError(utteranceId)
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
-                    handler.post { if (utteranceId != null) finish(utteranceId) }
+                    handleTtsError(utteranceId)
                 }
 
                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
@@ -197,14 +244,57 @@ internal object AbbieSpeechCoordinator {
         } catch (_: Exception) {
             try { tts.shutdown() } catch (_: Exception) { }
             engine = null
+            activeEnginePackage = null
             failQueuedRequests()
         }
+    }
+
+    private fun handleTtsError(utteranceId: String?) {
+        if (utteranceId == null) return
+        handler.post {
+            val request = current ?: return@post
+            if (request.id != utteranceId) return@post
+            val tts = engine
+            val context = appContext
+            if (tts != null && context != null && tryOfflineFallback(request, tts, context)) return@post
+            finish(utteranceId)
+        }
+    }
+
+    private fun tryOfflineFallback(request: Request, tts: TextToSpeech, context: Context): Boolean {
+        if (offlineFallbackAttemptedFor == request.id) return false
+        if (tts.voice?.isNetworkConnectionRequired != true) return false
+        val offlineVoice = AbbieVoiceSelector.chooseOffline(tts) ?: return false
+        return try {
+            if (tts.setVoice(offlineVoice) != TextToSpeech.SUCCESS) return false
+            offlineFallbackAttemptedFor = request.id
+            val result = tts.speak(
+                request.message,
+                TextToSpeech.QUEUE_FLUSH,
+                AbbieAudio.volumeBundle(context, notification = request.notification),
+                request.id
+            )
+            if (result == TextToSpeech.ERROR) false else {
+                scheduleWatchdog(request)
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun scheduleWatchdog(request: Request) {
+        timeout?.let(handler::removeCallbacks)
+        val watchdog = Runnable { finish(request.id) }
+        timeout = watchdog
+        handler.postDelayed(watchdog, 60_000L)
     }
 
     private fun pump() {
         if (current != null || queue.isEmpty()) return
         val request = queue.removeFirst()
         current = request
+        offlineFallbackAttemptedFor = null
         speaking = true
 
         val context = appContext
@@ -244,14 +334,12 @@ internal object AbbieSpeechCoordinator {
                     request.id
                 )
                 if (result == TextToSpeech.ERROR) {
-                    finish(request.id)
+                    if (!tryOfflineFallback(request, tts, activeContext)) finish(request.id)
                 } else {
-                    val watchdog = Runnable { finish(request.id) }
-                    timeout = watchdog
-                    handler.postDelayed(watchdog, 60_000L)
+                    scheduleWatchdog(request)
                 }
             } catch (_: Exception) {
-                finish(request.id)
+                if (!tryOfflineFallback(request, tts, activeContext)) finish(request.id)
             }
         }
 
@@ -271,6 +359,7 @@ internal object AbbieSpeechCoordinator {
         cueDelay = null
         timeout?.let(handler::removeCallbacks)
         timeout = null
+        if (offlineFallbackAttemptedFor == id) offlineFallbackAttemptedFor = null
         try { restoreDnd?.invoke() } catch (_: Exception) { }
         restoreDnd = null
         AbbieAudio.abandonDuckingFocus(activeFocus)
