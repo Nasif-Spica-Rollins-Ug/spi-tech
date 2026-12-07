@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
-import android.system.Os
 import java.io.FileInputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -100,16 +99,6 @@ class MobileDataGuardService : VpnService() {
         }
         if (descriptor == null) {
             failAndStop("Android did not grant the VPN interface. Firewall remains OFF.")
-            return
-        }
-
-        try {
-            // The packet reader is intentionally blocking; closing the descriptor
-            // from stopTunnelOnly() releases it during shutdown/reconfiguration.
-            Os.setBlocking(descriptor.fileDescriptor, true)
-        } catch (error: Exception) {
-            try { descriptor.close() } catch (_: Exception) { }
-            failAndStop("Could not prepare the VPN packet interface: ${error.message ?: error.javaClass.simpleName}")
             return
         }
 

@@ -1,15 +1,18 @@
 # Abbie Companion for Android
 
-**Latest project version: Abbie 1.1.5 (versionCode 32).**
+**Latest project version: Abbie 1.1.6 (versionCode 33).**
 
 Abbie 0.9.8 packages the current Android companion update. Release builds retain the existing application ID and signing-certificate continuity check against the previously published installation so Android can install it as an update.
 
 A native Android companion for the existing Spi_tech / Abbie system. Initial target: Sharp A001SH running Android 10 (API 29).
 
-## Abbie 1.1.5 release highlights
-- Repairs Mobile Data Guard's VPN lifecycle: only an explicit user action starts protection, unexpected packet-reader termination tears down the VPN interface, and service recreation does not silently restart the firewall.
-- Removes the unimplemented synthetic DNS server. Android's documented VpnService behavior uses the default network DNS servers when no VPN DNS override is configured.
-- Applies app exclusions with visible failure reporting, ignores only stale allow-list entries for apps that have been uninstalled, and exposes the last firewall failure in the control screen.
+## Abbie 1.1.6 release highlights
+- Removes Abbie's Android default-assistant registration, assistant shortcut entry points, always-listening startup, microphone permission and spoken TTS announcements.
+- Keeps device monitoring, notification listening, battery/network/Bluetooth/flashlight events, call handling, app controls, and Mobile Data Guard.
+- Existing spoken event announcements now trigger short nonverbal local sound cues; notification text remains available in Android notifications. No Android TTS engine or voice download is initialized.
+- Adds independent notification and battery-tick sound-level controls.
+- Fixes the Mobile Data Guard compile failure by relying on the VPN descriptor's blocking read behavior and closing the descriptor to release the packet reader.
+- Keeps explicit-enable-only firewall startup and fail-open teardown on unexpected packet-reader termination.
 
 ## Abbie 1.1.4 release highlights
 - Adds Mobile Data Guard as a permanent Settings category. It uses Android VpnService as an on-device packet sink: approved apps bypass the VPN while all other app traffic is blocked locally. Mobile data remains enabled; no traffic is uploaded to Spi_tech. The user must approve the VPN, and another active VPN must be disconnected.
@@ -27,12 +30,12 @@ A native Android companion for the existing Spi_tech / Abbie system. Initial tar
 - Abbie 0.9.1 adds the Spi_tech Monitoring Centre: a live 3D-style activity chart, automatically loaded today/this-week/this-month totals, monthly trend analysis, recent operational event stream, connection state and independent Abbie/Spi_tech/backend/API version identification. No period-selection or manual-refresh buttons are required; the screen synchronises on app foreground and every 30 seconds while Abbie is active. Monitoring stores event metadata only; it never stores WhatsApp message contents, participant identifiers or chat identifiers.
 - Abbie 0.9.3 replaces the portrait-led Home screen with a compact utility dashboard, groups Settings into focused categories, adds layout presets and interface scaling with a confirmed restore-to-default action, unifies the graphite visual palette and uses a dedicated monochrome notification icon.
 - Abbie 0.8.6 Home redesign: the existing portrait now has state-aware breathing and head drift, with a face-detected eyelid blink overlay when eye landmarks can be located. The holographic scene, Earth and heart projections, Aura Controls, and tap-to-talk action remain in place.
-- Speaking visualizer: the waveform receives live microphone RMS and PCM audio chunks from Android TextToSpeech; the aura reacts to the same amplitude signal.
+- Offline event audio: short category-specific sound cues replace spoken announcements; Abbie does not start a speech engine or capture microphone audio.
 - Abbie uses a graphite foundation with restrained teal, steel and ice-blue accent presets.
 - App data and battery settings shortcuts: Abbie opens Android's own mobile-data and battery-usage screens instead of requesting the protected `PACKAGE_USAGE_STATS` permission, which release lint flags as system-only for this non-system app.
 - Per-app battery-drain alerts are not fabricated: Android 10 does not expose reliable per-app battery consumption to ordinary apps through its public SDK. Abbie provides a shortcut to Android's own battery-usage screen instead.
 - Native Kotlin Android application, minimum Android 10.
-- Permission status screen and user-initiated permission requests for location, contacts, camera and microphone.
+- Permission status screen and user-initiated permission requests for location, contacts and camera. Microphone permission is not requested.
 - Shortcuts to Android notification-listener, accessibility and app battery settings.
 - Device pairing through the existing Spi_tech server.
 - A P-256 signing key pair is generated by Android Keystore; the private key is non-exportable and only the public key is sent to Spi_tech.
@@ -55,11 +58,11 @@ gradle assembleDebug
 ```
 APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Hands-free voice (first implementation)
-- Tap **Start hands-free listening** while Abbie is open and grant microphone permission. Android keeps a foreground service running with a persistent notification and a Stop action.
-- Say **“Abbie, where is my phone?”** to ring and vibrate this phone. Say **“Abbie, stop”** or use the notification's Stop action to silence/stop listening.
-- The service restarts Android speech-recognition sessions after each utterance and prefers offline recognition, but the Android speech provider may still use a network. Offline operation is not guaranteed; install an offline language pack and test with connectivity disabled.
-- This is continuous speech recognition, not a dedicated acoustic wake-word model. Recognition reliability, battery use and background survival must be tested on the actual phone. The persistent notification makes microphone use visible.
+## Legacy assistant features (removed in Abbie 1.1.6)
+- Abbie no longer requests microphone permission, registers as Android assistant, or starts continuous listening.
+- Phone finding remains available through the existing on-screen controls; voice commands have been removed.
+- All app event announcements are nonverbal sound cues. No TTS engine, speech pack, or network speech synthesis is required.
+- Notification text remains in the Android notification shade; Abbie adds an optional sound cue for the corresponding event.
 
 ## Next stages
 1. Authenticated device heartbeat and revocation.
@@ -94,7 +97,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Portrait eye detection and the speaking visualizer must still be visually checked on the Sharp A001SH; a successful build alone does not prove their on-device appearance.
 
 ## Android platform constraints
-Android 10 scoped storage prevents unrestricted filesystem access. Abbie does not include a file browser or request broad storage access. Background location needs a separate permission and remains subject to OS limits. Camera and microphone capture must be user-visible and obey Android background execution rules. Accessibility is not a general-purpose security bypass.
+Android 10 scoped storage prevents unrestricted filesystem access. Abbie does not include a file browser or request broad storage access. Background location needs a separate permission and remains subject to OS limits. Camera access must be user-visible and obey Android background execution rules. Abbie does not request microphone access. Accessibility is not a general-purpose security bypass.
 
 ### Device notification reliability
 
@@ -102,9 +105,9 @@ Battery, power, network, flashlight, unlock, and Bluetooth reactions are registe
 
 ### Live phone companion (0.8.7)
 
-Abbie now runs a dedicated foreground service for phone awareness. It is started when the app opens and restored after device boot, independently of notification-listener access. The service reacts to battery/charging milestones, battery health and temperature, validated internet and Wi-Fi transitions, flashlight changes (when Camera permission is granted), screen unlock after a break, and Bluetooth state/device connections. Reactions use varied spoken alternatives and category-specific sound cues, with cooldowns to prevent rapid repeats. A persistent low-importance Android service notification is shown while the companion is active; Android system policy, granted permissions, audio routing, and OEM battery management still apply.
+Abbie now runs a dedicated foreground service for phone awareness. It is started when the app opens and restored after device boot, independently of notification-listener access. The service reacts to battery/charging milestones, battery health and temperature, validated internet and Wi-Fi transitions, flashlight changes (when Camera permission is granted), screen unlock after a break, and Bluetooth state/device connections. Reactions use category-specific nonverbal sound cues, with cooldowns to prevent rapid repeats. A persistent low-importance Android service notification is shown while the companion is active; Android system policy, granted permissions, audio routing, and OEM battery management still apply.
 
-The notification-listener service remains separate and is used only for app notification announcements. Device-event monitoring is not tied to its binder connection.
+The notification-listener service remains separate and is used only to detect app notifications and trigger nonverbal sound cues. Device-event monitoring is not tied to its binder connection.
 
 
 ## Spi_tech monitoring (Abbie 0.9.1)
