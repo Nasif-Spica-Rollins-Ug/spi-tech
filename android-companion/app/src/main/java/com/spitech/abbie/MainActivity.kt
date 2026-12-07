@@ -216,8 +216,12 @@ class MainActivity : Activity() {
         selectedTheme = AbbieDesignSystem.normaliseTheme(savedTheme)
         if (selectedTheme != savedTheme) getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
         AbbieHourlyScheduler.scheduleNext(this)
-        recordActivity("Abbie opened", "Your companion session started.", "session")
+        recordActivity("Abbie opened", "Your device dashboard session started.", "session")
         render()
+        if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
+            getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
+            AbbieAudio.playCue(this, "app_open", notification = false)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1474,7 +1478,7 @@ class MainActivity : Activity() {
         addSettingsGroup("appearance", "Appearance & Layout Studio", "Choose a professional preset, then fine-tune the interface.")
         addSettingsGroup("network", "Network Protection", "Control which apps can access the internet through Abbie Mobile Data Guard.")
         addSettingsGroup("floating", "Floating Aura", "Manage the floating dashboard, its controls and position.")
-        addSettingsGroup("notifications", "Notifications", "Choose which alerts Abbie announces and how notification events are handled.")
+        addSettingsGroup("notifications", "Notifications", "Choose which notification and device events receive sound cues.")
         addSettingsGroup("connections", "Connections", "Manage Spi_tech pairing and remote-control behaviour.")
         addSettingsGroup("system", "System & Maintenance", "Updates, device usage and app maintenance.")
         addSettingsGroup("privacy", "Permissions & Privacy", "Review and manage Android access.")
@@ -1718,12 +1722,12 @@ class MainActivity : Activity() {
 
         val notificationSettings = card(settingsGroups["notifications"]!!)
         heading(notificationSettings, "Notifications & alerts", "Choose what Abbie announces and when.")
-        settingSwitch(notificationSettings, "Spoken notifications", "Announce app names and alert types only; never read message previews.",
+        settingSwitch(notificationSettings, "Notification sound cues", "Play a short nonverbal cue for app alerts; notification text remains in Android notifications.",
             getPreferences(MODE_PRIVATE).getBoolean("spoken_notifications_enabled", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("spoken_notifications_enabled", it).apply()
         }
-        settingSlider(notificationSettings, "Notification announcement level",
-            "0–150% speech gain for app and device alerts. This is independent of music and call volume.",
+        settingSlider(notificationSettings, "Notification sound level",
+            "0–100% event-sound level, independent of media volume.",
             AbbieAudio.NOTIFICATION_VOLUME, 100)
         settingSwitch(notificationSettings, "Pop-up notification cards",
             "Show a short Abbie alert card with the app name and alert type. Message previews are never shown.",
@@ -1850,15 +1854,15 @@ class MainActivity : Activity() {
         settingSwitch(notificationSettings, "Flashlight announcements", "Announce when the flashlight is switched on or off.", getPreferences(MODE_PRIVATE).getBoolean("flashlight_announcements_enabled", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("flashlight_announcements_enabled", it).apply()
         }
-        settingSwitch(notificationSettings, "Greeting when Abbie opens", "Speak a short greeting when you launch Abbie; opening Settings from the floating aura does not trigger it.",
+        settingSwitch(notificationSettings, "Sound when Abbie opens", "Play a short startup sound when you launch Abbie.",
             getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("greet_on_app_open", it).apply()
         }
-        settingSwitch(notificationSettings, "Hourly aura greetings", "A brief, one- or two-sentence check-in at the start of each hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) {
+        settingSwitch(notificationSettings, "Hourly sound cue", "Play a brief sound at the start of each hour.", getPreferences(MODE_PRIVATE).getBoolean("hourly_aura_enabled", true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("hourly_aura_enabled", it).apply()
             if (it) AbbieHourlyScheduler.scheduleNext(this) else AbbieHourlyScheduler.cancel(this)
         }
-        settingSwitch(notificationSettings, "Welcome after phone reboot", "Abbie greets you once after Android finishes booting.", getPreferences(MODE_PRIVATE).getBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, true)) {
+        settingSwitch(notificationSettings, "Startup sound after reboot", "Play a short sound once Android finishes booting.", getPreferences(MODE_PRIVATE).getBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, true)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, it).apply()
         }
 
