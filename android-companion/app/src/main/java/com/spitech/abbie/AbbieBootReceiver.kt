@@ -26,6 +26,9 @@ class AbbieBootReceiver : BroadcastReceiver() {
         else AbbieHourlyScheduler.cancel(app)
         if (action != Intent.ACTION_BOOT_COMPLETED) return
         AbbieLivePhoneService.start(app)
+        if (prefs.getBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, true)) {
+            AbbieAudio.playCue(app, "app_open", notification = false)
+        }
 
         val auraPrefs = app.getSharedPreferences("floating_aura", Context.MODE_PRIVATE)
         if (auraPrefs.getBoolean("launch_on_boot", false) && Settings.canDrawOverlays(app)) {
