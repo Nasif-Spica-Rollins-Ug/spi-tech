@@ -559,45 +559,107 @@ export async function ensurePreviousMonthReports(now = new Date()) {
   }
   return generated;
 }
+const acceptedWeeklyReportKeys = new Set();
+
 export async function processGroupIntelligenceSchedules(sock, now = new Date()) {
   const reports = await ensurePreviousMonthReports(now);
   const weeklyWindow = getCompletedWeeklyReportWindow(now);
   let weeklyReports = 0;
   let reminders = 0;
+
+  // The JSON store can retain groups after the bot has left them. Never send
+  // scheduled messages to every historical group ID: verify live membership
+  // once per scheduler pass and fail closed if WhatsApp cannot provide it.
+  let participatingGroupIds;
+  try {
+    if (typeof sock.groupFetchAllParticipating !== 'function') {
+      throw new Error('Baileys groupFetchAllParticipating is unavailable');
+    }
+    const participating = await sock.groupFetchAllParticipating();
+    participatingGroupIds = new Set(
+      Array.isArray(participating) ? participating.map((group) => group.id).filter(Boolean) : Object.keys(participating || {})
+    );
+  } catch (error) {
+    console.warn('Spi_tech group scheduler skipped: could not verify current WhatsApp group membership:', error.message);
+    return { reports, weeklyReports, reminders, membershipVerified: false };
+  }
+
   for (const groupId of await listGroupIds()) {
     if (!(await isGroupEnabled(groupId))) continue;
+    if (!participatingGroupIds.has(groupId)) {
+      console.info('Spi_tech scheduled group message skipped: bot is no longer a participant in ' + groupId + '.');
+      continue;
+    }
+
     let group = await getGroup(groupId);
     let weeklyReport = group.weeklyReports?.[weeklyWindow.key] || null;
     if (!weeklyReport) weeklyReport = await createWeeklyGroupReport(groupId, weeklyWindow.weekStart);
-    if (!weeklyReport.sentAt) {
+    const deliveryKey = groupId + ':' + weeklyWindow.key;
+
+    if (!weeklyReport.sentAt && !acceptedWeeklyReportKeys.has(deliveryKey) &&
+        !(weeklyReport.retryAfter && new Date(weeklyReport.retryAfter).getTime() > now.getTime())) {
       let claimed = false;
       await updateGroup(groupId, (current) => {
         current.weeklyReports ||= {};
         const target = current.weeklyReports[weeklyWindow.key];
-        if (!target || target.sentAt || (target.claimedAt && now.getTime() - new Date(target.claimedAt).getTime() < 5 * 60 * 1000)) return current;
+        if (!target || target.sentAt || (target.claimedAt && now.getTime() - new Date(target.claimedAt).getTime() < 5 * 60 * 1000) ||
+            (target.retryAfter && new Date(target.retryAfter).getTime() > now.getTime())) return current;
         target.claimedAt = now.toISOString();
         claimed = true;
         return current;
       });
+
       if (claimed) {
+        let accepted = false;
         try {
           await sock.sendMessage(groupId, { text: formatWeeklyGroupReport(weeklyReport) });
-          await updateGroup(groupId, (current) => {
-            const target = current.weeklyReports?.[weeklyWindow.key];
-            if (target) { target.sentAt = now.toISOString(); delete target.claimedAt; }
-            return current;
-          });
+          accepted = true;
+          acceptedWeeklyReportKeys.add(deliveryKey);
           weeklyReports += 1;
         } catch (error) {
-          await updateGroup(groupId, (current) => {
-            const target = current.weeklyReports?.[weeklyWindow.key];
-            if (target) delete target.claimedAt;
-            return current;
-          });
-          console.warn('Spi_tech weekly group report failed for ' + groupId + ':', error.message);
+          const failureCount = Math.min(10, (Number(weeklyReport.failureCount) || 0) + 1);
+          const retryDelayMs = Math.min(24 * 60 * 60 * 1000, 5 * 60 * 1000 * (2 ** (failureCount - 1)));
+          try {
+            await updateGroup(groupId, (current) => {
+              const target = current.weeklyReports?.[weeklyWindow.key];
+              if (target) {
+                target.failureCount = failureCount;
+                target.lastError = String(error?.message || error).slice(0, 300);
+                target.retryAfter = new Date(now.getTime() + retryDelayMs).toISOString();
+                delete target.claimedAt;
+              }
+              return current;
+            });
+          } catch (storeError) {
+            console.error('Spi_tech weekly report failure state could not be saved for ' + groupId + ':', storeError.message);
+          }
+          console.warn('Spi_tech weekly group report send rejected for ' + groupId + ' (attempt ' + failureCount + ', retry after ' + new Date(now.getTime() + retryDelayMs).toISOString() + '):', error.message);
+        }
+
+        if (accepted) {
+          // Sending and recording are deliberately separate. A database
+          // failure after WhatsApp accepted the message must never be reported
+          // as a WhatsApp send failure or immediately trigger another send.
+          try {
+            await updateGroup(groupId, (current) => {
+              const target = current.weeklyReports?.[weeklyWindow.key];
+              if (target) {
+                target.sentAt = now.toISOString();
+                target.deliveryStatus = 'accepted_by_whatsapp';
+                delete target.claimedAt;
+                delete target.retryAfter;
+                delete target.lastError;
+                target.failureCount = 0;
+              }
+              return current;
+            });
+          } catch (error) {
+            console.error('Spi_tech weekly report was accepted by WhatsApp for ' + groupId + ' but delivery status could not be saved:', error.message);
+          }
         }
       }
     }
+
     group = await getGroup(groupId);
     if (group.conversationSleeping !== false) continue;
     const due = (group.events || []).filter((event) =>
@@ -646,7 +708,7 @@ export async function processGroupIntelligenceSchedules(sock, now = new Date()) 
       }
     }
   }
-  return { reports, weeklyReports, reminders };
+  return { reports, weeklyReports, reminders, membershipVerified: true };
 }
 
 export function formatMonthlyGroupReport(report) {
