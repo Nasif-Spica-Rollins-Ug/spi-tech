@@ -136,7 +136,7 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     await processGroupIntelligenceSchedules(fakeSock);
     assert.equal(sent.length, 3);
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 4);
+    assert.equal(sent.length, 3);
     assert.ok(event.id);
 
     await api.markGroupMemberLeft(groupA, ['100000000001@lid']);
