@@ -138,7 +138,6 @@ internal object AbbieCallSession {
 
 /** Spoken prompt plus large, explicit controls; voice responses are optional when mic access exists. */
 class AbbieIncomingCallActivity : android.app.Activity() {
-    private var recognizer: android.speech.SpeechRecognizer? = null
     private var statusText: android.widget.TextView? = null
     private var finished = false
 
@@ -258,71 +257,13 @@ class AbbieIncomingCallActivity : android.app.Activity() {
     private fun announceAndListen() {
         val call = AbbieCallSession.call ?: return finish()
         if (call.state != Call.STATE_RINGING) return
-        val number = call.details?.handle?.schemeSpecificPart.orEmpty()
-        val caller = resolveCaller(number)
-        val prompt = if (caller == "Unknown caller") {
-            "You have an incoming call from an unknown caller. Would you like me to pick up, hang up, or mute the ringtone? You can say your choice."
-        } else {
-            "You have an incoming call from $caller. Would you like me to pick up, hang up, or mute the ringtone? You can say your choice."
-        }
-        AbbieSpeechCoordinator.stop()
-        AbbieSpeechCoordinator.speak(
-            context = this,
-            message = prompt,
-            notification = true,
-            category = "incoming_call",
-            onComplete = { startVoiceChoiceIfAvailable() }
-        )
-    }
-
-    private fun startVoiceChoiceIfAvailable() {
-        if (finished || AbbieCallSession.call?.state != Call.STATE_RINGING) return
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
-            !android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
-            statusText?.text = "Choose Pick up, Hang up, or Mute ringtone."
-            return
-        }
-        try {
-            recognizer?.destroy()
-            recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this).apply {
-                setRecognitionListener(object : android.speech.RecognitionListener {
-                    override fun onReadyForSpeech(params: android.os.Bundle?) { statusText?.text = "I'm listening. Say pick up, hang up, or mute." }
-                    override fun onBeginningOfSpeech() {}
-                    override fun onRmsChanged(rmsdB: Float) {}
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() {}
-                    override fun onError(error: Int) { statusText?.text = "Please tap one of the three choices." }
-                    override fun onResults(results: android.os.Bundle?) {
-                        val words = results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().lowercase()
-                        when {
-                            words.contains("pick up") || words.contains("answer") || words.contains("accept") -> answerCall()
-                            words.contains("hang up") || words.contains("reject") || words.contains("decline") -> rejectCall()
-                            words.contains("mute") || words.contains("silence") -> muteRinger()
-                            else -> {
-                                statusText?.text = "I didn't catch that. Say pick up, hang up, or mute."
-                                startVoiceChoiceIfAvailable()
-                            }
-                        }
-                    }
-                    override fun onPartialResults(partialResults: android.os.Bundle?) {}
-                    override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
-                })
-                val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault())
-                    putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                }
-                startListening(intent)
-            }
-        } catch (_: Exception) {
-            statusText?.text = "Please tap one of the three choices."
-        }
+        statusText?.text = "Incoming call. Use the on-screen controls to answer, decline, or mute the ringtone."
+        AbbieAudio.playCue(this, "incoming_call", notification = true)
     }
 
     private fun answerCall() {
         val active = AbbieCallSession.call ?: return finish()
         try {
-            try { recognizer?.cancel() } catch (_: Exception) { }
             active.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
             AbbieCallActivityLog.record(this, "Call answered", "You chose to pick up an incoming call.")
             statusText?.text = "Answering your call."
@@ -361,20 +302,16 @@ class AbbieIncomingCallActivity : android.app.Activity() {
     }
 
     private fun muteRinger() {
-        try { recognizer?.cancel() } catch (_: Exception) { }
         if (AbbieCallSession.silenceRinger()) {
             AbbieCallActivityLog.record(this, "Call ringtone muted", "The incoming call continued ringing silently.")
             statusText?.text = "Ringtone muted. The call is still ringing; you can still pick up or hang up."
         } else {
             statusText?.text = "Android couldn't silence the ringtone. You can still pick up or hang up."
         }
-        android.os.Handler(mainLooper).postDelayed({ startVoiceChoiceIfAvailable() }, 500L)
     }
 
     override fun onDestroy() {
         finished = true
-        try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) { }
-        recognizer = null
         super.onDestroy()
     }
 
