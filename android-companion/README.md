@@ -1,10 +1,15 @@
 # Abbie Companion for Android
 
-**Latest project version: Abbie 1.1.4 (versionCode 31).**
+**Latest project version: Abbie 1.1.5 (versionCode 32).**
 
 Abbie 0.9.8 packages the current Android companion update. Release builds retain the existing application ID and signing-certificate continuity check against the previously published installation so Android can install it as an update.
 
 A native Android companion for the existing Spi_tech / Abbie system. Initial target: Sharp A001SH running Android 10 (API 29).
+
+## Abbie 1.1.5 release highlights
+- Repairs Mobile Data Guard's VPN lifecycle: only an explicit user action starts protection, unexpected packet-reader termination tears down the VPN interface, and service recreation does not silently restart the firewall.
+- Removes the unimplemented synthetic DNS server. Android's documented VpnService behavior uses the default network DNS servers when no VPN DNS override is configured.
+- Applies app exclusions with visible failure reporting, ignores only stale allow-list entries for apps that have been uninstalled, and exposes the last firewall failure in the control screen.
 
 ## Abbie 1.1.4 release highlights
 - Adds Mobile Data Guard as a permanent Settings category. It uses Android VpnService as an on-device packet sink: approved apps bypass the VPN while all other app traffic is blocked locally. Mobile data remains enabled; no traffic is uploaded to Spi_tech. The user must approve the VPN, and another active VPN must be disconnected.
@@ -79,7 +84,7 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Apps selected in the allow-list are excluded from Abbie's VPN and use the normal Android network path. Abbie itself is always excluded so its controls remain reachable.
 - The first implementation lists launchable apps. Some system components without launcher icons are not individually selectable.
 - VPN permission is granted by Android's system confirmation. Only one VPN-based service can normally be active at a time.
-- If Abbie is force-stopped, uninstalled, or the VPN is revoked by Android, the VPN interface is removed and normal networking may resume. This is a user-controlled local firewall, not a tamper-proof device policy.
+- Unexpected packet-reader termination closes the VPN descriptor and stops the service instead of leaving an idle system-wide VPN route installed. Service restarts do not re-enable protection without a new explicit user action. If Abbie is force-stopped, uninstalled, or the VPN is revoked by Android, the VPN interface is removed and normal networking may resume. This is a user-controlled local firewall, not a tamper-proof device policy.
 - No schedules are included in this first implementation; protection is explicitly started and stopped by the user.
 
 ## App data and battery usage
