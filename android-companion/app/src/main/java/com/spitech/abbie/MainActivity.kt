@@ -1634,7 +1634,7 @@ class MainActivity : Activity() {
         val settings = pages["settings"]!!
         val settingsIntro = card(settings)
         heading(settingsIntro, "Settings", "Your control centre for Abbie")
-        note(settingsIntro, "Choose a category to manage appearance, layout, Floating Aura, voice, notifications, connections and permissions.")
+        note(settingsIntro, "Choose a category to manage appearance, network protection, voice, notifications, connections and permissions.")
         val settingsGroupHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val settingsGroups = linkedMapOf<String, LinearLayout>()
         fun addSettingsGroup(key: String, title: String, description: String) {
@@ -1643,6 +1643,7 @@ class MainActivity : Activity() {
             settingsGroups[key] = group; settingsGroupHost.addView(group, LinearLayout.LayoutParams(-1, -2))
         }
         addSettingsGroup("appearance", "Appearance & Layout Studio", "Choose a professional preset, then fine-tune the interface.")
+        addSettingsGroup("network", "Network Protection", "Control which apps can access the internet through Abbie Mobile Data Guard.")
         addSettingsGroup("floating", "Floating Aura", "Manage the floating dashboard, its controls and position.")
         addSettingsGroup("voice", "Voice & Sound", "Control speech, listening and sound levels.")
         addSettingsGroup("notifications", "Notifications", "Choose which alerts Abbie announces and how notification events are handled.")
@@ -1651,7 +1652,7 @@ class MainActivity : Activity() {
         addSettingsGroup("privacy", "Permissions & Privacy", "Review and manage Android access.")
         val settingsCategoryBar = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; clipToPadding = false; setPadding(0, dp(4), 0, dp(10)) }
         val settingsCategoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val categoryLabels = listOf("appearance" to "Appearance", "floating" to "Floating Aura", "voice" to "Voice", "notifications" to "Notifications", "connections" to "Connections", "system" to "System", "privacy" to "Privacy")
+        val categoryLabels = listOf("appearance" to "Appearance", "network" to "Network Guard", "floating" to "Floating Aura", "voice" to "Voice", "notifications" to "Notifications", "connections" to "Connections", "system" to "System", "privacy" to "Privacy")
         val categoryButtons = linkedMapOf<String, TextView>()
         fun selectSettingsCategory(key: String) {
             settingsGroups.forEach { (groupKey, group) -> group.visibility = if (groupKey == key) View.VISIBLE else View.GONE }
@@ -1661,6 +1662,13 @@ class MainActivity : Activity() {
         categoryLabels.forEach { (key, label) -> val button = TextView(this).apply { text = label; textSize = 12f; gravity = android.view.Gravity.CENTER; setPadding(dp(14), dp(10), dp(14), dp(10)); isFocusable = true; setOnClickListener { selectSettingsCategory(key) } }; categoryButtons[key] = button; settingsCategoryRow.addView(button, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(7) }) }
         settingsCategoryBar.addView(settingsCategoryRow); settings.addView(settingsCategoryBar); settings.addView(settingsGroupHost)
         selectSettingsCategory(getPreferences(MODE_PRIVATE).getString("abbie_settings_category", "appearance") ?: "appearance")
+
+        val networkGuardCard = card(settingsGroups["network"]!!)
+        heading(networkGuardCard, "Mobile Data Guard", "A local firewall built into Abbie. Mobile data remains ON while unapproved apps are blocked.")
+        note(networkGuardCard, "Choose the apps that may keep internet access. Android will ask you to approve Abbie as a VPN. Only one VPN can normally run at a time; disconnect another VPN first. Emergency unlock stops protection and restores normal app access.")
+        sectionButton(networkGuardCard, "OPEN MOBILE DATA GUARD") {
+            startActivity(Intent(this@MainActivity, MobileDataGuardActivity::class.java))
+        }
 
         val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
         val overlayCard = card(settingsGroups["floating"]!!)
