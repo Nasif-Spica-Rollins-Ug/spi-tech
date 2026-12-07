@@ -38,9 +38,9 @@ function emptyState() {
   return { summary: '', activeTopic: '', openThreads: [], turns: 0, updatedAt: 0 };
 }
 
-const PROVOCATION_PATTERN = /\\b(?:useless|stupid|idiot|moron|shut up|nobody asked|can't do anything right|you never understand|annoying|dumb)\\b/i;
-const POSITIVE_PATTERN = /\\b(?:miss(?:ed|ing)? you|miss(?:ed|ing)? talking|love you|thank(?:s| you)|sorry|my bad|haha|hahaha|lol|😂|🤣|too serious)\\b/i;
-const BOUNDARY_PATTERN = /\\b(?:keep it respectful|i'm sorry you feel|i hear you're frustrated|i'm here to listen|i can pause|i'll pause|keep quiet|let's focus on that)\\b/i;
+const PROVOCATION_PATTERN = /\b(?:useless|stupid|idiot|moron|shut up|nobody asked|can't do anything right|you never understand|annoying|dumb)\b/i;
+const POSITIVE_PATTERN = /\b(?:miss(?:ed|ing)? you|miss(?:ed|ing)? talking|love you|thank(?:s| you)|sorry|my bad|haha|hahaha|lol|😂|🤣|too serious)\b/i;
+const BOUNDARY_PATTERN = /\b(?:keep it respectful|i'm sorry you feel|i hear you're frustrated|i'm here to listen|i can pause|i'll pause|keep quiet|let's focus on that)\b/i;
 
 /**
  * Summarise only the immediate conversational tone so the response model can
