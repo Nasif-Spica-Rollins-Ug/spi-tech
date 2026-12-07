@@ -21,4 +21,22 @@ class MobileDataGuardPolicyTest {
         assertEquals(setOf("com.example.mail", "com.spitech.abbie"),
             MobileDataGuardPolicy.excludedFromVpn(setOf("com.example.mail"), "com.spitech.abbie"))
     }
+
+    @Test fun serviceRestartNeverResurrectsFirewallWithoutExplicitEnable() {
+        assertFalse(MobileDataGuardPolicy.shouldEstablishForCommand(
+            explicitEnable = false, reconfigure = false, tunnelAlreadyRunning = false
+        ))
+        assertFalse(MobileDataGuardPolicy.shouldEstablishForCommand(
+            explicitEnable = false, reconfigure = true, tunnelAlreadyRunning = false
+        ))
+    }
+
+    @Test fun allowListReconfigurationRequiresAnExistingLiveTunnel() {
+        assertTrue(MobileDataGuardPolicy.shouldEstablishForCommand(
+            explicitEnable = false, reconfigure = true, tunnelAlreadyRunning = true
+        ))
+        assertTrue(MobileDataGuardPolicy.shouldEstablishForCommand(
+            explicitEnable = true, reconfigure = false, tunnelAlreadyRunning = false
+        ))
+    }
 }

@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
@@ -107,7 +106,7 @@ class MobileDataGuardActivity : Activity() {
         val allowed = prefs.getStringSet(MobileDataGuardService.KEY_ALLOWED_PACKAGES, emptySet()).orEmpty().toMutableSet()
         apps.forEach { (app, label) ->
             val check = CheckBox(this).apply {
-                text = "$label"
+                text = label
                 textSize = 14f
                 setTextColor(Color.WHITE)
                 isChecked = allowed.contains(app.packageName)
@@ -141,8 +140,9 @@ class MobileDataGuardActivity : Activity() {
     }
 
     private fun enableFirewall() {
+        prefs.edit().remove(MobileDataGuardService.KEY_ERROR).apply()
         val intent = Intent(this, MobileDataGuardService::class.java)
-            .setAction(MobileDataGuardService.ACTION_RECONFIGURE)
+            .setAction(MobileDataGuardService.ACTION_ENABLE)
         startServiceCompat(intent)
         updateStatus("Starting firewall…")
     }
@@ -151,7 +151,7 @@ class MobileDataGuardActivity : Activity() {
         val intent = Intent(this, MobileDataGuardService::class.java)
             .setAction(MobileDataGuardService.ACTION_STOP)
         startServiceCompat(intent)
-        prefs.edit().putBoolean(MobileDataGuardService.KEY_ENABLED, false).apply()
+        prefs.edit().putBoolean(MobileDataGuardService.KEY_ENABLED, false).remove(MobileDataGuardService.KEY_ERROR).apply()
         updateStatus("Firewall stopped. Apps can use the normal internet connection.")
     }
 
@@ -161,10 +161,13 @@ class MobileDataGuardActivity : Activity() {
 
     private fun updateStatus(message: String? = null) {
         if (!::status.isInitialized) return
+        val error = prefs.getString(MobileDataGuardService.KEY_ERROR, null)
         val active = prefs.getBoolean(MobileDataGuardService.KEY_ENABLED, false)
-        status.text = message ?: if (active)
-            "PROTECTION ACTIVE · Unapproved apps are blocked."
-        else "PROTECTION OFF · All apps use the normal connection."
+        status.text = message ?: when {
+            !error.isNullOrBlank() -> "FIREWALL STOPPED · $error"
+            active -> "PROTECTION ACTIVE · Unapproved apps are blocked."
+            else -> "PROTECTION OFF · All apps use the normal connection."
+        }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
