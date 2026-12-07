@@ -123,19 +123,20 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
       reminderMinutes: 180
     });
     const sent = [];
-    const fakeSock = { sendMessage: async (jid, payload) => {
+    const fakeSock = { groupFetchAllParticipating: async () => ({ [groupA]: {}, [groupB]: {} }), sendMessage: async (jid, payload) => {
       sent.push({ jid, payload });
       return { key: { remoteJid: jid, id: 'sent-' + sent.length } };
     } };
     const { processGroupIntelligenceSchedules } = api;
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 3);
+    assert.equal(sent.length, 2);
     assert.ok(sent.every((item) => /WEEKLY GROUP REPORT/.test(item.payload.text)));
+    assert.ok(sent.every((item) => item.jid !== groupC), 'stale groups must not receive scheduled reports');
     await updateGroup(groupA, (group) => ({ ...group, conversationSleeping: false }));
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 4);
+    assert.equal(sent.length, 3);
     await processGroupIntelligenceSchedules(fakeSock);
-    assert.equal(sent.length, 4);
+    assert.equal(sent.length, 3);
     assert.ok(event.id);
 
     await api.markGroupMemberLeft(groupA, ['100000000001@lid']);
@@ -147,6 +148,46 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     assert.equal((await api.getGroupMemberDirectory(groupA, { includeInactive: true })).length, 0);
     const afterReset = await api.touchKnownMemberFromPrivateChat(['256700000001@s.whatsapp.net']);
     assert.equal(afterReset.groupCount, 1);
+  } finally {
+    process.chdir(originalCwd);
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
+
+test('weekly reports skip stale groups and do not retry a rejected group every minute', async () => {
+  const originalCwd = process.cwd();
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  const temp = await mkdtemp(join(tmpdir(), 'spi-weekly-membership-'));
+  process.env.DATABASE_URL = '';
+  process.chdir(temp);
+  try {
+    const api = await import('../src/group-intelligence.js?weekly-membership=' + Date.now());
+    const active = 'active@g.us';
+    const stale = 'stale@g.us';
+    await api.syncGroupRoster(active, []);
+    await api.syncGroupRoster(stale, []);
+    const sent = [];
+    const sock = {
+      groupFetchAllParticipating: async () => ({ [active]: {} }),
+      sendMessage: async (jid, payload) => {
+        sent.push({ jid, payload });
+        if (jid === active) throw new Error('forbidden');
+        return { key: { id: 'ok' } };
+      }
+    };
+    const now = new Date('2026-12-13T17:00:00.000Z');
+    await api.processGroupIntelligenceSchedules(sock, now);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].jid, active);
+    await api.processGroupIntelligenceSchedules(sock, new Date(now.getTime() + 60_000));
+    assert.equal(sent.length, 1, 'a rejected send must respect its retry backoff');
+    const saved = await api.getWeeklyGroupReport(active, '2026-12-07');
+    assert.equal(saved.failureCount, 1);
+    assert.equal(saved.lastError, 'forbidden');
+    assert.ok(new Date(saved.retryAfter).getTime() > now.getTime());
   } finally {
     process.chdir(originalCwd);
     if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;

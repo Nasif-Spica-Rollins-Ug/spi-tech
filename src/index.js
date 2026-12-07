@@ -182,7 +182,7 @@ const groupIntelligenceTimer = setInterval(async () => {
   groupIntelligenceRunning = true;
   try {
     const result = await processGroupIntelligenceSchedules(sock);
-    if (result.reports || result.reminders) {
+    if (result.reports || result.weeklyReports || result.reminders) {
       console.info('Spi_tech group intelligence: prepared ' + result.reports + ' monthly report(s), sent ' + result.weeklyReports + ' weekly report(s) and ' + result.reminders + ' event reminder(s).');
     }
   } catch (error) {
