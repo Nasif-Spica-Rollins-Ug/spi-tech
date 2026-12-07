@@ -5,12 +5,14 @@ import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
 import { bluntComeback } from './local-engine.js';
 import { deriveConversationContinuity } from './conversation-core.js';
 
-test('Abbie persona keeps AI transparency and calm confidence together', () => {
+test('Abbie persona keeps AI transparency, sister identity and calm confidence together', () => {
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /You remain an AI persona, not a human girl/);
-  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /kind, polite, self-assured, warm, and naturally funny/);
-  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not mirror their hostility/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /warm, expressive, playful younger-sister-style AI companion/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not curse back/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not apologise unless you actually made a mistake/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not mistake ordinary disagreement, criticism, playful teasing/);
-  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /same values in private chats, groups, and voice-note replies/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /EMOTIONAL CONTINUITY/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not deliberately add typos/);
 });
 
 test('direct insults receive a short, composed, non-abusive response', () => {
