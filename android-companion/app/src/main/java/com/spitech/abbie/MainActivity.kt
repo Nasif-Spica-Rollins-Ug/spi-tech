@@ -2119,7 +2119,6 @@ class MainActivity : Activity() {
     }
 
     private fun voiceStatusOrStatus(message: String) {
-        if (::voiceStatus.isInitialized) voiceStatus.text = message
         if (::status.isInitialized && selectedTab == "activity") status.text = message
     }
 
@@ -2178,14 +2177,14 @@ class MainActivity : Activity() {
             .setPositiveButton("Save securely") { _, _ ->
                 val value = input.text?.toString().orEmpty()
                 if (value.length !in 4..64) {
-                    voiceStatus.text = getString(R.string.abbie_ui_ab255dc6)
+                    voiceStatusOrStatus(getString(R.string.abbie_ui_ab255dc6))
                 } else {
                     try {
                         LockCredentialStore.save(this, value)
-                        voiceStatus.text = getString(R.string.abbie_ui_ce5e2e92)
+                        voiceStatusOrStatus(getString(R.string.abbie_ui_ce5e2e92))
                         speak("Your unlock credential is saved securely on this phone.")
                     } catch (error: Exception) {
-                        voiceStatus.text = getString(R.string.abbie_save_credential_error, error.message ?: getString(R.string.abbie_keystore_error))
+                        voiceStatusOrStatus(getString(R.string.abbie_save_credential_error, error.message ?: getString(R.string.abbie_keystore_error)))
                     }
                 }
             }
@@ -2254,7 +2253,7 @@ class MainActivity : Activity() {
                 phoneVibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 350), 0))
             }
         } catch (error: Exception) {
-            voiceStatus.text = getString(R.string.abbie_phone_finder_error, error.message ?: getString(R.string.abbie_device_restriction))
+            voiceStatusOrStatus(getString(R.string.abbie_phone_finder_error, error.message ?: getString(R.string.abbie_device_restriction)))
         }
     }
 
