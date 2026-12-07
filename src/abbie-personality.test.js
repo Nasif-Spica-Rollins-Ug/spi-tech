@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
 import { bluntComeback } from './local-engine.js';
+import { deriveConversationContinuity } from './conversation-core.js';
 
 test('Abbie persona keeps AI transparency and calm confidence together', () => {
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /You remain an AI persona, not a human girl/);
@@ -33,4 +34,51 @@ test('ordinary disagreement and friendly conversation are not treated as insults
   assert.equal(bluntComeback('I disagree with your answer'), null);
   assert.equal(bluntComeback('That was a funny joke'), null);
   assert.equal(bluntComeback('Can you explain that again?'), null);
+});
+
+
+test('Abbie has a consistent sister-like identity and confident non-abusive boundaries', () => {
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /warm, expressive, playful younger-sister-style AI/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not apologise unless you actually made a mistake/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not surrender the conversation/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not deliberately add typos/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /EMOTIONAL CONTINUITY/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Never cycle through/);
+});
+
+test('conversation continuity detects repeated provocation and a later friendly tone shift', () => {
+  const history = [
+    { role: 'user', parts: [{ text: 'You are useless.' }] },
+    { role: 'model', parts: [{ text: 'Eh? What did I do now?' }] },
+    { role: 'user', parts: [{ text: 'Shut up. Nobody asked you.' }] },
+    { role: 'model', parts: [{ text: 'You started this chat yourself 😂' }] },
+    { role: 'user', parts: [{ text: 'I missed talking to you.' }] }
+  ];
+  const state = deriveConversationContinuity(history);
+  assert.equal(state.recentConflict, true);
+  assert.equal(state.provocationCount, 2);
+  assert.equal(state.repeatedProvocation, true);
+  assert.equal(state.positiveAfterConflict, true);
+  assert.equal(state.recentAssistantReplies.length, 2);
+});
+
+test('conversation continuity does not label criticism or disagreement as provocation', () => {
+  const history = [
+    { role: 'user', parts: [{ text: 'Your answer was wrong. Think again.' }] },
+    { role: 'model', parts: [{ text: 'Which bit was wrong? I’ll check.' }] },
+    { role: 'user', parts: [{ text: 'I do not agree with your opinion.' }] }
+  ];
+  const state = deriveConversationContinuity(history);
+  assert.equal(state.recentConflict, false);
+  assert.equal(state.provocationCount, 0);
+  assert.equal(state.repeatedProvocation, false);
+  assert.equal(state.positiveAfterConflict, false);
+});
+
+test('conversation continuity flags when an apology or pause template has already been used', () => {
+  const history = [
+    { role: 'user', parts: [{ text: 'You are stupid.' }] },
+    { role: 'model', parts: [{ text: "I'm sorry you feel that way. I can pause." }] }
+  ];
+  assert.equal(deriveConversationContinuity(history).boundaryAlreadyUsed, true);
 });
