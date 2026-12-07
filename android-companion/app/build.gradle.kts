@@ -24,8 +24,8 @@ android {
         applicationId = "com.spitech.abbie"
         minSdk = 26
         targetSdk = 33
-        versionCode = 31
-        versionName = "1.1.4"
+        versionCode = 32
+        versionName = "1.1.5"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
