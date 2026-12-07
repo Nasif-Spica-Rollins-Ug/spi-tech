@@ -27,11 +27,6 @@ class AbbieBootReceiver : BroadcastReceiver() {
         if (action != Intent.ACTION_BOOT_COMPLETED) return
         AbbieLivePhoneService.start(app)
 
-        if (prefs.getBoolean("always_listening_enabled", false) &&
-            app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            val listening = Intent(app, AlwaysListeningService::class.java).setAction(AlwaysListeningService.ACTION_START)
-            app.startForegroundService(listening)
-        }
         val auraPrefs = app.getSharedPreferences("floating_aura", Context.MODE_PRIVATE)
         if (auraPrefs.getBoolean("launch_on_boot", false) && Settings.canDrawOverlays(app)) {
             val aura = Intent(app, LiveMonitorOverlayService::class.java).setAction(LiveMonitorOverlayService.ACTION_SHOW)
@@ -43,33 +38,6 @@ class AbbieBootReceiver : BroadcastReceiver() {
             val remote = Intent(app, RemoteCommandService::class.java).setAction(RemoteCommandService.ACTION_START)
             app.startForegroundService(remote)
         }
-        if (prefs.getBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, true)) speakBootWelcome(app)
     }
 
-    private fun speakBootWelcome(context: Context) {
-        val pending = goAsync()
-        val finished = AtomicBoolean(false)
-        val handler = Handler(Looper.getMainLooper())
-        fun finish() {
-            if (finished.compareAndSet(false, true)) {
-                handler.removeCallbacksAndMessages(null)
-                pending.finish()
-            }
-        }
-        handler.postDelayed({
-            val greeting = AbbieAnnouncementVoice.compose(
-                context,
-                "Welcome back. Abbie is awake and ready when you are.",
-                "boot_welcome"
-            )
-            AbbieSpeechCoordinator.speak(
-                context = context,
-                message = greeting,
-                notification = false,
-                category = "boot_welcome",
-                onComplete = { finish() }
-            )
-        }, 7000L)
-        handler.postDelayed({ finish() }, 35_000L)
-    }
 }
