@@ -46,7 +46,7 @@ class MobileDataGuardService : VpnService() {
             builder.addRoute("::", 0)
         }
         // Abbie itself must always retain direct access to its own controls.
-        (allow + packageName).forEach { pkg ->
+        MobileDataGuardPolicy.excludedFromVpn(allow, packageName).forEach { pkg ->
             try { builder.addDisallowedApplication(pkg) } catch (_: Exception) { }
         }
         val descriptor = try { builder.establish() } catch (_: Exception) { null }
