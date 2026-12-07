@@ -14,8 +14,6 @@ All notable changes to Spi_tech are recorded here. Versions follow Semantic Vers
 - Added regression tests for the nine-test personality findings, continuity after conflict, criticism versus provocation, and repeated boundary wording.
 - Automated test suite runs on the pull request; no production deployment or WhatsApp pairing reset is part of this change.
 
-All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
-
 ## [0.1.9] - 2026-12-06
 
 ### Added
