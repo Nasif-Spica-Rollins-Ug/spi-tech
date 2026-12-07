@@ -26,12 +26,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.content.ActivityNotFoundException
-import android.speech.RecognizerIntent
-import android.speech.RecognitionListener
-import android.speech.SpeechRecognizer
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.speech.tts.TextToSpeech
 import java.util.Locale
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -2258,20 +2254,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_MICROPHONE && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            startVoiceInput()
-        } else if (requestCode == REQUEST_MICROPHONE) {
-            voiceStatus.text = getString(R.string.abbie_ui_af234a77)
-        } else if (requestCode == REQUEST_ALWAYS_LISTENING) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                getPreferences(MODE_PRIVATE).edit().putBoolean("always_listening_enabled", true).apply()
-                startAlwaysListeningService()
-            } else {
-                getPreferences(MODE_PRIVATE).edit().putBoolean("always_listening_enabled", false).apply()
-                voiceStatus.text = getString(R.string.abbie_ui_20ef4805)
-            }
-            render()
-        } else if (requestCode == REQUEST_CAPABILITY_PERMISSION ||
+        if (requestCode == REQUEST_CAPABILITY_PERMISSION ||
             requestCode == REQUEST_BLUETOOTH_CONNECT ||
             requestCode == REQUEST_BLUETOOTH_SCAN) {
             render()
