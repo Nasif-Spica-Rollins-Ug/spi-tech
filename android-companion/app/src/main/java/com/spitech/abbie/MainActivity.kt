@@ -223,7 +223,6 @@ class MainActivity : Activity() {
         val savedTheme = getPreferences(MODE_PRIVATE).getString("abbie_theme", "hybrid") ?: "hybrid"
         selectedTheme = AbbieDesignSystem.normaliseTheme(savedTheme)
         if (selectedTheme != savedTheme) getPreferences(MODE_PRIVATE).edit().putString("abbie_theme", selectedTheme).apply()
-        initializeSpeechOutput()
         AbbieHourlyScheduler.scheduleNext(this)
         recordActivity("Abbie opened", "Your companion session started.", "session")
         render()
@@ -251,7 +250,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        refreshSpeechEngineAfterSettings()
         AbbieLivePhoneService.start(this) // Re-check optional camera permission after returning from Settings.
         if (::status.isInitialized) render()
         mainHandler.removeCallbacks(liveMetricsPoll)
@@ -587,7 +585,6 @@ class MainActivity : Activity() {
 
         val tabs = linkedMapOf(
             "home" to "Home",
-            "voice" to "Speaking",
             "battery" to "Dashboard",
             "apps" to "Apps",
             "network" to "Network",
@@ -603,6 +600,7 @@ class MainActivity : Activity() {
         tabs.keys.forEach { key ->
             pages[key] = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         }
+        pages["voice"] = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -717,7 +715,6 @@ class MainActivity : Activity() {
         })
         heading(homeWelcome, "Abbie", "Your companion, ready when you are")
         note(homeWelcome, "I'm right here. Tap below and let's talk.")
-        home.addView(actionButton("START TALKING") { selectedTab = "voice"; getPreferences(MODE_PRIVATE).edit().putString("abbie_selected_tab", selectedTab).apply(); render(); startVoiceInput() }, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(12) })
         fun homeTileRow(parent: LinearLayout, items: List<Triple<String, String, String>>, actions: List<() -> Unit>) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             parent.addView(row)
@@ -780,79 +777,8 @@ class MainActivity : Activity() {
         heading(homeStatus, "Device overview")
         note(homeStatus, "Battery, network and phone status are available from the Dashboard and Tools tabs.")
         val voice = pages["voice"]!!
-        val voiceHero = accentPanel(voice) {
-            val orb = AuraOrbView(this@MainActivity)
-            voiceAura = orb
-            addView(orb, LinearLayout.LayoutParams(dp(132), dp(132)).apply {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(8)
-            })
-            val waveform = AudioWaveformView(this@MainActivity)
-            voiceWaveform = waveform
-            addView(waveform, LinearLayout.LayoutParams(-1, dp(42)).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(8)
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = getString(R.string.abbie_ui_a9cbac3a)
-                gravity = android.view.Gravity.CENTER
-                textSize = 13f
-                setTextColor(uiColor("muted"))
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = getString(R.string.abbie_ui_489e4d65)
-                textSize = 27f
-                setTextColor(Color.WHITE)
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(0, dp(6), 0, dp(6))
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = getString(R.string.abbie_ui_81d69656)
-                textSize = 12f
-                setTextColor(uiColor("text"))
-            })
-            addView(actionButton("🎙   START TALKING") { startVoiceInput() },
-                LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
-        }
-        val voiceCard = card(voice)
-        voiceCard.background = android.graphics.drawable.LayerDrawable(arrayOf(
-            GradientDrawable().apply {
-                setColor(uiColor("surface"))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), uiColor("border"))
-            },
-            GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x1AFFFFFF, 0x00000000)
-            ).apply { cornerRadius = dp(20).toFloat() }
-        ))
-        voiceCard.elevation = dp(8).toFloat()
-        heading(voiceCard, "Conversation status")
-        voiceStatus = note(voiceCard, "Ready when you are. Tap Start Talking and speak naturally.", 12f)
-        heading(voiceCard, "What Abbie hears")
-        voiceTranscript = TextView(this).apply {
-            text = getString(R.string.abbie_ui_d15ec0f8)
-            textSize = 16f
-            setTextColor(uiColor("text"))
-            setPadding(dp(14), dp(16), dp(14), dp(16))
-            minHeight = dp(88)
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            background = GradientDrawable().apply {
-                setColor(uiColor("tile"))
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), uiColor("border"))
-            }
-        }
-        voiceCard.addView(voiceTranscript, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-        note(voiceCard, "Voice activation, spoken alerts, greeting schedules and Android access permissions are managed centrally in Settings. This page is for speaking and conversation actions.")
-        sectionButton(voiceCard, "Find my phone") {
-            startFindMyPhone()
-            voiceStatus.text = getString(R.string.abbie_ui_1094af25)
-        }
-        sectionButton(voiceCard, "Stop phone finder") {
-            stopFindMyPhone()
-            voiceStatus.text = getString(R.string.abbie_ui_702adcbc)
-        }
+        val soundInfo = card(voice)
+        heading(soundInfo, "Offline event sounds", "Abbie uses local nonverbal sounds. No speech engine or voice assistant is used.")
 
         val batteryPage = pages["battery"]!!
         val batterySnapshot = PhoneControlManager.batterySnapshot(this)
