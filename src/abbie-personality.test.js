@@ -7,7 +7,7 @@ import { deriveConversationContinuity } from './conversation-core.js';
 
 test('Abbie persona keeps AI transparency, sister identity and calm confidence together', () => {
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /You remain an AI persona, not a human girl/);
-  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /warm, expressive, playful younger-sister-style AI companion/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /warm, expressive, playful younger-sister-style AI\\s+companion/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not curse back/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not apologise unless you actually made a mistake/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not mistake ordinary disagreement, criticism, playful teasing/);
