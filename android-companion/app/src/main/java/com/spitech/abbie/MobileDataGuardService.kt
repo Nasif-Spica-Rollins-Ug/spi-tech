@@ -21,12 +21,12 @@ class MobileDataGuardService : VpnService() {
     private val running = AtomicBoolean(false)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForeground(NOTIFICATION_ID, buildNotification())
         if (intent?.action == ACTION_STOP) {
             stopFirewall()
             stopSelf()
             return START_NOT_STICKY
         }
-        startForeground(NOTIFICATION_ID, buildNotification())
         if (intent?.action == ACTION_RECONFIGURE || tunnel == null) establishFirewall()
         return START_STICKY
     }
@@ -89,8 +89,12 @@ class MobileDataGuardService : VpnService() {
     private fun stopFirewall() {
         stopTunnelOnly()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, false).apply()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
-        else @Suppress("DEPRECATION") stopForeground(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
     }
 
     override fun onRevoke() {
@@ -112,7 +116,7 @@ class MobileDataGuardService : VpnService() {
             ).apply { description = "Shows when Abbie's local firewall is active." })
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            Notification.Builder(this, CHANNEL_ID) else @Suppress("DEPRECATION") Notification.Builder(this)
+            Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle("Abbie Mobile Data Guard")
             .setContentText("Firewall active · only approved apps can use mobile data")
