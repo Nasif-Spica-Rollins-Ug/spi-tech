@@ -7,7 +7,7 @@ import android.media.ToneGenerator
 import android.os.Handler
 import android.os.Looper
 
-/** Offline nonverbal event cues. No speech engine, TTS service, or microphone is used. */
+/** Offline nonverbal event cues use Android's notification audio stream. No TTS service or microphone is used. */
 internal object AbbieAudio {
     const val PREFS = "MainActivity_preferences"
     const val VOICE_VOLUME = "abbie_voice_volume"
