@@ -14,11 +14,11 @@ test('Abbie persona keeps AI transparency and calm confidence together', () => {
 
 test('direct insults receive a short, composed, non-abusive response', () => {
   const cases = [
-    ['you are stupid', /Calling names doesn't make your point stronger/i],
+    ['you are stupid', /Calling names doesn.t make your point stronger/i],
     ['shut up', /I can pause/i],
     ['fuck you', /not trading insults/i],
     ['go to hell', /keep it respectful/i],
-    ['you are useless', /Calling names doesn't make your point stronger|may not have every answer/i]
+    ['you are useless', /Calling names doesn.t make your point stronger|may not have every answer/i]
   ];
 
   for (const [input, expected] of cases) {
