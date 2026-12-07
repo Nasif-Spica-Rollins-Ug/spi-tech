@@ -38,6 +38,44 @@ function emptyState() {
   return { summary: '', activeTopic: '', openThreads: [], turns: 0, updatedAt: 0 };
 }
 
+const PROVOCATION_PATTERN = /\b(?:useless|stupid|idiot|moron|shut up|nobody asked|can't do anything right|you never understand|annoying|dumb)\b/i;
+const POSITIVE_PATTERN = /\b(?:miss(?:ed|ing)? you|miss(?:ed|ing)? talking|love you|thank(?:s| you)|sorry|my bad|haha|hahaha|lol|😂|🤣|too serious)\b/i;
+const BOUNDARY_PATTERN = /\b(?:keep it respectful|i'm sorry you feel|i hear you're frustrated|i'm here to listen|i can pause|i'll pause|keep quiet|let's focus on that)\b/i;
+
+/**
+ * Summarise only the immediate conversational tone so the response model can
+ * react to the emotional sequence instead of resetting on every message.
+ * This is derived from the bounded transcript and is never stored as a profile.
+ */
+export function deriveConversationContinuity(history = []) {
+  const entries = (Array.isArray(history) ? history : []).slice(-12).map((entry) => ({
+    role: entry?.role === 'model' ? 'assistant' : 'user',
+    text: cleanText(entry?.parts?.map((part) => part?.text || '').join(' '), 1200)
+  })).filter((entry) => entry.text);
+  const provocations = entries
+    .map((entry, index) => ({ ...entry, index }))
+    .filter((entry) => entry.role === 'user' && PROVOCATION_PATTERN.test(entry.text));
+  const lastProvocation = provocations.at(-1);
+  const positiveAfterConflict = lastProvocation
+    ? entries.slice(lastProvocation.index + 1).some((entry) => entry.role === 'user' && POSITIVE_PATTERN.test(entry.text))
+    : false;
+  const recentAssistantReplies = entries
+    .filter((entry) => entry.role === 'assistant')
+    .slice(-3)
+    .map((entry) => entry.text.slice(0, 180));
+  const repeatedProvocation = provocations.length >= 2;
+  const recentBoundaryReplies = recentAssistantReplies.filter((reply) => BOUNDARY_PATTERN.test(reply)).length;
+
+  return {
+    recentConflict: Boolean(lastProvocation),
+    provocationCount: provocations.length,
+    repeatedProvocation,
+    positiveAfterConflict,
+    boundaryAlreadyUsed: recentBoundaryReplies > 0,
+    recentAssistantReplies
+  };
+}
+
 export function buildPrivateConversationTurn({ chatId, history = [], userText, isOwner = false, now = Date.now() }) {
   const transcript = (Array.isArray(history) ? history : [])
     .slice(-MAX_TRANSCRIPT_TURNS)
@@ -77,6 +115,7 @@ export function buildPrivateConversationTurn({ chatId, history = [], userText, i
     },
     currentMessage: cleanText(userText, 2000),
     transcript,
+    continuity: deriveConversationContinuity(history),
     priorState: currentState(chatId, now)
   };
 }

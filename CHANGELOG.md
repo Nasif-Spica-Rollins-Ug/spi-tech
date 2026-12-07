@@ -2,6 +2,18 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.11] - 2026-12-07
+
+### Improved
+- Reworked Abbie's private-chat personality toward a consistent, playful younger-sister style with confident, non-abusive boundaries.
+- Added transcript-derived conversational continuity signals for repeated provocation, prior boundary wording, and a later positive tone shift.
+- Added explicit guidance against generic customer-service/therapist phrasing, unnecessary apologies, surrendering after insults, forced emojis, and artificial response delays.
+- Kept AI transparency, privacy rules, safety boundaries, voice/text consistency, and existing Spi_tech features intact.
+
+### Verification
+- Added regression tests for the nine-test personality findings, continuity after conflict, criticism versus provocation, and repeated boundary wording.
+- Automated test suite runs on the pull request; no production deployment or WhatsApp pairing reset is part of this change.
+
 ## [0.1.9] - 2026-12-06
 
 ### Added
