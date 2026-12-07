@@ -148,7 +148,6 @@ class MainActivity : Activity() {
     private lateinit var deviceCommandStatus: TextView
     private lateinit var voiceStatus: TextView
     private lateinit var voiceTranscript: TextView
-    private var voiceRecognizer: SpeechRecognizer? = null
     private var resumeHandsFreeAfterVoice = false
     private var selectedTab: String = "home"
     private var selectedTheme: String = "hybrid"
@@ -159,9 +158,6 @@ class MainActivity : Activity() {
     private var homeScene: AbbieCinematicSceneView? = null
     private var voiceAura: AuraOrbView? = null
     private var voiceWaveform: AudioWaveformView? = null
-    private var speechOutput: TextToSpeech? = null
-    private var speechOutputEnginePackage: String? = null
-    private var speechOutputGeneration = 0L
     private var findPhoneRingtone: RingtoneLoopPlayer? = null
     private var phoneVibrator: Vibrator? = null
     @Volatile private var voiceChatInProgress = false
@@ -253,7 +249,6 @@ class MainActivity : Activity() {
         mainHandler.post(liveMetricsPoll)
         if (getPreferences(MODE_PRIVATE).getBoolean("remote_control_enabled", true) &&
             getPreferences(MODE_PRIVATE).contains(PAIRED_DEVICE_ID)) startRemoteCommandService()
-        if (getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) startAlwaysListeningService()
         if (::pairingStatus.isInitialized && !pairingInProgress) {
             val deviceId = getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
             pairingStatus.text = if (deviceId == null) {
@@ -282,84 +277,11 @@ class MainActivity : Activity() {
         spiTechConnectionRefreshAction = null
         worker.shutdownNow()
         stopFindMyPhone()
-        try { voiceRecognizer?.cancel(); voiceRecognizer?.destroy() } catch (_: Exception) { }
-        voiceRecognizer = null
-        speechOutput?.shutdown()
-        speechOutput = null
         super.onDestroy()
     }
 
-    private fun initializeSpeechOutput() {
-        val generation = ++speechOutputGeneration
-        val voicePrefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
-        val preferredEngine = voicePrefs.getString("abbie_tts_engine_package", null)?.takeIf { it.isNotBlank() }
-        val listener = TextToSpeech.OnInitListener { result ->
-            mainHandler.post {
-                if (generation != speechOutputGeneration) return@post
-                val output = speechOutput ?: return@post
-                if (result == TextToSpeech.SUCCESS) {
-                    speechOutputEnginePackage = preferredEngine ?: output.defaultEngine
-                    output.language = Locale.getDefault()
-                    val savedVoiceName = voicePrefs.getString("abbie_tts_voice_name", null)
-                    val allowOnline = voicePrefs.getBoolean("abbie_allow_online_tts", true)
-                    AbbieVoiceSelector.choose(output, savedVoiceName, allowOnline)?.let { selectedVoice ->
-                        output.voice = selectedVoice
-                        if (savedVoiceName.isNullOrBlank() || output.voices.orEmpty().none { it.name == savedVoiceName }) {
-                            voicePrefs.edit().putString("abbie_tts_voice_name", selectedVoice.name).apply()
-                        }
-                    }
-                    AbbieSpeechCoordinator.refreshVoiceSettings(this@MainActivity)
-                    output.setSpeechRate(voicePrefs.getInt("abbie_tts_speech_rate_percent", 98).coerceIn(50, 150) / 100f)
-                    output.setPitch(voicePrefs.getInt("abbie_tts_pitch_percent", 118).coerceIn(50, 150) / 100f)
-                    output.setAudioAttributes(AbbieAudio.attributes())
-                    if (!intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) &&
-                        getPreferences(MODE_PRIVATE).getBoolean("greet_on_app_open", false)) {
-                        mainHandler.postDelayed({
-                            if (!isFinishing && !AbbieSpeechCoordinator.isSpeaking()) {
-                                AbbieAudio.playCue(this@MainActivity, "app_open", notification = false)
-                                speak(AbbieAnnouncementVoice.compose(this@MainActivity, "Hey, I'm here. What would you like to do?", "app_open"))
-                            }
-                        }, 900L)
-                    }
-                } else if (preferredEngine != null) {
-                    // If an optional engine was removed or cannot initialize, return to Android's default.
-                    voicePrefs.edit().remove("abbie_tts_engine_package").apply()
-                    initializeSpeechOutput()
-                } else {
-                    speechOutputEnginePackage = null
-                }
-            }
-        }
-        val created = try {
-            if (preferredEngine == null) TextToSpeech(this, listener)
-            else TextToSpeech(this, listener, preferredEngine)
-        } catch (_: Exception) {
-            null
-        }
-        speechOutput = created
-        if (created == null && preferredEngine != null) {
-            voicePrefs.edit().remove("abbie_tts_engine_package").apply()
-            initializeSpeechOutput()
-            return
-        }
-        if (created != null) {
-            speechOutputEnginePackage = preferredEngine ?: runCatching { created.defaultEngine }.getOrNull()
-        }
-    }
-
-    private fun refreshSpeechEngineAfterSettings() {
-        val prefs = getSharedPreferences(AbbieAudio.PREFS, MODE_PRIVATE)
-        val selectedEngine = prefs.getString("abbie_tts_engine_package", null)?.takeIf { it.isNotBlank() }
-        val desiredEngine = selectedEngine ?: runCatching { speechOutput?.defaultEngine }.getOrNull()
-        if (desiredEngine != null && desiredEngine != speechOutputEnginePackage) {
-            speechOutputGeneration += 1L
-            try { speechOutput?.shutdown() } catch (_: Exception) { }
-            speechOutput = null
-            speechOutputEnginePackage = null
-            initializeSpeechOutput()
-        }
-        AbbieSpeechCoordinator.refreshVoiceSettings(this)
-    }
+    private fun initializeSpeechOutput() = Unit
+    private fun refreshSpeechEngineAfterSettings() = Unit
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
@@ -2287,22 +2209,7 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun setAlwaysListeningEnabled(enabled: Boolean) {
-        val prefs = getPreferences(MODE_PRIVATE)
-        if (!enabled) {
-            prefs.edit().putBoolean("always_listening_enabled", false).apply()
-            stopService(Intent(this, AlwaysListeningService::class.java))
-            if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_ui_e1b8ea5e)
-            return
-        }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_ALWAYS_LISTENING)
-            if (::voiceStatus.isInitialized) voiceStatus.text = getString(R.string.abbie_ui_7480ad99)
-            return
-        }
-        prefs.edit().putBoolean("always_listening_enabled", true).apply()
-        startAlwaysListeningService()
-    }
+    private fun setAlwaysListeningEnabled(enabled: Boolean) = Unit
 
     private fun setFloatingAuraSize(mode: Int, statusView: TextView) {
         val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
@@ -2331,12 +2238,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startAlwaysListeningService() = Unit
-
-    private fun startVoiceInput() {
-        if (::voiceStatus.isInitialized) voiceStatus.text = "Voice assistant has been removed."
-    }
-
+    private fun startVoiceInput() = Unit
     private fun finishVoiceCapture() = Unit
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -2352,18 +2254,6 @@ class MainActivity : Activity() {
             render()
             return
         }
-        if (requestCode != REQUEST_VOICE_INPUT) return
-        if (resultCode != RESULT_OK) {
-            voiceStatus.text = getString(R.string.abbie_ui_75419252)
-            return
-        }
-        val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-        if (spoken.isBlank()) {
-            voiceStatus.text = getString(R.string.abbie_ui_fe74b10c)
-            return
-        }
-        voiceStatus.text = getString(R.string.abbie_you_said, spoken)
-        handleVoiceCommand(spoken)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -2388,236 +2278,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun handleVoiceCommand(spoken: String) {
-        val command = spoken.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
-            .removePrefix("abbie ").trim()
-        when {
-            command == "help" || command == "what can you do" -> {
-                val reply = "I can call saved contacts through the dialer, open apps, use the flashlight and camera, set alarms and timers, check battery, tell the time and date, control media volume, find your phone, lock the screen, and open network settings."
-                voiceStatus.text = reply
-                speak(reply)
-            }
-            command.startsWith("text ") || command.startsWith("sms ") -> {
-                val originalRequest = spoken.trim().replace(Regex("(?i)^abbie\\s+"), "")
-                val match = Regex("^(?:text|sms) (?:message )?to (.+?) saying (.+)$", RegexOption.IGNORE_CASE).find(originalRequest)
-                if (match == null) {
-                    val reply = "Say: text Nasif saying I'll be there soon."
-                    voiceStatus.text = reply
-                    speak(reply)
-                } else if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
-                    voiceStatus.text = getString(R.string.abbie_ui_4617e78)
-                } else {
-                    val result = PhoneActionExecutor.execute(this, "compose_sms", match.groupValues[1] + "||" + match.groupValues[2])
-                    voiceStatus.text = result.second
-                    speak(result.second)
-                }
-            }
-            command.startsWith("call ") -> {
-                if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
-                    voiceStatus.text = getString(R.string.abbie_ui_98b5fa41)
-                } else {
-                    val result = PhoneActionExecutor.execute(this, "call_contact", command.removePrefix("call ").trim())
-                    voiceStatus.text = result.second
-                    speak(result.second)
-                }
-            }
-            command.startsWith("open app ") -> {
-                val result = PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open app ").trim())
-                voiceStatus.text = result.second
-                speak(result.second)
-            }
-            command.startsWith("open ") && command.removePrefix("open ").isNotBlank() &&
-                !command.contains("settings") && !command.contains("music") &&
-                !command.contains("wifi") && !command.contains("bluetooth") && !command.contains("camera") -> {
-                val result = PhoneActionExecutor.execute(this, "open_app", command.removePrefix("open ").trim())
-                voiceStatus.text = result.second
-                speak(result.second)
-            }
-            command.contains("flashlight on") || command.contains("torch on") || command == "turn on the light" ||
-                command.contains("flashlight off") || command.contains("torch off") || command == "turn off the light" -> {
-                if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
-                    voiceStatus.text = getString(R.string.abbie_ui_e64b043d)
-                } else {
-                    val enabled = command.contains("on") || command.contains("turn on")
-                    val result = PhoneActionExecutor.execute(this, if (enabled) "flashlight_on" else "flashlight_off")
-                    voiceStatus.text = result.second
-                    speak(result.second)
-                }
-            }
-            command.startsWith("set alarm") || command.startsWith("alarm for") -> {
-                val result = PhoneActionExecutor.execute(this, "set_alarm", command)
-                voiceStatus.text = result.second
-                speak(result.second)
-            }
-            command.startsWith("set timer") || command.startsWith("timer for") -> {
-                val result = PhoneActionExecutor.execute(this, "set_timer", command)
-                voiceStatus.text = result.second
-                speak(result.second)
-            }
-            command.contains("battery status") || command == "battery" || command.contains("how much battery") -> {
-                val battery = PhoneControlManager.batterySnapshot(this)
-                val reply = if (battery.percent >= 0) "Battery is at " + battery.percent + " percent. " +
-                    (if (battery.charging) "I'm charging." else "I'm running on battery.") else "I can't read the battery level right now."
-                voiceStatus.text = reply
-                speak(reply)
-            }
-            command == "what time is it" || command == "time" -> {
-                val reply = "It's " + java.text.SimpleDateFormat("h:mm a", Locale.getDefault()).format(java.util.Date()) + "."
-                voiceStatus.text = reply
-                speak(reply)
-            }
-            command == "what is the date" || command == "date" || command == "what day is it" -> {
-                val reply = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(java.util.Date())
-                voiceStatus.text = reply
-                speak(reply)
-            }
-            command.contains("lock phone") || command == "lock" || command.contains("lock my phone") -> {
-                val ok = LockScreenAccessibilityService.lockNow()
-                val reply = if (ok) "Phone locked." else "Please enable Abbie's Accessibility service to lock the screen."
-                voiceStatus.text = reply
-                speak(reply)
-            }
-            command.contains("unlock phone") || command == "unlock" -> {
-                PhoneControlManager.requestUnlock(this) { reply -> voiceStatus.text = reply; speak(reply) }
-            }
-            command.contains("volume up") || command.contains("increase volume") || command.contains("turn it up") -> {
-                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
-                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
-                voiceStatus.text = getString(R.string.abbie_ui_28cc6d42)
-                speak("Volume up.")
-            }
-            command.contains("volume down") || command.contains("decrease volume") || command.contains("turn it down") -> {
-                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
-                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
-                voiceStatus.text = getString(R.string.abbie_ui_41edb2b9)
-                speak("Volume down.")
-            }
-            command == "mute" || command.contains("mute sound") -> {
-                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
-                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, android.media.AudioManager.FLAG_SHOW_UI)
-                voiceStatus.text = getString(R.string.abbie_ui_968ec13a)
-                speak("Muted.")
-            }
-            command == "unmute" || command.contains("restore sound") -> {
-                val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
-                audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_UNMUTE, android.media.AudioManager.FLAG_SHOW_UI)
-                voiceStatus.text = getString(R.string.abbie_ui_a4c8c858)
-                speak("Sound restored.")
-            }
-            command.contains("open settings") || command == "settings" -> {
-                startActivity(Intent(Settings.ACTION_SETTINGS))
-                voiceStatus.text = getString(R.string.abbie_ui_cdabf1e2)
-                speak("Opening settings.")
-            }
-            command.contains("open camera") || command == "camera" -> {
-                val result = PhoneActionExecutor.execute(this, "open_camera")
-                voiceStatus.text = result.second
-                speak(result.second)
-            }
-            command.contains("turn on wifi") || command.contains("open wifi") || command == "wifi" -> {
-                try {
-                    PhoneControlManager.openWifiControls(this)
-                    voiceStatus.text = getString(R.string.abbie_ui_61cdd982)
-                    speak("Opening Wi-Fi controls.")
-                } catch (_: Exception) { speak("I couldn't open Wi-Fi settings.") }
-            }
-            command.contains("turn on bluetooth") || command.contains("enable bluetooth") -> {
-                if (PhoneControlManager.requestBluetoothOn(this)) {
-                    voiceStatus.text = getString(R.string.abbie_ui_80af82b3)
-                    speak("Please confirm Bluetooth.")
-                } else {
-                    PhoneControlManager.openBluetoothControls(this)
-                    speak("Opening Bluetooth settings.")
-                }
-            }
-            command.contains("turn off bluetooth") || command.contains("disable bluetooth") -> {
-                PhoneControlManager.openBluetoothControls(this)
-                voiceStatus.text = getString(R.string.abbie_ui_5ab0976d)
-                speak("Opening Bluetooth settings.")
-            }
-            command.contains("mobile data") || command.contains("cellular data") -> {
-                PhoneControlManager.openMobileDataControls(this)
-                voiceStatus.text = getString(R.string.abbie_ui_2805930e)
-                speak("Opening mobile network settings.")
-            }
-            command.contains("where is my phone") || command.contains("find my phone") || command.contains("ring my phone") || command == "phone" -> {
-                voiceStatus.text = getString(R.string.abbie_ui_e4b90b87)
-                speak("I'm right here. Your phone is ringing.")
-                startFindMyPhone()
-            }
-            command == "stop" || command.contains("stop ringing") || command.contains("i found it") || command.contains("quiet") -> {
-                stopFindMyPhone()
-                voiceStatus.text = getString(R.string.abbie_ui_702adcbc)
-                speak("Okay, I've stopped.")
-            }
-            command.contains("hello") || command.contains("hi abbie") -> {
-                voiceStatus.text = getString(R.string.abbie_abbie_heard, spoken)
-                speak("Hey! I'm here. What do you need?")
-            }
-            else -> requestAssistantConversation(spoken)
-        }
-    }
-
-    private fun requestAssistantConversation(spoken: String) {
-        if (voiceChatInProgress) {
-            voiceStatus.text = getString(R.string.abbie_ui_57f51930)
-            speak("One moment, I'm still answering your last message.")
-            return
-        }
-        val deviceId = getSharedPreferences("abbie_device_gateway", MODE_PRIVATE)
-            .getString(PAIRED_DEVICE_ID, null)
-            ?: getPreferences(MODE_PRIVATE).getString(PAIRED_DEVICE_ID, null)
-        if (deviceId.isNullOrBlank()) {
-            val reply = "I can chat with you online after this phone is securely paired with Spi_tech. Local phone commands still work."
-            voiceStatus.text = reply
-            speak(reply)
-            return
-        }
-
-        voiceChatInProgress = true
-        voiceConversationHistory.add("user" to spoken.take(1200))
-        while (voiceConversationHistory.size > 8) voiceConversationHistory.removeAt(0)
-        val messages = JSONArray()
-        voiceConversationHistory.forEach { (role, text) ->
-            messages.put(JSONObject().put("role", role).put("text", text))
-        }
-        voiceStatus.text = getString(R.string.abbie_ui_fa41d121)
-        voiceTranscript.text = spoken
-        worker.execute {
-            try {
-                val response = signedRequest(
-                    "POST",
-                    "/api/device/assistant/chat",
-                    JSONObject().put("messages", messages),
-                    deviceId
-                )
-                val reply = response.optString("reply").trim()
-                if (reply.isBlank()) throw IOException("Abbie returned an empty reply.")
-                voiceConversationHistory.add("assistant" to reply.take(2000))
-                while (voiceConversationHistory.size > 8) voiceConversationHistory.removeAt(0)
-                mainHandler.post {
-                    voiceChatInProgress = false
-                    if (::voiceStatus.isInitialized) voiceStatus.text = reply
-                    speak(reply)
-                }
-            } catch (error: Exception) {
-                val message = when {
-                    error.message?.contains("HTTP 401") == true -> "This phone's secure pairing needs to be renewed in Spi_tech."
-                    error.message?.contains("HTTP 429") == true -> "One moment, let me finish processing the last message."
-                    else -> "I couldn't reach my conversation service. Check the internet connection and try again."
-                }
-                mainHandler.post {
-                    voiceChatInProgress = false
-                    if (::voiceStatus.isInitialized) voiceStatus.text = message
-                    speak(message)
-                }
-            }
-        }
-    }
-
     private fun startFindMyPhone() {
         try {
             if (findPhoneRingtone?.isPlaying != true) {
@@ -2639,27 +2299,7 @@ class MainActivity : Activity() {
         try { phoneVibrator?.cancel() } catch (_: Exception) { }
     }
 
-    private fun speak(message: String) {
-        AbbieSpeechCoordinator.speak(
-            context = this,
-            message = message,
-            notification = false,
-            category = "voice_reply",
-            playCue = false,
-            onStart = {
-                homePortrait?.setMood("speaking")
-                voiceAura?.setState("speaking")
-                voiceWaveform?.setSpeaking(true)
-                voiceAura?.setAudioLevel(0f)
-            },
-            onComplete = {
-                homePortrait?.setMood("idle")
-                voiceAura?.setState("idle")
-                voiceAura?.setAudioLevel(0f)
-                voiceWaveform?.setSpeaking(false)
-            }
-        )
-    }
+    private fun speak(message: String) { AbbieAudio.playCue(this, "notification", notification = false) }
 
     private fun calculateTtsAudioLevel(audio: ByteArray, encoding: Int): Float {
         if (audio.isEmpty()) return 0f
@@ -3033,7 +2673,6 @@ class MainActivity : Activity() {
             getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_location), if (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)) grantedLabel else deniedLabel),
             getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_contacts), if (granted(Manifest.permission.READ_CONTACTS)) grantedLabel else deniedLabel),
             getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_camera), if (granted(Manifest.permission.CAMERA)) grantedLabel else deniedLabel),
-            getString(R.string.abbie_permission_status, getString(R.string.abbie_permission_microphone), if (granted(Manifest.permission.RECORD_AUDIO)) grantedLabel else deniedLabel),
             getString(R.string.abbie_android_version_status, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
         ).joinToString("\n")
     }
@@ -3046,10 +2685,7 @@ class MainActivity : Activity() {
         private const val REQUEST_LOCATION = 100
         private const val REQUEST_CONTACTS = 101
         private const val REQUEST_CAMERA = 102
-        private const val REQUEST_MICROPHONE = 103
-        private const val REQUEST_VOICE_INPUT = 104
         private const val REQUEST_CAPABILITY_PERMISSION = 106
-        private const val REQUEST_ALWAYS_LISTENING = 107
         private const val REQUEST_BLUETOOTH_CONNECT = 108
         private const val REQUEST_BLUETOOTH_SCAN = 109
     }
