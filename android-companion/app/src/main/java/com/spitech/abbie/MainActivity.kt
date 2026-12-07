@@ -60,10 +60,6 @@ import java.util.Base64
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-internal fun normalizeAbbieSpeech(message: String): String =
-    message.replace(Regex("(?i)spi[_\\s-]*tech"), "Spytech")
-
-
 private class PremiumPillSwitch(
     context: android.content.Context,
     initiallyChecked: Boolean,
@@ -142,8 +138,7 @@ class MainActivity : Activity() {
     private lateinit var pairingStatus: TextView
     private lateinit var pairButton: Button
     private lateinit var deviceCommandStatus: TextView
-    private lateinit var voiceStatus: TextView
-    private lateinit var voiceTranscript: TextView
+    private lateinit var deviceStatus: TextView
     private var resumeHandsFreeAfterVoice = false
     private var selectedTab: String = "home"
     private var selectedTheme: String = "hybrid"
@@ -152,12 +147,8 @@ class MainActivity : Activity() {
     private var renderedScrollTab: String? = null
     private var homePortrait: AbbieLivePortraitView? = null
     private var homeScene: AbbieCinematicSceneView? = null
-    private var voiceAura: AuraOrbView? = null
-    private var voiceWaveform: AudioWaveformView? = null
     private var findPhoneRingtone: RingtoneLoopPlayer? = null
     private var phoneVibrator: Vibrator? = null
-    @Volatile private var voiceChatInProgress = false
-    private val voiceConversationHistory = mutableListOf<Pair<String, String>>()
     @Volatile private var commandPollInProgress = false
     private val commandPoll = object : Runnable { override fun run() { pollForCommands(); mainHandler.postDelayed(this, 8000) } }
     @Volatile private var pairingInProgress = false
@@ -279,9 +270,6 @@ class MainActivity : Activity() {
         stopFindMyPhone()
         super.onDestroy()
     }
-
-    private fun initializeSpeechOutput() = Unit
-    private fun refreshSpeechEngineAfterSettings() = Unit
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
@@ -512,7 +500,6 @@ class MainActivity : Activity() {
         tabs.keys.forEach { key ->
             pages[key] = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         }
-        pages["voice"] = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -688,10 +675,6 @@ class MainActivity : Activity() {
         val homeStatus = card(home)
         heading(homeStatus, "Device overview")
         note(homeStatus, "Battery, network and phone status are available from the Dashboard and Tools tabs.")
-        val voice = pages["voice"]!!
-        val soundInfo = card(voice)
-        heading(soundInfo, "Offline event sounds", "Abbie uses local nonverbal sounds. No speech engine or voice assistant is used.")
-
         val batteryPage = pages["battery"]!!
         val batterySnapshot = PhoneControlManager.batterySnapshot(this)
         val batteryGauge = ArcGaugeView(this, "BATTERY LEVEL",
@@ -2209,8 +2192,6 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun setAlwaysListeningEnabled(enabled: Boolean) = Unit
-
     private fun setFloatingAuraSize(mode: Int, statusView: TextView) {
         val auraPrefs = getSharedPreferences("floating_aura", MODE_PRIVATE)
         auraPrefs.edit().putInt("size_mode", mode.coerceIn(0, 2)).apply()
@@ -2237,9 +2218,6 @@ class MainActivity : Activity() {
             } catch (_: Exception) { }
         }
     }
-
-    private fun startVoiceInput() = Unit
-    private fun finishVoiceCapture() = Unit
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
