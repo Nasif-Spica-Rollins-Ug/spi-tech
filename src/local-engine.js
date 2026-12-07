@@ -52,13 +52,13 @@ function normalizeForMatching(input) {
 }
 
 const insultPatterns = [
-  { pattern: /\b(go to hell|go to h e l l|g t h)\b/, replies: ['You first.', 'Lead the way.'] },
-  { pattern: /\b(fuck you|fuck u|f u|fu|fuck off|f off|f off|piss off|motherfucker|mother fucker|muthafucka|mf|asshole|arsehole|bastard|dickhead|dumbass|jackass|piece of shit|son of a bitch|shithead|prick|wanker|twat)\b/, replies: ['Watch your mouth. Or don’t.', 'That your best shot?', 'You done?'] },
-  { pattern: /\b(shut up|stfu|s t f u)\b/, replies: ['Make me.', 'You first.'] },
-  { pattern: /\b(you are stupid|you re stupid|ur stupid|idiot|moron|fool|imbecile|clown)\b/, replies: ['Look who’s talking.', 'Try a better one.'] },
-  { pattern: /\b(potea|wewe ni mjinga|mjinga|malaya)\b/, replies: ['Sooka wewe.', 'Keep that energy.'] },
-  { pattern: /\b(vete|va te faire foutre|idiot|imbecile|mierda|vete al carajo|filho da puta|vai se ferrar|puta)\b/, replies: ['That all you got?', 'Back at you.'] }
-];
+  { pattern: /\\b(go to hell|go to h e l l|g t h)\\b/, replies: ['I’ll keep it respectful. Try again without the insult.'] },
+  { pattern: /\\b(fuck you|fuck u|f u|fu|fuck off|f off|piss off|motherfucker|mother fucker|muthafucka|mf|asshole|arsehole|bastard|dickhead|dumbass|jackass|piece of shit|son of a bitch|shithead|prick|wanker|twat)\\b/, replies: ['I’m happy to talk, but I’m not trading insults.'] },
+  { pattern: /\\b(shut up|stfu|s t f u)\\b/, replies: ['I can pause. Let’s continue when we’re speaking respectfully.'] },
+  { pattern: /\\b(you are stupid|you re stupid|ur stupid|idiot|moron|fool|imbecile|clown)\\b/, replies: ['Calling names doesn’t make your point stronger. Want to try again?'] },
+  { pattern: /\\b(potea|wewe ni mjinga|mjinga|malaya)\\b/, replies: ['I’ll keep this respectful. Let’s try that again.'] },
+  { pattern: /\\b(vete|va te faire foutre|idiot|imbecile|mierda|vete al carajo|filho da puta|vai se ferrar|puta)\\b/, replies: ['I’m here for a conversation, not an exchange of insults.'] }
+];;
 
 export function bluntComeback(input) {
   const value = normalizeForMatching(input);
