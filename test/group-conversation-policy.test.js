@@ -16,7 +16,7 @@ test('sleep controller is the highest-ranked active non-admin, skipping admins a
     { memberId: 'top-member', role: 'member', active: true },
     { memberId: 'next-member', role: 'member', active: true }
   ];
-  assert.equal(selectGroupSleepController(ranking).memberId, 'top-member');
+  assert.equal(selectGroupSleepController(ranking, 0).memberId, 'top-member');
 });
 
 test('sleep controller rotates at each hourly boundary and keeps the only eligible member', () => {
