@@ -54,8 +54,8 @@ if (!useMultiFileAuthState || !fetchLatestWaWebVersion) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = '0.1.9';
-const RELEASE_REVISION = 'REV-001';
+const APP_VERSION = '0.1.10';
+const RELEASE_REVISION = 'REV-002-BAILEYS-7.1.1-TRIAL';
 
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
 const isValidPairingPhoneNumber = /^[0-9]{7,15}$/.test(phoneNumber);
@@ -114,6 +114,8 @@ app.get('/health', (req, res) => {
     service: 'Spi_tech',
     appVersion: APP_VERSION,
     revision: RELEASE_REVISION,
+    baileysVersion: '7.1.1',
+    releaseTrack: 'experimental',
     gitSha: process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT_SHA || null,
     deployId: process.env.RENDER_DEPLOY_ID || null,
     server: 'running',

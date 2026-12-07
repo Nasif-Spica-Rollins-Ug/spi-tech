@@ -33,7 +33,7 @@ jobs:
           corepack prepare yarn@1.22.22 --activate
       - name: Install dependencies
         run: |
-          if [[ "${GITHUB_HEAD_REF}" == "test/baileys-6.7.23-compatibility" ]]; then
+          if [[ "${GITHUB_HEAD_REF}" == "test/baileys-7.1.1-compatibility" ]]; then
             echo "Experimental compatibility branch: resolve dependencies and refresh lockfile."
             yarn install --non-interactive --no-progress
           else
