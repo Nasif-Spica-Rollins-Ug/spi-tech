@@ -1944,12 +1944,6 @@ class MainActivity : Activity() {
             getPreferences(MODE_PRIVATE).edit().putBoolean(AbbieAudio.BOOT_WELCOME_ENABLED, it).apply()
         }
 
-        val backgroundSettings = card(settingsGroups["voice"]!!)
-        heading(backgroundSettings, "Voice activation & interaction")
-        settingSwitch(backgroundSettings, "Hands-free voice activation", "Keep listening for Abbie when enabled; uses microphone and battery.", getPreferences(MODE_PRIVATE).getBoolean("always_listening_enabled", false)) {
-            setAlwaysListeningEnabled(it)
-        }
-
         val appUsageCard = card(settingsGroups["system"]!!)
         heading(appUsageCard, "Mobile data usage", "Android's per-app network attribution.")
         note(appUsageCard, "Open Android's system view to inspect mobile-data use by installed apps.")
@@ -2033,7 +2027,7 @@ class MainActivity : Activity() {
             }.show()
         }
         val phoneRoleSettings = card(settingsGroups["connections"]!!)
-        heading(phoneRoleSettings, "Abbie call assistant", "Let Abbie announce incoming callers and handle your three choices.")
+        heading(phoneRoleSettings, "Call controls", "Optional Android call-screen controls. No voice recognition or spoken commands are used.")
         val dialerRoleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) getSystemService(android.app.role.RoleManager::class.java) else null
         val isAbbieDefaultPhone = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             dialerRoleManager?.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) == true
@@ -2041,9 +2035,9 @@ class MainActivity : Activity() {
             (getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage == packageName)
         }
         note(phoneRoleSettings, if (isAbbieDefaultPhone)
-            "Abbie is your default phone app. Incoming-call controls are enabled."
+            "Abbie is your default phone app. On-screen incoming-call controls are enabled."
         else
-            "Android must approve Abbie as the default phone app before she can answer, reject, or silence calls directly.")
+            "Android must approve Abbie as the default phone app before on-screen answer, reject, or silence controls are available.")
         sectionButton(phoneRoleSettings, if (isAbbieDefaultPhone) "Abbie is the default phone app" else "Make Abbie the default phone app") {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -2062,14 +2056,8 @@ class MainActivity : Activity() {
                 try { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } catch (_: Exception) {}
             }
         }
-        sectionButton(phoneRoleSettings, "Check call assistant setup") {
-            val grantedMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            speak(if (isAbbieDefaultPhone && grantedMic)
-                "Call assistant is ready. I'll announce the caller and listen for pick up, hang up, or mute."
-            else if (!isAbbieDefaultPhone)
-                "Choose Abbie as your default phone app first. Android requires your approval."
-            else
-                "Allow microphone access in Settings so I can hear your spoken call choice. The three on-screen buttons will still work.")
+        sectionButton(phoneRoleSettings, "Check call controls") {
+            AlertDialog.Builder(this).setMessage(if (isAbbieDefaultPhone) "On-screen call controls are enabled. Voice commands are not part of Abbie." else "Choose Abbie as your default phone app only if you want its on-screen call controls.").setPositiveButton("Close", null).show()
         }
 
         val ledSettings = card(settingsGroups["connections"]!!)
