@@ -4,7 +4,8 @@ import {
   UNIVERSAL_LEARNING_INSTRUCTIONS,
   formatUniversalLearningContext,
   buildUniversalLessonPrompt,
-  parseUniversalLesson
+  parseUniversalLesson,
+  shouldCacheResearchAnswer
 } from './universal-learning.js';
 
 test('universal learning covers research, context, style and persistent reusable methods', () => {
@@ -52,4 +53,10 @@ test('lesson parser accepts durable lessons and rejects empty or malformed outpu
   assert.equal(lesson.sources[0], 'https://example.org');
   assert.equal(parseUniversalLesson('not json'), null);
   assert.equal(parseUniversalLesson('{"lesson":"too short"}'), null);
+});
+
+test('personal communication and writing outputs are not stored as factual answer cache entries', () => {
+  assert.equal(shouldCacheResearchAnswer('how to reply naturally to a playful message'), false);
+  assert.equal(shouldCacheResearchAnswer('how to write a personal apology'), false);
+  assert.equal(shouldCacheResearchAnswer('current population of Uganda'), true);
 });
