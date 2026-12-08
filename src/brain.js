@@ -1033,7 +1033,7 @@ the result, even if you already know the likely answer. Return exactly
 [[RESEARCH: a concise search query]] and nothing else when requesting it.
 For social tasks, search for general communication methods, never the private
 message itself, sender identity, personal facts or conversation transcript.
-Do not search private facts or secrets. Greetings and simple acknowledgements
+Do not research private personal facts, secrets, group-chat history or private records. Greetings and simple acknowledgements
 may be handled using learned communication judgment without needless web
 search. Use relevant durable lessons supplied in the prompt, but verify
 changeable facts with fresh evidence. Once evidence is supplied, answer
