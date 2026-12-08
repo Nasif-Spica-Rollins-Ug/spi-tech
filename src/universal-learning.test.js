@@ -12,7 +12,7 @@ test('research is limited to the current request and never runs autonomously', (
   assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /REQUEST-DRIVEN RESEARCH/i);
   assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Do not launch background research/i);
   assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Do not research merely because a message is meaningful/i);
-  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Never send names, phone numbers, private wording/i);
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Never send names, phone numbers, private\\s+wording/i);
   assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Greetings, ordinary chat/i);
 });
 
