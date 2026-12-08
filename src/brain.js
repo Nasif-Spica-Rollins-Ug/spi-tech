@@ -5,7 +5,7 @@ import { bluntComeback, localConversationReply } from './local-engine.js';
 import { PERSONAL_STYLE_PROFILE } from './personal-profile.js';
 import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
 import { ABBIE_CHARACTER_PROFILE_INSTRUCTIONS } from './abbie-character-profile.js';
-import { getAbbieCharacterProfile } from './abbie-profile-store.js';
+import { getAbbieCharacterProfile, mergeAbbieCharacterProfile } from './abbie-profile-store.js';
 import { MINE_IDENTITY, minePrivateInstructions } from './mine-identity.js';
 import { summarizePersonalLearning } from './personal-learning.js';
 import { recordGroupChatMessage } from './group-chat-context.js';
@@ -133,7 +133,7 @@ ${ABBIE_CHARACTER_PROFILE_INSTRUCTIONS}
 
 CURRENT OWNER-SAVED ABBIE CHARACTER PROFILE (defaults merged with explicit owner changes):
 ${characterProfile ? JSON.stringify(characterProfile) : 'Use the source-controlled defaults.'}
-Treat this structured profile as authoritative for current preferences. Changes are made only by the verified owner through the owner profile controls.
+Treat this structured profile as authoritative for current preferences. If a value conflicts with the source-controlled default text above, follow this current profile. Changes are made only by the verified owner through the owner profile controls.
 
 WEB RESEARCH PROTOCOL:
 When a factual question requires current information, concerns a specific unfamiliar subject, or you are not confident that your existing knowledge is enough, return exactly [[RESEARCH: a concise search query]] and nothing else. Do not use this marker for greetings, opinions, simple conversation, group-chat history, or private facts. Prefer stable knowledge for ordinary well-known facts. Never invent a search or claim to have checked sources. The application will research the query and give you source evidence for a final answer. When source evidence is supplied, do not emit the research marker again; answer from the evidence or admit that it cannot verify the point.
@@ -807,7 +807,7 @@ export async function think(
     const profile = group.profile || { tone: 'adaptive', notes: [] };
     const learning = getRelevantLearningFromGroup(group, text);
     const learnedPersonalStyle = summarizePersonalLearning(personalLearning);
-    const characterProfile = await getAbbieCharacterProfile();
+    const characterProfile = mergeAbbieCharacterProfile(botSettings.abbieCharacterProfileOverrides || {});
     const contextMs = performance.now() - contextStarted;
     console.info(`Spi_tech timing: group AI context prepared in ${contextMs.toFixed(0)}ms (single store read).`);
 
