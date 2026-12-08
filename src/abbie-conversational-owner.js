@@ -28,14 +28,45 @@ function confirmationLabel(command) {
   if (/^core\s+(?:clear|clean)/i.test(command)) return 'permanently clear saved AI Core proposals and prepared patches';
   if (/^core\s+restart/i.test(command)) return 'restart AI Core’s planning cycle';
   if (/^abbie-profile\s+reset/i.test(command)) return 'restore Abbie’s original character-profile defaults';
-  if (/^vault\s+key\s+revoke/i.test(command)) return 'revoke the selected private-vault access password';
+  if (/^vault\s+key\s+(?:create|revoke)/i.test(command)) return 'change the selected private-vault access password';
   if (/^vault\s+remove/i.test(command)) return 'remove the selected private-vault record';
-  if (/^group\s+.+\s+(?:kick|ban|unban|warn)/i.test(command)) return 'apply the requested group moderation action';
+  if (/^group\s+.+\s+(?:kick|ban|unban|warn|approve|reject)/i.test(command)) return 'apply the requested group moderation or rule-approval action';
   if (/^phone\s+(?:lock|unlock)/i.test(command)) return 'change the paired phone’s screen lock state';
   if (/^phone\s+(?:call|app|alarm|timer)/i.test(command)) return 'send the requested action to the paired phone';
   if (/^stop/i.test(command)) return 'pause Spi_tech across the requested chats';
   return 'make this change';
 }
+
+const PROFILE_FIELD_ALIASES = Object.freeze({
+  'favourite colour': 'preferences.favouriteColour',
+  'favorite color': 'preferences.favouriteColour',
+  'favourite food': 'preferences.foodPreference',
+  'favorite food': 'preferences.foodPreference',
+  'food preference': 'preferences.foodPreference',
+  'music preference': 'preferences.musicPreference',
+  'favourite drink': 'preferences.favouriteDrink',
+  'favorite drink': 'preferences.favouriteDrink',
+  'favourite artist': 'preferences.favouriteArtist',
+  'favorite artist': 'preferences.favouriteArtist',
+  'favourite song': 'preferences.favouriteSong',
+  'favorite song': 'preferences.favouriteSong',
+  'entertainment interests': 'preferences.entertainment',
+  'hobbies': 'preferences.hobbies',
+  'conversation topics': 'preferences.conversationTopics',
+  'personality qualities': 'personality.qualities',
+  'communication style': 'personality.communication',
+  'opinions': 'personality.opinions',
+  'problem solving style': 'personality.problemSolving',
+  'humour': 'humour',
+  'humor': 'humour',
+  'values': 'values',
+  'emotional expression': 'emotionalExpression.variation',
+  'greeting style': 'socialBehaviour.greetings',
+  'how you treat rude people': 'socialBehaviour.rudePeople',
+  'growth goals': 'growth.goals',
+  'interests': 'growth.interests',
+  'creative interests': 'creativity'
+});
 
 function matchNaturalRequest(value) {
   let match;
@@ -128,6 +159,74 @@ function matchNaturalRequest(value) {
   if ((match = value.match(/^(?:change|set|update) your music preference to (.{2,70})$/i))) return { command: 'abbie-profile set preferences.musicPreference ' + match[1].trim() };
   if ((match = value.match(/^(?:change|set|update) my hobbies to (.{2,100})$/i))) return { command: 'abbie-profile set preferences.hobbies ' + match[1].trim().replace(/,\s*/g, '|') };
   if ((match = value.match(/^(?:change|set|update) your hobbies to (.{2,100})$/i))) return { command: 'abbie-profile set preferences.hobbies ' + match[1].trim().replace(/,\s*/g, '|') };
+  for (const [label, field] of Object.entries(PROFILE_FIELD_ALIASES)) {
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\  if (/^(?:restore|reset) your (?:original )?(?:character )?profile$/i.test(value)) return { command: 'abbie-profile reset' };');
+    const profileChange = value.match(new RegExp('^(?:change|set|update) (?:your )?' + escaped + ' to (.{1,180})
+
+  if ((match = value.match(/^show (nursery|primary|secondary) vault records$/i))) return { command: 'vault list ' + match[1].toLowerCase() };
+  if ((match = value.match(/^remove (.+) from (nursery|primary|secondary) vault$/i))) return { command: 'vault remove ' + match[2].toLowerCase() + ' ' + match[1].trim() };
+  if ((match = value.match(/^(?:create|generate) (?:a )?(nursery|primary|secondary) vault password$/i))) return { command: 'vault key create ' + match[1].toLowerCase() };
+  if ((match = value.match(/^revoke (?:the )?(nursery|primary|secondary) vault password$/i))) return { command: 'vault key revoke ' + match[1].toLowerCase() };
+
+  if ((match = value.match(/^reset (?:all )?stored data for (?:the )?group (.+)$/i))) return { command: 'group ' + match[1].trim() + ' reset' };
+  if ((match = value.match(/^reset (?:all )?stored data for (?:the )?group (.+?) now$/i))) return { command: 'group ' + match[1].trim() + ' reset' };
+  if ((match = value.match(/^warn ([0-9 +()-]{7,20}) in (?:the )?group (.+?)(?: because (.+))?$/i))) return { command: 'group ' + match[2].trim() + ' warn ' + match[1].trim() + (match[3] ? ' ' + match[3].trim() : '') };
+  if ((match = value.match(/^(kick|ban|unban) ([0-9 +()-]{7,20}) (?:in|from) (?:the )?group (.+)$/i))) return { command: 'group ' + match[3].trim() + ' ' + match[1].toLowerCase() + ' ' + match[2].trim() };
+
+  return null;
+}
+
+export function prepareConversationalOwnerRequest(chat, input, now = Date.now()) {
+  const value = cleanRequest(input);
+  if (!value) return null;
+
+  const pending = pendingConfirmations.get(chat);
+  if (pending && now > pending.expiresAt) pendingConfirmations.delete(chat);
+  const active = pendingConfirmations.get(chat);
+
+  if (active) {
+    if (/^(?:yes|yes please|confirm|do it|go ahead|proceed|i confirm)$/i.test(value)) {
+      pendingConfirmations.delete(chat);
+      const needsToken = /^(?:group\s+.+\s+reset|resetgroup\s|core\s+(?:clear|clean|restart)|abbie-profile\s+reset)/i.test(active.command);
+      return { command: active.command + (needsToken && !active.command.endsWith(' confirm') ? ' confirm' : ''), confirmed: true };
+    }
+    if (/^(?:no|no thanks|cancel|stop|don't|do not)$/i.test(value)) {
+      pendingConfirmations.delete(chat);
+      return { handled: true, reply: 'No problem. I cancelled that; nothing was changed.' };
+    }
+    if (/^(?:yes|no|confirm|cancel|go ahead|proceed)$/i.test(value)) {
+      return { handled: true, reply: 'I’m not sure whether you want me to proceed. Please say “confirm” or “cancel”.' };
+    }
+    // Do not let an unrelated message inherit an old confirmation.
+    pendingConfirmations.delete(chat);
+  }
+
+  const parsed = matchNaturalRequest(value);
+  if (!parsed) return null;
+  if (parsed.help) {
+    return { handled: true, reply: 'Of course ❤️ Tell me what you need help with. I can check Spi_tech, group, AI and phone status; manage supported group settings, rules and moderation; adjust my saved character preferences; manage news and private check-ins; inspect AI Core proposals; manage private-vault access; search available conversation memory; and send supported actions to your paired Abbie phone. I’ll tell you when something needs your confirmation or when a feature is unavailable.' };
+  }
+  if (parsed.checkins) return { checkinsCommand: parsed.checkins };
+
+  if (parsed.command && dangerous(parsed.command)) {
+    pendingConfirmations.set(chat, { command: parsed.command, expiresAt: now + CONFIRMATION_TTL_MS });
+    return {
+      handled: true,
+      reply: 'Before I do that, please confirm: I’m about to ' + confirmationLabel(parsed.command) + '. Nothing has changed yet. Reply “confirm” to proceed or “cancel” to leave everything as it is.'
+    };
+  }
+  return parsed.command ? { command: parsed.command } : null;
+}
+
+export function clearConversationalOwnerConfirmations() {
+  pendingConfirmations.clear();
+}
+, 'i'));
+    if (profileChange) {
+      const rawValue = profileChange[1].trim().replace(/,\\s*/g, '|');
+      return { command: 'abbie-profile set ' + field + ' ' + rawValue };
+    }
+  }
   if (/^(?:restore|reset) your (?:original )?(?:character )?profile$/i.test(value)) return { command: 'abbie-profile reset' };
 
   if ((match = value.match(/^show (nursery|primary|secondary) vault records$/i))) return { command: 'vault list ' + match[1].toLowerCase() };
