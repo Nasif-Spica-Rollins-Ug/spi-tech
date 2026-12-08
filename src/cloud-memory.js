@@ -268,6 +268,12 @@ export async function getCloudMemoryStatus() {
   const row = result.rows[0] || {};
   return { configured: true, enabled: true, pendingMessages: Number(row.pending || 0), archivedMessages: Number(row.messages || 0), archivedBytes: Number(row.bytes || 0), archiveObjects: Number(row.objects || 0), archivePrivateChats: process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE !== 'false' };
 }
+export function sortCloudMemoryRecords(matches = [], order = 'relevance') {
+  const copy = [...matches];
+  if (order === 'oldest') return copy.sort((a, b) => new Date(a.record.timestamp) - new Date(b.record.timestamp));
+  if (order === 'newest') return copy.sort((a, b) => new Date(b.record.timestamp) - new Date(a.record.timestamp));
+  return copy.sort((a, b) => b.score - a.score || new Date(b.record.timestamp) - new Date(a.record.timestamp));
+}
 export async function searchCloudMemoryMessages({
   conversationId, query = '', from = null, to = null, limit = 20, order = 'relevance'
 } = {}) {
@@ -300,10 +306,8 @@ export async function searchCloudMemoryMessages({
       if (at >= start.getTime() && at < end.getTime()) matches.push({ record, score });
     }
   }
-  if (order === 'oldest') matches.sort((a, b) => new Date(a.record.timestamp) - new Date(b.record.timestamp));
-  else if (order === 'newest') matches.sort((a, b) => new Date(b.record.timestamp) - new Date(a.record.timestamp));
-  else matches.sort((a, b) => b.score - a.score || new Date(b.record.timestamp) - new Date(a.record.timestamp));
-  return matches.slice(0, Math.max(1, Math.min(100, Number(limit) || 20))).map((item) => item.record);
+  const ordered = sortCloudMemoryRecords(matches, order);
+  return ordered.slice(0, Math.max(1, Math.min(100, Number(limit) || 20))).map((item) => item.record);
 }
 export async function closeCloudMemoryPool() {
   if (!pool) return;
