@@ -1076,7 +1076,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       const research = await researchQuestion({ question: text, query: researchRequest.query });
       rawDecision = await generateAIText({
         systemPrompt: basePrivateSystemPrompt,
-        userPrompt: privatePromptData + formatResearchEvidence(research),
+        userPrompt: JSON.stringify({ ...JSON.parse(privatePromptData), researchEvidence: formatResearchEvidence(research) }),
         maxOutputTokens: 900,
         temperature: 0.45,
         jsonMode: false
