@@ -48,6 +48,7 @@ function matchNaturalRequest(value) {
   if (/^(?:ai status|which ai model are you using|what ai model are you using)$/i.test(value)) return { command: 'ai status' };
   if (/^(?:show|tell me) (?:your )?(?:character )?profile$/i.test(value) || /^what are your preferences$/i.test(value)) return { command: 'abbie-profile show' };
   if (/^(?:show|tell me) (?:the )?features$/i.test(value)) return { command: 'features' };
+  if ((match = value.match(/^(?:pair|connect) (?:my )?(?:phone|android) (?:with abbie )?(?:using|with) (\\d{8})$/i))) return { command: 'pair-device ' + match[1] };
 
   if (/^(?:pause|stop|turn off|disable) spi[_ -]?tech(?: everywhere| in all chats)?$/i.test(value)) return { command: 'stop' };
   if (/^(?:resume|start|turn on|enable) spi[_ -]?tech(?: everywhere| in all chats)?$/i.test(value)) return { command: 'start' };
@@ -111,6 +112,7 @@ function matchNaturalRequest(value) {
   if ((match = value.match(/^change (?:the )?tone of (?:the )?group (.+?) to (adaptive|funny|calm|direct)$/i))) return { command: 'group ' + match[1].trim() + ' tone ' + match[2].toLowerCase() };
   if ((match = value.match(/^add (?:this )?rule to (?:the )?group (.+?):? (.+)$/i))) return { command: 'group ' + match[1].trim() + ' rule add ' + match[2].trim() };
   if ((match = value.match(/^remove rule ([a-z0-9_-]+) from (?:the )?group (.+)$/i))) return { command: 'group ' + match[2].trim() + ' rule remove ' + match[1] };
+  if ((match = value.match(/^(?:import|load) (?:the )?(?:full )?rulebook for (?:the )?group (.+)$/i))) return { command: 'group ' + match[1].trim() + ' import-rules' };
   if ((match = value.match(/^(approve|reject) (?:rule )?suggestion ([a-z0-9_-]+) in (?:the )?group (.+)$/i))) return { command: 'group ' + match[3].trim() + ' ' + match[1].toLowerCase() + ' ' + match[2] };
   if ((match = value.match(/^(?:show|list) pending (?:rule )?suggestions in (?:the )?group (.+)$/i))) return { command: 'group ' + match[1].trim() + ' pending' };
   if ((match = value.match(/^(?:show|list) (?:the )?groups$/i))) return { command: 'groups' };
