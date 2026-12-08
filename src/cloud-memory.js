@@ -91,15 +91,44 @@ export function createOutgoingMessageArchiveRecord({ recipient, payload = {}, se
     media: { mimeType: String(payload.mimetype || ''), fileName: String(payload.fileName || ''), fileLength: Number(payload[mediaType]?.fileLength || 0) || 0 }
   };
 }
-function config() {
-  const account = String(process.env.CLOUDFLARE_R2_ACCOUNT_ID || '').trim();
-  const access = String(process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '').trim();
-  const secret = String(process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '').trim();
-  const bucket = String(process.env.CLOUDFLARE_R2_BUCKET || '').trim();
-  const key = parseCloudMemoryKey();
-  if (!/^[a-f0-9]{32}$/i.test(account) || !access || !secret || !/^[a-z0-9][a-z0-9._-]{1,62}$/i.test(bucket) || !key) return null;
-  return { account, access, secret, bucket, key, prefix: String(process.env.CLOUD_MEMORY_PREFIX || 'spi-tech-memory').replace(/^\/+|\/+$/g, '') };
+export function resolveCloudMemoryStorageConfig(env = process.env, requestedProvider = null) {
+  const keyValue = String(env.CLOUD_MEMORY_ENCRYPTION_KEY || '').trim();
+  const key = /^[a-f0-9]{64}$/i.test(keyValue) ? Buffer.from(keyValue, 'hex') : Buffer.from(keyValue, 'base64');
+  const encryptionKey = key.length === 32 ? key : null;
+  if (!encryptionKey) return null;
+
+  const tigrisPresent = ['TIGRIS_ACCESS_KEY_ID', 'TIGRIS_SECRET_ACCESS_KEY', 'TIGRIS_BUCKET', 'TIGRIS_ENDPOINT', 'TIGRIS_REGION']
+    .some((name) => String(env[name] || '').trim());
+  const provider = requestedProvider || (tigrisPresent ? 'tigris' : 'r2');
+
+  if (provider === 'tigris') {
+    const access = String(env.TIGRIS_ACCESS_KEY_ID || '').trim();
+    const secret = String(env.TIGRIS_SECRET_ACCESS_KEY || '').trim();
+    const bucket = String(env.TIGRIS_BUCKET || '').trim();
+    const endpointText = String(env.TIGRIS_ENDPOINT || 'https://t3.storage.dev').trim();
+    const region = String(env.TIGRIS_REGION || 'auto').trim();
+    let endpoint;
+    try { endpoint = new URL(endpointText); } catch { return null; }
+    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
+        !access || !secret || !/^[a-z0-9][a-z0-9._-]{1,62}$/i.test(bucket) || !region) return null;
+    endpoint.pathname = endpoint.pathname.replace(/\/+$/g, '');
+    return { provider, access, secret, bucket, endpoint, region, key: encryptionKey,
+      prefix: String(env.CLOUD_MEMORY_PREFIX || 'spi-tech-memory-tigris').replace(/^\/+|\/+$/g, '') };
+  }
+
+  if (provider === 'r2') {
+    const account = String(env.CLOUDFLARE_R2_ACCOUNT_ID || '').trim();
+    const access = String(env.CLOUDFLARE_R2_ACCESS_KEY_ID || '').trim();
+    const secret = String(env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '').trim();
+    const bucket = String(env.CLOUDFLARE_R2_BUCKET || '').trim();
+    if (!/^[a-f0-9]{32}$/i.test(account) || !access || !secret || !/^[a-z0-9][a-z0-9._-]{1,62}$/i.test(bucket)) return null;
+    return { provider, access, secret, bucket, endpoint: new URL('https://' + account + '.r2.cloudflarestorage.com'),
+      region: 'auto', key: encryptionKey,
+      prefix: String(env.CLOUD_MEMORY_PREFIX || 'spi-tech-memory').replace(/^\/+|\/+$/g, '') };
+  }
+  return null;
 }
+function config() { return resolveCloudMemoryStorageConfig(); }
 export function isCloudMemoryConfigured() { return Boolean(config() && process.env.DATABASE_URL); }
 function db() {
   if (!process.env.DATABASE_URL) throw new Error('Cloud memory requires DATABASE_URL.');
@@ -111,18 +140,30 @@ async function ensure() {
     const p = db();
     await p.query("CREATE TABLE IF NOT EXISTS public.spi_tech_cloud_memory_pending (id text PRIMARY KEY, scope text NOT NULL CHECK (scope IN ('group','private')), conversation_hash text NOT NULL, message_at timestamptz NOT NULL, ciphertext bytea NOT NULL, size_bytes bigint NOT NULL DEFAULT 0, status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','claimed')), claimed_at timestamptz, created_at timestamptz NOT NULL DEFAULT now())");
     await p.query('CREATE INDEX IF NOT EXISTS spi_tech_cloud_memory_pending_order_idx ON public.spi_tech_cloud_memory_pending (status, created_at)');
-    await p.query('CREATE TABLE IF NOT EXISTS public.spi_tech_cloud_memory_objects (object_key text PRIMARY KEY, scope text NOT NULL, conversation_hash text NOT NULL, day_key date NOT NULL, message_count integer NOT NULL, min_message_at timestamptz NOT NULL, max_message_at timestamptz NOT NULL, compressed_bytes bigint NOT NULL, created_at timestamptz NOT NULL DEFAULT now())');
+    await p.query("CREATE TABLE IF NOT EXISTS public.spi_tech_cloud_memory_objects (object_key text PRIMARY KEY, scope text NOT NULL, conversation_hash text NOT NULL, day_key date NOT NULL, message_count integer NOT NULL, min_message_at timestamptz NOT NULL, max_message_at timestamptz NOT NULL, compressed_bytes bigint NOT NULL, storage_provider text NOT NULL DEFAULT 'r2', created_at timestamptz NOT NULL DEFAULT now())");
+    await p.query("ALTER TABLE public.spi_tech_cloud_memory_objects ADD COLUMN IF NOT EXISTS storage_provider text NOT NULL DEFAULT 'r2'");
     await p.query('CREATE INDEX IF NOT EXISTS spi_tech_cloud_memory_objects_lookup_idx ON public.spi_tech_cloud_memory_objects (conversation_hash, day_key DESC)');
+    await p.query("CREATE TABLE IF NOT EXISTS public.spi_tech_cloud_memory_usage (month_key date NOT NULL, operation text NOT NULL CHECK (operation IN ('put','get')), used integer NOT NULL DEFAULT 0, PRIMARY KEY (month_key, operation))");
   })().catch((error) => { ready = null; throw error; });
   await ready;
   return db();
 }
 function awsEncode(value) { return encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()); }
-async function r2(method, key, body = null) {
-  const c = config();
-  if (!c) throw new Error('Cloud memory R2 credentials and encryption key are not configured.');
-  const host = c.account + '.r2.cloudflarestorage.com';
-  const uri = '/' + awsEncode(c.bucket) + '/' + key.split('/').map(awsEncode).join('/');
+async function reserveTigrisOperation(operation) {
+  const ceiling = operation === 'put' ? 8000 : 80000;
+  const result = await db().query(
+    "INSERT INTO public.spi_tech_cloud_memory_usage (month_key,operation,used) VALUES (date_trunc('month',now())::date,$1,1) ON CONFLICT (month_key,operation) DO UPDATE SET used=public.spi_tech_cloud_memory_usage.used+1 WHERE public.spi_tech_cloud_memory_usage.used < $2 RETURNING used",
+    [operation, ceiling]
+  );
+  if (!result.rowCount) throw new Error('Tigris monthly ' + operation.toUpperCase() + ' safety limit reached; cloud-memory requests are paused to avoid paid usage.');
+}
+async function objectStorage(method, key, body = null, requestedProvider = null) {
+  const c = requestedProvider ? resolveCloudMemoryStorageConfig(process.env, requestedProvider) : config();
+  if (!c) throw new Error('Cloud memory storage credentials and encryption key are not configured for ' + (requestedProvider || 'the active provider') + '.');
+  if (c.provider === 'tigris') await reserveTigrisOperation(method === 'PUT' ? 'put' : 'get');
+  const basePath = c.endpoint.pathname.replace(/\/+$/g, '');
+  const uri = basePath + '/' + awsEncode(c.bucket) + '/' + key.split('/').map(awsEncode).join('/');
+  const host = c.endpoint.host;
   const payload = body ? Buffer.from(body) : Buffer.alloc(0);
   const payloadHash = hash(payload);
   const date = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
@@ -130,19 +171,20 @@ async function r2(method, key, body = null) {
   const signed = 'host;x-amz-content-sha256;x-amz-date';
   const canonicalHeaders = 'host:' + host + '\nx-amz-content-sha256:' + payloadHash + '\nx-amz-date:' + date + '\n';
   const canonical = method + '\n' + uri + '\n\n' + canonicalHeaders + '\n' + signed + '\n' + payloadHash;
-  const scope = day + '/auto/s3/aws4_request';
+  const scope = day + '/' + c.region + '/s3/aws4_request';
   const toSign = 'AWS4-HMAC-SHA256\n' + date + '\n' + scope + '\n' + hash(canonical);
   const kDate = mac(Buffer.from('AWS4' + c.secret), day);
-  const kRegion = mac(kDate, 'auto');
+  const kRegion = mac(kDate, c.region);
   const kService = mac(kRegion, 's3');
   const kSigning = mac(kService, 'aws4_request');
   const signature = mac(kSigning, toSign, 'hex');
   const authorization = 'AWS4-HMAC-SHA256 Credential=' + c.access + '/' + scope + ', SignedHeaders=' + signed + ', Signature=' + signature;
-  const response = await fetch('https://' + host + uri, {
-    method, headers: { 'x-amz-date': date, 'x-amz-content-sha256': payloadHash, authorization, ...(method === 'PUT' ? { 'content-type': 'application/octet-stream' } : {}) },
+  const url = c.endpoint.origin + uri;
+  const response = await fetch(url, {
+    method, headers: { host, 'x-amz-date': date, 'x-amz-content-sha256': payloadHash, authorization, ...(method === 'PUT' ? { 'content-type': 'application/octet-stream' } : {}) },
     body: method === 'PUT' ? payload : undefined, signal: AbortSignal.timeout(30000)
   });
-  if (!response.ok) throw new Error('R2 ' + method + ' failed (HTTP ' + response.status + '): ' + (await response.text().catch(() => '')).slice(0, 180));
+  if (!response.ok) throw new Error(c.provider.toUpperCase() + ' ' + method + ' failed (HTTP ' + response.status + '): ' + (await response.text().catch(() => '')).slice(0, 180));
   return method === 'GET' ? Buffer.from(await response.arrayBuffer()) : true;
 }
 export async function queueCloudMemoryMessage(record) {
@@ -171,17 +213,20 @@ async function uploadBatch(rows, c) {
   const encrypted = encrypt(compressed, c.key);
   const batchId = hash(rows.map((row) => row.id).sort().join('\n')).slice(0, 32);
   const first = rows[0];
-  const maxArchiveBytes = Math.max(1024 * 1024, Number(process.env.CLOUD_MEMORY_MAX_ARCHIVE_BYTES) || 8500000000);
+  const configuredCap = Number(process.env.CLOUD_MEMORY_MAX_ARCHIVE_BYTES);
+  const maxArchiveBytes = Number.isFinite(configuredCap) && configuredCap > 0
+    ? Math.min(4500000000, Math.max(1024 * 1024, configuredCap))
+    : 4500000000;
   const stored = await db().query('SELECT COALESCE(SUM(compressed_bytes),0)::bigint AS bytes FROM public.spi_tech_cloud_memory_objects');
   if (Number(stored.rows[0]?.bytes || 0) + encrypted.length > maxArchiveBytes) {
     throw new Error('Configured cloud archive safety cap reached; uploads are paused to protect the free storage allowance.');
   }
   const objectKey = c.prefix + '/v1/' + first.scope + '/' + first.conversation_hash + '/' + dayKey(first.message_at) + '/' + batchId + '.jsonl.gz.enc';
-  await r2('PUT', objectKey, encrypted);
+  await objectStorage('PUT', objectKey, encrypted, c.provider);
   const min = rows.reduce((v, row) => new Date(row.message_at) < v ? new Date(row.message_at) : v, new Date(first.message_at));
   const max = rows.reduce((v, row) => new Date(row.message_at) > v ? new Date(row.message_at) : v, new Date(first.message_at));
   const p = db();
-  await p.query('INSERT INTO public.spi_tech_cloud_memory_objects (object_key,scope,conversation_hash,day_key,message_count,min_message_at,max_message_at,compressed_bytes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (object_key) DO UPDATE SET message_count=EXCLUDED.message_count,min_message_at=EXCLUDED.min_message_at,max_message_at=EXCLUDED.max_message_at,compressed_bytes=EXCLUDED.compressed_bytes', [objectKey, first.scope, first.conversation_hash, dayKey(first.message_at), rows.length, min.toISOString(), max.toISOString(), compressed.length]);
+  await p.query('INSERT INTO public.spi_tech_cloud_memory_objects (object_key,scope,conversation_hash,day_key,message_count,min_message_at,max_message_at,compressed_bytes,storage_provider) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (object_key) DO UPDATE SET message_count=EXCLUDED.message_count,min_message_at=EXCLUDED.min_message_at,max_message_at=EXCLUDED.max_message_at,compressed_bytes=EXCLUDED.compressed_bytes,storage_provider=EXCLUDED.storage_provider', [objectKey, first.scope, first.conversation_hash, dayKey(first.message_at), rows.length, min.toISOString(), max.toISOString(), encrypted.length, c.provider]);
   await p.query('DELETE FROM public.spi_tech_cloud_memory_pending WHERE id = ANY($1::text[])', [rows.map((row) => row.id)]);
 }
 export async function flushCloudMemoryArchive({ limit = 200 } = {}) {
@@ -221,12 +266,12 @@ export async function searchCloudMemoryMessages({ conversationId, query = '', fr
   const start = from ? new Date(from) : new Date(Date.now() - 365 * DAY_MS);
   const end = to ? new Date(to) : new Date(Date.now() + DAY_MS);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) throw new Error('Invalid archive date range.');
-  const objects = await p.query('SELECT object_key FROM public.spi_tech_cloud_memory_objects WHERE conversation_hash=$1 AND max_message_at >= $2 AND min_message_at < $3 ORDER BY day_key DESC LIMIT $4', [conversationHash, start.toISOString(), end.toISOString(), MAX_SEARCH_OBJECTS]);
+  const objects = await p.query('SELECT object_key,storage_provider FROM public.spi_tech_cloud_memory_objects WHERE conversation_hash=$1 AND max_message_at >= $2 AND min_message_at < $3 ORDER BY day_key DESC LIMIT $4', [conversationHash, start.toISOString(), end.toISOString(), MAX_SEARCH_OBJECTS]);
   const stopwords = new Set(['what','when','where','who','why','how','did','does','do','is','are','was','were','the','a','an','and','or','to','of','in','on','at','for','with','that','this','we','you','i','they','he','she','it','about','tell','me','please','can','could','would']);
   const terms = String(query || '').toLowerCase().split(/\s+/).map((word) => word.replace(/[^\p{L}\p{N}]/gu, '')).filter((word) => word.length > 1 && !stopwords.has(word)).slice(0, 12);
   const matches = [];
   for (const item of objects.rows) {
-    const compressed = decryptCloudMemoryBytes(await r2('GET', item.object_key), c.key);
+    const compressed = decryptCloudMemoryBytes(await objectStorage('GET', item.object_key, null, item.storage_provider || 'r2'), resolveCloudMemoryStorageConfig(process.env, item.storage_provider || 'r2')?.key || c.key);
     for (const line of gunzipSync(compressed).toString('utf8').split('\n')) {
       if (!line) continue;
       const record = JSON.parse(line);
