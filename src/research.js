@@ -287,7 +287,7 @@ export async function saveResearchKnowledge({ question, query, answer, sources =
   if (!normalizedQuestion || !cleanAnswer || distinctPublishers.size < 2) return false;
   const p = await ensureSchema();
   if (!p) return false;
-  const confidence = distinctPublishers.size >= 4 ? 'high' : 'medium';
+  const confidence = 'medium'; // At least two distinct publisher labels are required before a discovery is saved.
   const researchedAt = new Date();
   const id = sha(normalizedQuestion + '\n' + researchedAt.toISOString());
   await p.query(
