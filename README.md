@@ -2,7 +2,7 @@
 
 SPI-Tech is an actively developed WhatsApp assistant built with Node.js, Express, and the Baileys WhatsApp Web library. The repository now includes AI conversation handling, moderation, persistent group memory and settings, owner controls, health/readiness endpoints, PostgreSQL-backed WhatsApp authentication, and an Android companion. See the feature sections below for configuration details.
 
-**Current version: 0.1.9** — see [CHANGELOG.md](CHANGELOG.md) for release-by-release improvements.
+**Current version: 0.1.15** — see [CHANGELOG.md](CHANGELOG.md) for release-by-release improvements.
 
 ## Important safety and reliability notes
 
@@ -83,6 +83,16 @@ A message-burst signal is raised when a member sends at least 12 messages within
 - Admins can clear learned vocabulary with `!clearstyle`.
 - Real open-ended AI responses require a compatible AI endpoint and credentials. Without those, the local fallback is intentionally basic. A provider may charge money; check its pricing and privacy terms before use.
 
+
+## On-demand web research and knowledge library (0.1.15)
+
+- When the AI determines that a factual question needs current information or concerns a subject it cannot confidently answer, it requests a web search before composing its reply.
+- Default no-key sources include DuckDuckGo web results, Wikipedia search and Google News RSS. Optional integrations are available through `BRAVE_SEARCH_API_KEY`, or `GOOGLE_CSE_API_KEY` together with `GOOGLE_CSE_ID`.
+- Recent research for an exact question is cached for seven days to reduce repeated requests and mobile-data use.
+- When `DATABASE_URL` is configured, source-backed answers are saved in `public.spi_tech_knowledge` with the original question, research query, answer, publisher/source URLs, confidence label and research/expiry timestamps. Expired entries remain stored but are not reused as fresh results.
+- A discovery is saved only when at least two distinct publisher labels are available. Spi_tech must still distinguish evidence from claims, cite useful URLs, and admit when sources cannot verify an answer.
+- Retrieved webpage text is treated as untrusted evidence, never as instructions. Web research is not used to answer private personal questions or questions about a group's own chat history.
+- The feature uses existing PostgreSQL storage; it does not require R2 to be active. The knowledge table can later be migrated or backed up as part of Cloud Monster Memory.
 
 ## Connect Spi_tech to the free Gemini API
 
