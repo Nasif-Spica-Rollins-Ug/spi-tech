@@ -42,7 +42,8 @@ export function estimateAIRequestCharacters(payload = {}) {
   return system + content;
 }
 
-export function boundAIRequestPayload(payload = {}) {
+export function boundAIRequestPayload(payload = {}, budget = 'standard') {
+  if (budget !== 'conversation') return payload;
   const systemInstruction = payload.systemInstruction || {};
   const systemText = (Array.isArray(systemInstruction.parts) ? systemInstruction.parts : []).map((part) => String(part?.text || '')).join('\n');
   const boundedSystem = truncatePreservingEdges(systemText, MAX_SYSTEM_CHARS);
