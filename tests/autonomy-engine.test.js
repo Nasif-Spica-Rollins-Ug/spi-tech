@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_AUTONOMY_SETTINGS,
   normalizeAutonomySettings,
-  parseAutonomyDecision
+  parseAutonomyDecision,
+  collectStatusRecipients
 } from '../src/autonomy-engine.js';
 
 test('autonomy defaults to the explicitly selected high-autonomy configuration', () => {
@@ -54,4 +55,21 @@ test('planner never accepts unbounded generated strings', () => {
     action: 'group_audio',
     text: 'a'.repeat(901)
   })), null);
+});
+
+test('status recipient collection includes only verified WhatsApp user JIDs', () => {
+  const recipients = collectStatusRecipients([
+    { participants: [
+      { id: '256700000001@s.whatsapp.net' },
+      { id: 'member-one@lid' },
+      { phoneNumber: '+256 700 000 002' },
+      { id: '120363000000000000@g.us' }
+    ] }
+  ], '256700000099:4@s.whatsapp.net');
+  assert.deepEqual(recipients.sort(), [
+    '256700000001@s.whatsapp.net',
+    '256700000002@s.whatsapp.net',
+    '256700000099:4@s.whatsapp.net',
+    'member-one@lid'
+  ].sort());
 });
