@@ -11,6 +11,9 @@ test('natural requests map to existing owner operations without a command prefix
     ['Open mobile data settings', { command: 'phone mobile data' }],
     ['Show group DIE HARDs status', { command: 'group DIE HARDs status' }],
     ['Change your favourite colour to lavender', { command: 'abbie-profile set preferences.favouriteColour lavender' }],
+    ['Change your favourite drink to tea', { command: 'abbie-profile set preferences.favouriteDrink tea' }],
+    ['Change your communication style to casual and playful', { command: 'abbie-profile set personality.communication casual and playful' }],
+    ['Turn Spi_tech off in group DIE HARDs', { command: 'group DIE HARDs off' }],
     ['Show secondary vault records', { command: 'vault list secondary' }]
   ];
   for (const [input, expected] of cases) {
