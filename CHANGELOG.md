@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.20] - 2026-12-08
+
+### Added
+- Added a verified-owner conversational control router so ordinary requests can reach existing Spi_tech, group, AI, news, check-in, private-vault, Abbie-profile and paired-phone operations without requiring exclamation-prefixed syntax.
+- Added per-private-chat, two-minute confirmations for high-impact operations; confirmations are isolated by chat and cancelled or expired without executing.
+- Added an authoritative Abbie capability registry and self-knowledge instructions covering actual features, prerequisites, permissions and limitations.
+- Added natural-language assistance handling, owner-routing regression tests and capability consistency tests.
+
+### Preserved
+- Existing server-side owner identity checks remain the authority boundary; group messages and non-owner contacts cannot invoke owner controls.
+- Existing underlying command handlers remain available for backwards compatibility; no model-generated code or arbitrary actions are executed.
+- Phone actions still require secure pairing, an available device service and Android permissions; AI Core approvals do not deploy code.
+
+
 ## [0.1.19] - 2026-12-08
 
 ### Added
