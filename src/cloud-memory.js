@@ -294,6 +294,22 @@ export async function searchCloudMemoryMessages({
   const stopwords = new Set(['what','when','where','who','why','how','did','does','do','is','are','was','were','the','a','an','and','or','to','of','in','on','at','for','with','that','this','we','you','i','they','he','she','it','about','tell','me','please','can','could','would','first','earliest','last','latest','time','message','sent','send']);
   const terms = String(query || '').toLowerCase().split(/\s+/).map((word) => word.replace(/[^\p{L}\p{N}]/gu, '')).filter((word) => word.length > 1 && !stopwords.has(word)).slice(0, 12);
   const matches = [];
+  // Include encrypted records that are queued for upload as well as objects
+  // already in remote storage, so newly received messages remain recallable.
+  const pending = await p.query(
+    'SELECT ciphertext FROM public.spi_tech_cloud_memory_pending WHERE conversation_hash=$1 AND message_at >= $2 AND message_at < $3 ORDER BY message_at ' + (order === 'newest' ? 'DESC' : 'ASC') + ' LIMIT 5000',
+    [conversationHash, start.toISOString(), end.toISOString()]
+  );
+  for (const row of pending.rows) {
+    try {
+      const record = JSON.parse(decryptCloudMemoryBytes(row.ciphertext, c.key).toString('utf8'));
+      const searchable = [record.text, record.senderName, record.senderId, record.messageType].join(' ').toLowerCase();
+      const score = terms.filter((term) => searchable.includes(term)).length;
+      if (order !== 'relevance' || !terms.length || score > 0) matches.push({ record, score });
+    } catch (error) {
+      console.warn('A pending cloud-memory record could not be decrypted during recall:', error.message);
+    }
+  }
   for (const item of objects.rows) {
     const compressed = decryptCloudMemoryBytes(await objectStorage('GET', item.object_key, null, item.storage_provider || 'r2'), resolveCloudMemoryStorageConfig(process.env, item.storage_provider || 'r2')?.key || c.key);
     for (const line of gunzipSync(compressed).toString('utf8').split('\n')) {
@@ -307,7 +323,8 @@ export async function searchCloudMemoryMessages({
     }
   }
   const ordered = sortCloudMemoryRecords(matches, order);
-  return ordered.slice(0, Math.max(1, Math.min(100, Number(limit) || 20))).map((item) => item.record);
+  const selected = ordered.slice(0, Math.max(1, Math.min(100, Number(limit) || 20)));
+  return (order === 'relevance' ? selected.reverse() : selected).map((item) => item.record);
 }
 export async function closeCloudMemoryPool() {
   if (!pool) return;
