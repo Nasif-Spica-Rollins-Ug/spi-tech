@@ -89,6 +89,14 @@ export function describeConversationTime(timestamp = Date.now(), timeZone = proc
   return { timeZone: zone, localTime: String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0'), period, searchTerms: period + ' time of day' };
 }
 
+export function shouldSelfLearnLateNightGreeting({ message = '', timeContext = null, lessons = [] } = {}) {
+  const isShortGreeting = /^(?:hi|hey|hello|yo|hiya|heya|good morning|morning|good afternoon|good evening|evening)[!. ]*$/i.test(String(message).trim());
+  const hasReusableGreetingLesson = (Array.isArray(lessons) ? lessons : []).some((item) =>
+    /greet|social opening/i.test(String(item?.scenario || '') + ' ' + String(item?.category || ''))
+  );
+  return Boolean(isShortGreeting && timeContext?.period === 'late night around midnight' && !hasReusableGreetingLesson);
+}
+
 export function buildConversationalLearningSearchText({ message = '', transcript = [], timeContext = null } = {}) {
   const value = String(message || '').toLowerCase();
   const terms = [value];
