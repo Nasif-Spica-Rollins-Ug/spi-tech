@@ -710,14 +710,14 @@ export async function summarizeNewsWithAI(prompt) {
 
 // Provider order: Groq primary, existing Gemini backup, optional OpenRouter backup.
 // Missing keys and exhausted providers are skipped without blocking local replies.
-async function askAIProviders(groupId, style, profile, mood, proactive, customInstructions = null, settingsOverride = null) {
+async function askAIProviders(groupId, style, profile, mood, proactive, customInstructions = null, settingsOverride = null, researchEvidence = '') {
   const history = recentContext.get(groupId) || [];
   if (!history.length) return null;
   const payload = {
     systemInstruction: {
       parts: [{ text: customInstructions || instructions(mood, style, profile, proactive) }]
     },
-    contents: history,
+    contents: [...history, ...(researchEvidence ? [{ role: 'user', parts: [{ text: researchEvidence }] }] : [])],
     generationConfig: { maxOutputTokens: String(customInstructions || '').includes('WEB RESEARCH EVIDENCE') ? 350 : 100, temperature: String(customInstructions || '').includes('WEB RESEARCH EVIDENCE') ? 0.45 : 0.85 }
   };
 
@@ -810,8 +810,8 @@ export async function think(
     const researchRequest = parseResearchRequest(answer);
     if (researchRequest && !proactive) {
       const research = await researchQuestion({ question: text, query: researchRequest.query });
-      const researchedPrompt = contextPrompt + formatResearchEvidence(research);
-      const researchedAnswer = await askAIProviders(groupId, style, profile, mood, proactive, researchedPrompt, botSettings);
+      const researchedEvidence = formatResearchEvidence(research);
+      const researchedAnswer = await askAIProviders(groupId, style, profile, mood, proactive, contextPrompt, botSettings, researchedEvidence);
       if (researchedAnswer && !parseResearchRequest(researchedAnswer)) {
         answer = researchedAnswer;
         if (research.sources.length) {
@@ -1071,8 +1071,8 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
     if (researchRequest) {
       const research = await researchQuestion({ question: text, query: researchRequest.query });
       rawDecision = await generateAIText({
-        systemPrompt: basePrivateSystemPrompt + formatResearchEvidence(research),
-        userPrompt: privatePromptData,
+        systemPrompt: basePrivateSystemPrompt,
+        userPrompt: privatePromptData + formatResearchEvidence(research),
         maxOutputTokens: 900,
         temperature: 0.45,
         jsonMode: false
