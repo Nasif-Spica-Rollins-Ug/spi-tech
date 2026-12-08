@@ -17,6 +17,7 @@ import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from '.
 import { closePersonalVaultPool } from './personal-vault.js';
 import { processAutonomyCycle } from './autonomy-engine.js';
 import { createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, queueCloudMemoryMessage, flushCloudMemoryArchive, closeCloudMemoryPool } from './cloud-memory.js';
+import { closeResearchKnowledgePool } from './research.js';
 
 import {
   handleMessage,
@@ -852,7 +853,7 @@ async function shutdown(signal) {
     }
   }
   const closeServer = new Promise((resolve) => server.close(() => resolve()));
-  const closeTasks = [closeServer, closeStore(), closeDeviceGateway(), closePersonalVaultPool(), closeCloudMemoryPool()];
+  const closeTasks = [closeServer, closeStore(), closeDeviceGateway(), closePersonalVaultPool(), closeCloudMemoryPool(), closeResearchKnowledgePool()];
   if (globalThis.spiTechSupabasePool) {
     const pool = globalThis.spiTechSupabasePool;
     globalThis.spiTechSupabasePool = null;
