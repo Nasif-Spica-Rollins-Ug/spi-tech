@@ -15,7 +15,7 @@ import { getRetryAfterMs, getRetryDelayMs, isRetryableProviderStatus } from './a
 import { queueEvictedConversationMessages, updateConversationMemory, formatConversationMemoryForPrompt } from './conversation-memory.js';
 import { buildPrivateConversationTurn, parsePrivateConversationDecision, commitPrivateConversationTurn, clearPrivateConversationState, shapePrivateSmallTalkReply } from './conversation-core.js';
 import { parseResearchRequest, researchQuestion, formatResearchEvidence, saveResearchKnowledge, retrieveUniversalLearnings, saveUniversalLearning } from './research.js';
-import { UNIVERSAL_LEARNING_INSTRUCTIONS, formatUniversalLearningContext, buildUniversalLessonPrompt, parseUniversalLesson } from './universal-learning.js';
+import { UNIVERSAL_LEARNING_INSTRUCTIONS, formatUniversalLearningContext, buildUniversalLessonPrompt, parseUniversalLesson, shouldCacheResearchAnswer } from './universal-learning.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
@@ -847,8 +847,10 @@ export async function think(
       if (researchedAnswer && !parseResearchRequest(researchedAnswer)) {
         answer = researchedAnswer;
         if (research.sources.length) {
-          await saveResearchKnowledge({ question: researchRequest.query, query: researchRequest.query, answer, sources: research.sources })
-            .catch((error) => console.warn('Spi_tech knowledge library save failed:', error.message));
+          if (shouldCacheResearchAnswer(researchRequest.query)) {
+            await saveResearchKnowledge({ question: researchRequest.query, query: researchRequest.query, answer, sources: research.sources })
+              .catch((error) => console.warn('Spi_tech knowledge library save failed:', error.message));
+          }
           const lessonRaw = await generateAIText({
             systemPrompt: 'You are a privacy-preserving skills librarian. Extract only general reusable methods from the supplied generic topic and public source excerpts. Never retain group messages, member details, private facts or personal preferences. Return JSON only.',
             userPrompt: buildUniversalLessonPrompt({ query: researchRequest.query, sources: research.sources }),
@@ -1142,8 +1144,10 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       if (research.sources.length) {
         const researchedDecision = parsePrivateConversationDecision(rawDecision);
         if (researchedDecision?.reply) {
-          await saveResearchKnowledge({ question: researchRequest.query, query: researchRequest.query, answer: researchedDecision.reply, sources: research.sources })
-            .catch((error) => console.warn('Spi_tech knowledge library save failed:', error.message));
+          if (shouldCacheResearchAnswer(researchRequest.query)) {
+            await saveResearchKnowledge({ question: researchRequest.query, query: researchRequest.query, answer: researchedDecision.reply, sources: research.sources })
+              .catch((error) => console.warn('Spi_tech knowledge library save failed:', error.message));
+          }
           const lessonRaw = await generateAIText({
             systemPrompt: 'You are a privacy-preserving skills librarian. Extract only general reusable methods from the supplied generic topic and public source excerpts. Never retain the private message, transcript, sender details, personal facts or individual preferences. Return JSON only.',
             userPrompt: buildUniversalLessonPrompt({ query: researchRequest.query, sources: research.sources }),
