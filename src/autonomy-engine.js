@@ -29,7 +29,7 @@ export function normalizeAutonomySettings(value = {}) {
     enabled: source.enabled !== false,
     scope: 'all_authorized',
     statusAutoPublish: source.statusAutoPublish !== false,
-    lastGroupActions: source.lastGroupActions && typeof source.lastGroupActions === 'object' ? source.lastGroupActions : {},
+    lastGroupActions: source.lastGroupActions && typeof source.lastGroupActions === 'object' && !Array.isArray(source.lastGroupActions) ? source.lastGroupActions : {},
     audit: Array.isArray(source.audit) ? source.audit.slice(-MAX_AUDIT_ENTRIES) : []
   };
 }
