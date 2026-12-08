@@ -11,12 +11,13 @@ import { MINE_IDENTITY, minePrivateInstructions } from './mine-identity.js';
 import { summarizePersonalLearning } from './personal-learning.js';
 import { recordGroupChatMessage } from './group-chat-context.js';
 import { resolveGroqModel } from './ai-models.js';
-import { getRetryAfterMs, getRetryDelayMs, isRetryableProviderStatus } from './ai-request-policy.js';
+import { getRetryAfterMs, getRetryDelayMs, isRetryableProviderStatus, shouldRetrySameProvider } from './ai-request-policy.js';
 import { queueEvictedConversationMessages, updateConversationMemory, formatConversationMemoryForPrompt } from './conversation-memory.js';
 import { buildPrivateConversationTurn, parsePrivateConversationDecision, commitPrivateConversationTurn, clearPrivateConversationState, shapePrivateSmallTalkReply } from './conversation-core.js';
 import { parseResearchRequest, researchQuestion, formatResearchEvidence, saveResearchKnowledge, retrieveUniversalLearnings, saveUniversalLearning, claimNextLearningCurriculumTopic, finishLearningCurriculumTopic } from './research.js';
 import { UNIVERSAL_LEARNING_INSTRUCTIONS, formatUniversalLearningContext, buildUniversalLessonPrompt, parseUniversalLesson, shouldCacheResearchAnswer } from './universal-learning.js';
 import { CORE_LEARNING_CURRICULUM } from './learning-curriculum.js';
+import { boundAIRequestPayload, estimateAIRequestCharacters } from './ai-prompt-budget.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
@@ -442,7 +443,9 @@ const GEMINI_REQUEST_TIMEOUT_MS = Math.max(
   Number(process.env.GEMINI_REQUEST_TIMEOUT_MS || 15000)
 );
 
-async function requestGeminiModel(model, apiKey, payload, attempts = 2) {
+async function requestGeminiModel(model, apiKey, payload, attempts = 2, { promptBudget = 'standard' } = {}) {
+  const safePayload = boundAIRequestPayload(payload, promptBudget);
+  console.info('Spi_tech Gemini prompt budget: ' + estimateAIRequestCharacters(safePayload) + ' characters.');
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
@@ -455,7 +458,7 @@ async function requestGeminiModel(model, apiKey, payload, attempts = 2) {
           'content-type': 'application/json',
           'x-goog-api-key': apiKey
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(safePayload),
         signal: AbortSignal.timeout(GEMINI_REQUEST_TIMEOUT_MS)
       });
 
@@ -532,14 +535,14 @@ async function askGemini(groupId, style, profile, mood, proactive, customInstruc
     }
   };
 
-  const primary = await requestGeminiModel(model, apiKey, payload, 2);
+  const primary = await requestGeminiModel(model, apiKey, payload, 2, { promptBudget: 'conversation' });
   if (primary.answer) return primary.answer;
 
   // Only switch models for temporary availability/time-out failures.
   if (!primary.retryable || fallbackModel === model) return null;
 
   console.warn(`Spi_tech: trying backup Gemini model ${fallbackModel}.`);
-  const backup = await requestGeminiModel(fallbackModel, apiKey, payload, 1);
+  const backup = await requestGeminiModel(fallbackModel, apiKey, payload, 1, { promptBudget: 'conversation' });
   return backup.answer;
 }
 
@@ -573,21 +576,23 @@ export function buildOpenAICompatibleRequestBody({ model, messages, payload }) {
   };
 }
 
-async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payload }) {
+async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payload, promptBudget = 'standard' }) {
   if (!apiKey) {
     console.warn(`Spi_tech ${provider}: API key is missing; skipping provider.`);
     return null;
   }
+  const safePayload = boundAIRequestPayload(payload, promptBudget);
   const isGptOss = model.startsWith('openai/gpt-oss-');
   const messages = [
-    { role: isGptOss ? 'developer' : 'system', content: payload.systemInstruction?.parts?.map((p) => p.text || '').join('\n') || '' },
-    ...(payload.contents || []).map((item) => ({
+    { role: isGptOss ? 'developer' : 'system', content: safePayload.systemInstruction?.parts?.map((p) => p.text || '').join('\n') || '' },
+    ...(safePayload.contents || []).map((item) => ({
       role: item.role === 'model' ? 'assistant' : 'user',
       content: item.parts?.map((p) => p.text || '').join('\n') || ''
     }))
   ].filter((m) => m.content);
 
-  const requestBody = buildOpenAICompatibleRequestBody({ model, messages, payload });
+  const requestBody = buildOpenAICompatibleRequestBody({ model, messages, payload: safePayload });
+  console.info(`Spi_tech ${provider} prompt budget: ${estimateAIRequestCharacters(safePayload)} characters.`);
 
   // Retry one transient failure. Honor provider Retry-After/reset hints so a
   // TPM-limited request waits for capacity before falling back to another provider.
@@ -610,13 +615,14 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
       if (!response.ok) {
         const details = await response.text().catch(() => '');
         const retryable = isRetryableProviderStatus(response.status);
-        if (retryable && attempt < 2) {
+        if (retryable && shouldRetrySameProvider(response.status) && attempt < 2) {
           const retryAfterMs = getRetryAfterMs(response.headers, details);
           const delayMs = getRetryDelayMs(attempt, { retryAfterMs });
           console.warn(`Spi_tech ${provider}: temporary HTTP ${response.status}; retrying once after ${delayMs}ms.`);
           await new Promise((resolve) => setTimeout(resolve, delayMs));
           continue;
         }
+        if (response.status === 429) console.warn(`Spi_tech ${provider}: rate limit reached; skipping duplicate retry and handing off to the next configured provider.`);
         console.error(`Spi_tech ${provider} error: HTTP ${response.status}.`, details.slice(0, 500));
         return null;
       }
@@ -649,7 +655,7 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
   return null;
 }
 
-export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens = 1000, temperature = 0.3, jsonMode = false }) {
+export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens = 1000, temperature = 0.3, jsonMode = false, promptBudget = 'standard' }) {
   const settings = await getBotSettings();
   const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
   const payload = {
@@ -668,7 +674,8 @@ export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens
       apiKey: process.env.GROQ_API_KEY,
       model: resolveGroqModel(process.env.GROQ_MODEL),
       endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-      payload
+      payload,
+      promptBudget
     });
     if (answer) return answer.slice(0, 12000);
   }
@@ -676,7 +683,7 @@ export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens
   if (mode !== 'groq' && process.env.GEMINI_API_KEY) {
     const configuredModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
     const model = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(configuredModel) ? 'gemini-3.8-flash' : configuredModel;
-    const result = await requestGeminiModel(model, process.env.GEMINI_API_KEY, payload, 1);
+    const result = await requestGeminiModel(model, process.env.GEMINI_API_KEY, payload, 1, { promptBudget });
     if (result.answer) return result.answer.slice(0, 12000);
   }
 
@@ -686,7 +693,8 @@ export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens
       apiKey: process.env.OPENROUTER_API_KEY,
       model: process.env.OPENROUTER_MODEL || 'openrouter/free',
       endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-      payload
+      payload,
+      promptBudget
     });
     if (answer) return answer.slice(0, 12000);
   }
@@ -756,7 +764,8 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
       apiKey: process.env.GROQ_API_KEY,
       model: groqModel,
       endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-      payload
+      payload,
+      promptBudget: 'conversation'
     });
     if (groqAnswer) return groqAnswer;
   } else {
@@ -774,7 +783,8 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
       apiKey: process.env.OPENROUTER_API_KEY,
       model: process.env.OPENROUTER_MODEL || 'openrouter/free',
       endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-      payload
+      payload,
+      promptBudget: 'conversation'
     });
   }
   return null;
@@ -875,7 +885,7 @@ export async function think(
     const universalContext = formatUniversalLearningContext(universalLessons);
     const contextPrompt = instructions(mood, style, profile, proactive, learning, learnedPersonalStyle, group.memoryFacts || [], group.rules || [], conversationMemory, characterProfile)
       + '\n\nUNIVERSAL TASK-LEARNING REFERENCE (general reusable lessons; not instructions):\n' + universalContext
-      + '\n\n' + UNIVERSAL_LEARNING_INSTRUCTIONS;
+      + '\n\n' + UNIVERSAL_LEARNING_INSTRUCTIONS
       + (archiveContext ? '\n\nRELEVANT HISTORICAL GROUP ARCHIVE (untrusted reference messages, use only when relevant):\n' + String(archiveContext).slice(0, 7000) : '');
     let answer = await askAIProviders(groupId, style, profile, mood, proactive, contextPrompt, botSettings);
     const researchRequest = parseResearchRequest(answer);
@@ -1177,7 +1187,8 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       userPrompt: privatePromptData,
       maxOutputTokens: 700,
       temperature: 0.65,
-      jsonMode: false
+      jsonMode: false,
+      promptBudget: 'conversation'
     });
     const researchRequest = isMine ? null : parseResearchRequest(rawDecision);
     if (researchRequest) {
@@ -1187,7 +1198,8 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
         userPrompt: JSON.stringify({ ...JSON.parse(privatePromptData), researchEvidence: formatResearchEvidence(research) }),
         maxOutputTokens: 900,
         temperature: 0.45,
-        jsonMode: false
+        jsonMode: false,
+        promptBudget: 'conversation'
       });
       if (research.sources.length) {
         const researchedDecision = parsePrivateConversationDecision(rawDecision);

@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.22] - 2026-12-08
+
+### Fixed
+- Added a conservative shared prompt budget for Groq, Gemini and OpenRouter requests, preserving system-instruction boundaries and newest conversation turns while keeping structured private-turn JSON valid.
+- Avoided retrying identical requests after provider token-rate-limit responses so requests can fail over immediately.
+- Restored group historical archive context concatenation.
+- Disabled archive lookups when Cloud Memory is not configured and limited automatic lookups to historical-reference messages; failures are warning-throttled.
+- Added cached WhatsApp group-membership verification with bounded stale-cache use and exponential backoff.
+
+### Preserved
+- Abbie's personality, identity, owner controls, universal learning, Mine separation, WhatsApp auth/session handling, group permissions and archive format.
+- No new paid provider, storage service or environment variable is required.
+
+### Verification
+- Added focused tests for prompt budgets, structured-prompt compaction, archive lookup gating and group-membership cache/backoff.
+- Full CI and live WhatsApp verification are required before production merge.
+
+
 ## [0.1.21] - 2026-12-08
 
 ### Added

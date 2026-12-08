@@ -1,11 +1,14 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { getGroup, updateGroup, updateStoreData, listGroupIds, isGroupEnabled } from './store.js';
 import { withGroupConversationSilence } from './group-conversation-policy.js';
+import { createGroupMembershipCache } from './group-membership-cache.js';
 
 const KAMPALA_OFFSET_MS = 3 * 60 * 60 * 1000;
 const HISTORY_DAYS = 400;
 const clean = (value, max = 300) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const validGroup = (id) => typeof id === 'string' && id.endsWith('@g.us');
+const participatingGroupCache = createGroupMembershipCache({ ttlMs: 10 * 60 * 1000, staleMs: 15 * 60 * 1000 });
+export function resetGroupMembershipCacheForTests() { participatingGroupCache.reset(); }
 
 export function normalizeGroupIdentity(value) {
   if (typeof value !== 'string') return null;
@@ -567,20 +570,10 @@ export async function processGroupIntelligenceSchedules(sock, now = new Date()) 
   let weeklyReports = 0;
   let reminders = 0;
 
-  // The JSON store can retain groups after the bot has left them. Never send
-  // scheduled messages to every historical group ID: verify live membership
-  // once per scheduler pass and fail closed if WhatsApp cannot provide it.
-  let participatingGroupIds;
-  try {
-    if (typeof sock.groupFetchAllParticipating !== 'function') {
-      throw new Error('Baileys groupFetchAllParticipating is unavailable');
-    }
-    const participating = await sock.groupFetchAllParticipating();
-    participatingGroupIds = new Set(
-      Array.isArray(participating) ? participating.map((group) => group.id).filter(Boolean) : Object.keys(participating || {})
-    );
-  } catch (error) {
-    console.warn('Spi_tech group scheduler skipped: could not verify current WhatsApp group membership:', error.message);
+  // Cache membership verification and back off after WhatsApp rate limits.
+  // The cache is bounded and never treats an old membership list as permanent.
+  const participatingGroupIds = await participatingGroupCache.get(sock);
+  if (!participatingGroupIds) {
     return { reports, weeklyReports, reminders, membershipVerified: false };
   }
 
