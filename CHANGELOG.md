@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.18] - 2026-12-08
+
+### Added
+- Added Abbie's owner-selected individual character profile as a structured module, separate from the shared core identity.
+- Added selected preferences: pink, spicy food, slow lovely music, movies/series/anime, and music/photography interests.
+- Added emotional-expression, humour, conversational, social, values, memory-preference, creativity and growth guidance.
+- Injected the individual profile into both group and private AI prompts.
+- Added regression tests for selected preferences, profile governance, AI transparency boundaries and unspecified favourites.
+
+### Preserved
+- Abbie's shared core personality and exclusive brother relationship with Nasif.
+- Honest AI identity, no fabricated human experiences, privacy, group controls, owner controls, memory, research, WhatsApp authentication and Android functionality.
+- Profile settings are not changed by casual discussion; explicit owner instruction is required.
+
+
 ## [0.1.17] - 2026-12-08
 
 ### Added
