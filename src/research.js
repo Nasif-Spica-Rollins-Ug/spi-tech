@@ -371,7 +371,7 @@ export async function saveUniversalLearning(learning) {
   const principles = (Array.isArray(learning.principles) ? learning.principles : []).map((x) => String(x).slice(0, 240)).slice(0, 6);
   const conditions = (Array.isArray(learning.conditions) ? learning.conditions : []).map((x) => String(x).slice(0, 240)).slice(0, 6);
   const exceptions = (Array.isArray(learning.exceptions) ? learning.exceptions : []).map((x) => String(x).slice(0, 240)).slice(0, 6);
-  const confidence = ['low', 'medium', 'high'].includes(learning.confidence) ? learning.confidence : 'low';
+  const confidence = learning.confidence === 'low' ? 'low' : 'medium'; // Search snippets are not full-article verification.
   const id = sha(domain.toLowerCase() + '\n' + normalize(lesson));
   await p.query(
     `INSERT INTO public.spi_tech_universal_learnings
