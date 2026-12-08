@@ -24,6 +24,7 @@ import {
   handleParticipantUpdate,
   clearIdleTimers
 } from './message-handler.js';
+import { processInitialLearningCycle } from './brain.js';
 import { processProactiveCheckins } from './checkins.js';
 import { isMineCheckinDue } from './mine-experience.js';
 import { MINE_CHECKIN_MESSAGE } from './mine-identity.js';
@@ -216,6 +217,25 @@ const autonomyTimer = setInterval(async () => {
   }
 }, 5 * 60 * 1000);
 autonomyTimer.unref?.();
+
+// First-install foundational learning is persisted in PostgreSQL and runs
+// one topic per six-hour window. It never blocks WhatsApp message handling.
+let initialLearningRunning = false;
+async function runInitialLearningSafely() {
+  if (initialLearningRunning || shuttingDown) return;
+  initialLearningRunning = true;
+  try {
+    await processInitialLearningCycle();
+  } catch (error) {
+    console.warn('Spi_tech initial learning scheduler failed:', error.message);
+  } finally {
+    initialLearningRunning = false;
+  }
+}
+const initialLearningStartupTimer = setTimeout(() => { void runInitialLearningSafely(); }, 30 * 1000);
+initialLearningStartupTimer.unref?.();
+const initialLearningTimer = setInterval(() => { void runInitialLearningSafely(); }, 60 * 60 * 1000);
+initialLearningTimer.unref?.();
 
 let cloudMemoryFlushRunning = false;
 const cloudMemoryTimer = setInterval(async () => {
