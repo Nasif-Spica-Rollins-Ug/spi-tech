@@ -139,7 +139,7 @@ async function r2(method, key, body = null) {
   const signature = mac(kSigning, toSign, 'hex');
   const authorization = 'AWS4-HMAC-SHA256 Credential=' + c.access + '/' + scope + ', SignedHeaders=' + signed + ', Signature=' + signature;
   const response = await fetch('https://' + host + uri, {
-    method, headers: { host, 'x-amz-date': date, 'x-amz-content-sha256': payloadHash, authorization, ...(method === 'PUT' ? { 'content-type': 'application/octet-stream' } : {}) },
+    method, headers: { 'x-amz-date': date, 'x-amz-content-sha256': payloadHash, authorization, ...(method === 'PUT' ? { 'content-type': 'application/octet-stream' } : {}) },
     body: method === 'PUT' ? payload : undefined, signal: AbortSignal.timeout(30000)
   });
   if (!response.ok) throw new Error('R2 ' + method + ' failed (HTTP ' + response.status + '): ' + (await response.text().catch(() => '')).slice(0, 180));
