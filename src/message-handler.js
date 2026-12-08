@@ -102,7 +102,8 @@ let lastCloudArchiveWarningAt = 0;
 
 async function getCloudArchiveContext(conversationId, question) {
   const request = classifyHistoricalArchiveRequest(question);
-  if (!isCloudMemoryConfigured() || !request) return '';
+  if (!request) return '';
+  if (!isCloudMemoryConfigured()) return '\n\nHistorical cloud memory is not configured, so older messages cannot be verified. Do not guess or claim to have checked the archive.';
   try {
     const records = await searchCloudMemoryMessages({
       conversationId,
