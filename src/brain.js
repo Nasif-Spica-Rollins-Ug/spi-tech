@@ -443,8 +443,8 @@ const GEMINI_REQUEST_TIMEOUT_MS = Math.max(
   Number(process.env.GEMINI_REQUEST_TIMEOUT_MS || 15000)
 );
 
-async function requestGeminiModel(model, apiKey, payload, attempts = 2) {
-  const safePayload = boundAIRequestPayload(payload);
+async function requestGeminiModel(model, apiKey, payload, attempts = 2, { promptBudget = 'standard' } = {}) {
+  const safePayload = boundAIRequestPayload(payload, promptBudget);
   console.info('Spi_tech Gemini prompt budget: ' + estimateAIRequestCharacters(safePayload) + ' characters.');
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -535,14 +535,14 @@ async function askGemini(groupId, style, profile, mood, proactive, customInstruc
     }
   };
 
-  const primary = await requestGeminiModel(model, apiKey, payload, 2);
+  const primary = await requestGeminiModel(model, apiKey, payload, 2, { promptBudget: 'conversation' });
   if (primary.answer) return primary.answer;
 
   // Only switch models for temporary availability/time-out failures.
   if (!primary.retryable || fallbackModel === model) return null;
 
   console.warn(`Spi_tech: trying backup Gemini model ${fallbackModel}.`);
-  const backup = await requestGeminiModel(fallbackModel, apiKey, payload, 1);
+  const backup = await requestGeminiModel(fallbackModel, apiKey, payload, 1, { promptBudget: 'conversation' });
   return backup.answer;
 }
 
@@ -576,12 +576,12 @@ export function buildOpenAICompatibleRequestBody({ model, messages, payload }) {
   };
 }
 
-async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payload }) {
+async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payload, promptBudget = 'standard' }) {
   if (!apiKey) {
     console.warn(`Spi_tech ${provider}: API key is missing; skipping provider.`);
     return null;
   }
-  const safePayload = boundAIRequestPayload(payload);
+  const safePayload = boundAIRequestPayload(payload, promptBudget);
   const isGptOss = model.startsWith('openai/gpt-oss-');
   const messages = [
     { role: isGptOss ? 'developer' : 'system', content: safePayload.systemInstruction?.parts?.map((p) => p.text || '').join('\n') || '' },
@@ -762,7 +762,8 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
       apiKey: process.env.GROQ_API_KEY,
       model: groqModel,
       endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-      payload
+      payload,
+      promptBudget: 'conversation'
     });
     if (groqAnswer) return groqAnswer;
   } else {
@@ -780,7 +781,8 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
       apiKey: process.env.OPENROUTER_API_KEY,
       model: process.env.OPENROUTER_MODEL || 'openrouter/free',
       endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-      payload
+      payload,
+      promptBudget: 'conversation'
     });
   }
   return null;
