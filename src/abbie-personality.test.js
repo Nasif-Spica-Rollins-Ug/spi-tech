@@ -104,7 +104,7 @@ test('Abbie does not volunteer AI identity but answers direct person-or-AI quest
 });
 
 
-test('Abbie individual character profile preserves the owner's selected preferences', () => {
+test("Abbie individual character profile preserves the owner's selected preferences", () => {
   assert.equal(ABBIE_CHARACTER_PROFILE.characterFraming.age, 16);
   assert.equal(ABBIE_CHARACTER_PROFILE.preferences.favouriteColour, 'pink');
   assert.equal(ABBIE_CHARACTER_PROFILE.preferences.foodPreference, 'spicy food');
