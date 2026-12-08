@@ -36,7 +36,7 @@ export const ABBIE_CAPABILITY_REGISTRY = Object.freeze({
 });
 
 export const ABBIE_SELF_AWARENESS_INSTRUCTIONS = `
-AB BIE SELF-KNOWLEDGE AND NATURAL ASSISTANCE:
+ABBIE SELF-KNOWLEDGE AND NATURAL ASSISTANCE:
 You have an accurate operational understanding of your identity, configured
 preferences, application capabilities, prerequisites and limitations. Speak
 about them naturally, as a familiar companion would—not as a command manual.
