@@ -15,6 +15,7 @@ import { createOutgoingMessageCache } from './outgoing-message-cache.js';
 import { getMineArchiveContext } from './mine-archive-context.js';
 import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from './device-gateway.js';
 import { closePersonalVaultPool } from './personal-vault.js';
+import { processAutonomyCycle, getAutonomyStatus } from './autonomy-engine.js';
 
 import {
   handleMessage,
@@ -54,8 +55,8 @@ if (!useMultiFileAuthState || !fetchLatestWaWebVersion) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = '0.1.10';
-const RELEASE_REVISION = 'REV-002-BAILEYS-7.1.1-TRIAL';
+const APP_VERSION = '0.1.13';
+const RELEASE_REVISION = 'REV-003-AUTONOMOUS-INTELLIGENCE';
 
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
 const isValidPairingPhoneNumber = /^[0-9]{7,15}$/.test(phoneNumber);
@@ -194,6 +195,25 @@ const groupIntelligenceTimer = setInterval(async () => {
   }
 }, 60 * 1000);
 groupIntelligenceTimer.unref?.();
+
+// Autonomous intelligence runs on the existing connected socket. Its own
+// persisted cadence limits actions; it never creates a second WhatsApp session.
+let autonomyRunning = false;
+const autonomyTimer = setInterval(async () => {
+  if (!sock || !isConnected || autonomyRunning || shuttingDown) return;
+  autonomyRunning = true;
+  try {
+    const result = await processAutonomyCycle(sock);
+    if (result.groupActions || result.statusPublished) {
+      console.info('Spi_tech autonomy: completed ' + result.groupActions + ' group action(s); status published=' + result.statusPublished + '.');
+    }
+  } catch (error) {
+    recordRuntimeError('Autonomous intelligence scheduler', error);
+  } finally {
+    autonomyRunning = false;
+  }
+}, 5 * 60 * 1000);
+autonomyTimer.unref?.();
 
 // Proactive check-ins are isolated from normal message handling and run only
 // while WhatsApp is connected. A missed run is harmless; due recipients are
@@ -775,6 +795,7 @@ async function shutdown(signal) {
   console.log(`Spi_tech received ${signal}; shutting down cleanly.`);
   if (reconnectTimer) clearTimeout(reconnectTimer);
   clearInterval(proactiveCheckinTimer);
+  clearInterval(autonomyTimer);
   clearInterval(ownerGreetingTimer);
   clearInterval(worldNewsTimer);
   clearInterval(suspensionTimer);
