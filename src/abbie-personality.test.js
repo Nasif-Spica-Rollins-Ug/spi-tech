@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
 import { ABBIE_CHARACTER_PROFILE, ABBIE_CHARACTER_PROFILE_INSTRUCTIONS } from './abbie-character-profile.js';
+import { mergeAbbieCharacterProfile, validateAbbieProfileOverride } from './abbie-profile-store.js';
 import { bluntComeback } from './local-engine.js';
 import { deriveConversationContinuity } from './conversation-core.js';
 
@@ -129,4 +130,28 @@ test('Abbie profile does not invent unspecified favourites or human experiences'
   assert.equal(ABBIE_CHARACTER_PROFILE.preferences.favouriteSong, undefined);
   assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /Do not invent additional favourite foods, artists, songs/);
   assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /not claims of biological feelings or human experiences/);
+});
+
+
+test('Abbie stored profile overrides merge with defaults without mutating the defaults', () => {
+  const profile = mergeAbbieCharacterProfile({
+    preferences: { favouriteColour: 'lavender', hobbies: ['music', 'photography', 'reading'] }
+  });
+  assert.equal(profile.preferences.favouriteColour, 'lavender');
+  assert.deepEqual(profile.preferences.hobbies, ['music', 'photography', 'reading']);
+  assert.equal(profile.preferences.foodPreference, 'spicy food');
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.favouriteColour, 'pink');
+});
+
+test('Abbie profile updates accept only allowlisted fields and bounded values', () => {
+  assert.equal(validateAbbieProfileOverride('preferences.favouriteColour', 'lavender'), 'lavender');
+  assert.deepEqual(validateAbbieProfileOverride('preferences.hobbies', 'music|photography|reading'), ['music', 'photography', 'reading']);
+  assert.throws(() => validateAbbieProfileOverride('__proto__.polluted', 'yes'), /not editable/);
+  assert.throws(() => validateAbbieProfileOverride('preferences.favouriteColour', ''), /Provide a value/);
+  assert.throws(() => validateAbbieProfileOverride('preferences.hobbies', 'a|b|c|d|e|f|g|h|i|j|k|l|m'), /1–12 items/);
+});
+
+test('Abbie profile instructions retain explicit owner authority and no casual self-editing', () => {
+  assert.match(ABBIE_CHARACTER_PROFILE.profileGovernance.changeAuthority, /explicit instruction from Nasif/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /Treat a request to discuss an idea as discussion, not permission/);
 });
