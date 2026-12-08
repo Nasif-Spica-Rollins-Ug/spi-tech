@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  UNIVERSAL_LEARNING_INSTRUCTIONS,
+  formatUniversalLearningContext,
+  buildUniversalLessonPrompt,
+  parseUniversalLesson
+} from './universal-learning.js';
+
+test('universal learning covers research, context, style and persistent reusable methods', () => {
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /every meaningful request/i);
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /emoji or no emoji/i);
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /approved code-switching/i);
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /relevant earlier conversation/i);
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Never send the sender's name/i);
+});
+
+test('learning context is bounded and includes provenance', () => {
+  const value = formatUniversalLearningContext([{
+    domain: 'communication',
+    lesson: 'Match the reply to the tone and context.',
+    confidence: 'medium',
+    sources: [{ url: 'https://example.org/guide' }]
+  }]);
+  assert.match(value, /communication/);
+  assert.match(value, /https:\/\/example.org\/guide/);
+  assert.match(formatUniversalLearningContext([]), /No relevant durable/);
+});
+
+test('lesson extraction prompt contains only generic topic and bounded evidence', () => {
+  const value = JSON.parse(buildUniversalLessonPrompt({
+    query: 'how to respond to a playful message',
+    sources: [{ title: 'Guide', source: 'Example', url: 'https://example.org', snippet: 'A short excerpt' }]
+  }));
+  assert.equal(value.generalResearchTopic, 'how to respond to a playful message');
+  assert.equal(value.evidence.length, 1);
+  assert.match(value.privacy, /Do not include names/);
+});
+
+test('lesson parser accepts durable lessons and rejects empty or malformed output', () => {
+  const lesson = parseUniversalLesson(JSON.stringify({
+    domain: 'communication',
+    lesson: 'Consider the relationship, tone and prior context before choosing a reply.',
+    principles: ['Match tone'],
+    conditions: ['Casual exchange'],
+    exceptions: ['Sensitive disclosure'],
+    confidence: 'high',
+    sources: ['https://example.org']
+  }));
+  assert.equal(lesson.domain, 'communication');
+  assert.equal(lesson.confidence, 'high');
+  assert.equal(lesson.sources[0], 'https://example.org');
+  assert.equal(parseUniversalLesson('not json'), null);
+  assert.equal(parseUniversalLesson('{"lesson":"too short"}'), null);
+});
