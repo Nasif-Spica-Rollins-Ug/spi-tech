@@ -12,6 +12,7 @@ import {
   isGroupEnabled
 } from './store.js';
 import { isMineTestModeActive } from './mine-experience.js';
+import { getAutonomyStatus, updateAutonomyControls } from './autonomy-engine.js';
 
 export function dashboardTokenMatches(candidate, expected) {
   if (typeof candidate !== 'string' || typeof expected !== 'string' || !expected) return false;
@@ -66,6 +67,7 @@ table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;
 <section class="panel"><h2>Mine full-chat archive</h2><p class="muted">Encrypted message and media archive. Nothing is automatically deleted.</p><div class="grid" id="archiveMetrics"></div><div class="row"><label>Conversation <select id="archivePersona"><option value="girlfriend">Spi_girl</option><option value="test">Your Mine test chat</option></select></label><button id="refreshArchive">Load messages</button><button id="loadOlder" hidden>Load older</button><button id="deleteSelected">Delete selected</button></div><div id="archiveMessages" class="muted">Connect to load archived messages.</div></section>
 <p id="lastError" class="muted">No runtime errors recorded.</p>
 <section class="panel"><h2>Global settings</h2><div class="row"><label><input id="groupsEnabled" type="checkbox"> Groups enabled</label><label><input id="privateEnabled" type="checkbox"> Private chats enabled</label><label>AI mode <select id="aiMode"><option value="auto">Auto</option><option value="groq">Groq</option><option value="gemini">Gemini</option></select></label><button id="saveSettings">Save settings</button></div></section>
+<section class="panel"><h2>Autonomous intelligence</h2><p class="muted">Independent creation and authorized publishing. Emergency stop is available here.</p><div class="row"><label><input id="autonomyEnabled" type="checkbox"> Autonomy enabled</label><label><input id="autonomyStatus" type="checkbox"> Automatic WhatsApp status publishing</label><button id="saveAutonomy">Save autonomy settings</button></div><p class="muted" id="autonomyInfo">Autonomy status unavailable.</p></section>
 <section class="panel"><h2>Connected groups</h2><div class="muted">Participation figures use the rolling 30-day activity window.</div><div style="overflow-x:auto"><table><thead><tr><th>Group</th><th>Members</th><th>Active</th><th>Messages</th><th>Spi_tech</th></tr></thead><tbody id="groups"></tbody></table></div></section>
 <script>
 (function(){
@@ -114,6 +116,10 @@ async function refresh(){
   mineEvents.append(line);
  }
 
+ const autonomy=await api("/api/dashboard/autonomy");
+ byId("autonomyEnabled").checked=autonomy.enabled;
+ byId("autonomyStatus").checked=autonomy.statusAutoPublish;
+ byId("autonomyInfo").textContent="Last cycle: "+(autonomy.lastCycleAt||"Not yet")+" · Last status: "+(autonomy.lastStatusAt||"Not yet");
  byId("groupsEnabled").checked=data.settings.groupsEnabled;
  byId("privateEnabled").checked=data.settings.privateEnabled;
  byId("aiMode").value=data.settings.aiMode;
@@ -132,6 +138,7 @@ async function refresh(){
  if(!data.groupsAvailable)setStatus("Connected, but WhatsApp group list is temporarily unavailable.",false);
  else setStatus("Dashboard connected. WhatsApp: "+data.whatsapp,true);
 }
+byId("saveAutonomy").addEventListener("click",async()=>{try{await api("/api/dashboard/autonomy",{method:"POST",body:JSON.stringify({enabled:byId("autonomyEnabled").checked,statusAutoPublish:byId("autonomyStatus").checked})});await refresh();setStatus("Autonomy settings saved.",true);}catch(error){setStatus(error.message,false);}});
 byId("connect").addEventListener("click",async()=>{try{await refresh();}catch(error){setStatus(error.message,false);}});
 byId("refresh").addEventListener("click",async()=>{try{await refresh();}catch(error){setStatus(error.message,false);}});
 byId("saveSettings").addEventListener("click",async()=>{try{await api("/api/dashboard/settings",{method:"POST",body:JSON.stringify({groupsEnabled:byId("groupsEnabled").checked,privateEnabled:byId("privateEnabled").checked,aiMode:byId("aiMode").value})});await refresh();setStatus("Settings saved.",true);}catch(error){setStatus(error.message,false);}});
@@ -301,6 +308,20 @@ export function registerDashboardRoutes(app, getRuntimeState, getGroups) {
     } catch (error) {
       console.error('Spi_tech dashboard settings update failed:', error.message);
       return res.status(503).json({ error: 'Settings could not be saved.' });
+    }
+  });
+
+  app.get('/api/dashboard/autonomy', authorize, async (req, res) => {
+    try { return res.json(await getAutonomyStatus()); }
+    catch (error) { return res.status(503).json({ error: 'Autonomy status is temporarily unavailable.' }); }
+  });
+
+  app.post('/api/dashboard/autonomy', authorize, async (req, res) => {
+    try {
+      await updateAutonomyControls(req.body || {});
+      return res.json({ saved: true, autonomy: await getAutonomyStatus() });
+    } catch (error) {
+      return res.status(400).json({ error: error.message || 'Autonomy settings could not be saved.' });
     }
   });
 
