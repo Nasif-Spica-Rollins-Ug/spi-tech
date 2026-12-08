@@ -2,6 +2,25 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.12] - 2026-12-08
+
+### Added
+- Natural-language image intent recognition for generate, create, draw, paint, make, and show requests, including requests prefixed with the bot name or polite wording.
+- Locally rendered group-chat visual recreations using recent messages available to Spi_tech, clearly marked as generated recreations rather than real screenshots.
+- A private reset then confirm memory-reset flow, scoped to the requesting WhatsApp user and preserving Abbie's configured identity, birthday, creator relationship, group records, and protected vault records.
+- Incoming WhatsApp message-ID deduplication to prevent duplicate processing and repeated replies.
+
+### Improved
+- Explicit capability guidance: Spi_tech can generate images and recreate accessible group conversations, but cannot capture a phone screen or authentic WhatsApp screenshot.
+- Group and private image requests use the same natural-language intent parser.
+
+### Preserved
+- Abbie's existing personality, configured birthday, identity, and personal history are unchanged.
+- Existing owner commands, group features, protected vault records, WhatsApp authentication, and Baileys dependency are unchanged.
+
+### Verification
+- Added regression tests for image intent, screenshot-versus-recreation handling, chat rendering, memory-reset confirmation, and duplicate inbound message delivery.
+
 ## [0.1.11] - 2026-12-07
 
 ### Improved

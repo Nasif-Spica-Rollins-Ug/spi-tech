@@ -9,10 +9,41 @@ const MAX_OUTPUT_BYTES = 15 * 1024 * 1024;
 const REQUEST_COOLDOWN_MS = 30 * 1000;
 const lastRequests = new Map();
 
+export function isGroupChatImageRequest(value) {
+  const text = String(value || '').trim();
+  if (!text) return false;
+  const action = /\b(?:screenshot|screen\s*shot|recreat(?:e|ion)|generate|make|create|draw|render|show|picture|photo|image|visuali[sz]e)\b/i;
+  const groupChat = /\b(?:(?:this|current|our|the)\s+){1,2}(?:(?:whatsapp|group)\s+){0,2}(?:group\s+)?(?:chat|conversation|messages)\b/i;
+  const reverse = /\b(?:chat|conversation|messages)\b.{0,70}\b(?:screenshot|screen\s*shot|recreat(?:e|ion)|image|picture|photo|visuali[sz]e)\b/i;
+  return (action.test(text) && groupChat.test(text)) || reverse.test(text);
+}
+
 export function parseGenerateCommand(value) {
-  const match = String(value || '').trim().match(/^generate(?:\s+([\s\S]*))?$/i);
-  if (!match) return { matched: false, prompt: '' };
-  return { matched: true, prompt: String(match[1] || '').trim() };
+  const original = String(value || '').trim();
+  if (!original) return { matched: false, prompt: '', kind: 'image' };
+  if (isGroupChatImageRequest(original)) return { matched: true, prompt: '', kind: 'group_chat' };
+
+  const hasDirectImageVerb = /\b(?:generate|create|draw|paint|illustrate|design|render)\b/i.test(original);
+  const hasMakeOrShowImage = /\b(?:make|show|give)\b.{0,55}\b(?:me\s+)?(?:an?\s+)?(?:image|picture|photo|illustration|drawing|artwork|wallpaper)\b/i.test(original)
+    || /\b(?:make|show|give)\s+(?:me\s+)?(?:a|an)\s+(?!laugh|smile|speech|presentation|report|summary|plan|list|website|spreadsheet|document|essay|code|recipe)\w+/i.test(original);
+  const explicitImageRequest = /\b(?:i\s+want|i\s+need|can\s+you|could\s+you|would\s+you|please|kindly)\b.{0,70}\b(?:image|picture|photo|illustration|drawing|artwork|wallpaper)\b/i.test(original);
+  if (!hasDirectImageVerb && !hasMakeOrShowImage && !explicitImageRequest) return { matched: false, prompt: '', kind: 'image' };
+
+  let prompt = original
+    .replace(/^(?:(?:hey|okay|ok|please|kindly|spi[_ ]?tech|abbie)\b[\s,:-]*)+/i, '')
+    .replace(/^(?:can|could|would)\s+you\s+/i, '')
+    .replace(/^i\s+(?:want|need)\s+(?:you\s+to\s+)?/i, '')
+    .replace(/^(?:please|kindly)\s+/i, '')
+    .replace(/^(?:generate|create|draw|paint|illustrate|design|render|make|show|give)\s+/i, '')
+    .replace(/^(?:me\s+)?(?:an?\s+)?(?:image|picture|photo|illustration|drawing|artwork|wallpaper)\s+(?:of\s+)?/i, '')
+    .replace(/^me\s+/i, '')
+    .replace(/[?!.]+$/g, '')
+    .trim();
+
+  if (/^(?:a\s+)?(?:report|summary|plan|list|answer|explanation|essay|code|recipe|website|spreadsheet|document)\b/i.test(prompt)) {
+    return { matched: false, prompt: '', kind: 'image' };
+  }
+  return { matched: true, prompt, kind: 'image' };
 }
 
 export function isImageEditPrompt(value) {

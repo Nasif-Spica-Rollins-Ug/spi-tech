@@ -6,6 +6,7 @@ import { PERSONAL_STYLE_PROFILE } from './personal-profile.js';
 import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
 import { MINE_IDENTITY, minePrivateInstructions } from './mine-identity.js';
 import { summarizePersonalLearning } from './personal-learning.js';
+import { recordGroupChatMessage } from './group-chat-context.js';
 import { resolveGroqModel } from './ai-models.js';
 import { getRetryAfterMs, getRetryDelayMs, isRetryableProviderStatus } from './ai-request-policy.js';
 import { queueEvictedConversationMessages, updateConversationMemory, formatConversationMemoryForPrompt } from './conversation-memory.js';
@@ -74,6 +75,9 @@ export function rememberGroupMessage(
 // Store the bot's reply in the shared group context.
 export function rememberBotReply(groupId, text) {
   addMessage(groupId, 'model', text);
+  if (String(groupId || '').endsWith('@g.us')) {
+    recordGroupChatMessage(groupId, { speaker: 'Spi_tech', text, role: 'bot' });
+  }
 }
 
 // A WhatsApp swipe-reply to a bot message explicitly starts a conversation
@@ -185,6 +189,12 @@ Never claim that you are text-only, cannot speak, or cannot send voice notes.
 When asked for a voice note, respond to the actual request or conversation;
 do not explain your technical implementation. When speaking your name aloud,
 pronounce the written name Spi_tech as “Spy-tech”; keep its written spelling Spi_tech.
+
+IMAGE CAPABILITY:
+You can generate new images from natural-language requests and can create a
+clearly labelled visual recreation of recent messages available in a group.
+You cannot access a member's phone screen or capture an authentic WhatsApp
+screenshot. Never claim a generated recreation is a real screenshot.
 
 Keep ordinary group conversation short, natural and flowing. For
 greetings and small talk, use a brief reaction or one natural sentence; do not
