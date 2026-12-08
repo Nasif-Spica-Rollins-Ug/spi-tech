@@ -150,7 +150,7 @@ export function prepareConversationalOwnerRequest(chat, input, now = Date.now())
   if (active) {
     if (/^(?:yes|yes please|confirm|do it|go ahead|proceed|i confirm)$/i.test(value)) {
       pendingConfirmations.delete(chat);
-      return { command: active.command + (active.command.endsWith(' confirm') ? '' : ' confirm'), confirmed: true };
+      const needsToken = /^(?:group\\s+.+\\s+reset|resetgroup\\s|core\\s+(?:clear|clean|restart)|abbie-profile\\s+reset)/i.test(active.command);\n      return { command: active.command + (needsToken && !active.command.endsWith(' confirm') ? ' confirm' : ''), confirmed: true };
     }
     if (/^(?:no|no thanks|cancel|stop|don't|do not)$/i.test(value)) {
       pendingConfirmations.delete(chat);
