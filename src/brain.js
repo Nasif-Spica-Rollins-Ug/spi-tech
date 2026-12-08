@@ -1173,7 +1173,8 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       try {
         const parsed = JSON.parse(String(learningPayload || '').trim().replace(/^\u0060\u0060\u0060(?:json)?\s*/i, '').replace(/\s*\u0060\u0060\u0060$/, ''));
         const reply = String(parsed.reply || '').trim().slice(0, 500);
-        if (reply) rawDecision = JSON.stringify({ reply });
+        if (!reply) throw new Error('Self-learning response did not include a usable reply.');
+        rawDecision = JSON.stringify({ reply });
         if (parsed.lesson && research.sources.length) {
           const saved = await saveConversationalLesson({ ...parsed.lesson, sources: research.sources }).catch((error) => {
             console.warn('Spi_tech conversational lesson save failed:', error.message); return false;
@@ -1182,6 +1183,14 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
         }
       } catch (error) {
         console.warn('Spi_tech conversational self-learning response was not valid JSON:', error.message);
+        rawDecision = await generateAIText({
+          systemPrompt: basePrivateSystemPrompt + '\\n\\nThe self-learning attempt could not be parsed. Do not emit either research marker. Give the person a normal, natural reply to the latest message using the available conversation context. Do not claim that research was completed.',
+          userPrompt: JSON.stringify({ ...JSON.parse(privatePromptData), researchEvidence: formatResearchEvidence(research) }),
+          maxOutputTokens: 500,
+          temperature: 0.45,
+          jsonMode: false,
+          promptBudget: 'conversation'
+        }) || 'I’m here. Could you say that another way?';
       }
     } else if (researchRequest) {
       const research = await researchQuestion({ question: text, query: researchRequest.query });
