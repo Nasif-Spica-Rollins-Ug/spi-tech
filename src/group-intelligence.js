@@ -314,53 +314,6 @@ export async function cancelGroupEvent(groupId, eventId) {
   return cancelled;
 }
 
-export async function createGroupPoll(groupId, { question, options, createdBy = null }) {
-  const prompt = clean(question, 180);
-  const choices = [...new Set((options || []).map((item) => clean(item, 60)).filter(Boolean))];
-  if (!validGroup(groupId) || prompt.length < 4 || choices.length < 2 || choices.length > 8) throw new Error('A poll needs a question and 2–8 different options.');
-  const poll = { id: randomUUID().slice(0, 8), question: prompt, options: choices, votes: {}, createdAt: new Date().toISOString(), createdBy, closedAt: null };
-  await updateGroup(groupId, (group) => {
-    group.polls ||= [];
-    if (group.polls.filter((item) => !item.closedAt).length >= 10) throw new Error('This group already has 10 open polls.');
-    group.polls.push(poll);
-    group.polls = group.polls.slice(-100);
-    return group;
-  });
-  return poll;
-}
-export async function castGroupPollVote(groupId, pollId, memberId, optionIndex) {
-  let result = { ok: false, reason: 'not_found' };
-  await updateGroup(groupId, (group) => {
-    const poll = (group.polls || []).find((item) => item.id === String(pollId));
-    if (!poll) return group;
-    if (poll.closedAt) { result = { ok: false, reason: 'closed' }; return group; }
-    const index = Number(optionIndex) - 1;
-    if (!memberId || !Number.isInteger(index) || index < 0 || index >= poll.options.length) { result = { ok: false, reason: 'invalid_option' }; return group; }
-    poll.votes ||= {};
-    const previous = poll.votes[memberId];
-    poll.votes[memberId] = index;
-    result = { ok: true, changed: previous !== index, previous };
-    return group;
-  });
-  return result;
-}
-export async function closeGroupPoll(groupId, pollId) {
-  let closed = false;
-  await updateGroup(groupId, (group) => {
-    const poll = (group.polls || []).find((item) => item.id === String(pollId));
-    if (poll && !poll.closedAt) { poll.closedAt = new Date().toISOString(); closed = true; }
-    return group;
-  });
-  return closed;
-}
-export async function listGroupPolls(groupId, { includeClosed = false } = {}) {
-  const group = await getGroup(groupId);
-  return (group.polls || []).filter((poll) => includeClosed || !poll.closedAt).slice(-20).reverse().map((poll) => {
-    const counts = poll.options.map((option, index) => Object.values(poll.votes || {}).filter((vote) => vote === index).length);
-    return { id: poll.id, question: poll.question, options: poll.options, counts, totalVotes: counts.reduce((sum, count) => sum + count, 0), closedAt: poll.closedAt };
-  });
-}
-
 export async function addGroupDecision(groupId, text, createdBy = null) {
   const content = clean(text, 500);
   if (!validGroup(groupId) || content.length < 8) throw new Error('A decision must contain at least 8 characters.');
@@ -437,7 +390,6 @@ export async function createMonthlyGroupReport(groupId, month) {
     messages: totals.reduce((sum, item) => sum + item.messages, 0),
     activeMembers: totals.filter((item) => item.messages > 0).length,
     topContributors: top, dailyTotals,
-    pollCount: (group.polls || []).filter((item) => item.createdAt && monthKey(item.createdAt) === month).length,
     decisions: (group.decisions || []).filter((item) => item.createdAt && monthKey(item.createdAt) === month).length,
     events: (group.events || []).filter((item) => item.startsAt && monthKey(item.startsAt) === month && !item.cancelledAt).length,
     protectionSignals: (group.securitySignals || []).filter((item) => item.at && monthKey(item.at) === month).length
@@ -506,7 +458,6 @@ export async function createWeeklyGroupReport(groupId, weekStart) {
     messages: totals.reduce((sum, item) => sum + item.messages, 0),
     activeMembers: totals.filter((item) => item.messages > 0).length,
     topContributors, dailyTotals,
-    pollCount: (group.polls || []).filter((item) => item.createdAt && dayKey(item.createdAt) >= weekStart && dayKey(item.createdAt) <= weekEnd).length,
     decisions: (group.decisions || []).filter((item) => item.createdAt && dayKey(item.createdAt) >= weekStart && dayKey(item.createdAt) <= weekEnd).length,
     events: (group.events || []).filter((item) => item.startsAt && dayKey(item.startsAt) >= weekStart && dayKey(item.startsAt) <= weekEnd && !item.cancelledAt).length,
     protectionSignals: (group.securitySignals || []).filter((item) => item.at && dayKey(item.at) >= weekStart && dayKey(item.at) <= weekEnd).length
@@ -541,7 +492,7 @@ export function formatWeeklyGroupReport(report) {
     busiest.length ? '' : null,
     busiest.length ? 'Busiest days: ' + busiest.map(([day, count]) => day + ' (' + count + ')').join(', ') : null,
     '',
-    'Polls: ' + report.pollCount + ' | Decisions: ' + report.decisions + ' | Events: ' + report.events,
+    'Decisions: ' + report.decisions + ' | Events: ' + report.events,
     'Protection signals for admin review: ' + report.protectionSignals,
     '',
     'Based on recorded group activity. No private-chat content is included.'
@@ -714,7 +665,7 @@ export function formatMonthlyGroupReport(report) {
     'Monthly group report — ' + report.month,
     'Current members: ' + report.currentMembers + '; joined: ' + report.joins + '; left: ' + report.leaves,
     'Messages: ' + report.messages + '; active contributors: ' + report.activeMembers,
-    'Polls created: ' + report.pollCount + '; decisions recorded: ' + report.decisions + '; events held: ' + report.events,
+    'Decisions recorded: ' + report.decisions + '; events held: ' + report.events,
     'Protection signals for admin review: ' + report.protectionSignals,
     '', 'Top contributors:', top, '',
     busiest.length ? 'Busiest days: ' + busiest.map(([day, count]) => day + ' (' + count + ')').join(', ') : 'No daily totals available.',
