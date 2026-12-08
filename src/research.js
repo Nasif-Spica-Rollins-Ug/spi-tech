@@ -357,7 +357,12 @@ export async function saveUniversalLearning(learning) {
   const lesson = String(learning?.lesson || '').trim().slice(0, 1200);
   if (lesson.length < 40) return false;
   const sources = uniqueSources((Array.isArray(learning.sources) ? learning.sources : [])
-    .map((item) => typeof item === 'string' ? sourceRecord({ title: item, url: item, source: new URL(item).hostname }) : item)
+    .map((item) => {
+      if (typeof item !== 'string') return item;
+      const url = safeUrl(item);
+      if (!url) return null;
+      return sourceRecord({ title: url, url, source: new URL(url).hostname });
+    })
     .filter(Boolean));
   const publishers = new Set(sources.map((item) => String(item.source || '').toLowerCase()).filter(Boolean));
   if (publishers.size < 2) return false;
