@@ -24,14 +24,12 @@ import {
   handleParticipantUpdate,
   clearIdleTimers
 } from './message-handler.js';
-import { processInitialLearningCycle } from './brain.js';
 import { processProactiveCheckins } from './checkins.js';
 import { isMineCheckinDue } from './mine-experience.js';
 import { MINE_CHECKIN_MESSAGE } from './mine-identity.js';
 import { findOwnerPrivateChatJid, processOwnerGreeting, recordOwnerActivity } from './owner-greetings.js';
 import { processDueSuspensions } from './moderation.js';
 import { processGroupIntelligenceSchedules } from './group-intelligence.js';
-import { fetchTopUgandaNews, fetchUgandaBreakingNews, createUgandaNewsBriefing, createBreakingNewsAlert, articleFingerprint, isImportantUgandaStory } from './world-news.js';
 import { claimAICorePlanningWindow, createAICoreProposal, formatAICoreProposalNotification, getAICoreProposalsNeedingPreparation, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
 
 const makeWASocket =
@@ -218,24 +216,7 @@ const autonomyTimer = setInterval(async () => {
 }, 5 * 60 * 1000);
 autonomyTimer.unref?.();
 
-// First-install foundational learning is persisted in PostgreSQL and runs
-// one topic per six-hour window. It never blocks WhatsApp message handling.
-let initialLearningRunning = false;
-async function runInitialLearningSafely() {
-  if (initialLearningRunning || shuttingDown) return;
-  initialLearningRunning = true;
-  try {
-    await processInitialLearningCycle();
-  } catch (error) {
-    console.warn('Spi_tech initial learning scheduler failed:', error.message);
-  } finally {
-    initialLearningRunning = false;
-  }
-}
-const initialLearningStartupTimer = setTimeout(() => { void runInitialLearningSafely(); }, 30 * 1000);
-initialLearningStartupTimer.unref?.();
-const initialLearningTimer = setInterval(() => { void runInitialLearningSafely(); }, 60 * 60 * 1000);
-initialLearningTimer.unref?.();
+// Research is request-driven only. No background curriculum or topic discovery runs here.
 
 let cloudMemoryFlushRunning = false;
 const cloudMemoryTimer = setInterval(async () => {
@@ -320,87 +301,7 @@ const ownerGreetingTimer = setInterval(async () => {
 }, 15 * 60 * 1000);
 ownerGreetingTimer.unref?.();
  
-// Uganda-first news monitoring. It sends private alerts only; groups are never broadcast to.
-let worldNewsRunning = false;
-let lastUgandaPollAt = 0;
-const worldNewsTimer = setInterval(async () => {
-  if (!sock || !isConnected || worldNewsRunning || shuttingDown) return;
-  worldNewsRunning = true;
-  try {
-    const settings = await getBotSettings();
-    const newsSettings = settings.worldNews || {};
-    if (newsSettings.enabled === false) return;
-    const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
-    if (ownerNumber.length < 7 || ownerNumber.length > 15) return;
-
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Africa/Kampala',
-      year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-    }).formatToParts(new Date());
-    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-    const localDate = `${values.year}-${values.month}-${values.day}`;
-
-    if (Number(values.hour) >= 8 && newsSettings.lastBriefingDate !== localDate) {
-      const articles = await fetchTopUgandaNews();
-      const briefing = await createUgandaNewsBriefing(articles, 'Your daily Uganda briefing');
-      await sock.sendMessage(getOwnerChatJid(sock, ownerNumber), { text: briefing });
-      await updateBotSettings((current) => ({
-        ...current,
-        worldNews: { ...(current.worldNews || {}), enabled: true, lastBriefingDate: localDate }
-      }));
-      console.info('Spi_tech sent the Uganda daily news briefing.');
-    }
-
-    if (Date.now() - lastUgandaPollAt < 10 * 60 * 1000) return;
-    lastUgandaPollAt = Date.now();
-    let articles = [];
-    try {
-      articles = await fetchUgandaBreakingNews();
-    } catch (error) {
-      console.warn('Uganda breaking-news poll failed:', error.message);
-    }
-
-    const seenStories = Array.isArray(newsSettings.seenStoryIds) ? newsSettings.seenStoryIds : [];
-    const initialized = newsSettings.monitorInitialized === true;
-    const freshStories = articles.filter((article) => {
-      const date = article.date ? new Date(article.date).getTime() : 0;
-      return isImportantUgandaStory(article)
-        && !seenStories.includes(articleFingerprint(article))
-        && date > Date.now() - 3 * 60 * 60 * 1000;
-    }).slice(0, 4);
-    await updateBotSettings((current) => ({
-      ...current,
-      worldNews: {
-        ...(current.worldNews || {}),
-        seenStoryIds: [...new Set([...seenStories, ...articles.map(articleFingerprint)])].slice(-500),
-        monitorInitialized: true,
-        lastMonitorPollAt: new Date().toISOString()
-      }
-    }));
-
-    if (!initialized) return;
-    const alertsEnabled = newsSettings.alertsEnabled !== false;
-    const lastAlertAt = newsSettings.lastAlertAt ? new Date(newsSettings.lastAlertAt).getTime() : 0;
-    if (!alertsEnabled || !freshStories.length || Date.now() - lastAlertAt < 15 * 60 * 1000) return;
-
-    const alertText = await createBreakingNewsAlert(freshStories);
-    if (alertText) {
-      await sock.sendMessage(`${ownerNumber}@s.whatsapp.net`, { text: alertText });
-      await updateBotSettings((current) => ({
-        ...current,
-        worldNews: { ...(current.worldNews || {}), lastAlertAt: new Date().toISOString() }
-      }));
-      console.info('Spi_tech sent a Uganda reported-news alert.');
-    }
-  } catch (error) {
-    recordRuntimeError('Uganda news monitor', error);
-  } finally {
-    worldNewsRunning = false;
-  }
-}, 60 * 1000);
-
-worldNewsTimer.unref?.();
+// No scheduled news polling: external research happens only in response to an incoming request.
 
 // AI Core runs inside the existing single WhatsApp service. It never opens a
 // second Baileys socket. Completed proposals are persisted before notification;
@@ -830,13 +731,10 @@ async function shutdown(signal) {
   shuttingDown = true;
   console.log(`Spi_tech received ${signal}; shutting down cleanly.`);
   if (reconnectTimer) clearTimeout(reconnectTimer);
-  clearTimeout(initialLearningStartupTimer);
-  clearInterval(initialLearningTimer);
   clearInterval(proactiveCheckinTimer);
   clearInterval(autonomyTimer);
   clearInterval(cloudMemoryTimer);
   clearInterval(ownerGreetingTimer);
-  clearInterval(worldNewsTimer);
   clearInterval(suspensionTimer);
   clearInterval(groupIntelligenceTimer);
   clearInterval(aiCoreTimer);
