@@ -1,5 +1,5 @@
-const HISTORICAL_REFERENCE_CUES = /\\b(?:remember|recall|earlier|previous(?:ly)?|before|last time|last week|yesterday|what did (?:i|we|you)|what was (?:i|we|you)|you said|we discussed|we talked about|as i said|same (?:thing|one|topic)|that message|that conversation|what happened|who said|what did i miss|continue from|pick up where|where did we leave off|go back to|bring back|first message|first thing i sent|first thing we sent|earliest thing|earliest message|last message|latest message|at what time did i send|what time did i send|when did i send|timestamp)\\b/i;
-const CHRONOLOGICAL_CUES = /\\b(?:first|earliest|initial|oldest|last|latest|newest|chronolog(?:y|ical)|at what time did i send|what time did i send|when did i send|timestamp)\\b/i;
+const HISTORICAL_REFERENCE_CUES = /\b(?:remember|recall|earlier|previous(?:ly)?|before|last time|last week|yesterday|what did (?:i|we|you)|what was (?:i|we|you)|you said|we discussed|we talked about|as i said|same (?:thing|one|topic)|that message|that conversation|what happened|who said|what did i miss|continue from|pick up where|where did we leave off|go back to|bring back|first message|first thing i sent|first thing we sent|earliest thing|earliest message|last message|latest message|at what time did i send|what time did i send|when did i send|timestamp)\b/i;
+const CHRONOLOGICAL_CUES = /\b(?:first|earliest|initial|oldest|last|latest|newest|chronolog(?:y|ical)|at what time did i send|what time did i send|when did i send|timestamp)\b/i;
 
 function zonedParts(date, timeZone) {
   const values = new Intl.DateTimeFormat('en-CA', {
@@ -25,7 +25,7 @@ export function classifyHistoricalArchiveRequest(question, now = Date.now(), tim
   let parts;
   try { parts = zonedParts(current, timeZone); }
   catch { timeZone = 'UTC'; parts = zonedParts(current, timeZone); }
-  const dayOffset = /\\byesterday\\b/i.test(text) ? -1 : 0;
+  const dayOffset = /\byesterday\b/i.test(text) ? -1 : 0;
   const localDate = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + dayOffset));
   const year = localDate.getUTCFullYear();
   const month = localDate.getUTCMonth() + 1;
@@ -33,7 +33,7 @@ export function classifyHistoricalArchiveRequest(question, now = Date.now(), tim
   const start = localMidnightUtc(year, month, day, timeZone);
   const next = new Date(Date.UTC(year, month - 1, day + 1));
   const end = localMidnightUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), timeZone);
-  const wantsNewest = /\\b(?:last|latest|newest)\\b/i.test(text) && !/\\b(?:last time|last week)\\b/i.test(text);
+  const wantsNewest = /\b(?:last|latest|newest)\b/i.test(text) && !/\b(?:last time|last week)\b/i.test(text);
   return { mode: 'chronological', order: wantsNewest ? 'newest' : 'oldest',
     from: start.toISOString(), to: end.toISOString(), query: '' };
 }
