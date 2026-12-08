@@ -40,3 +40,9 @@ export function getRetryDelayMs(attempt, { retryAfterMs = null, baseDelayMs = 10
   if (!Number.isFinite(retryAfterMs)) return exponential;
   return Math.min(60000, Math.max(exponential, Math.max(0, retryAfterMs)));
 }
+
+// Rate-limit responses should hand off to another provider immediately; retrying
+// the identical request only consumes more of the same exhausted token budget.
+export function shouldRetrySameProvider(status) {
+  return isRetryableProviderStatus(status) && Number(status) !== 429;
+}
