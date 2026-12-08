@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.19] - 2026-12-08
+
+### Added
+- Added PostgreSQL-backed owner-managed Abbie character-profile overrides, stored in the existing persistent Spi_tech settings document.
+- Added owner-only WhatsApp controls to inspect, update and explicitly reset profile preferences.
+- Loaded the merged defaults and saved overrides into both private and group AI prompts so changes survive process restarts and deployments.
+- Added strict editable-field validation and bounded list values; casual discussion and non-owner messages cannot mutate the profile.
+
+### Preserved
+- The original questionnaire profile remains the default. Reset requires an explicit confirmation and restores those defaults.
+- Existing group/private chat, memory, research, Mine, WhatsApp and Android flows remain unchanged.
+
+
 ## [0.1.18] - 2026-12-08
 
 ### Added
