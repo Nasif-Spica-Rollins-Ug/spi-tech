@@ -12,6 +12,10 @@ test('recognizes first-message and follow-up timestamp questions as chronologica
   assert.equal(first.from, '2026-12-08T21:00:00.000Z');
   assert.equal(first.to, '2026-12-09T21:00:00.000Z');
 
+  const clarification = classifyHistoricalArchiveRequest('Sorry, I meant the very first one.', now);
+  assert.equal(clarification.mode, 'chronological');
+  assert.equal(clarification.order, 'oldest');
+
   const followUp = classifyHistoricalArchiveRequest('At what time did I send it?', now);
   assert.equal(followUp.mode, 'chronological');
   assert.equal(followUp.order, 'oldest');
