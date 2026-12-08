@@ -13,9 +13,9 @@ Create a private Cloudflare R2 bucket and an R2 API token with Object Read & Wri
 - CLOUDFLARE_R2_SECRET_ACCESS_KEY
 - CLOUDFLARE_R2_BUCKET
 - CLOUD_MEMORY_ENCRYPTION_KEY — a randomly generated 32-byte key, encoded as 64 hexadecimal characters or Base64.
-- CLOUD_MEMORY_ARCHIVE_PRIVATE — set to true only when you explicitly want private one-to-one chats archived.
+- CLOUD_MEMORY_ARCHIVE_PRIVATE — set to false if you want to exclude private one-to-one chats.
 
-Group archiving is enabled when all required credentials are present. Private chats are excluded by default. Never commit credentials or the encryption key to GitHub or place them in the APK. Keep an offline backup of the encryption key; losing it makes the archive unreadable.
+Group and private-chat archiving are enabled when all required credentials are present. Set CLOUD_MEMORY_ARCHIVE_PRIVATE=false to exclude private chats. Never commit credentials or the encryption key to GitHub or place them in the APK. Keep an offline backup of the encryption key; losing it makes the archive unreadable.
 
 ## Abbie device API
 
