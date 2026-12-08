@@ -212,6 +212,7 @@ export function formatResearchEvidence(research) {
     'Use only evidence relevant to the question. Distinguish confirmed facts, claims and uncertainty. If sources conflict, explain that. Do not claim more than the sources support.',
     'Cite the most useful sources as plain URLs in the WhatsApp answer. Do not invent sources or details.',
     'Research cache: ' + (research.cached ? 'reused a recent saved research result' : 'fresh search'),
+    research.cachedAnswer ? 'Previously saved answer (recheck it against the source evidence): ' + research.cachedAnswer : '',
     sources
   ].join('\n\n');
 }
@@ -249,16 +250,12 @@ export async function researchQuestion({ question, query }) {
     ['Wikipedia', () => searchWikipedia(searchQuery)],
     ['Google News', () => searchGoogleNews(searchQuery)]
   ];
+  const settled = await Promise.allSettled(attempts.map(([, search]) => search()));
   const results = [];
-  for (const [name, search] of attempts) {
-    try {
-      const found = await search();
-      results.push(...found);
-      if (uniqueSources(results).length >= 5) break;
-    } catch (error) {
-      console.warn('Spi_tech research provider ' + name + ' unavailable:', error.message);
-    }
-  }
+  settled.forEach((result, index) => {
+    if (result.status === 'fulfilled') results.push(...result.value);
+    else console.warn('Spi_tech research provider ' + attempts[index][0] + ' unavailable:', result.reason?.message || 'request failed');
+  });
   return { sources: uniqueSources(results), cached: false, searchQuery, researchedAt: new Date().toISOString() };
 }
 
@@ -266,10 +263,11 @@ export async function saveResearchKnowledge({ question, query, answer, sources =
   const normalizedQuestion = normalize(question);
   const cleanAnswer = String(answer || '').trim().slice(0, 12000);
   const cleanSources = uniqueSources(Array.isArray(sources) ? sources : []);
-  if (!normalizedQuestion || !cleanAnswer || !cleanSources.length) return false;
+  const distinctPublishers = new Set(cleanSources.map((item) => String(item.source || '').toLowerCase()).filter(Boolean));
+  if (!normalizedQuestion || !cleanAnswer || distinctPublishers.size < 2) return false;
   const p = await ensureSchema();
   if (!p) return false;
-  const confidence = cleanSources.length >= 3 ? 'high' : cleanSources.length >= 2 ? 'medium' : 'low';
+  const confidence = distinctPublishers.size >= 4 ? 'high' : 'medium';
   const researchedAt = new Date();
   const id = sha(normalizedQuestion + '\n' + researchedAt.toISOString());
   await p.query(
