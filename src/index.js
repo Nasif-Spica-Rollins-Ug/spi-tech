@@ -16,6 +16,7 @@ import { getMineArchiveContext } from './mine-archive-context.js';
 import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from './device-gateway.js';
 import { closePersonalVaultPool } from './personal-vault.js';
 import { processAutonomyCycle } from './autonomy-engine.js';
+import { createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, queueCloudMemoryMessage, flushCloudMemoryArchive, closeCloudMemoryPool } from './cloud-memory.js';
 
 import {
   handleMessage,
@@ -214,6 +215,16 @@ const autonomyTimer = setInterval(async () => {
   }
 }, 5 * 60 * 1000);
 autonomyTimer.unref?.();
+
+let cloudMemoryFlushRunning = false;
+const cloudMemoryTimer = setInterval(async () => {
+  if (cloudMemoryFlushRunning || shuttingDown) return;
+  cloudMemoryFlushRunning = true;
+  try { await flushCloudMemoryArchive({ limit: 200 }); }
+  catch (error) { console.warn('Cloud memory flush failed:', error.message); }
+  finally { cloudMemoryFlushRunning = false; }
+}, 30 * 1000);
+cloudMemoryTimer.unref?.();
 
 // Proactive check-ins are isolated from normal message handling and run only
 // while WhatsApp is connected. A missed run is harmless; due recipients are
@@ -544,6 +555,8 @@ async function startWhatsApp() {
           ? (recipient.endsWith('@g.us') ? 'group' : 'private')
           : 'system';
         void recordSpiTechEvent({ eventType: 'message_sent', scope, outcome: 'sent', component: 'whatsapp' });
+        void queueCloudMemoryMessage(createOutgoingMessageArchiveRecord({ recipient, payload: args[1] || {}, sent, ownJid: currentSock.user?.id || '' }))
+          .catch((archiveError) => console.warn('Outgoing cloud archive queue failed:', archiveError.message));
 
         // Archive only messages addressed to Mine's configured contact or
         // emitted inside the isolated owner test-mode async context.
@@ -747,6 +760,8 @@ async function startWhatsApp() {
       );
 
       for (const message of incoming) {
+        void queueCloudMemoryMessage(createIncomingMessageArchiveRecord(message))
+          .catch((archiveError) => console.warn('Incoming cloud archive queue failed:', archiveError.message));
         try {
           const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
           const ownerChatJid = findOwnerPrivateChatJid(message, ownerNumber);
@@ -796,6 +811,7 @@ async function shutdown(signal) {
   if (reconnectTimer) clearTimeout(reconnectTimer);
   clearInterval(proactiveCheckinTimer);
   clearInterval(autonomyTimer);
+  clearInterval(cloudMemoryTimer);
   clearInterval(ownerGreetingTimer);
   clearInterval(worldNewsTimer);
   clearInterval(suspensionTimer);
@@ -836,7 +852,7 @@ async function shutdown(signal) {
     }
   }
   const closeServer = new Promise((resolve) => server.close(() => resolve()));
-  const closeTasks = [closeServer, closeStore(), closeDeviceGateway(), closePersonalVaultPool()];
+  const closeTasks = [closeServer, closeStore(), closeDeviceGateway(), closePersonalVaultPool(), closeCloudMemoryPool()];
   if (globalThis.spiTechSupabasePool) {
     const pool = globalThis.spiTechSupabasePool;
     globalThis.spiTechSupabasePool = null;

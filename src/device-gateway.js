@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt, createPublicKey, verify } from 'node:crypto';
 import { Pool } from 'pg';
+import { getCloudMemoryStatus, searchCloudMemoryMessages } from './cloud-memory.js';
 import { generateAIText } from './brain.js';
 import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
 import { SPI_TECH_MONITORING_API_VERSION, SPI_TECH_MONITORING_SCHEMA_VERSION, sanitizeSpiTechMonitoringEvent, normalizeMonitoringPeriod, monitoringRange, normalizeMonitoringLimit } from './spi-tech-monitoring.js';
@@ -404,6 +405,37 @@ export function registerDeviceGateway(app, getRuntimeSnapshot = () => ({})) {
     } catch (error) {
       console.error('Spi_tech monitoring report failed:', error.message);
       return res.status(503).json({ error: 'Monitoring report is temporarily unavailable.' });
+    }
+  });
+
+  app.get('/api/device/spi-tech/memory/status', async (req, res) => {
+    try {
+      const auth = await authenticateDeviceRequest(req, 'GET', req.originalUrl, '');
+      if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+      return res.json(await getCloudMemoryStatus());
+    } catch (error) {
+      console.error('Cloud memory status failed:', error.message);
+      return res.status(503).json({ error: 'Cloud memory status is temporarily unavailable.' });
+    }
+  });
+
+  app.post('/api/device/spi-tech/memory/search', async (req, res) => {
+    try {
+      const body = JSON.stringify(req.body || {});
+      const auth = await authenticateDeviceRequest(req, 'POST', '/api/device/spi-tech/memory/search', body);
+      if (!auth.ok) return res.status(auth.status).json({ error: auth.error });
+      const { conversationId, query, from, to, limit } = req.body || {};
+      if (typeof conversationId !== 'string' || conversationId.length > 180 ||
+          (query !== undefined && typeof query !== 'string') ||
+          (from !== undefined && typeof from !== 'string') ||
+          (to !== undefined && typeof to !== 'string')) {
+        return res.status(400).json({ error: 'Invalid cloud memory search request.' });
+      }
+      const messages = await searchCloudMemoryMessages({ conversationId, query, from, to, limit });
+      return res.json({ messages, count: messages.length });
+    } catch (error) {
+      console.error('Cloud memory search failed:', error.message);
+      return res.status(503).json({ error: 'Cloud memory search is temporarily unavailable.' });
     }
   });
 
