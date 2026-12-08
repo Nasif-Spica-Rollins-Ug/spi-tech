@@ -14,6 +14,7 @@ Create a private Cloudflare R2 bucket and an R2 API token with Object Read & Wri
 - CLOUDFLARE_R2_BUCKET
 - CLOUD_MEMORY_ENCRYPTION_KEY — a randomly generated 32-byte key, encoded as 64 hexadecimal characters or Base64.
 - CLOUD_MEMORY_ARCHIVE_PRIVATE — set to false if you want to exclude private one-to-one chats.
+- CLOUD_MEMORY_MAX_ARCHIVE_BYTES — optional storage safety cap in bytes; defaults to 8,500,000,000 bytes (8.5 GB) to leave room below the 10 GB-month free allowance.
 
 Group and private-chat archiving are enabled when all required credentials are present. Set CLOUD_MEMORY_ARCHIVE_PRIVATE=false to exclude private chats. Never commit credentials or the encryption key to GitHub or place them in the APK. Keep an offline backup of the encryption key; losing it makes the archive unreadable.
 
@@ -29,6 +30,7 @@ This release exposes archive retrieval to paired Abbie. It does not yet automati
 
 - This phase stores text and attachment metadata, not the binary contents of images, videos, audio, documents or stickers. Automatic media downloads are intentionally excluded to avoid hidden data and storage consumption.
 - Pending uploads remain encrypted in PostgreSQL during R2 outages. The queue has a 50,000-record ceiling to protect the existing database.
+- Uploads pause at a default 8.5 GB compressed-object safety cap. This is a conservative guard, not a Cloudflare billing guarantee; review actual R2 usage and request counts in the Cloudflare dashboard.
 - Upload retries are idempotent. The uploader runs every 30 seconds and uses the existing WhatsApp connection.
 - R2 objects are private, compressed and encrypted client-side. HTTPS protects transfers.
 - Messages from before activation are not retroactively recoverable without a separate import.
