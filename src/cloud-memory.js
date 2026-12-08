@@ -210,7 +210,7 @@ export async function getCloudMemoryStatus() {
   const p = await ensure();
   const result = await p.query('SELECT (SELECT COUNT(*)::int FROM public.spi_tech_cloud_memory_pending) AS pending,(SELECT COALESCE(SUM(message_count),0)::bigint FROM public.spi_tech_cloud_memory_objects) AS messages,(SELECT COALESCE(SUM(compressed_bytes),0)::bigint FROM public.spi_tech_cloud_memory_objects) AS bytes,(SELECT COUNT(*)::int FROM public.spi_tech_cloud_memory_objects) AS objects');
   const row = result.rows[0] || {};
-  return { configured: true, enabled: true, pendingMessages: Number(row.pending || 0), archivedMessages: Number(row.messages || 0), archivedBytes: Number(row.bytes || 0), archiveObjects: Number(row.objects || 0), archivePrivateChats: process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE === 'true' };
+  return { configured: true, enabled: true, pendingMessages: Number(row.pending || 0), archivedMessages: Number(row.messages || 0), archivedBytes: Number(row.bytes || 0), archiveObjects: Number(row.objects || 0), archivePrivateChats: process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE !== 'false' };
 }
 export async function searchCloudMemoryMessages({ conversationId, query = '', from = null, to = null, limit = 20 } = {}) {
   const c = config();
