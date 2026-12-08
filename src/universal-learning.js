@@ -18,8 +18,8 @@ web searches.
 If research is useful, request only the minimum relevant public information
 needed to answer this request. Do not perform unrelated searches, build a
 general curriculum, or research possible future questions. Do not continue
-research after the current answer is complete. Do not launch background
-research, scheduled topic discovery, or autonomous learning.
+research after the current answer is complete. Do not launch background research,
+scheduled topic discovery, or autonomous learning.
 
 RESEARCH QUERY PRIVACY:
 When research concerns a private message or social situation, create a generic
