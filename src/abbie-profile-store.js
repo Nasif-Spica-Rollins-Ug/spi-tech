@@ -2,7 +2,7 @@ import { ABBIE_CHARACTER_PROFILE } from './abbie-character-profile.js';
 import { getBotSettings, updateBotSettings } from './store.js';
 
 const ARRAY_FIELDS = new Set([
-  'personality.qualities', 'personality.communication',
+  'personality.qualities', 'personality.communication', 'personality.problemSolving',
   'preferences.entertainment', 'preferences.hobbies', 'preferences.conversationTopics',
   'emotionalExpression.affection', 'conversationalExpressions', 'humour',
   'values', 'memoryPreferences', 'creativity', 'growth.aspirations'
