@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.16] - 2026-12-08
+
+### Improved
+- Related research questions can recall up to three matching historical discoveries from PostgreSQL using built-in full-text search.
+- Fresh web searches still run for new/related questions; older answers are clearly labeled as historical leads and are compared against current source excerpts.
+- Historical discoveries remain retained when refreshed; each new qualifying discovery is stored as a new dated record.
+- Added a PostgreSQL GIN full-text index and regression tests for historical-versus-current evidence handling.
+
+### Safety
+- Old answers are never treated as current verification, even when no fresh sources are available.
+- Existing exact-question seven-day cache behavior and source-backed saving requirements are preserved.
+
+## [0.1.15] - 2026-12-08
+
 ## [0.1.15] - 2026-12-08
 
 ### Added
