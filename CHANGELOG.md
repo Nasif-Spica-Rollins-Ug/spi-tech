@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.21] - 2026-12-08
+
+### Added
+- Added universal research-driven task guidance for meaningful private and group requests, including writing, social replies, advice, explanations, planning and technical tasks.
+- Added PostgreSQL-backed reusable learning records with provenance, confidence, applicability conditions and exceptions; lessons are retained without the seven-day factual research-cache expiry.
+- Added retrieval of relevant durable lessons before private and group responses, with usage tracking.
+- Added privacy-preserving lesson extraction from generic research topics and public source excerpts; raw private message text and sender details are excluded from the permanent skills library.
+- Added contextual response-selection guidance for approved language use, code-switching, emoji, slang, tone and response length.
+- Expanded historical archive retrieval so relevant earlier messages can inform ordinary replies, not only explicit "remember/earlier" questions.
+- Added unit tests for universal learning guidance, bounded evidence formatting and safe lesson parsing.
+
+### Preserved
+- Abbie's existing personality, character profile, owner controls, identity boundaries and permissions remain authoritative.
+- Private social research uses generic methods rather than sending private message content or personal identifiers to search providers.
+- Research depth does not dictate reply length; routine greetings and acknowledgements do not trigger pointless searches.
+- Existing Baileys version, WhatsApp authentication/session handling, group permissions and Cloud Monster Memory archive format are unchanged.
+
+
 ## [0.1.20] - 2026-12-08
 
 ### Added
