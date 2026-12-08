@@ -15,7 +15,7 @@ import { createOutgoingMessageCache } from './outgoing-message-cache.js';
 import { getMineArchiveContext } from './mine-archive-context.js';
 import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from './device-gateway.js';
 import { closePersonalVaultPool } from './personal-vault.js';
-import { processAutonomyCycle, getAutonomyStatus } from './autonomy-engine.js';
+import { processAutonomyCycle } from './autonomy-engine.js';
 
 import {
   handleMessage,
