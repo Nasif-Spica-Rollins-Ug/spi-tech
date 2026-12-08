@@ -50,6 +50,7 @@ import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from '.
 import { recordGroupChatMessage, getRecentGroupChatMessages } from './group-chat-context.js';
 import { renderGroupChatImage } from './group-chat-image.js';
 import { memoryResetConfirmations } from './memory-reset.js';
+import { resetConversationalLessons } from './conversational-learning.js';
 import { incomingMessageDeduplicator } from './incoming-message-dedup.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { isGroupAboutQuestion, GROUP_ABOUT_ANSWER } from './group-about.js';
@@ -585,7 +586,9 @@ async function handleMessageInternal(sock, message) {
     if (memoryResetText === 'reset') {
       memoryResetConfirmations.request(replyJid, remoteJid);
       await sock.sendMessage(replyJid, {
-        text: 'Do you want me to clear your private conversation memory and learned chat context? Reply confirm within 2 minutes. This will not erase my configured identity, birthday, creator relationship, group records, or password-protected vault information. Deleting a WhatsApp chat alone does not clear the context held by Spi_tech.'
+        text: isOwner
+          ? 'Do you want to clear your private conversation memory AND all persistent conversational self-learning lessons? Reply confirm within 2 minutes. This does not erase Spi_tech’s identity, personality, factual research library, group records, or password-protected vault information.'
+          : 'Do you want to clear this private conversation memory and learned chat context? Reply confirm within 2 minutes. Persistent shared conversational lessons are retained and can only be reset by the verified owner.'
       });
       return;
     }
@@ -599,8 +602,20 @@ async function handleMessageInternal(sock, message) {
             exclamationMessages: 0, categoryCounts: {}, shorthandCounts: {}, lastLearnedAt: null
           }));
         }
+        let lessonsReset = true;
+        if (isOwner) {
+          try { lessonsReset = await resetConversationalLessons(); }
+          catch (error) {
+            lessonsReset = false;
+            console.error('Spi_tech conversational learning reset failed:', error.message);
+          }
+        }
         await sock.sendMessage(replyJid, {
-          text: 'Your private conversation memory has been cleared. My configured identity, birthday and personality remain unchanged. ❤️'
+          text: isOwner
+            ? (lessonsReset
+              ? 'Your private conversation memory and all persistent conversational self-learning lessons have been cleared. My identity, personality and factual research library remain unchanged. ❤️'
+              : 'Your private conversation memory was cleared, but I could not reach the database to reset persistent conversational lessons. Nothing was deleted from that lesson library.')
+            : 'Your private conversation memory has been cleared. Shared conversational self-learning lessons remain unchanged.'
         });
         return;
       }
@@ -865,7 +880,7 @@ async function handleMessageInternal(sock, message) {
         answer = lastPrivateReplies.get(replyJid) || 'Sure — what would you like me to say?';
       } else {
         const archiveContext = await getCloudArchiveContext(replyJid, privateText);
-        answer = await thinkPrivate(replyJid, privateText, { isOwner, archiveContext });
+        answer = await thinkPrivate(replyJid, privateText, { isOwner, archiveContext, receivedAt: message.messageTimestamp ? Number(message.messageTimestamp) * 1000 : Date.now() });
       }
       answer = answer || 'I’m here. Could you say that another way?';
       rememberLastReply(lastPrivateReplies, replyJid, answer);
