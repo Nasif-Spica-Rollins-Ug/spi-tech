@@ -17,7 +17,7 @@ import { buildPrivateConversationTurn, parsePrivateConversationDecision, commitP
 import { parseResearchRequest, researchQuestion, formatResearchEvidence, saveResearchKnowledge, retrieveUniversalLearnings, saveUniversalLearning } from './research.js';
 import { UNIVERSAL_LEARNING_INSTRUCTIONS, formatUniversalLearningContext, buildUniversalLessonPrompt, parseUniversalLesson, shouldCacheResearchAnswer } from './universal-learning.js';
 import { boundAIRequestPayload, estimateAIRequestCharacters } from './ai-prompt-budget.js';
-import { parseConversationalLearningRequest, describeConversationTime, buildConversationalLearningSearchText, retrieveConversationalLessons, formatConversationalLessons, saveConversationalLesson } from './conversational-learning.js';
+import { parseConversationalLearningRequest, describeConversationTime, buildConversationalLearningSearchText, retrieveConversationalLessons, formatConversationalLessons, saveConversationalLesson, shouldSelfLearnLateNightGreeting } from './conversational-learning.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
@@ -1160,14 +1160,11 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       jsonMode: false,
       promptBudget: 'conversation'
     });
-    const isShortGreeting = /^(?:hi|hey|hello|yo|hiya|heya|good morning|morning|good afternoon|good evening|evening)[!. ]*$/i.test(text.trim());
-    const hasReusableGreetingLesson = conversationalLessons.some((item) =>
-      /greet|social opening/i.test(String(item.scenario || '') + ' ' + String(item.category || ''))
-    );
-    const shouldLearnLateNightGreeting = !isMine
-      && isShortGreeting
-      && localTimeContext?.period === 'late night around midnight'
-      && !hasReusableGreetingLesson;
+    const shouldLearnLateNightGreeting = !isMine && shouldSelfLearnLateNightGreeting({
+      message: text,
+      timeContext: localTimeContext,
+      lessons: conversationalLessons
+    });
     const selfLearningRequest = isMine ? null : (
       parseConversationalLearningRequest(rawDecision, text)
       || (shouldLearnLateNightGreeting
