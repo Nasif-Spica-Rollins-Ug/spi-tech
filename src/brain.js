@@ -841,13 +841,13 @@ export async function think(
     let usedResearch = false;
     if (researchRequest && !proactive) {
       usedResearch = true;
-      const research = await researchQuestion({ question: text, query: researchRequest.query });
+      const research = await researchQuestion({ question: researchRequest.query, query: researchRequest.query });
       const researchedEvidence = formatResearchEvidence(research);
       const researchedAnswer = await askAIProviders(groupId, style, profile, mood, proactive, contextPrompt, botSettings, researchedEvidence);
       if (researchedAnswer && !parseResearchRequest(researchedAnswer)) {
         answer = researchedAnswer;
         if (research.sources.length) {
-          await saveResearchKnowledge({ question: text, query: researchRequest.query, answer, sources: research.sources })
+          await saveResearchKnowledge({ question: researchRequest.query, query: researchRequest.query, answer, sources: research.sources })
             .catch((error) => console.warn('Spi_tech knowledge library save failed:', error.message));
           const lessonRaw = await generateAIText({
             systemPrompt: 'You are a privacy-preserving skills librarian. Extract only general reusable methods from the supplied generic topic and public source excerpts. Never retain group messages, member details, private facts or personal preferences. Return JSON only.',
@@ -1142,7 +1142,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       if (research.sources.length) {
         const researchedDecision = parsePrivateConversationDecision(rawDecision);
         if (researchedDecision?.reply) {
-          await saveResearchKnowledge({ question: text, query: researchRequest.query, answer: researchedDecision.reply, sources: research.sources })
+          await saveResearchKnowledge({ question: researchRequest.query, query: researchRequest.query, answer: researchedDecision.reply, sources: research.sources })
             .catch((error) => console.warn('Spi_tech knowledge library save failed:', error.message));
           const lessonRaw = await generateAIText({
             systemPrompt: 'You are a privacy-preserving skills librarian. Extract only general reusable methods from the supplied generic topic and public source excerpts. Never retain the private message, transcript, sender details, personal facts or individual preferences. Return JSON only.',
