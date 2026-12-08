@@ -125,5 +125,5 @@ export function parseUniversalLesson(raw) {
 
 export function shouldCacheResearchAnswer(query) {
   const value = String(query || '').toLowerCase();
-  return !/\\b(reply|respond|message|conversation|texting|social|relationship|flirt|apolog|comfort|advice|advise|write|writing|draft|email|letter|caption|plan|planning|personal|friendship|communication style)\\b/i.test(value);
+  return !/\b(reply|respond|message|conversation|texting|social|relationship|flirt|apolog|comfort|advice|advise|write|writing|draft|email|letter|caption|plan|planning|personal|friendship|communication style)\b/i.test(value);
 }
