@@ -11,6 +11,7 @@ import { resolveGroqModel } from './ai-models.js';
 import { getRetryAfterMs, getRetryDelayMs, isRetryableProviderStatus } from './ai-request-policy.js';
 import { queueEvictedConversationMessages, updateConversationMemory, formatConversationMemoryForPrompt } from './conversation-memory.js';
 import { buildPrivateConversationTurn, parsePrivateConversationDecision, commitPrivateConversationTurn, clearPrivateConversationState, shapePrivateSmallTalkReply } from './conversation-core.js';
+import { parseResearchRequest, researchQuestion, formatResearchEvidence, saveResearchKnowledge } from './research.js';
 
 const botName = process.env.BOT_NAME || 'Spi_tech';
 const recentContext = new Map();
@@ -126,6 +127,9 @@ WhatsApp group assistant.
 
 ${ABBIE_PERSONA_INSTRUCTIONS}
 
+WEB RESEARCH PROTOCOL:
+When a factual question requires current information, concerns a specific unfamiliar subject, or you are not confident that your existing knowledge is enough, return exactly [[RESEARCH: a concise search query]] and nothing else. Do not use this marker for greetings, opinions, simple conversation, group-chat history, or private facts. Prefer stable knowledge for ordinary well-known facts. Never invent a search or claim to have checked sources. The application will research the query and give you source evidence for a final answer.
+
 CREATOR-INSPIRED PERSONALITY FOR GROUPS:
 Use the Creator's selected communication and lifestyle profile below as
 style guidance in group conversations too. Adapt it to the group, its members,
@@ -181,6 +185,9 @@ ain't, cuz, and common swear words. These examples are not an exhaustive list.
 Do not reject a message merely because it is informal, misspelled, or contains
 ordinary profanity. Interpret slang from context; if the meaning is genuinely
 unclear, stay silent rather than guessing. Never use slurs or targeted abuse.
+
+WEB RESEARCH PROTOCOL:
+For factual questions requiring current information, an unfamiliar named subject, or facts you cannot confidently verify from existing knowledge, return exactly [[RESEARCH: a concise search query]] and nothing else. Do not research private personal facts, secrets, group-chat history, or ordinary small talk. The application will supply retrieved source evidence for a second answer. Never claim to have searched unless source evidence is supplied. When evidence is supplied, distinguish confirmed facts from claims and cite useful source URLs.
 
 VOICE CAPABILITY:
 You can send WhatsApp voice notes when someone explicitly asks for a voice
@@ -799,7 +806,24 @@ export async function think(
 
     const conversationMemory = formatConversationMemoryForPrompt(group.conversationMemory, text);
     const contextPrompt = instructions(mood, style, profile, proactive, learning, learnedPersonalStyle, group.memoryFacts || [], group.rules || [], conversationMemory);
-    const answer = await askAIProviders(groupId, style, profile, mood, proactive, contextPrompt, botSettings);
+    let answer = await askAIProviders(groupId, style, profile, mood, proactive, contextPrompt, botSettings);
+    const researchRequest = parseResearchRequest(answer);
+    if (researchRequest && !proactive) {
+      const research = await researchQuestion({ question: text, query: researchRequest.query });
+      const researchedPrompt = contextPrompt + formatResearchEvidence(research);
+      const researchedAnswer = await askAIProviders(groupId, style, profile, mood, proactive, researchedPrompt, botSettings);
+      if (researchedAnswer && !parseResearchRequest(researchedAnswer)) {
+        answer = researchedAnswer;
+        if (research.sources.length) {
+          await saveResearchKnowledge({ question: text, query: researchRequest.query, answer, sources: research.sources })
+            .catch((error) => console.warn('Spi_tech knowledge library save failed:', error.message));
+        }
+      } else if (!research.sources.length) {
+        answer = 'I couldn’t verify that reliably just now, so I don’t want to guess.';
+      } else {
+        answer = 'I found some sources, but I couldn’t produce a reliable answer from them just now: ' + research.sources.slice(0, 2).map((item) => item.url).join(' ');
+      }
+    }
     if (answer) {
       if (answer.trim() === '[[SILENT]]') return null;
       rememberBotReply(groupId, answer);
@@ -1026,21 +1050,41 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
             : { name: MINE_IDENTITY.recipientName, isVerifiedCreator: false }
         }
       : turn.identityContext;
-    const rawDecision = await generateAIText({
-      systemPrompt: `${isMine ? minePrivateInstructions({ learnedStyle, testMode }) : privateInstructions(isOwner, learnedStyle)}\n\n${PRIVATE_CORE_OUTPUT_CONTRACT}`,
-      userPrompt: JSON.stringify({
-        task: 'Understand this private conversational turn, choose a response strategy, generate the reply, and update short-term context.',
-        previousConversationState: turn.priorState,
-        recentTranscript: turn.transcript,
-        conversationalContinuity: turn.continuity,
-        latestMessage: turn.currentMessage,
-        verifiedOwnerConversation: isMine ? false : turn.isOwner,
-        canonicalIdentityContext: identityContext
-      }),
+    const basePrivateSystemPrompt = `${isMine ? minePrivateInstructions({ learnedStyle, testMode }) : privateInstructions(isOwner, learnedStyle)}\n\n${PRIVATE_CORE_OUTPUT_CONTRACT}`;
+    const privatePromptData = JSON.stringify({
+      task: 'Understand this private conversational turn, choose a response strategy, generate the reply, and update short-term context.',
+      previousConversationState: turn.priorState,
+      recentTranscript: turn.transcript,
+      conversationalContinuity: turn.continuity,
+      latestMessage: turn.currentMessage,
+      verifiedOwnerConversation: isMine ? false : turn.isOwner,
+      canonicalIdentityContext: identityContext
+    });
+    let rawDecision = await generateAIText({
+      systemPrompt: basePrivateSystemPrompt,
+      userPrompt: privatePromptData,
       maxOutputTokens: 700,
       temperature: 0.65,
       jsonMode: false
     });
+    const researchRequest = isMine ? null : parseResearchRequest(rawDecision);
+    if (researchRequest) {
+      const research = await researchQuestion({ question: text, query: researchRequest.query });
+      rawDecision = await generateAIText({
+        systemPrompt: basePrivateSystemPrompt + formatResearchEvidence(research),
+        userPrompt: privatePromptData,
+        maxOutputTokens: 900,
+        temperature: 0.45,
+        jsonMode: false
+      });
+      if (research.sources.length) {
+        const researchedDecision = parsePrivateConversationDecision(rawDecision);
+        if (researchedDecision?.reply) {
+          await saveResearchKnowledge({ question: text, query: researchRequest.query, answer: researchedDecision.reply, sources: research.sources })
+            .catch((error) => console.warn('Spi_tech knowledge library save failed:', error.message));
+        }
+      }
+    }
     const decision = parsePrivateConversationDecision(rawDecision);
     if (decision) {
       const reply = shapePrivateSmallTalkReply(text, decision.reply);
