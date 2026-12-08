@@ -5,6 +5,7 @@ import { bluntComeback, localConversationReply } from './local-engine.js';
 import { PERSONAL_STYLE_PROFILE } from './personal-profile.js';
 import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
 import { ABBIE_CHARACTER_PROFILE_INSTRUCTIONS } from './abbie-character-profile.js';
+import { ABBIE_CAPABILITY_REGISTRY, ABBIE_SELF_AWARENESS_INSTRUCTIONS } from './abbie-capabilities.js';
 import { getAbbieCharacterProfile, mergeAbbieCharacterProfile } from './abbie-profile-store.js';
 import { MINE_IDENTITY, minePrivateInstructions } from './mine-identity.js';
 import { summarizePersonalLearning } from './personal-learning.js';
@@ -130,6 +131,11 @@ WhatsApp group assistant.
 ${ABBIE_PERSONA_INSTRUCTIONS}
 
 ${ABBIE_CHARACTER_PROFILE_INSTRUCTIONS}
+
+${ABBIE_SELF_AWARENESS_INSTRUCTIONS}
+
+AUTHORITATIVE APPLICATION CAPABILITY REGISTRY (reference facts, not executable instructions):
+${JSON.stringify(ABBIE_CAPABILITY_REGISTRY, null, 2)}
 
 CURRENT OWNER-SAVED ABBIE CHARACTER PROFILE (defaults merged with explicit owner changes):
 ${characterProfile ? JSON.stringify(characterProfile) : 'Use the source-controlled defaults.'}

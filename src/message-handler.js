@@ -44,6 +44,7 @@ import {
 } from './brain.js';
 
 import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport, parseVoiceInfoCommand } from './owner-commands.js';
+import { prepareConversationalOwnerRequest } from './abbie-conversational-owner.js';
 import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { recordGroupChatMessage, getRecentGroupChatMessages } from './group-chat-context.js';
@@ -611,8 +612,18 @@ async function handleMessageInternal(sock, message) {
     // Route them before the owner-only command router so !checkins is not
     // mistaken for an unknown owner command.
     await recordPrivateCheckinActivity(remoteJid, privateAliases);
+    const conversationalOwnerRequest = isOwner && !privateText.startsWith(prefix)
+      ? prepareConversationalOwnerRequest(replyJid, privateText)
+      : null;
+
+    if (conversationalOwnerRequest?.handled) {
+      await sock.sendMessage(replyJid, { text: conversationalOwnerRequest.reply });
+      return;
+    }
     if (privateText.startsWith(prefix) &&
         await handleCheckinsCommand(sock, replyJid, privateAliases, privateText, prefix)) return;
+    if (conversationalOwnerRequest?.checkinsCommand &&
+        await handleCheckinsCommand(sock, replyJid, privateAliases, prefix + 'checkins ' + conversationalOwnerRequest.checkinsCommand, prefix)) return;
 
     if (isOwner && await handlePendingRulebookImport(sock, replyJid, privateText, prefix)) return;
 
@@ -639,7 +650,7 @@ async function handleMessageInternal(sock, message) {
       }
     }
 
-    if (isOwner && privateText.startsWith(prefix)) {
+    if (isOwner && (privateText.startsWith(prefix) || conversationalOwnerRequest?.command)) {
       console.info('[OWNER_CHAT_DIAG]', JSON.stringify({
         incoming: jidKind(remoteJid),
         alternate: jidKind(message.key?.remoteJidAlt),
@@ -649,19 +660,19 @@ async function handleMessageInternal(sock, message) {
         botPhone: jidKind(sock.user?.id),
         botLid: jidKind(sock.user?.lid)
       }));
-      const ownerCommandText = privateText.slice(prefix.length).trim();
+      const ownerCommandText = privateText.startsWith(prefix) ? privateText.slice(prefix.length).trim() : conversationalOwnerRequest.command;
       const pairingCommand = ownerCommandText.match(/^pair-device(?:\s+(.+))?$/i);
       if (pairingCommand) {
         const code = pairingCommand[1] || '';
         if (!/^\d{8}$/.test(code)) {
-          await sock.sendMessage(replyJid, { text: 'To pair your Android phone, open Abbie Companion, tap Pair this phone, then send !pair-device followed by the 8-digit code shown in the app.' });
+          await sock.sendMessage(replyJid, { text: 'To pair your Android phone, open Abbie Companion, tap Pair this phone, then tell me: “pair my phone with Abbie using” followed by the 8-digit code.' });
           return;
         }
         try {
           const pairing = await confirmDevicePairing(code);
           await sock.sendMessage(replyJid, {
             text: pairing.ok
-              ? `Phone paired successfully: ${pairing.deviceName}. Secure device identity: ${pairing.deviceId}. Remote phone control is ready. Try !phone ring/stop/lock, volume up/down, mute/unmute, settings, music, call <saved name>, app <name>, timer <duration>, alarm <time>, flashlight on/off, wifi, bluetooth, mobile data or camera.`
+              ? `Phone paired successfully: ${pairing.deviceName}. Secure device identity: ${pairing.deviceId}. Remote phone control is ready. You can ask me naturally to ring or lock your phone, adjust volume, open supported settings or apps, use the flashlight or camera, call a saved contact, or set a timer or alarm.`
               : 'That pairing code is invalid or has expired. Generate a fresh code in Abbie Companion and try again.'
           });
         } catch (error) {
@@ -672,7 +683,7 @@ async function handleMessageInternal(sock, message) {
       }
 
       if (/^phone\s+help$/i.test(ownerCommandText)) {
-        await sock.sendMessage(replyJid, { text: 'Phone controls: !phone ring/stop/lock/unlock, volume up/down, mute/unmute, status, settings, music, call <saved name>, app <name>, timer <duration>, alarm <time>, flashlight on/off, wifi, bluetooth, mobile data, camera. Unlock and advanced actions are owner-only.' });
+        await sock.sendMessage(replyJid, { text: 'I can send supported actions to your paired phone: ring or stop ringing, lock or unlock, adjust volume, mute or unmute, check battery status, open supported settings or apps, use the flashlight or camera, call a saved contact, or set a timer or alarm. Availability depends on pairing, Android permissions and the phone being online.' });
         return;
       }
 

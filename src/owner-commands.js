@@ -425,7 +425,7 @@ export function parseOwnerCommand(commandText) {
 export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') {
   const rawCommand = normalizeOwnerCommandText(commandText);
 
-  const abbieProfileCommand = rawCommand.match(/^abbie-profile(?:\\s+(show|set|reset)(?:\\s+([a-zA-Z.]+)(?:\\s+([\\s\\S]+))?)?)?$/i);
+  const abbieProfileCommand = rawCommand.match(/^abbie-profile(?:\s+(show|set|reset)(?:\s+([a-zA-Z.]+)(?:\s+([\s\S]+))?)?)?$/i);
   if (abbieProfileCommand) {
     const mode = (abbieProfileCommand[1] || 'help').toLowerCase();
     if (mode === 'show') {
