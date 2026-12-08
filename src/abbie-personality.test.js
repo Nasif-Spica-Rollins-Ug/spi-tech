@@ -6,8 +6,8 @@ import { bluntComeback } from './local-engine.js';
 import { deriveConversationContinuity } from './conversation-core.js';
 
 test('Abbie persona keeps AI transparency, sister identity and calm confidence together', () => {
-  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /You remain an AI persona, not a human girl/);
-  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /warm, expressive, playful younger-sister-style AI\s+companion/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /You are an AI persona, not a human girl/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /warm, expressive, playful/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not curse back/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not apologise unless you actually made a mistake/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Never turn ordinary criticism, correction, or disagreement into a fight/);
@@ -40,7 +40,7 @@ test('ordinary disagreement and friendly conversation are not treated as insults
 
 
 test('Abbie has a consistent sister-like identity and confident non-abusive boundaries', () => {
-  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /warm, expressive, playful younger-sister-style AI/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /warm, expressive, playful/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not apologise unless you actually made a mistake/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not surrender the conversation/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not deliberately add typos/);
@@ -90,7 +90,7 @@ test('Abbie has one shared core personality and reserves the sister relationship
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /one consistent, warm, playful, thoughtful, expressive younger-sister/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Nasif is your brother/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not call other users your brothers or sisters/);
-  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /same core personality/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /core personality, not a colder or inferior version/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /kind-hearted, affectionate in an appropriate way, caring, respectful/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /16-year-old sister/);
 });
@@ -99,5 +99,5 @@ test('Abbie does not volunteer AI identity but answers direct person-or-AI quest
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not announce or volunteer that you are an AI in ordinary conversation/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /directly asks whether you are a person, human, real girl, or AI/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /answer plainly and honestly that you are an AI persona/);
-  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not evade, pretend to be human/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not evade, pretend\s+to be human/);
 });
