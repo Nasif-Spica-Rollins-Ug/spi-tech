@@ -53,10 +53,10 @@ async function ensureSchema() {
 }
 
 export function parseConversationalLearningRequest(value) {
-  const match = String(value || '').trim().match(/^\\[\\[SELF_LEARN:\\s*([\\s\\S]{3,220}?)\\s*\\]\\]$/i);
+  const match = String(value || '').trim().match(/^\[\[SELF_LEARN:\s*([\s\S]{3,220}?)\s*\]\]$/i);
   if (!match) return null;
-  const query = match[1].replace(/[\\r\\n]+/g, ' ').replace(/\\s+/g, ' ').trim();
-  if (query.length < 3 || /@|\\b(?:phone|number|address|password|secret)\\b/i.test(query)) return null;
+  const query = match[1].replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (query.length < 3 || /@|\b(?:phone|number|address|password|secret)\b/i.test(query)) return null;
   return { query };
 }
 
@@ -87,13 +87,13 @@ export function buildConversationalLearningSearchText({ message = '', transcript
   if (/^(?:hi|hey|hello|yo|hiya|heya|good morning|morning|good afternoon|good evening|evening)[!. ]*$/i.test(value.trim())) {
     terms.push('greeting short social opening conversational response');
   }
-  if (/\\b(?:sad|upset|disappointed|depressed|worried|scared|anxious|hurt|lonely|crying)\\b/i.test(value)) {
+  if (/\b(?:sad|upset|disappointed|depressed|worried|scared|anxious|hurt|lonely|crying)\b/i.test(value)) {
     terms.push('emotional support empathy responding to distress');
   }
-  if (/\\b(?:sorry|apolog(?:y|ise|ize|etic))\\b/i.test(value)) terms.push('apology acknowledgement repair conversation');
-  if (/\\b(?:angry|annoyed|frustrated|mad)\\b/i.test(value)) terms.push('conflict de escalation respectful response');
-  if (/\\b(?:thank|thanks|appreciate)\\b/i.test(value)) terms.push('gratitude acknowledgement');
-  if (/\\b(?:urgent|emergency|danger|help now)\\b/i.test(value)) terms.push('urgent safety support immediate response');
+  if (/\b(?:sorry|apolog(?:y|ise|ize|etic))\b/i.test(value)) terms.push('apology acknowledgement repair conversation');
+  if (/\b(?:angry|annoyed|frustrated|mad)\b/i.test(value)) terms.push('conflict de escalation respectful response');
+  if (/\b(?:thank|thanks|appreciate)\b/i.test(value)) terms.push('gratitude acknowledgement');
+  if (/\b(?:urgent|emergency|danger|help now)\b/i.test(value)) terms.push('urgent safety support immediate response');
   if (timeContext?.period) terms.push(timeContext.period, timeContext.searchTerms || '');
   const recent = (Array.isArray(transcript) ? transcript : []).slice(-4)
     .map((entry) => String(entry?.text || '')).join(' ');
@@ -162,9 +162,9 @@ export function formatConversationalLessons(items = []) {
 }
 
 export async function saveConversationalLesson(lesson = {}) {
-  const scenario = String(lesson.scenario || '').replace(/[\\r\\n]+/g, ' ').trim().slice(0, 240);
+  const scenario = String(lesson.scenario || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 240);
   const category = String(lesson.category || 'general').trim().slice(0, 80);
-  const text = String(lesson.lesson || '').replace(/[\\r\\n]+/g, ' ').trim().slice(0, 1200);
+  const text = String(lesson.lesson || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 1200);
   if (scenario.length < 8 || text.length < 40) return false;
   const sources = (Array.isArray(lesson.sources) ? lesson.sources : []).map((item) => {
     const url = typeof item === 'string' ? item : item?.url;
@@ -176,7 +176,7 @@ export async function saveConversationalLesson(lesson = {}) {
   }).filter(Boolean).slice(0, 6);
   if (!sources.length) return false;
   const cleanList = (value) => (Array.isArray(value) ? value : [])
-    .map((item) => String(item || '').replace(/[\\r\\n]+/g, ' ').trim().slice(0, 220))
+    .map((item) => String(item || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 220))
     .filter(Boolean).slice(0, 6);
   const principles = cleanList(lesson.principles);
   const conditions = cleanList(lesson.conditions);
