@@ -1166,7 +1166,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       lessons: conversationalLessons
     });
     const selfLearningRequest = isMine ? null : (
-      parseConversationalLearningRequest(rawDecision, text)
+      parseConversationalLearningRequest(rawDecision, text, turn.transcript.map((entry) => String(entry?.text || '')).join(' '))
       || (shouldLearnLateNightGreeting
         ? { query: 'late-night short greeting etiquette and appropriate response length' }
         : null)
