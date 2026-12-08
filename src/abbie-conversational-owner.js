@@ -20,7 +20,7 @@ function cleanRequest(input) {
     .trim();
 }
 
-const dangerous = (command) => /^(?:stop(?:\s|$)|group\s+.+\s+(?:reset|kick|ban|unban|warn|rule remove|approve|reject)|resetgroup\s|core\s+(?:clear|clean|restart|approve|reject)|abbie-profile\s+reset|vault\s+(?:add|remove|key\s+(?:create|revoke))|phone\s+(?:lock|unlock|call|app|alarm|timer))/i.test(command);
+const dangerous = (command) => /^(?:stop(?:\s|$)|group\s+.+\s+(?:reset|kick|ban|unban|warn|rule remove|approve|reject)(?:\s|$)|resetgroup\s|core\s+(?:clear|clean|restart|approve|reject)|abbie-profile\s+reset|vault\s+(?:add|remove|key\s+(?:create|revoke))|phone\s+(?:lock|unlock|call|app|alarm|timer))/i.test(command);
 
 function confirmationLabel(command) {
   if (/^group\s+.+\s+reset/i.test(command) || /^resetgroup/i.test(command)) return 'clear the selected group’s stored records and settings';
