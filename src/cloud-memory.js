@@ -171,6 +171,11 @@ async function uploadBatch(rows, c) {
   const encrypted = encrypt(compressed, c.key);
   const batchId = hash(rows.map((row) => row.id).sort().join('\n')).slice(0, 32);
   const first = rows[0];
+  const maxArchiveBytes = Math.max(1024 * 1024, Number(process.env.CLOUD_MEMORY_MAX_ARCHIVE_BYTES) || 8500000000);
+  const stored = await db().query('SELECT COALESCE(SUM(compressed_bytes),0)::bigint AS bytes FROM public.spi_tech_cloud_memory_objects');
+  if (Number(stored.rows[0]?.bytes || 0) + encrypted.length > maxArchiveBytes) {
+    throw new Error('Configured cloud archive safety cap reached; uploads are paused to protect the free storage allowance.');
+  }
   const objectKey = c.prefix + '/v1/' + first.scope + '/' + first.conversation_hash + '/' + dayKey(first.message_at) + '/' + batchId + '.jsonl.gz.enc';
   await r2('PUT', objectKey, encrypted);
   const min = rows.reduce((v, row) => new Date(row.message_at) < v ? new Date(row.message_at) : v, new Date(first.message_at));
