@@ -153,5 +153,5 @@ test('Abbie profile updates accept only allowlisted fields and bounded values', 
 
 test('Abbie profile instructions retain explicit owner authority and no casual self-editing', () => {
   assert.match(ABBIE_CHARACTER_PROFILE.profileGovernance.changeAuthority, /explicit instruction from Nasif/);
-  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /Treat a request to discuss an idea as discussion, not permission/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /Treat a request to discuss an idea as discussion,\\s*not permission/);
 });
