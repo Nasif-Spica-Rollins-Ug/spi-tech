@@ -19,9 +19,7 @@ export function parseCloudMemoryKey(value = process.env.CLOUD_MEMORY_ENCRYPTION_
 }
 export function encryptCloudMemoryBytes(value, key = parseCloudMemoryKey()) {
   if (!key || key.length !== 32) throw new Error('A 32-byte cloud memory encryption key is required.');
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  return Buffer.concat([Buffer.from('STM1'), iv, cipher.getAuthTag ? Buffer.alloc(0) : Buffer.alloc(0), cipher.update(Buffer.from(value)), cipher.final()]);
+  return encrypt(value, key);
 }
 export function decryptCloudMemoryBytes(value, key = parseCloudMemoryKey()) {
   const input = Buffer.from(value);
@@ -154,13 +152,16 @@ export async function queueCloudMemoryMessage(record) {
   const conversationHash = hash(String(record.conversationId).toLowerCase());
   const identity = record.messageId || [record.timestamp, record.senderId, record.text].join('|');
   const id = hash([record.scope, conversationHash, identity, record.direction].join('\n'));
+  const count = await p.query('SELECT COUNT(*)::int AS count FROM public.spi_tech_cloud_memory_pending');
+  if (Number(count.rows[0]?.count || 0) >= MAX_PENDING_ROWS) {
+    if (Date.now() - lastWarningAt > 60000) {
+      lastWarningAt = Date.now();
+      console.error('Cloud memory pending queue reached its safety ceiling; inspect R2 connectivity and pending records.');
+    }
+    return false;
+  }
   const payload = encrypt(JSON.stringify({ ...record, archiveId: id }), config().key);
   await p.query('INSERT INTO public.spi_tech_cloud_memory_pending (id,scope,conversation_hash,message_at,ciphertext,size_bytes) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING', [id, record.scope, conversationHash, record.timestamp, payload, payload.length]);
-  const count = await p.query('SELECT COUNT(*)::int AS count FROM public.spi_tech_cloud_memory_pending');
-  if (Number(count.rows[0]?.count || 0) > MAX_PENDING_ROWS && Date.now() - lastWarningAt > 60000) {
-    lastWarningAt = Date.now();
-    console.error('Cloud memory pending queue reached its safety ceiling; inspect R2 connectivity and pending records.');
-  }
   return true;
 }
 const dayKey = (value) => new Date(value).toISOString().slice(0, 10);
