@@ -11,7 +11,7 @@ import { MINE_IDENTITY, minePrivateInstructions } from './mine-identity.js';
 import { summarizePersonalLearning } from './personal-learning.js';
 import { recordGroupChatMessage } from './group-chat-context.js';
 import { resolveGroqModel } from './ai-models.js';
-import { getRetryAfterMs, getRetryDelayMs, isRetryableProviderStatus } from './ai-request-policy.js';
+import { getRetryAfterMs, getRetryDelayMs, isRetryableProviderStatus, shouldRetrySameProvider } from './ai-request-policy.js';
 import { queueEvictedConversationMessages, updateConversationMemory, formatConversationMemoryForPrompt } from './conversation-memory.js';
 import { buildPrivateConversationTurn, parsePrivateConversationDecision, commitPrivateConversationTurn, clearPrivateConversationState, shapePrivateSmallTalkReply } from './conversation-core.js';
 import { parseResearchRequest, researchQuestion, formatResearchEvidence, saveResearchKnowledge, retrieveUniversalLearnings, saveUniversalLearning, claimNextLearningCurriculumTopic, finishLearningCurriculumTopic } from './research.js';
@@ -615,7 +615,7 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
       if (!response.ok) {
         const details = await response.text().catch(() => '');
         const retryable = isRetryableProviderStatus(response.status);
-        if (retryable && response.status !== 429 && attempt < 2) {
+        if (retryable && shouldRetrySameProvider(response.status) && attempt < 2) {
           const retryAfterMs = getRetryAfterMs(response.headers, details);
           const delayMs = getRetryDelayMs(attempt, { retryAfterMs });
           console.warn(`Spi_tech ${provider}: temporary HTTP ${response.status}; retrying once after ${delayMs}ms.`);
