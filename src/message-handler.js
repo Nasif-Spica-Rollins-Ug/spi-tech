@@ -97,9 +97,8 @@ async function recordMineEvent(type) {
 }
 const lastGroupReplies = new Map();
 
-const archiveRecallPattern = /\b(remember|earlier|previous|yesterday|last (week|month|year)|what did|who said|when did|what time did|mentioned|discussed|talked about|wrote|sent|said)\b/i;
 async function getCloudArchiveContext(conversationId, question) {
-  if (!archiveRecallPattern.test(String(question || ''))) return '';
+  if (!String(question || '').trim()) return '';
   try {
     const records = await searchCloudMemoryMessages({ conversationId, query: question, limit: 8 });
     if (!records.length) return '';
@@ -861,7 +860,7 @@ async function handleMessageInternal(sock, message) {
         answer = lastPrivateReplies.get(replyJid) || 'Sure — what would you like me to say?';
       } else {
         const archiveContext = await getCloudArchiveContext(replyJid, privateText);
-        answer = await thinkPrivate(replyJid, privateText + archiveContext, { isOwner });
+        answer = await thinkPrivate(replyJid, privateText, { isOwner, archiveContext });
       }
       answer = answer || 'I’m here. Could you say that another way?';
       rememberLastReply(lastPrivateReplies, replyJid, answer);
@@ -1586,8 +1585,9 @@ async function handleMessageInternal(sock, message) {
       answer = lastGroupReplies.get(groupReplyKey) || 'Sure — what would you like me to say?';
     } else {
       const archiveContext = await getCloudArchiveContext(remoteJid, cleaned || text);
-      answer = await think(remoteJid, (cleaned || text) + archiveContext, {
-        alreadyInContext: true
+      answer = await think(remoteJid, cleaned || text, {
+        alreadyInContext: true,
+        archiveContext
       });
     }
     if (answer || voiceRequested) {

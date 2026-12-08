@@ -200,6 +200,37 @@ async function ensureSchema() {
       ON public.spi_tech_knowledge USING GIN (
         to_tsvector('simple', coalesce(question, '') || ' ' || coalesce(search_query, ''))
       );
+    CREATE TABLE IF NOT EXISTS public.spi_tech_universal_learnings (
+      id text PRIMARY KEY,
+      domain text NOT NULL,
+      lesson text NOT NULL,
+      principles jsonb NOT NULL DEFAULT '[]'::jsonb,
+      conditions jsonb NOT NULL DEFAULT '[]'::jsonb,
+      exceptions jsonb NOT NULL DEFAULT '[]'::jsonb,
+      sources jsonb NOT NULL DEFAULT '[]'::jsonb,
+      confidence text NOT NULL CHECK (confidence IN ('low','medium','high')),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      last_used_at timestamptz,
+      usage_count integer NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS spi_tech_universal_learnings_search_idx
+      ON public.spi_tech_universal_learnings USING GIN (
+        to_tsvector('simple', coalesce(domain, '') || ' ' || coalesce(lesson, ''))
+      );
+    CREATE TABLE IF NOT EXISTS public.spi_tech_learning_curriculum (
+      topic_key text PRIMARY KEY,
+      sort_order integer NOT NULL,
+      domain text NOT NULL,
+      query text NOT NULL,
+      status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','completed','skipped')),
+      attempts integer NOT NULL DEFAULT 0,
+      last_attempt_at timestamptz,
+      completed_at timestamptz,
+      lesson_id text
+    );
+    CREATE INDEX IF NOT EXISTS spi_tech_learning_curriculum_status_idx
+      ON public.spi_tech_learning_curriculum (status, sort_order);
   `).catch((error) => { schemaReady = null; throw error; });
   await schemaReady;
   return p;
@@ -242,20 +273,20 @@ export function formatResearchEvidence(research) {
   ].filter(Boolean).join('\n\n');
 }
 
-export async function researchQuestion({ question, query }) {
+export async function researchQuestion({ question, query, forceFresh = false }) {
   const originalQuestion = String(question || '').trim().slice(0, 1000);
   const searchQuery = String(query || originalQuestion).replace(/[\r\n]+/g, ' ').trim().slice(0, 240);
   if (!originalQuestion || searchQuery.length < 3) return { sources: [], cached: false };
   const cacheKey = normalize(originalQuestion);
   const local = localCache.get(cacheKey);
-  if (local && Date.now() - local.savedAt < CACHE_TTL_MS) return { ...local.value, cached: true };
+  if (!forceFresh && local && Date.now() - local.savedAt < CACHE_TTL_MS) return { ...local.value, cached: true };
 
   let relatedDiscoveries = [];
   try {
     const p = await ensureSchema();
     if (p) {
       const normalizedQuestion = normalize(originalQuestion);
-      const cached = await p.query(
+      const cached = forceFresh ? { rows: [] } : await p.query(
         'SELECT answer, sources, search_query, researched_at FROM public.spi_tech_knowledge WHERE normalized_question=$1 AND expires_at > now() ORDER BY researched_at DESC LIMIT 1',
         [normalizedQuestion]
       );
@@ -330,6 +361,144 @@ export async function saveResearchKnowledge({ question, query, answer, sources =
   await p.query(
     'INSERT INTO public.spi_tech_knowledge (id,normalized_question,question,search_query,answer,sources,confidence,researched_at,expires_at) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9)',
     [id, normalizedQuestion, String(question).slice(0, 1000), String(query || question).slice(0, 240), cleanAnswer, JSON.stringify(cleanSources), confidence, researchedAt.toISOString(), new Date(researchedAt.getTime() + CACHE_TTL_MS).toISOString()]
+  );
+  return true;
+}
+
+export async function saveUniversalLearning(learning) {
+  const domain = String(learning?.domain || 'general').trim().slice(0, 80);
+  const lesson = String(learning?.lesson || '').trim().slice(0, 1200);
+  if (lesson.length < 40) return false;
+  const sources = uniqueSources((Array.isArray(learning.sources) ? learning.sources : [])
+    .map((item) => {
+      if (typeof item !== 'string') return item;
+      const url = safeUrl(item);
+      if (!url) return null;
+      return sourceRecord({ title: url, url, source: new URL(url).hostname });
+    })
+    .filter(Boolean));
+  const publishers = new Set(sources.map((item) => String(item.source || '').toLowerCase()).filter(Boolean));
+  if (publishers.size < 2) return false;
+  const p = await ensureSchema();
+  if (!p) return false;
+  const principles = (Array.isArray(learning.principles) ? learning.principles : []).map((x) => String(x).slice(0, 240)).slice(0, 6);
+  const conditions = (Array.isArray(learning.conditions) ? learning.conditions : []).map((x) => String(x).slice(0, 240)).slice(0, 6);
+  const exceptions = (Array.isArray(learning.exceptions) ? learning.exceptions : []).map((x) => String(x).slice(0, 240)).slice(0, 6);
+  const confidence = learning.confidence === 'low' ? 'low' : 'medium'; // Search snippets are not full-article verification.
+  const id = sha(domain.toLowerCase() + '\n' + normalize(lesson));
+  await p.query(
+    `INSERT INTO public.spi_tech_universal_learnings
+      (id,domain,lesson,principles,conditions,exceptions,sources,confidence)
+     VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb,$8)
+     ON CONFLICT (id) DO UPDATE SET
+       lesson=EXCLUDED.lesson, principles=EXCLUDED.principles,
+       conditions=EXCLUDED.conditions, exceptions=EXCLUDED.exceptions,
+       sources=EXCLUDED.sources, confidence=EXCLUDED.confidence,
+       updated_at=now()`,
+    [id, domain, lesson, JSON.stringify(principles), JSON.stringify(conditions),
+      JSON.stringify(exceptions), JSON.stringify(sources), confidence]
+  );
+  return true;
+}
+
+export async function retrieveUniversalLearnings(query, limit = 5) {
+  const normalized = normalize(query);
+  if (!normalized) return [];
+  try {
+    const p = await ensureSchema();
+    if (!p) return [];
+    const result = await p.query(
+      `SELECT id,domain,lesson,principles,conditions,exceptions,sources,confidence
+         FROM public.spi_tech_universal_learnings
+        WHERE to_tsvector('simple', coalesce(domain, '') || ' ' || coalesce(lesson, ''))
+          @@ plainto_tsquery('simple', $1)
+        ORDER BY ts_rank_cd(
+          to_tsvector('simple', coalesce(domain, '') || ' ' || coalesce(lesson, '')),
+          plainto_tsquery('simple', $1)
+        ) DESC, updated_at DESC
+        LIMIT $2`,
+      [normalized, Math.max(1, Math.min(8, Number(limit) || 5))]
+    );
+    const ids = result.rows.map((row) => row.id);
+    if (ids.length) {
+      await p.query(
+        'UPDATE public.spi_tech_universal_learnings SET last_used_at=now(), usage_count=usage_count+1 WHERE id = ANY($1::text[])',
+        [ids]
+      );
+    }
+    return result.rows.map((row) => ({
+      domain: row.domain,
+      lesson: row.lesson,
+      principles: Array.isArray(row.principles) ? row.principles : [],
+      conditions: Array.isArray(row.conditions) ? row.conditions : [],
+      exceptions: Array.isArray(row.exceptions) ? row.exceptions : [],
+      sources: Array.isArray(row.sources) ? row.sources : [],
+      confidence: row.confidence
+    }));
+  } catch (error) {
+    console.warn('Spi_tech universal learning retrieval failed:', error.message);
+    return [];
+  }
+}
+
+export async function claimNextLearningCurriculumTopic(topics = []) {
+  if (!Array.isArray(topics) || !topics.length) return null;
+  const p = await ensureSchema();
+  if (!p) return null;
+  const client = await p.connect();
+  try {
+    await client.query('BEGIN');
+    for (let index = 0; index < topics.length; index += 1) {
+      const topic = topics[index];
+      await client.query(
+        `INSERT INTO public.spi_tech_learning_curriculum
+          (topic_key,sort_order,domain,query)
+         VALUES ($1,$2,$3,$4) ON CONFLICT (topic_key) DO NOTHING`,
+        [String(topic.key), index, String(topic.domain || 'general'), String(topic.query || '').slice(0, 240)]
+      );
+    }
+    const selected = await client.query(
+      `SELECT topic_key,domain,query,attempts
+         FROM public.spi_tech_learning_curriculum
+        WHERE status='pending'
+          AND (last_attempt_at IS NULL OR last_attempt_at < now() - interval '6 hours')
+          AND NOT EXISTS (
+            SELECT 1 FROM public.spi_tech_learning_curriculum recent
+             WHERE recent.last_attempt_at >= now() - interval '6 hours'
+          )
+        ORDER BY sort_order
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED`
+    );
+    if (!selected.rows[0]) {
+      await client.query('COMMIT');
+      return null;
+    }
+    const topic = selected.rows[0];
+    await client.query(
+      'UPDATE public.spi_tech_learning_curriculum SET attempts=attempts+1,last_attempt_at=now() WHERE topic_key=$1',
+      [topic.topic_key]
+    );
+    await client.query('COMMIT');
+    return { key: topic.topic_key, domain: topic.domain, query: topic.query, attempts: Number(topic.attempts || 0) + 1 };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function finishLearningCurriculumTopic(topicKey, { success = false, lessonId = null } = {}) {
+  const p = await ensureSchema();
+  if (!p || !topicKey) return false;
+  await p.query(
+    `UPDATE public.spi_tech_learning_curriculum
+        SET status = CASE WHEN $2 THEN 'completed' WHEN attempts >= 3 THEN 'skipped' ELSE 'pending' END,
+            completed_at = CASE WHEN $2 THEN now() ELSE completed_at END,
+            lesson_id = CASE WHEN $2 THEN $3 ELSE lesson_id END
+      WHERE topic_key=$1`,
+    [String(topicKey), Boolean(success), lessonId ? String(lessonId).slice(0, 128) : null]
   );
   return true;
 }
