@@ -200,3 +200,12 @@ The owner inbox sends a private alert when a contact explicitly asks to reach or
 - WhatsApp outgoing-message delivery acknowledgements are logged to help diagnose linked-device synchronization issues. These logs do not reveal message contents.
 
 For a linked-device message that displays WhatsApp's “Waiting for this message” placeholder, verify that the same message remains readable after the phone reconnects. Do not delete or regenerate the WhatsApp auth session as a troubleshooting shortcut; preserve the existing session while collecting connection and delivery diagnostics.
+
+
+## Autonomous web research and knowledge recall
+
+When Spi_tech identifies a factual question that needs current or unfamiliar information, it can search public web sources and answer with source links. Default sources include DuckDuckGo, Wikipedia and Google News RSS; Brave Search and Google Custom Search are optional integrations that require their own API credentials.
+
+Research findings are stored in PostgreSQL when the source-diversity requirement is met. Exact questions can reuse a seven-day fresh cache. For a differently worded but related question, Spi_tech can retrieve up to three older discoveries as historical leads, run a fresh web search, and compare the new evidence with what it previously found. Older records are retained as dated history; they are never treated as current verification by themselves. If fresh sources are unavailable, Spi_tech must say it could not verify the answer rather than presenting old information as current.
+
+Search-result excerpts are not equivalent to reading and independently fact-checking complete articles. Spi_tech should distinguish reported claims from confirmed facts and cite the most relevant source URLs.
