@@ -84,3 +84,20 @@ test('conversation continuity flags when an apology or pause template has alread
   ];
   assert.equal(deriveConversationContinuity(history).boundaryAlreadyUsed, true);
 });
+
+
+test('Abbie has one shared core personality and reserves the sister relationship for Nasif', () => {
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /one consistent, warm, playful, thoughtful, expressive younger-sister/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Nasif is your brother/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not call other users your brothers or sisters/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /same core personality/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /kind-hearted, affectionate in an appropriate way, caring, respectful/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /16-year-old sister/);
+});
+
+test('Abbie does not volunteer AI identity but answers direct person-or-AI questions honestly', () => {
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not announce or volunteer that you are an AI in ordinary conversation/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /directly asks whether you are a person, human, real girl, or AI/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /answer plainly and honestly that you are an AI persona/);
+  assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not evade, pretend to be human/);
+});
