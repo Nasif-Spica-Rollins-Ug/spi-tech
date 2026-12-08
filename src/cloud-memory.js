@@ -147,7 +147,7 @@ async function r2(method, key, body = null) {
 }
 export async function queueCloudMemoryMessage(record) {
   if (!record || !['group', 'private'].includes(record.scope) || !record.conversationId || !config()) return false;
-  if (record.scope === 'private' && process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE !== 'true') return false;
+  if (record.scope === 'private' && process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE === 'false') return false;
   const p = await ensure();
   const conversationHash = hash(String(record.conversationId).toLowerCase());
   const identity = record.messageId || [record.timestamp, record.senderId, record.text].join('|');
@@ -201,7 +201,7 @@ export async function flushCloudMemoryArchive({ limit = 200 } = {}) {
   return uploaded;
 }
 export async function getCloudMemoryStatus() {
-  if (!isCloudMemoryConfigured()) return { configured: false, enabled: false, pendingMessages: 0, archivedMessages: 0, archivedBytes: 0, archivePrivateChats: process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE === 'true' };
+  if (!isCloudMemoryConfigured()) return { configured: false, enabled: false, pendingMessages: 0, archivedMessages: 0, archivedBytes: 0, archivePrivateChats: process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE !== 'false' };
   const p = await ensure();
   const result = await p.query('SELECT (SELECT COUNT(*)::int FROM public.spi_tech_cloud_memory_pending) AS pending,(SELECT COALESCE(SUM(message_count),0)::bigint FROM public.spi_tech_cloud_memory_objects) AS messages,(SELECT COALESCE(SUM(compressed_bytes),0)::bigint FROM public.spi_tech_cloud_memory_objects) AS bytes,(SELECT COUNT(*)::int FROM public.spi_tech_cloud_memory_objects) AS objects');
   const row = result.rows[0] || {};
