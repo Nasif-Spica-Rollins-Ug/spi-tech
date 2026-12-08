@@ -786,7 +786,7 @@ export async function processInitialLearningCycle() {
     topic = await claimNextLearningCurriculumTopic(CORE_LEARNING_CURRICULUM);
     if (!topic) return { processed: false, reason: 'no_due_topic' };
     console.info('Spi_tech initial learning: researching ' + topic.key + '.');
-    const research = await researchQuestion({ question: topic.query, query: topic.query });
+    const research = await researchQuestion({ question: topic.query, query: topic.query, forceFresh: true });
     if ((research.sources || []).length < 2) {
       await finishLearningCurriculumTopic(topic.key, { success: false });
       return { processed: true, learned: false, topic: topic.key, reason: 'insufficient_sources' };
