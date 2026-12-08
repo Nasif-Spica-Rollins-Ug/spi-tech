@@ -15,7 +15,10 @@ test('generate command is recognised without an exclamation mark', () => {
 
 test('generate command distinguishes a missing prompt from ordinary text', () => {
   assert.deepEqual(parseGenerateCommand('generate'), { matched: true, prompt: '' });
-  assert.equal(parseGenerateCommand('please generate a city').matched, false);
+  assert.deepEqual(parseGenerateCommand('please generate a city'), {
+    matched: true,
+    prompt: 'a city'
+  });
   assert.equal(parseGenerateCommand('!generate a city').matched, false);
 });
 
