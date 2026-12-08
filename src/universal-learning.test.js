@@ -8,12 +8,12 @@ import {
   shouldCacheResearchAnswer
 } from './universal-learning.js';
 
-test('universal learning covers research, context, style and persistent reusable methods', () => {
-  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /every meaningful request/i);
-  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /emoji or no emoji/i);
-  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /approved code-switching/i);
-  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /relevant earlier conversation/i);
-  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Never send the sender's name/i);
+test('research is limited to the current request and never runs autonomously', () => {
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /REQUEST-DRIVEN RESEARCH/i);
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Do not launch background research/i);
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Do not research merely because a message is meaningful/i);
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Never send names, phone numbers, private\s+wording/i);
+  assert.match(UNIVERSAL_LEARNING_INSTRUCTIONS, /Greetings, ordinary\s+chat/i);
 });
 
 test('learning context is bounded and includes provenance', () => {
