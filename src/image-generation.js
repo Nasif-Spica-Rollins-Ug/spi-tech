@@ -21,6 +21,8 @@ export function isGroupChatImageRequest(value) {
 export function parseGenerateCommand(value) {
   const original = String(value || '').trim();
   if (!original) return { matched: false, prompt: '' };
+  // Keep the legacy exclamation-prefixed command namespace separate from natural-language requests.
+  if (/^!generate\b/i.test(original)) return { matched: false, prompt: '' };
   if (isGroupChatImageRequest(original)) return { matched: true, prompt: '', kind: 'group_chat' };
 
   const withoutPoliteLead = original
