@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseCloudMemoryKey, extractCloudMemoryText,
+  parseCloudMemoryKey, encryptCloudMemoryBytes, decryptCloudMemoryBytes, extractCloudMemoryText,
   createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord
 } from './cloud-memory.js';
 
@@ -9,6 +9,14 @@ test('encryption key parser accepts 32-byte hex and base64 keys', () => {
   assert.equal(parseCloudMemoryKey('a'.repeat(64)).length, 32);
   assert.equal(parseCloudMemoryKey(Buffer.alloc(32, 2).toString('base64')).length, 32);
   assert.equal(parseCloudMemoryKey('invalid'), null);
+});
+test('AES-GCM encryption authenticates and restores archive bytes', () => {
+  const key = Buffer.alloc(32, 11);
+  const encrypted = encryptCloudMemoryBytes(Buffer.from('complete conversation'), key);
+  assert.equal(decryptCloudMemoryBytes(encrypted, key).toString('utf8'), 'complete conversation');
+  const corrupted = Buffer.from(encrypted);
+  corrupted[corrupted.length - 1] ^= 1;
+  assert.throws(() => decryptCloudMemoryBytes(corrupted, key));
 });
 test('extracts full text and captions from WhatsApp messages', () => {
   assert.equal(extractCloudMemoryText({ conversation: 'Preserve every original word.' }), 'Preserve every original word.');
