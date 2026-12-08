@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.15] - 2026-12-08
+
+### Added
+- On-demand web research for factual questions the AI identifies as current, unfamiliar or uncertain, with Google News, Wikipedia and DuckDuckGo sources.
+- Optional Google Custom Search and Brave Search API integrations when their credentials are configured.
+- A PostgreSQL-backed knowledge library that stores source-backed answers, publisher references, research timestamps and freshness metadata.
+- Seven-day exact-question caching, with older research records retained for future reference.
+- Research support in both private and group conversations, with source links in answers.
+
+### Safety and compatibility
+- Retrieved webpage text is passed as untrusted evidence, never as system instructions.
+- Spi_tech must distinguish source-backed facts from claims and admit when sources cannot verify an answer.
+- Existing AI provider selection, WhatsApp authentication, Cloud Monster Memory, group/private boundaries and persona instructions are preserved.
+- No new paid service or API key is required for the default search providers.
+
+### Verification
+- Added tests for research-marker parsing, malformed request rejection and untrusted source-evidence formatting.
+- Full test execution is pending CI validation.
+
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
 ## [0.1.14] - 2026-12-08

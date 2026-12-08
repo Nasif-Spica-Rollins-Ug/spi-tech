@@ -17,6 +17,7 @@ import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from '.
 import { closePersonalVaultPool } from './personal-vault.js';
 import { processAutonomyCycle } from './autonomy-engine.js';
 import { createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, queueCloudMemoryMessage, flushCloudMemoryArchive, closeCloudMemoryPool } from './cloud-memory.js';
+import { closeResearchKnowledgePool } from './research.js';
 
 import {
   handleMessage,
@@ -56,8 +57,8 @@ if (!useMultiFileAuthState || !fetchLatestWaWebVersion) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = '0.1.14';
-const RELEASE_REVISION = 'REV-004-CLOUD-MONSTER-MEMORY';
+const APP_VERSION = '0.1.15';
+const RELEASE_REVISION = 'REV-005-AUTONOMOUS-WEB-RESEARCH';
 
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
 const isValidPairingPhoneNumber = /^[0-9]{7,15}$/.test(phoneNumber);
@@ -852,7 +853,7 @@ async function shutdown(signal) {
     }
   }
   const closeServer = new Promise((resolve) => server.close(() => resolve()));
-  const closeTasks = [closeServer, closeStore(), closeDeviceGateway(), closePersonalVaultPool(), closeCloudMemoryPool()];
+  const closeTasks = [closeServer, closeStore(), closeDeviceGateway(), closePersonalVaultPool(), closeCloudMemoryPool(), closeResearchKnowledgePool()];
   if (globalThis.spiTechSupabasePool) {
     const pool = globalThis.spiTechSupabasePool;
     globalThis.spiTechSupabasePool = null;
