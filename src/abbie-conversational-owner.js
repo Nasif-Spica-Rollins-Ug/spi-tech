@@ -28,6 +28,7 @@ function confirmationLabel(command) {
   if (/^core\s+restart/i.test(command)) return 'restart AI Core’s planning cycle';
   if (/^core\s+(?:approve|reject)/i.test(command)) return 'record the requested AI Core proposal decision';
   if (/^abbie-profile\s+reset/i.test(command)) return 'restore Abbie’s original character-profile defaults';
+  if (/^vault\s+add/i.test(command)) return 'save the supplied information in the selected encrypted private vault';
   if (/^vault\s+key\s+(?:create|revoke)/i.test(command)) return 'change the selected private-vault access password';
   if (/^vault\s+remove/i.test(command)) return 'remove the selected private-vault record';
   if (/^group\s+.+\s+(?:kick|ban|unban|warn|approve|reject)/i.test(command)) return 'apply the requested group moderation or rule-approval action';
