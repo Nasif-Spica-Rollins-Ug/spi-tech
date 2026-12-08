@@ -93,9 +93,9 @@ function matchNaturalRequest(value) {
   if (/^(?:turn off|disable) (?:uganda )?news alerts$/i.test(value)) return { command: 'news alerts off' };
   if (/^(?:get|fetch|give me|show me) (?:the )?(?:latest )?(?:uganda )?news(?: briefing)?$/i.test(value)) return { command: 'news now' };
 
-  if (/^(?:turn on|enable|start) (?:my )?check ins$/i.test(value)) return { checkins: 'on' };
-  if (/^(?:turn off|disable|stop) (?:my )?check ins$/i.test(value)) return { checkins: 'off' };
-  if (/^(?:show|check) (?:my )?check in settings$|^check in status$/i.test(value)) return { checkins: 'status' };
+  if (/^(?:turn on|enable|start) (?:my )?check[- ]ins$/i.test(value)) return { checkins: 'on' };
+  if (/^(?:turn off|disable|stop) (?:my )?check[- ]ins$/i.test(value)) return { checkins: 'off' };
+  if (/^(?:show|check) (?:my )?check[- ]in settings$|^check in status$/i.test(value)) return { checkins: 'status' };
 
   if (/^(?:show|tell me) (?:the )?ai core status$/i.test(value)) return { command: 'core status' };
   if (/^(?:make|create|prepare) an? (?:ai core )?(?:improvement )?proposal$/i.test(value) || /^let ai core plan$/i.test(value)) return { command: 'core plan' };
