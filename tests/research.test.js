@@ -42,3 +42,41 @@ test('private personality can request research without outsourcing private perso
   assert.match(prompt, /Do not research private personal facts/i);
   assert.match(prompt, /do not emit the research marker again/i);
 });
+
+
+test('related historical discoveries are clearly marked as unverified leads', () => {
+  const prompt = formatResearchEvidence({
+    cached: false,
+    relatedDiscoveries: [{
+      question: 'What changed in Uganda fuel prices?',
+      answer: 'A previous report described a price increase.',
+      researchedAt: '2026-11-30T10:00:00.000Z',
+      sources: [{ url: 'https://example.com/old-report' }]
+    }],
+    sources: [{
+      title: 'Current update',
+      url: 'https://example.com/current',
+      snippet: 'Current published update.',
+      source: 'Example News'
+    }]
+  });
+  assert.match(prompt, /historical leads only/i);
+  assert.match(prompt, /not current verification/i);
+  assert.match(prompt, /https:\/\/example\.com\/old-report/);
+  assert.match(prompt, /https:\/\/example\.com\/current/);
+  assert.match(prompt, /material changes/i);
+});
+
+test('historical discoveries alone are not represented as current web verification', () => {
+  const prompt = formatResearchEvidence({
+    sources: [],
+    relatedDiscoveries: [{
+      question: 'Earlier question',
+      answer: 'Old answer',
+      researchedAt: '2026-11-30T10:00:00.000Z',
+      sources: []
+    }]
+  });
+  assert.match(prompt, /No current web sources were retrieved/i);
+  assert.match(prompt, /do not count as current verification/i);
+});
