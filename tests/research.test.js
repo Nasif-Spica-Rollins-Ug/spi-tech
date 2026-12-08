@@ -47,8 +47,8 @@ test('private research is limited to requested or necessary external facts', () 
   const prompt = privateInstructions(false);
   assert.match(prompt, /Research only to answer the current person's actual request/i);
   assert.match(prompt, /ordinary chat, social replies, writing help, advice/i);
-  assert.match(prompt, /without\\s+web searches/i);
-  assert.doesNotMatch(prompt, /For every meaningful task[\\s\\S]{0,180}request generic research when it can improve/i);
+  assert.match(prompt, /without\s+web searches/i);
+  assert.doesNotMatch(prompt, /For every meaningful task[\s\S]{0,180}request generic research when it can improve/i);
 });
 
 
