@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
+import { ABBIE_CHARACTER_PROFILE, ABBIE_CHARACTER_PROFILE_INSTRUCTIONS } from './abbie-character-profile.js';
+import { mergeAbbieCharacterProfile, validateAbbieProfileOverride } from './abbie-profile-store.js';
 import { bluntComeback } from './local-engine.js';
 import { deriveConversationContinuity } from './conversation-core.js';
 
@@ -100,4 +102,56 @@ test('Abbie does not volunteer AI identity but answers direct person-or-AI quest
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /directly asks whether you are a person, human, real girl, or AI/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /answer plainly and honestly that you are an AI persona/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not evade, pretend\s+to be human/);
+});
+
+
+test("Abbie individual character profile preserves the owner's selected preferences", () => {
+  assert.equal(ABBIE_CHARACTER_PROFILE.characterFraming.age, 16);
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.favouriteColour, 'pink');
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.foodPreference, 'spicy food');
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.musicPreference, 'slow, lovely music');
+  assert.deepEqual(ABBIE_CHARACTER_PROFILE.preferences.entertainment, ['movies', 'television series', 'anime']);
+  assert.deepEqual(ABBIE_CHARACTER_PROFILE.preferences.hobbies, ['music', 'photography']);
+  assert.deepEqual(ABBIE_CHARACTER_PROFILE.preferences.conversationTopics, [
+    'everyday life', 'interesting discoveries', 'music and entertainment', 'love'
+  ]);
+});
+
+test('Abbie profile preserves exclusive sibling boundaries and independent opinions', () => {
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /Nasif alone has the exclusive older-brother relationship/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /independent opinions/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /respond politely but firmly/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /Do not independently replace, remove or rewrite/);
+  assert.equal(ABBIE_CHARACTER_PROFILE.profileGovernance.consistencyTests, true);
+});
+
+test('Abbie profile does not invent unspecified favourites or human experiences', () => {
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.favouriteArtist, undefined);
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.favouriteSong, undefined);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /Do not invent additional favourite foods, artists, songs/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /not claims of biological feelings or human experiences/);
+});
+
+
+test('Abbie stored profile overrides merge with defaults without mutating the defaults', () => {
+  const profile = mergeAbbieCharacterProfile({
+    preferences: { favouriteColour: 'lavender', hobbies: ['music', 'photography', 'reading'] }
+  });
+  assert.equal(profile.preferences.favouriteColour, 'lavender');
+  assert.deepEqual(profile.preferences.hobbies, ['music', 'photography', 'reading']);
+  assert.equal(profile.preferences.foodPreference, 'spicy food');
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.favouriteColour, 'pink');
+});
+
+test('Abbie profile updates accept only allowlisted fields and bounded values', () => {
+  assert.equal(validateAbbieProfileOverride('preferences.favouriteColour', 'lavender'), 'lavender');
+  assert.deepEqual(validateAbbieProfileOverride('preferences.hobbies', 'music|photography|reading'), ['music', 'photography', 'reading']);
+  assert.throws(() => validateAbbieProfileOverride('__proto__.polluted', 'yes'), /not editable/);
+  assert.throws(() => validateAbbieProfileOverride('preferences.favouriteColour', ''), /Provide a value/);
+  assert.throws(() => validateAbbieProfileOverride('preferences.hobbies', 'a|b|c|d|e|f|g|h|i|j|k|l|m'), /1–12 items/);
+});
+
+test('Abbie profile instructions retain explicit owner authority and no casual self-editing', () => {
+  assert.match(ABBIE_CHARACTER_PROFILE.profileGovernance.changeAuthority, /explicit instruction from Nasif/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /PROFILE CHANGE AUTHORITY/);
 });

@@ -9,6 +9,7 @@ import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importG
 import { fetchTopUgandaNews, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
 import { getAICoreState, createAICoreProposal, clearAICoreProposals, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, queueAICoreProposalPreparation, restartAICorePlanning } from './ai-core.js';
 import { addVaultRecord, listVaultRecords, removeVaultRecord, createVaultAccessKey, revokeVaultAccessKey } from './personal-vault.js';
+import { getAbbieCharacterProfile, setAbbieCharacterProfileField, resetAbbieCharacterProfile, formatAbbieCharacterProfile } from './abbie-profile-store.js';
 
 
 const digits = (value) => { let number = String(value || '').replace(/\D/g, ''); if (number.startsWith('2560')) number = '256' + number.slice(4); else if (number.startsWith('0') && number.length === 10) number = '256' + number.slice(1); return number; };
@@ -423,6 +424,42 @@ export function parseOwnerCommand(commandText) {
 
 export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') {
   const rawCommand = normalizeOwnerCommandText(commandText);
+
+  const abbieProfileCommand = rawCommand.match(/^abbie-profile(?:\\s+(show|set|reset)(?:\\s+([a-zA-Z.]+)(?:\\s+([\\s\\S]+))?)?)?$/i);
+  if (abbieProfileCommand) {
+    const mode = (abbieProfileCommand[1] || 'help').toLowerCase();
+    if (mode === 'show') {
+      const profile = await getAbbieCharacterProfile();
+      await send(sock, chat, 'Abbie character profile (defaults plus saved owner changes):\\n' + formatAbbieCharacterProfile(profile));
+      return true;
+    }
+    if (mode === 'set') {
+      const field = abbieProfileCommand[2];
+      const value = abbieProfileCommand[3];
+      if (!field || !value) {
+        await send(sock, chat, 'Use: ' + prefix + 'abbie-profile set <field> <value>. For list fields, separate items with |. Example: ' + prefix + 'abbie-profile set preferences.favouriteColour lavender');
+        return true;
+      }
+      try {
+        const profile = await setAbbieCharacterProfileField(field, value);
+        await send(sock, chat, 'Saved your explicit Abbie profile change. It is stored persistently and will remain after a restart. Current value: ' + JSON.stringify(field.split('.').reduce((value, part) => value?.[part], profile)));
+      } catch (error) {
+        await send(sock, chat, error.message || 'I could not save that profile change.');
+      }
+      return true;
+    }
+    if (mode === 'reset') {
+      if ((abbieProfileCommand[2] || '').toLowerCase() !== 'confirm') {
+        await send(sock, chat, 'This removes saved profile overrides and restores the original questionnaire defaults. Nothing changes yet. Confirm with: ' + prefix + 'abbie-profile reset confirm');
+        return true;
+      }
+      await resetAbbieCharacterProfile();
+      await send(sock, chat, 'Abbie character profile restored to the original owner-selected defaults. This reset is saved persistently.');
+      return true;
+    }
+    await send(sock, chat, 'Abbie profile controls (owner only):\\n' + prefix + 'abbie-profile show\\n' + prefix + 'abbie-profile set <field> <value>\\n' + prefix + 'abbie-profile reset confirm\\nUse dotted field names from the profile JSON. List values use | between items.');
+    return true;
+  }
   // Handle resets before the generic group-action tokenizer. This keeps
   // multi-word group names intact and guarantees a reply for both success
   // and failure instead of silently falling through the normal command path.

@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.1.19] - 2026-12-08
+
+### Added
+- Added PostgreSQL-backed owner-managed Abbie character-profile overrides, stored in the existing persistent Spi_tech settings document.
+- Added owner-only WhatsApp controls to inspect, update and explicitly reset profile preferences.
+- Loaded the merged defaults and saved overrides into both private and group AI prompts so changes survive process restarts and deployments.
+- Added strict editable-field validation and bounded list values; casual discussion and non-owner messages cannot mutate the profile.
+
+### Preserved
+- The original questionnaire profile remains the default. Reset requires an explicit confirmation and restores those defaults.
+- Existing group/private chat, memory, research, Mine, WhatsApp and Android flows remain unchanged.
+
+
+## [0.1.18] - 2026-12-08
+
+### Added
+- Added Abbie's owner-selected individual character profile as a structured module, separate from the shared core identity.
+- Added selected preferences: pink, spicy food, slow lovely music, movies/series/anime, and music/photography interests.
+- Added emotional-expression, humour, conversational, social, values, memory-preference, creativity and growth guidance.
+- Injected the individual profile into both group and private AI prompts.
+- Added regression tests for selected preferences, profile governance, AI transparency boundaries and unspecified favourites.
+
+### Preserved
+- Abbie's shared core personality and exclusive brother relationship with Nasif.
+- Honest AI identity, no fabricated human experiences, privacy, group controls, owner controls, memory, research, WhatsApp authentication and Android functionality.
+- Profile settings are not changed by casual discussion; explicit owner instruction is required.
+
+
 ## [0.1.17] - 2026-12-08
 
 ### Added
