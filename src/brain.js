@@ -1113,7 +1113,12 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
         }
       : turn.identityContext;
     const characterProfile = isMine ? null : await getAbbieCharacterProfile();
-    const basePrivateSystemPrompt = `${isMine ? minePrivateInstructions({ learnedStyle, testMode }) : privateInstructions(isOwner, learnedStyle)}${characterProfile ? `\n\nCURRENT OWNER-SAVED ABBIE CHARACTER PROFILE (defaults merged with explicit owner changes):\n${JSON.stringify(characterProfile)}\nTreat this structured profile as authoritative for current preferences. Changes are made only by the verified owner through the owner profile controls.` : ''}\n\n${UNIVERSAL_LEARNING_INSTRUCTIONS}\n\n${PRIVATE_CORE_OUTPUT_CONTRACT}`;
+    const mineSafeContract = PRIVATE_CORE_OUTPUT_CONTRACT.replace(
+      'Exception to the normal reply-only format: when a meaningful task benefits from general method research or fresh external evidence and no evidence has yet been supplied, return exactly [[RESEARCH: concise generic search query]] and nothing else. For social or writing tasks, never include private message text or identifying details in the query.',
+      'Exception to the normal reply-only format: when a factual question needs current or unfamiliar external information and no source evidence has yet been supplied, return exactly [[RESEARCH: concise search query]] and nothing else.'
+    );
+    const activePrivateContract = isMine ? mineSafeContract : PRIVATE_CORE_OUTPUT_CONTRACT;
+    const basePrivateSystemPrompt = `${isMine ? minePrivateInstructions({ learnedStyle, testMode }) : privateInstructions(isOwner, learnedStyle)}${characterProfile ? `\n\nCURRENT OWNER-SAVED ABBIE CHARACTER PROFILE (defaults merged with explicit owner changes):\n${JSON.stringify(characterProfile)}\nTreat this structured profile as authoritative for current preferences. Changes are made only by the verified owner through the owner profile controls.` : ''}${isMine ? '' : `\n\n${UNIVERSAL_LEARNING_INSTRUCTIONS}`}\n\n${activePrivateContract}`;
     const reusableLessons = isMine ? [] : await retrieveUniversalLearnings(text, 5);
     const privatePromptData = JSON.stringify({
       task: 'Understand this private conversational turn, choose a response strategy, research the general method when useful, apply the personality and conversation context, and update short-term context.',
@@ -1122,7 +1127,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       conversationalContinuity: turn.continuity,
       latestMessage: turn.currentMessage,
       relevantDurableLearning: formatUniversalLearningContext(reusableLessons),
-      relevantHistoricalArchive: String(archiveContext || '').slice(0, 7000),
+      relevantHistoricalArchive: isMine ? '' : String(archiveContext || '').slice(0, 7000),
       verifiedOwnerConversation: isMine ? false : turn.isOwner,
       canonicalIdentityContext: identityContext
     });
