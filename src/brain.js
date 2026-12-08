@@ -718,7 +718,7 @@ async function askAIProviders(groupId, style, profile, mood, proactive, customIn
       parts: [{ text: customInstructions || instructions(mood, style, profile, proactive) }]
     },
     contents: history,
-    generationConfig: { maxOutputTokens: 100, temperature: 0.85 }
+    generationConfig: { maxOutputTokens: String(customInstructions || '').includes('WEB RESEARCH EVIDENCE') ? 350 : 100, temperature: String(customInstructions || '').includes('WEB RESEARCH EVIDENCE') ? 0.45 : 0.85 }
   };
 
   const settings = settingsOverride || await getBotSettings();
