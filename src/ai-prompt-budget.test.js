@@ -7,7 +7,7 @@ test('bounds provider prompts while preserving system boundaries and newest turn
   const payload = boundAIRequestPayload({
     systemInstruction: { parts: [{ text: system }] },
     contents: Array.from({ length: 20 }, (_, index) => ({ role: 'user', parts: [{ text: 'message-' + index + ' ' + 'y'.repeat(1200) }] }))
-  });
+  }, 'conversation');
   assert.ok(estimateAIRequestCharacters(payload) <= AI_PROMPT_BUDGET_LIMITS.maxSystemChars + AI_PROMPT_BUDGET_LIMITS.maxContentChars);
   assert.ok(payload.contents.length <= AI_PROMPT_BUDGET_LIMITS.maxContentMessages);
   assert.match(payload.systemInstruction.parts[0].text, /^IDENTITY-START/);
@@ -17,7 +17,7 @@ test('bounds provider prompts while preserving system boundaries and newest turn
 
 test('compacts serialized private-turn JSON without breaking its structure', () => {
   const original = { task: 'private turn', recentTranscript: Array.from({ length: 20 }, (_, i) => ({ role: 'user', text: 'turn-' + i + ' ' + 'x'.repeat(900) })), latestMessage: 'latest message' };
-  const payload = boundAIRequestPayload({ systemInstruction: { parts: [{ text: 'identity' }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(original) }] }] });
+  const payload = boundAIRequestPayload({ systemInstruction: { parts: [{ text: 'identity' }] }, contents: [{ role: 'user', parts: [{ text: JSON.stringify(original) }] }] }, 'conversation');
   const compact = JSON.parse(payload.contents[0].parts[0].text);
   assert.equal(compact.task, 'private turn');
   assert.equal(compact.latestMessage, 'latest message');
