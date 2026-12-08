@@ -1,6 +1,6 @@
 import { generateAIText } from './brain.js';
 import { getBotSettings, updateBotSettings, getGroup, isGroupEnabled } from './store.js';
-import { getGroupSummary } from './group-intelligence.js';
+import { getGroupActivityOverview } from './group-intelligence.js';
 import { requestCloudflareImage } from './image-generation.js';
 import { createVoiceNote } from './voice.js';
 
@@ -147,7 +147,7 @@ async function runGroupAutonomy(sock, now) {
     if (Number.isFinite(lastAt) && now - lastAt < GROUP_COOLDOWN_MS) continue;
 
     let summary;
-    try { summary = await getGroupSummary(groupId, 7); }
+    try { summary = await getGroupActivityOverview(groupId, 7); }
     catch { continue; }
     const decision = await generateDecision({
       scope: 'group',
@@ -156,7 +156,7 @@ async function runGroupAutonomy(sock, now) {
         periodDays: 7,
         messages: Number(summary?.messages) || 0,
         activeMembers: Number(summary?.activeMembers) || 0,
-        currentMembers: Number(summary?.currentMembers) || 0
+        currentMembers: Number(summary?.totalMembers) || 0
       }
     });
     if (!decision || decision.action === 'none' || !decision.action.startsWith('group_')) continue;
