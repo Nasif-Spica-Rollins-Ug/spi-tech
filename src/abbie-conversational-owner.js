@@ -21,7 +21,7 @@ function cleanRequest(input) {
     .trim();
 }
 
-const dangerous = (command) => /^(?:stop(?:\s|$)|group\s+.+\s+(?:reset|kick|ban|unban|warn|rule remove|approve|reject)|resetgroup\s|core\s+(?:clear|clean|restart)|abbie-profile\s+reset|vault\s+(?:remove|key\s+(?:create|revoke))|phone\s+(?:lock|unlock|call|app|alarm|timer))/i.test(command);
+const dangerous = (command) => /^(?:stop(?:\s|$)|group\s+.+\s+(?:reset|kick|ban|unban|warn|rule remove|approve|reject)|resetgroup\s|core\s+(?:clear|clean|restart|approve|reject)|abbie-profile\s+reset|vault\s+(?:remove|key\s+(?:create|revoke))|phone\s+(?:lock|unlock|call|app|alarm|timer))/i.test(command);
 
 function confirmationLabel(command) {
   if (/^group\s+.+\s+reset/i.test(command) || /^resetgroup/i.test(command)) return 'clear the selected group’s stored records and settings';
@@ -103,6 +103,8 @@ function matchNaturalRequest(value) {
   if ((match = value.match(/^(?:wake|activate|enable) (?:spi[_ -]?tech in )?(?:the )?group (.+)$/i))) return { command: 'group ' + match[1].trim() + ' on' };
   if ((match = value.match(/^(?:put|set) (?:spi[_ -]?tech in )?(?:the )?group (.+?) (?:to )?(?:sleep|off)$/i))) return { command: 'group ' + match[1].trim() + ' off' };
   if ((match = value.match(/^(?:show|check) (?:the )?group (.+?) status$/i))) return { command: 'group ' + match[1].trim() + ' status' };
+  if ((match = value.match(/^(?:show|check) (?:the )?(.+?) group status$/i))) return { command: 'group ' + match[1].trim() + ' status' };
+  if ((match = value.match(/^(?:show|check) status for (?:the )?group (.+)$/i))) return { command: 'group ' + match[1].trim() + ' status' };
   if ((match = value.match(/^(?:show|check) (?:the )?group (.+?) memory$/i))) return { command: 'group ' + match[1].trim() + ' memory' };
   if ((match = value.match(/^(?:show|check) (?:the )?group (.+?) rules$/i))) return { command: 'group ' + match[1].trim() + ' rules' };
   if ((match = value.match(/^(?:show|check) (?:the )?group (.+?) learned words$/i))) return { command: 'group ' + match[1].trim() + ' learned' };
