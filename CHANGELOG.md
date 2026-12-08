@@ -2,6 +2,23 @@
 
 All notable changes to Spi_tech are recorded here. Versions follow Semantic Versioning conventions.
 
+## [0.1.14] - 2026-12-08
+
+### Added
+- Encrypted Cloudflare R2 conversation archive with a PostgreSQL retry queue, compressed daily batches and idempotent uploads.
+- Full incoming and outgoing message text, sender identity/name, message IDs, direction, type, quoted-message IDs and timestamps.
+- Signed Abbie device endpoints for cloud-memory status and bounded archive search.
+- AES-256-GCM client-side encryption without adding runtime package dependencies.
+
+### Preserved
+- WhatsApp session, Baileys dependency, group intelligence, Mine archive, Abbie features and existing personality.
+- Private one-to-one archiving remains explicitly opt-in.
+
+### Limitations
+- Binary media contents, automatic AI recall injection and archive deletion controls are not included in this first phase.
+- R2 credentials and encryption key must be configured in Render before archiving activates.
+
+
 ## [0.1.12] - 2026-12-08
 
 ### Added
