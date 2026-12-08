@@ -292,11 +292,11 @@ export async function searchCloudMemoryMessages({
     [conversationHash, start.toISOString(), end.toISOString(), MAX_SEARCH_OBJECTS]
   );
   const stopwords = new Set(['what','when','where','who','why','how','did','does','do','is','are','was','were','the','a','an','and','or','to','of','in','on','at','for','with','that','this','we','you','i','they','he','she','it','about','tell','me','please','can','could','would','first','earliest','last','latest','time','message','sent','send']);
-  const terms = String(query || '').toLowerCase().split(/\\s+/).map((word) => word.replace(/[^\\p{L}\\p{N}]/gu, '')).filter((word) => word.length > 1 && !stopwords.has(word)).slice(0, 12);
+  const terms = String(query || '').toLowerCase().split(/\s+/).map((word) => word.replace(/[^\p{L}\p{N}]/gu, '')).filter((word) => word.length > 1 && !stopwords.has(word)).slice(0, 12);
   const matches = [];
   for (const item of objects.rows) {
     const compressed = decryptCloudMemoryBytes(await objectStorage('GET', item.object_key, null, item.storage_provider || 'r2'), resolveCloudMemoryStorageConfig(process.env, item.storage_provider || 'r2')?.key || c.key);
-    for (const line of gunzipSync(compressed).toString('utf8').split('\\n')) {
+    for (const line of gunzipSync(compressed).toString('utf8').split('\n')) {
       if (!line) continue;
       const record = JSON.parse(line);
       const searchable = [record.text, record.senderName, record.senderId, record.messageType].join(' ').toLowerCase();
