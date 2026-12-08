@@ -7,7 +7,7 @@ const KAMPALA_OFFSET_MS = 3 * 60 * 60 * 1000;
 const HISTORY_DAYS = 400;
 const clean = (value, max = 300) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 const validGroup = (id) => typeof id === 'string' && id.endsWith('@g.us');
-const participatingGroupCache = createGroupMembershipCache({ ttlMs: 10 * 60 * 1000, staleMs: 30 * 60 * 1000 });
+const participatingGroupCache = createGroupMembershipCache({ ttlMs: 10 * 60 * 1000, staleMs: 15 * 60 * 1000 });
 export function resetGroupMembershipCacheForTests() { participatingGroupCache.reset(); }
 
 export function normalizeGroupIdentity(value) {
