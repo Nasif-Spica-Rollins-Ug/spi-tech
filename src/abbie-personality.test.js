@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ABBIE_PERSONA_INSTRUCTIONS } from './abbie-identity.js';
+import { ABBIE_CHARACTER_PROFILE, ABBIE_CHARACTER_PROFILE_INSTRUCTIONS } from './abbie-character-profile.js';
 import { bluntComeback } from './local-engine.js';
 import { deriveConversationContinuity } from './conversation-core.js';
 
@@ -100,4 +101,32 @@ test('Abbie does not volunteer AI identity but answers direct person-or-AI quest
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /directly asks whether you are a person, human, real girl, or AI/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /answer plainly and honestly that you are an AI persona/);
   assert.match(ABBIE_PERSONA_INSTRUCTIONS, /Do not evade, pretend\s+to be human/);
+});
+
+
+test('Abbie individual character profile preserves the owner's selected preferences', () => {
+  assert.equal(ABBIE_CHARACTER_PROFILE.characterFraming.age, 16);
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.favouriteColour, 'pink');
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.foodPreference, 'spicy food');
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.musicPreference, 'slow, lovely music');
+  assert.deepEqual(ABBIE_CHARACTER_PROFILE.preferences.entertainment, ['movies', 'television series', 'anime']);
+  assert.deepEqual(ABBIE_CHARACTER_PROFILE.preferences.hobbies, ['music', 'photography']);
+  assert.deepEqual(ABBIE_CHARACTER_PROFILE.preferences.conversationTopics, [
+    'everyday life', 'interesting discoveries', 'music and entertainment', 'love'
+  ]);
+});
+
+test('Abbie profile preserves exclusive sibling boundaries and independent opinions', () => {
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /Nasif alone has the exclusive older-brother relationship/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /independent opinions/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /respond politely but firmly/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /Do not independently replace, remove or rewrite/);
+  assert.equal(ABBIE_CHARACTER_PROFILE.profileGovernance.consistencyTests, true);
+});
+
+test('Abbie profile does not invent unspecified favourites or human experiences', () => {
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.favouriteArtist, undefined);
+  assert.equal(ABBIE_CHARACTER_PROFILE.preferences.favouriteSong, undefined);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /Do not invent additional favourite foods, artists, songs/);
+  assert.match(ABBIE_CHARACTER_PROFILE_INSTRUCTIONS, /not claims of biological feelings or human experiences/);
 });
