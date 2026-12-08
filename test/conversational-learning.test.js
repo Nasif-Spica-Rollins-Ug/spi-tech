@@ -13,6 +13,7 @@ test('parses only a standalone generic self-learning marker', () => {
   );
   assert.equal(parseConversationalLearningRequest('Hi there'), null);
   assert.equal(parseConversationalLearningRequest('[[SELF_LEARN: sender phone number 256700000000]]'), null);
+  assert.equal(parseConversationalLearningRequest('[[SELF_LEARN: how to reply to John at midnight]]', 'Good evening John'), null);
 });
 
 test('uses the inbound message time in the configured Uganda timezone', () => {
