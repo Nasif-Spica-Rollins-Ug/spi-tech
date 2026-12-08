@@ -28,6 +28,7 @@ import {
   completeTemporarySuspension,
   getBotSettings,
   updateBotSettings,
+  updatePersonalLearning,
   isGroupEnabled,
   recordGroupActivity,
   getGroupActivityStats,
@@ -39,11 +40,16 @@ import {
   think,
   thinkPrivate,
   rememberGroupMessage,
+  clearVolatileContext,
 } from './brain.js';
 
 import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport, parseVoiceInfoCommand } from './owner-commands.js';
 import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
+import { recordGroupChatMessage, getRecentGroupChatMessages } from './group-chat-context.js';
+import { renderGroupChatImage } from './group-chat-image.js';
+import { memoryResetConfirmations } from './memory-reset.js';
+import { incomingMessageDeduplicator } from './incoming-message-dedup.js';
 import { isGroupActivityQuestion, formatGroupActivityAnswer } from './group-activity.js';
 import { isGroupAboutQuestion, GROUP_ABOUT_ANSWER } from './group-about.js';
 import { queueGroupWelcome } from './group-welcome.js';
@@ -261,11 +267,12 @@ async function getGroupRoles(sock, groupId, sender) {
       isAdmin: Boolean(senderParticipant?.admin),
       botIsAdmin: Boolean(botParticipant?.admin),
       participants,
+      subject: String(metadata.subject || ''),
       metadataAvailable: true
     };
   } catch (error) {
     console.error('Spi_tech group metadata error:', error.message);
-    return { isAdmin: false, botIsAdmin: false, participants: [], metadataAvailable: false };
+    return { isAdmin: false, botIsAdmin: false, participants: [], subject: '', metadataAvailable: false };
   }
 }
 
@@ -307,6 +314,10 @@ async function archiveMineIncomingMessage(sock, message, { conversationId, perso
 }
 
 export async function handleMessage(sock, message) {
+  if (incomingMessageDeduplicator.isDuplicate(message)) {
+    console.info('Spi_tech ignored a duplicate inbound WhatsApp message event.');
+    return;
+  }
   const remoteJid = message.key?.remoteJid;
   const sender = message.key?.participant || message.key?.remoteJid;
   if (!remoteJid || !sender || message.key?.fromMe) return handleMessageInternal(sock, message);
@@ -549,6 +560,38 @@ async function handleMessageInternal(sock, message) {
     // This runs after Mine's allowlisted route so Mine never becomes a vault client.
     if (!isOwner && !isLearningOwner && await handleVaultIncomingMessage(sock, message, { replyJid, aliases: privateAliases, text: privateText })) return;
 
+    // Plain-language memory reset: confirmation is required from the same private sender.
+    const memoryResetText = privateText.toLowerCase().trim().replace(/[.!?]+$/g, '');
+    if (memoryResetText === 'reset') {
+      memoryResetConfirmations.request(replyJid, remoteJid);
+      await sock.sendMessage(replyJid, {
+        text: 'Do you want me to clear your private conversation memory and learned chat context? Reply confirm within 2 minutes. This will not erase my configured identity, birthday, creator relationship, group records, or password-protected vault information. Deleting a WhatsApp chat alone does not clear the context held by Spi_tech.'
+      });
+      return;
+    }
+    if (memoryResetConfirmations.hasPending(replyJid, remoteJid)) {
+      if (memoryResetText === 'confirm') {
+        memoryResetConfirmations.confirm(replyJid, remoteJid);
+        clearVolatileContext(replyJid);
+        if (isLearningOwner) {
+          await updatePersonalLearning(() => ({
+            messageCount: 0, avgWords: 0, emojiMessages: 0, questionMessages: 0,
+            exclamationMessages: 0, categoryCounts: {}, shorthandCounts: {}, lastLearnedAt: null
+          }));
+        }
+        await sock.sendMessage(replyJid, {
+          text: 'Your private conversation memory has been cleared. My configured identity, birthday and personality remain unchanged. ❤️'
+        });
+        return;
+      }
+      if (memoryResetText === 'cancel') {
+        memoryResetConfirmations.cancel(replyJid, remoteJid);
+        await sock.sendMessage(replyJid, { text: 'Memory reset cancelled. Nothing was cleared.' });
+        return;
+      }
+      memoryResetConfirmations.cancel(replyJid, remoteJid);
+    }
+
     // Check-in controls are available in private chats for owners and members.
     // Route them before the owner-only command router so !checkins is not
     // mistaken for an unknown owner command.
@@ -723,8 +766,14 @@ async function handleMessageInternal(sock, message) {
     }
     const privateGenerate = parseGenerateCommand(personalLearningText);
     if (privateGenerate.matched) {
+      if (privateGenerate.kind === 'group_chat') {
+        await sock.sendMessage(replyJid, {
+          text: 'I cannot capture your phone screen or a genuine WhatsApp screenshot. To create a clearly labelled recreation of a group conversation, ask me inside that group.'
+        });
+        return;
+      }
       if (!privateGenerate.prompt) {
-        await sock.sendMessage(replyJid, { text: 'Add a description after generate. Example: generate a futuristic city at night' });
+        await sock.sendMessage(replyJid, { text: 'Tell me what image you want. For example: “Please make an image of a futuristic city at night.”' });
         return;
       }
       await generateAndSendImage(sock, { remoteJid: replyJid, sender, prompt: privateGenerate.prompt });
@@ -911,7 +960,7 @@ async function handleMessageInternal(sock, message) {
     await learnPersonalStyleFromMessage(personalLearningText);
   }
 
-  const { isAdmin, botIsAdmin, participants, metadataAvailable } =
+  const { isAdmin, botIsAdmin, participants, subject: groupSubject, metadataAvailable } =
     await getGroupRoles(sock, remoteJid, sender);
 
   // The verified creator has Spi_tech command authority independently of
@@ -973,6 +1022,11 @@ async function handleMessageInternal(sock, message) {
 
   if (!text) return;
 
+  const groupImageRequest = parseGenerateCommand(text);
+  if (!groupImageRequest.matched) {
+    recordGroupChatMessage(remoteJid, { speaker, text, timestamp: message.messageTimestamp });
+  }
+
   const groupModerationPolicy = getGroupModerationPolicy((await getGroup(remoteJid)).rules || []);
 
   if (incomingMedia?.moderation?.explicitSexualContent === true &&
@@ -1033,8 +1087,27 @@ async function handleMessageInternal(sock, message) {
 
   const groupGenerate = parseGenerateCommand(personalLearningText);
   if (groupGenerate.matched) {
+    if (groupGenerate.kind === 'group_chat') {
+      const recentMessages = getRecentGroupChatMessages(remoteJid, 12);
+      if (!recentMessages.length) {
+        await sock.sendMessage(remoteJid, { text: 'I do not have recent messages from this group to recreate yet. Let the conversation continue, then ask me again.' });
+        return;
+      }
+      try {
+        const imageBytes = await renderGroupChatImage({ groupName: groupSubject || 'WhatsApp group', messages: recentMessages });
+        await sock.sendMessage(remoteJid, {
+          image: imageBytes,
+          mimetype: 'image/png',
+          caption: 'Generated recreation of recent group messages. This is not a real WhatsApp screenshot.'
+        });
+      } catch (error) {
+        console.error('Spi_tech group-chat recreation failed:', error.message);
+        await sock.sendMessage(remoteJid, { text: 'I could not render the group-chat recreation on this deployment. Please ask the owner to check the image renderer.' });
+      }
+      return;
+    }
     if (!groupGenerate.prompt) {
-      await sock.sendMessage(remoteJid, { text: 'Add a description after generate. Example: generate a futuristic city at night' });
+      await sock.sendMessage(remoteJid, { text: 'Tell me what image you want. Example: “Please draw a city at night.”' });
       return;
     }
     await generateAndSendImage(sock, { remoteJid, sender, prompt: groupGenerate.prompt });
