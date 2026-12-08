@@ -286,9 +286,9 @@ export async function searchCloudMemoryMessages({
   const start = from ? new Date(from) : new Date(Date.now() - 365 * DAY_MS);
   const end = to ? new Date(to) : new Date(Date.now() + DAY_MS);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) throw new Error('Invalid archive date range.');
-  const objectOrder = order === 'oldest' ? 'ASC' : 'DESC';
+  const objectOrder = order === 'oldest' ? 'min_message_at ASC' : order === 'newest' ? 'max_message_at DESC' : 'day_key DESC';
   const objects = await p.query(
-    'SELECT object_key,storage_provider FROM public.spi_tech_cloud_memory_objects WHERE conversation_hash=$1 AND max_message_at >= $2 AND min_message_at < $3 ORDER BY day_key ' + objectOrder + ' LIMIT $4',
+    'SELECT object_key,storage_provider FROM public.spi_tech_cloud_memory_objects WHERE conversation_hash=$1 AND max_message_at >= $2 AND min_message_at < $3 ORDER BY ' + objectOrder + ' LIMIT $4',
     [conversationHash, start.toISOString(), end.toISOString(), MAX_SEARCH_OBJECTS]
   );
   const stopwords = new Set(['what','when','where','who','why','how','did','does','do','is','are','was','were','the','a','an','and','or','to','of','in','on','at','for','with','that','this','we','you','i','they','he','she','it','about','tell','me','please','can','could','would','first','earliest','last','latest','time','message','sent','send']);
