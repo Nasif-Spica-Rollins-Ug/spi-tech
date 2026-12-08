@@ -24,3 +24,12 @@ test('compacts serialized private-turn JSON without breaking its structure', () 
   assert.ok(compact.recentTranscript.length <= 10);
   assert.ok(estimateAIRequestCharacters(payload) <= AI_PROMPT_BUDGET_LIMITS.maxSystemChars + AI_PROMPT_BUDGET_LIMITS.maxContentChars);
 });
+
+
+test('conversation prompt budgeting is opt-in for unrelated AI workflows', () => {
+  const payload = { systemInstruction: { parts: [{ text: 's'.repeat(12000) }] }, contents: [{ role: 'user', parts: [{ text: 'u'.repeat(12000) }] }] };
+  const standard = boundAIRequestPayload(payload);
+  const conversation = boundAIRequestPayload(payload, 'conversation');
+  assert.equal(estimateAIRequestCharacters(standard), 24000);
+  assert.ok(estimateAIRequestCharacters(conversation) < estimateAIRequestCharacters(standard));
+});

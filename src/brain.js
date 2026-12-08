@@ -655,7 +655,7 @@ async function requestOpenAICompatible({ provider, apiKey, model, endpoint, payl
   return null;
 }
 
-export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens = 1000, temperature = 0.3, jsonMode = false }) {
+export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens = 1000, temperature = 0.3, jsonMode = false, promptBudget = 'standard' }) {
   const settings = await getBotSettings();
   const mode = ['auto', 'groq', 'gemini'].includes(settings.aiMode) ? settings.aiMode : 'auto';
   const payload = {
@@ -674,7 +674,8 @@ export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens
       apiKey: process.env.GROQ_API_KEY,
       model: resolveGroqModel(process.env.GROQ_MODEL),
       endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-      payload
+      payload,
+      promptBudget
     });
     if (answer) return answer.slice(0, 12000);
   }
@@ -682,7 +683,7 @@ export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens
   if (mode !== 'groq' && process.env.GEMINI_API_KEY) {
     const configuredModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
     const model = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'].includes(configuredModel) ? 'gemini-3.8-flash' : configuredModel;
-    const result = await requestGeminiModel(model, process.env.GEMINI_API_KEY, payload, 1);
+    const result = await requestGeminiModel(model, process.env.GEMINI_API_KEY, payload, 1, { promptBudget });
     if (result.answer) return result.answer.slice(0, 12000);
   }
 
@@ -692,7 +693,8 @@ export async function generateAIText({ systemPrompt, userPrompt, maxOutputTokens
       apiKey: process.env.OPENROUTER_API_KEY,
       model: process.env.OPENROUTER_MODEL || 'openrouter/free',
       endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-      payload
+      payload,
+      promptBudget
     });
     if (answer) return answer.slice(0, 12000);
   }
@@ -1185,7 +1187,8 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       userPrompt: privatePromptData,
       maxOutputTokens: 700,
       temperature: 0.65,
-      jsonMode: false
+      jsonMode: false,
+      promptBudget: 'conversation'
     });
     const researchRequest = isMine ? null : parseResearchRequest(rawDecision);
     if (researchRequest) {
@@ -1195,7 +1198,8 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
         userPrompt: JSON.stringify({ ...JSON.parse(privatePromptData), researchEvidence: formatResearchEvidence(research) }),
         maxOutputTokens: 900,
         temperature: 0.45,
-        jsonMode: false
+        jsonMode: false,
+        promptBudget: 'conversation'
       });
       if (research.sources.length) {
         const researchedDecision = parsePrivateConversationDecision(rawDecision);
