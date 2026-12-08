@@ -462,6 +462,10 @@ export async function claimNextLearningCurriculumTopic(topics = []) {
          FROM public.spi_tech_learning_curriculum
         WHERE status='pending'
           AND (last_attempt_at IS NULL OR last_attempt_at < now() - interval '6 hours')
+          AND NOT EXISTS (
+            SELECT 1 FROM public.spi_tech_learning_curriculum recent
+             WHERE recent.last_attempt_at >= now() - interval '6 hours'
+          )
         ORDER BY sort_order
         LIMIT 1
         FOR UPDATE SKIP LOCKED`
