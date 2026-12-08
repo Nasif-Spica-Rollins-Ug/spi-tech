@@ -20,14 +20,21 @@ export function isGroupChatImageRequest(value) {
 
 export function parseGenerateCommand(value) {
   const original = String(value || '').trim();
-  if (!original) return { matched: false, prompt: '', kind: 'image' };
+  if (!original) return { matched: false, prompt: '' };
   if (isGroupChatImageRequest(original)) return { matched: true, prompt: '', kind: 'group_chat' };
+
+  const withoutPoliteLead = original
+    .replace(/^(?:(?:hey|okay|ok|please|kindly|spi[_ ]?tech|abbie)\b[\s,:-]*)+/i, '')
+    .trim();
+  if (/^(?:generate|create|draw|paint|illustrate|design|render)$/i.test(withoutPoliteLead)) {
+    return { matched: true, prompt: '' };
+  }
 
   const hasDirectImageVerb = /\b(?:generate|create|draw|paint|illustrate|design|render)\b/i.test(original);
   const hasMakeOrShowImage = /\b(?:make|show|give)\b.{0,55}\b(?:me\s+)?(?:an?\s+)?(?:image|picture|photo|illustration|drawing|artwork|wallpaper)\b/i.test(original)
     || /\b(?:make|show|give)\s+(?:me\s+)?(?:a|an)\s+(?!laugh|smile|speech|presentation|report|summary|plan|list|website|spreadsheet|document|essay|code|recipe)\w+/i.test(original);
   const explicitImageRequest = /\b(?:i\s+want|i\s+need|can\s+you|could\s+you|would\s+you|please|kindly)\b.{0,70}\b(?:image|picture|photo|illustration|drawing|artwork|wallpaper)\b/i.test(original);
-  if (!hasDirectImageVerb && !hasMakeOrShowImage && !explicitImageRequest) return { matched: false, prompt: '', kind: 'image' };
+  if (!hasDirectImageVerb && !hasMakeOrShowImage && !explicitImageRequest) return { matched: false, prompt: '' };
 
   let prompt = original
     .replace(/^(?:(?:hey|okay|ok|please|kindly|spi[_ ]?tech|abbie)\b[\s,:-]*)+/i, '')
@@ -41,9 +48,9 @@ export function parseGenerateCommand(value) {
     .trim();
 
   if (/^(?:a\s+)?(?:report|summary|plan|list|answer|explanation|essay|code|recipe|website|spreadsheet|document)\b/i.test(prompt)) {
-    return { matched: false, prompt: '', kind: 'image' };
+    return { matched: false, prompt: '' };
   }
-  return { matched: true, prompt, kind: 'image' };
+  return { matched: true, prompt };
 }
 
 export function isImageEditPrompt(value) {

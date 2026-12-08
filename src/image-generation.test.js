@@ -17,7 +17,6 @@ test('image requests work with bot names, filler words and natural verbs', () =>
   for (const [input, expected] of cases) {
     const parsed = parseGenerateCommand(input);
     assert.equal(parsed.matched, true, input);
-    assert.equal(parsed.kind, 'image');
     assert.ok(parsed.prompt.toLowerCase().includes(expected.toLowerCase()), parsed.prompt);
   }
 });
