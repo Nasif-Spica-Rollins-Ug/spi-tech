@@ -6,6 +6,7 @@ const FETCH_TIMEOUT_MS = 9000;
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 let pool = null;
 let schemaReady = null;
+const localCache = new Map();
 
 const sha = (value) => createHash('sha256').update(String(value)).digest('hex');
 const normalize = (value) => String(value || '').toLowerCase().normalize('NFKD')
@@ -24,6 +25,17 @@ function stripHtml(value) {
     .replace(/\s+/g, ' ').trim();
 }
 
+function resolveDuckDuckGoUrl(value) {
+  let candidate = decodeEntities(value);
+  if (candidate.startsWith('//')) candidate = 'https:' + candidate;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.hostname.endsWith('duckduckgo.com') && parsed.pathname === '/l/') {
+      candidate = parsed.searchParams.get('uddg') || candidate;
+    }
+  } catch { return null; }
+  return safeUrl(candidate);
+}
 function safeUrl(value) {
   try {
     const url = new URL(decodeEntities(value));
@@ -100,7 +112,7 @@ async function searchDuckDuckGo(query) {
     if (!link) continue;
     const snippet = block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/i)
       || block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\//i);
-    const record = sourceRecord({ title: link[2], url: link[1], snippet: snippet?.[1] || '' });
+    const record = sourceRecord({ title: link[2], url: resolveDuckDuckGoUrl(link[1]), snippet: snippet?.[1] || '' });
     if (record) results.push(record);
     if (results.length >= 6) break;
   }
@@ -221,6 +233,9 @@ export async function researchQuestion({ question, query }) {
   const originalQuestion = String(question || '').trim().slice(0, 1000);
   const searchQuery = String(query || originalQuestion).replace(/[\r\n]+/g, ' ').trim().slice(0, 240);
   if (!originalQuestion || searchQuery.length < 3) return { sources: [], cached: false };
+  const cacheKey = normalize(originalQuestion);
+  const local = localCache.get(cacheKey);
+  if (local && Date.now() - local.savedAt < CACHE_TTL_MS) return { ...local.value, cached: true };
 
   try {
     const p = await ensureSchema();
@@ -256,7 +271,12 @@ export async function researchQuestion({ question, query }) {
     if (result.status === 'fulfilled') results.push(...result.value);
     else console.warn('Spi_tech research provider ' + attempts[index][0] + ' unavailable:', result.reason?.message || 'request failed');
   });
-  return { sources: uniqueSources(results), cached: false, searchQuery, researchedAt: new Date().toISOString() };
+  const value = { sources: uniqueSources(results), cached: false, searchQuery, researchedAt: new Date().toISOString() };
+  if (value.sources.length) {
+    localCache.set(cacheKey, { value, savedAt: Date.now() });
+    if (localCache.size > 300) localCache.delete(localCache.keys().next().value);
+  }
+  return value;
 }
 
 export async function saveResearchKnowledge({ question, query, answer, sources = [] } = {}) {
