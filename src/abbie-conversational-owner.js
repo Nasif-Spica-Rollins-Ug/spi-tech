@@ -7,11 +7,11 @@ const CONFIRMATION_TTL_MS = 2 * 60 * 1000;
 
 const normalize = (value) => String(value || '')
   .normalize('NFKC')
-  .replace(/[\\u200B-\\u200D\\u2060\\uFEFF]/g, '')
-  .replace(/\\p{Cf}/gu, '')
-  .replace(/[\\u00A0\\u2000-\\u200A\\u202F\\u205F\\u3000]/g, ' ')
+  .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+  .replace(/\p{Cf}/gu, '')
+  .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
   .trim()
-  .replace(/\\s+/g, ' ');
+  .replace(/\s+/g, ' ');
 
 function cleanRequest(input) {
   return normalize(input)
@@ -21,18 +21,18 @@ function cleanRequest(input) {
     .trim();
 }
 
-const dangerous = (command) => /^(?:stop(?:\\s|$)|group\\s+.+\\s+(?:reset|kick|ban|unban|warn|rule remove|approve|reject)|resetgroup\\s|core\\s+(?:clear|clean|restart)|abbie-profile\\s+reset|vault\\s+(?:remove|key\\s+revoke)|phone\\s+(?:lock|unlock|call|app|alarm|timer))/i.test(command);
+const dangerous = (command) => /^(?:stop(?:\s|$)|group\s+.+\s+(?:reset|kick|ban|unban|warn|rule remove|approve|reject)|resetgroup\s|core\s+(?:clear|clean|restart)|abbie-profile\s+reset|vault\s+(?:remove|key\s+revoke)|phone\s+(?:lock|unlock|call|app|alarm|timer))/i.test(command);
 
 function confirmationLabel(command) {
-  if (/^group\\s+.+\\s+reset/i.test(command) || /^resetgroup/i.test(command)) return 'clear the selected group’s stored records and settings';
-  if (/^core\\s+(?:clear|clean)/i.test(command)) return 'permanently clear saved AI Core proposals and prepared patches';
-  if (/^core\\s+restart/i.test(command)) return 'restart AI Core’s planning cycle';
-  if (/^abbie-profile\\s+reset/i.test(command)) return 'restore Abbie’s original character-profile defaults';
-  if (/^vault\\s+key\\s+revoke/i.test(command)) return 'revoke the selected private-vault access password';
-  if (/^vault\\s+remove/i.test(command)) return 'remove the selected private-vault record';
-  if (/^group\\s+.+\\s+(?:kick|ban|unban|warn)/i.test(command)) return 'apply the requested group moderation action';
-  if (/^phone\\s+(?:lock|unlock)/i.test(command)) return 'change the paired phone’s screen lock state';
-  if (/^phone\\s+(?:call|app|alarm|timer)/i.test(command)) return 'send the requested action to the paired phone';
+  if (/^group\s+.+\s+reset/i.test(command) || /^resetgroup/i.test(command)) return 'clear the selected group’s stored records and settings';
+  if (/^core\s+(?:clear|clean)/i.test(command)) return 'permanently clear saved AI Core proposals and prepared patches';
+  if (/^core\s+restart/i.test(command)) return 'restart AI Core’s planning cycle';
+  if (/^abbie-profile\s+reset/i.test(command)) return 'restore Abbie’s original character-profile defaults';
+  if (/^vault\s+key\s+revoke/i.test(command)) return 'revoke the selected private-vault access password';
+  if (/^vault\s+remove/i.test(command)) return 'remove the selected private-vault record';
+  if (/^group\s+.+\s+(?:kick|ban|unban|warn)/i.test(command)) return 'apply the requested group moderation action';
+  if (/^phone\s+(?:lock|unlock)/i.test(command)) return 'change the paired phone’s screen lock state';
+  if (/^phone\s+(?:call|app|alarm|timer)/i.test(command)) return 'send the requested action to the paired phone';
   if (/^stop/i.test(command)) return 'pause Spi_tech across the requested chats';
   return 'make this change';
 }
@@ -122,8 +122,8 @@ function matchNaturalRequest(value) {
   if ((match = value.match(/^(?:change|set|update) your favourite food to (.{2,50})$/i))) return { command: 'abbie-profile set preferences.foodPreference ' + match[1].trim() };
   if ((match = value.match(/^(?:change|set|update) my music preference to (.{2,70})$/i))) return { command: 'abbie-profile set preferences.musicPreference ' + match[1].trim() };
   if ((match = value.match(/^(?:change|set|update) your music preference to (.{2,70})$/i))) return { command: 'abbie-profile set preferences.musicPreference ' + match[1].trim() };
-  if ((match = value.match(/^(?:change|set|update) my hobbies to (.{2,100})$/i))) return { command: 'abbie-profile set preferences.hobbies ' + match[1].trim().replace(/,\\s*/g, '|') };
-  if ((match = value.match(/^(?:change|set|update) your hobbies to (.{2,100})$/i))) return { command: 'abbie-profile set preferences.hobbies ' + match[1].trim().replace(/,\\s*/g, '|') };
+  if ((match = value.match(/^(?:change|set|update) my hobbies to (.{2,100})$/i))) return { command: 'abbie-profile set preferences.hobbies ' + match[1].trim().replace(/,\s*/g, '|') };
+  if ((match = value.match(/^(?:change|set|update) your hobbies to (.{2,100})$/i))) return { command: 'abbie-profile set preferences.hobbies ' + match[1].trim().replace(/,\s*/g, '|') };
   if (/^(?:restore|reset) your (?:original )?(?:character )?profile$/i.test(value)) return { command: 'abbie-profile reset' };
 
   if ((match = value.match(/^show (nursery|primary|secondary) vault records$/i))) return { command: 'vault list ' + match[1].toLowerCase() };
