@@ -808,6 +808,7 @@ export async function think(
     const contextPrompt = instructions(mood, style, profile, proactive, learning, learnedPersonalStyle, group.memoryFacts || [], group.rules || [], conversationMemory);
     let answer = await askAIProviders(groupId, style, profile, mood, proactive, contextPrompt, botSettings);
     const researchRequest = parseResearchRequest(answer);
+    if (researchRequest && proactive) return null;
     let usedResearch = false;
     if (researchRequest && !proactive) {
       usedResearch = true;
