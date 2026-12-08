@@ -222,7 +222,8 @@ export async function searchCloudMemoryMessages({ conversationId, query = '', fr
   const end = to ? new Date(to) : new Date(Date.now() + DAY_MS);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) throw new Error('Invalid archive date range.');
   const objects = await p.query('SELECT object_key FROM public.spi_tech_cloud_memory_objects WHERE conversation_hash=$1 AND max_message_at >= $2 AND min_message_at < $3 ORDER BY day_key DESC LIMIT $4', [conversationHash, start.toISOString(), end.toISOString(), MAX_SEARCH_OBJECTS]);
-  const terms = String(query || '').toLowerCase().split(/\s+/).map((word) => word.replace(/[^\p{L}\p{N}]/gu, '')).filter((word) => word.length > 1).slice(0, 12);
+  const stopwords = new Set(['what','when','where','who','why','how','did','does','do','is','are','was','were','the','a','an','and','or','to','of','in','on','at','for','with','that','this','we','you','i','they','he','she','it','about','tell','me','please','can','could','would']);
+  const terms = String(query || '').toLowerCase().split(/\s+/).map((word) => word.replace(/[^\p{L}\p{N}]/gu, '')).filter((word) => word.length > 1 && !stopwords.has(word)).slice(0, 12);
   const matches = [];
   for (const item of objects.rows) {
     const compressed = decryptCloudMemoryBytes(await r2('GET', item.object_key), c.key);
@@ -230,13 +231,14 @@ export async function searchCloudMemoryMessages({ conversationId, query = '', fr
       if (!line) continue;
       const record = JSON.parse(line);
       const searchable = [record.text, record.senderName, record.senderId, record.messageType].join(' ').toLowerCase();
-      if (terms.length && !terms.every((term) => searchable.includes(term))) continue;
+      const score = terms.filter((term) => searchable.includes(term)).length;
+      if (terms.length && score === 0) continue;
       const at = new Date(record.timestamp).getTime();
-      if (at >= start.getTime() && at < end.getTime()) matches.push(record);
+      if (at >= start.getTime() && at < end.getTime()) matches.push({ record, score });
     }
   }
-  matches.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-  return matches.slice(0, Math.max(1, Math.min(100, Number(limit) || 20))).reverse();
+  matches.sort((a, b) => b.score - a.score || new Date(b.record.timestamp) - new Date(a.record.timestamp));
+  return matches.slice(0, Math.max(1, Math.min(100, Number(limit) || 20))).map((item) => item.record).reverse();
 }
 export async function closeCloudMemoryPool() {
   if (!pool) return;
