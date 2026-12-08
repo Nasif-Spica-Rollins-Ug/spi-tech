@@ -60,7 +60,6 @@ import {
   upsertGroupMember, markGroupMemberLeft, getGroupMemberDirectory,
   getGroupLeaderboard, getGroupActivityOverview, getGroupSummary,
   addGroupEvent, listGroupEvents, cancelGroupEvent, parseKampalaDateTime, formatKampalaDate,
-  createGroupPoll, castGroupPollVote, closeGroupPoll, listGroupPolls,
   addGroupDecision, listGroupDecisions, getMonthlyGroupReport, createMonthlyGroupReport,
   formatMonthlyGroupReport, getGroupProtectionSignals, reviewGroupProtectionSignal
 } from './group-intelligence.js';
@@ -1237,10 +1236,6 @@ async function handleMessageInternal(sock, message) {
           prefix + 'event add YYYY-MM-DD HH:mm | title | details (admin)\n' +
           prefix + 'events\n' +
           prefix + 'event cancel <id> (admin)\n' +
-          prefix + 'poll create question | option1; option2 (admin)\n' +
-          prefix + 'vote <poll-id> <option-number>\n' +
-          prefix + 'polls\n' +
-          prefix + 'poll close <id> (admin)\n' +
           prefix + 'report [YYYY-MM] (admin)\n' +
           prefix + 'protection [review id] (admin)\n' +
           prefix + 'suggest-rule <rule text> (send for owner approval)'
@@ -1316,43 +1311,6 @@ async function handleMessageInternal(sock, message) {
         return sock.sendMessage(remoteJid, { text: removed ? 'Event cancelled.' : 'I could not find that event ID.' });
       }
       return sock.sendMessage(remoteJid, { text: 'Use !event add YYYY-MM-DD HH:mm | title | details or !event cancel <event-id>. Use !events to list events.' });
-    }
-
-    if (command === 'poll') {
-      const action = (args[0] || '').toLowerCase();
-      if (action === 'create') {
-        if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can create official group polls.' });
-        const payload = text.slice(prefix.length).replace(/^poll\s+create\s+/i, '');
-        const parts = payload.split('|');
-        if (parts.length < 2) return sock.sendMessage(remoteJid, { text: 'Usage: !poll create question | option 1; option 2; option 3' });
-        try {
-          const poll = await createGroupPoll(remoteJid, { question: parts[0], options: parts.slice(1).join('|').split(';'), createdBy: currentMember });
-          const options = poll.options.map((option, index) => (index + 1) + '. ' + option).join('\n');
-          return sock.sendMessage(remoteJid, { text: 'GROUP POLL [' + poll.id + ']\n' + poll.question + '\n' + options + '\n\nVote with !vote ' + poll.id + ' <option number>. One vote per member; you may change your vote until the poll closes.' });
-        } catch (error) { return sock.sendMessage(remoteJid, { text: error.message || 'I could not create that poll.' }); }
-      }
-      if (action === 'close') {
-        if (!isGroupCommandAdmin) return sock.sendMessage(remoteJid, { text: 'Only group admins can close a poll.' });
-        const closed = await closeGroupPoll(remoteJid, args[1]);
-        return sock.sendMessage(remoteJid, { text: closed ? 'Poll closed. Use !polls to view its final result.' : 'I could not find an open poll with that ID.' });
-      }
-      return sock.sendMessage(remoteJid, { text: 'Use !poll create question | option 1; option 2 or !poll close <poll-id>. Use !polls to view results.' });
-    }
-
-    if (command === 'vote') {
-      if (!currentMember) return sock.sendMessage(remoteJid, { text: 'I could not reliably identify your group account, so I did not record a vote.' });
-      const result = await castGroupPollVote(remoteJid, args[0], currentMember, args[1]);
-      if (result.ok) return sock.sendMessage(remoteJid, { text: result.changed ? 'Your vote has been recorded.' : 'Your vote is unchanged.' });
-      return sock.sendMessage(remoteJid, { text: result.reason === 'closed' ? 'That poll is already closed.' : result.reason === 'invalid_option' ? 'That option number is invalid. Check !polls.' : 'I could not find that poll ID.' });
-    }
-
-    if (command === 'polls') {
-      const polls = await listGroupPolls(remoteJid, { includeClosed: true });
-      return sock.sendMessage(remoteJid, { text: polls.length ? polls.map((poll) =>
-        'POLL [' + poll.id + '] ' + (poll.closedAt ? '(closed)' : '(open)') + '\n' + poll.question + '\n' +
-        poll.options.map((option, index) => (index + 1) + '. ' + option + ' — ' + poll.counts[index] + ' vote(s)').join('\n') +
-        '\nTotal votes: ' + poll.totalVotes
-      ).join('\n\n') : 'There are no group polls yet.' });
     }
 
     if (command === 'report') {
