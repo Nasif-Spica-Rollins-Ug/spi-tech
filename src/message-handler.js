@@ -860,7 +860,7 @@ async function handleMessageInternal(sock, message) {
         answer = lastPrivateReplies.get(replyJid) || 'Sure — what would you like me to say?';
       } else {
         const archiveContext = await getCloudArchiveContext(replyJid, privateText);
-        answer = await thinkPrivate(replyJid, privateText + archiveContext, { isOwner });
+        answer = await thinkPrivate(replyJid, privateText, { isOwner, archiveContext });
       }
       answer = answer || 'I’m here. Could you say that another way?';
       rememberLastReply(lastPrivateReplies, replyJid, answer);
@@ -1585,8 +1585,9 @@ async function handleMessageInternal(sock, message) {
       answer = lastGroupReplies.get(groupReplyKey) || 'Sure — what would you like me to say?';
     } else {
       const archiveContext = await getCloudArchiveContext(remoteJid, cleaned || text);
-      answer = await think(remoteJid, (cleaned || text) + archiveContext, {
-        alreadyInContext: true
+      answer = await think(remoteJid, cleaned || text, {
+        alreadyInContext: true,
+        archiveContext
       });
     }
     if (answer || voiceRequested) {
