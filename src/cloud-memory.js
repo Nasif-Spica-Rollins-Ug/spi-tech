@@ -217,17 +217,27 @@ async function uploadBatch(rows, c) {
   const maxArchiveBytes = Number.isFinite(configuredCap) && configuredCap > 0
     ? Math.min(4500000000, Math.max(1024 * 1024, configuredCap))
     : 4500000000;
-  const stored = await db().query('SELECT COALESCE(SUM(compressed_bytes),0)::bigint AS bytes FROM public.spi_tech_cloud_memory_objects');
-  if (Number(stored.rows[0]?.bytes || 0) + encrypted.length > maxArchiveBytes) {
-    throw new Error('Configured cloud archive safety cap reached; uploads are paused to protect the free storage allowance.');
-  }
   const objectKey = c.prefix + '/v1/' + first.scope + '/' + first.conversation_hash + '/' + dayKey(first.message_at) + '/' + batchId + '.jsonl.gz.enc';
-  await objectStorage('PUT', objectKey, encrypted, c.provider);
   const min = rows.reduce((v, row) => new Date(row.message_at) < v ? new Date(row.message_at) : v, new Date(first.message_at));
   const max = rows.reduce((v, row) => new Date(row.message_at) > v ? new Date(row.message_at) : v, new Date(first.message_at));
-  const p = db();
-  await p.query('INSERT INTO public.spi_tech_cloud_memory_objects (object_key,scope,conversation_hash,day_key,message_count,min_message_at,max_message_at,compressed_bytes,storage_provider) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (object_key) DO UPDATE SET message_count=EXCLUDED.message_count,min_message_at=EXCLUDED.min_message_at,max_message_at=EXCLUDED.max_message_at,compressed_bytes=EXCLUDED.compressed_bytes,storage_provider=EXCLUDED.storage_provider', [objectKey, first.scope, first.conversation_hash, dayKey(first.message_at), rows.length, min.toISOString(), max.toISOString(), encrypted.length, c.provider]);
-  await p.query('DELETE FROM public.spi_tech_cloud_memory_pending WHERE id = ANY($1::text[])', [rows.map((row) => row.id)]);
+  const client = await db().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('spi-tech-cloud-memory-storage-cap'))");
+    const stored = await client.query('SELECT COALESCE(SUM(compressed_bytes),0)::bigint AS bytes FROM public.spi_tech_cloud_memory_objects');
+    if (Number(stored.rows[0]?.bytes || 0) + encrypted.length > maxArchiveBytes) {
+      throw new Error('Configured cloud archive safety cap reached; uploads are paused to protect the free storage allowance.');
+    }
+    await objectStorage('PUT', objectKey, encrypted, c.provider);
+    await client.query('INSERT INTO public.spi_tech_cloud_memory_objects (object_key,scope,conversation_hash,day_key,message_count,min_message_at,max_message_at,compressed_bytes,storage_provider) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (object_key) DO UPDATE SET message_count=EXCLUDED.message_count,min_message_at=EXCLUDED.min_message_at,max_message_at=EXCLUDED.max_message_at,compressed_bytes=EXCLUDED.compressed_bytes,storage_provider=EXCLUDED.storage_provider', [objectKey, first.scope, first.conversation_hash, dayKey(first.message_at), rows.length, min.toISOString(), max.toISOString(), encrypted.length, c.provider]);
+    await client.query('DELETE FROM public.spi_tech_cloud_memory_pending WHERE id = ANY($1::text[])', [rows.map((row) => row.id)]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 export async function flushCloudMemoryArchive({ limit = 200 } = {}) {
   const c = config();
