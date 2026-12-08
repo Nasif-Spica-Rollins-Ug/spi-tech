@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   parseConversationalLearningRequest,
   describeConversationTime,
-  buildConversationalLearningSearchText
+  buildConversationalLearningSearchText,
+  shouldSelfLearnLateNightGreeting
 } from '../src/conversational-learning.js';
 
 test('parses only a standalone generic self-learning marker', () => {
@@ -31,4 +32,20 @@ test('search context recognises a short greeting and its time context', () => {
   });
   assert.match(query, /greeting/);
   assert.match(query, /midnight/);
+});
+
+test('first late-night short greeting triggers learning only when no greeting lesson exists', () => {
+  const timeContext = { period: 'late night around midnight' };
+  assert.equal(shouldSelfLearnLateNightGreeting({ message: 'hi', timeContext, lessons: [] }), true);
+  assert.equal(shouldSelfLearnLateNightGreeting({
+    message: 'hi',
+    timeContext,
+    lessons: [{ scenario: 'Responding to short greetings late at night', category: 'social communication' }]
+  }), false);
+  assert.equal(shouldSelfLearnLateNightGreeting({
+    message: 'hi',
+    timeContext: { period: 'morning' },
+    lessons: []
+  }), false);
+  assert.equal(shouldSelfLearnLateNightGreeting({ message: 'I need help', timeContext, lessons: [] }), false);
 });
