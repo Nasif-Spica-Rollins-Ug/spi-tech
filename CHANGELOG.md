@@ -5,6 +5,7 @@
 ### Added
 - Added universal research-driven task guidance for meaningful private and group requests, including writing, social replies, advice, explanations, planning and technical tasks.
 - Added PostgreSQL-backed reusable learning records with provenance, confidence, applicability conditions and exceptions; lessons are retained without the seven-day factual research-cache expiry.
+- Added a persistent first-install foundation curriculum spanning communication, social replies, writing, approved language use, research literacy, reasoning, troubleshooting, planning, mathematics, science literacy, digital safety and learning methods. It progresses in the background at one topic per six-hour window and resumes after redeploys.
 - Added retrieval of relevant durable lessons before private and group responses, with usage tracking.
 - Added privacy-preserving lesson extraction from generic research topics and public source excerpts; raw private message text and sender details are excluded from the permanent skills library.
 - Added contextual response-selection guidance for approved language use, code-switching, emoji, slang, tone and response length.
