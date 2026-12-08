@@ -35,7 +35,7 @@ export function normalizeAutonomySettings(value = {}) {
 }
 
 export function parseAutonomyDecision(value) {
-  const raw = String(value || '').trim().replace(/^\u0060\u0060\u0060(?:json)?\s*/i, '').replace(/\s*\u0060\u0060\u0060$/, '');
+  const raw = String(value || '').trim().replace(/^\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60$/, '');
   let parsed;
   try { parsed = JSON.parse(raw); } catch { return null; }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
@@ -181,7 +181,7 @@ export function collectStatusRecipients(groups = [], ownJid = '') {
   const recipients = new Set();
   const add = (value) => {
     const jid = String(value || '').trim();
-    if (/^\\d+(?::\\d+)?@s\\.whatsapp\\.net$/.test(jid) || /^[-\\w.]+@lid$/.test(jid)) recipients.add(jid);
+    if (/^\d+(?::\d+)?@s\.whatsapp\.net$/.test(jid) || /^[-\w.]+@lid$/.test(jid)) recipients.add(jid);
   };
   add(ownJid);
   for (const group of groups) {
@@ -191,7 +191,7 @@ export function collectStatusRecipients(groups = [], ownJid = '') {
         add(participant?.id);
         add(participant?.jid);
         add(participant?.lid);
-        const phone = String(participant?.phoneNumber || '').replace(/\\D/g, '');
+        const phone = String(participant?.phoneNumber || '').replace(/\D/g, '');
         if (phone.length >= 7 && phone.length <= 15) add(phone + '@s.whatsapp.net');
       }
     }
