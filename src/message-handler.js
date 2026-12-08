@@ -97,7 +97,6 @@ async function recordMineEvent(type) {
 }
 const lastGroupReplies = new Map();
 
-const archiveRecallPattern = /\b(remember|earlier|previous|yesterday|last (week|month|year)|what did|who said|when did|what time did|mentioned|discussed|talked about|wrote|sent|said)\b/i;
 async function getCloudArchiveContext(conversationId, question) {
   if (!String(question || '').trim()) return '';
   try {
