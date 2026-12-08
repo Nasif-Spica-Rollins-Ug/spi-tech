@@ -273,20 +273,20 @@ export function formatResearchEvidence(research) {
   ].filter(Boolean).join('\n\n');
 }
 
-export async function researchQuestion({ question, query }) {
+export async function researchQuestion({ question, query, forceFresh = false }) {
   const originalQuestion = String(question || '').trim().slice(0, 1000);
   const searchQuery = String(query || originalQuestion).replace(/[\r\n]+/g, ' ').trim().slice(0, 240);
   if (!originalQuestion || searchQuery.length < 3) return { sources: [], cached: false };
   const cacheKey = normalize(originalQuestion);
   const local = localCache.get(cacheKey);
-  if (local && Date.now() - local.savedAt < CACHE_TTL_MS) return { ...local.value, cached: true };
+  if (!forceFresh && local && Date.now() - local.savedAt < CACHE_TTL_MS) return { ...local.value, cached: true };
 
   let relatedDiscoveries = [];
   try {
     const p = await ensureSchema();
     if (p) {
       const normalizedQuestion = normalize(originalQuestion);
-      const cached = await p.query(
+      const cached = forceFresh ? { rows: [] } : await p.query(
         'SELECT answer, sources, search_query, researched_at FROM public.spi_tech_knowledge WHERE normalized_question=$1 AND expires_at > now() ORDER BY researched_at DESC LIMIT 1',
         [normalizedQuestion]
       );
