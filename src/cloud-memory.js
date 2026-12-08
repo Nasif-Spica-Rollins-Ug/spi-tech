@@ -181,7 +181,7 @@ async function objectStorage(method, key, body = null, requestedProvider = null)
   const authorization = 'AWS4-HMAC-SHA256 Credential=' + c.access + '/' + scope + ', SignedHeaders=' + signed + ', Signature=' + signature;
   const url = c.endpoint.origin + uri;
   const response = await fetch(url, {
-    method, headers: { host, 'x-amz-date': date, 'x-amz-content-sha256': payloadHash, authorization, ...(method === 'PUT' ? { 'content-type': 'application/octet-stream' } : {}) },
+    method, headers: { 'x-amz-date': date, 'x-amz-content-sha256': payloadHash, authorization, ...(method === 'PUT' ? { 'content-type': 'application/octet-stream' } : {}) },
     body: method === 'PUT' ? payload : undefined, signal: AbortSignal.timeout(30000)
   });
   if (!response.ok) throw new Error(c.provider.toUpperCase() + ' ' + method + ' failed (HTTP ' + response.status + '): ' + (await response.text().catch(() => '')).slice(0, 180));
