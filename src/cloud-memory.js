@@ -97,16 +97,17 @@ export function resolveCloudMemoryStorageConfig(env = process.env, requestedProv
   const encryptionKey = key.length === 32 ? key : null;
   if (!encryptionKey) return null;
 
-  const tigrisPresent = ['TIGRIS_ACCESS_KEY_ID', 'TIGRIS_SECRET_ACCESS_KEY', 'TIGRIS_BUCKET', 'TIGRIS_ENDPOINT', 'TIGRIS_REGION']
+  const tigrisPresent = ['CLOUD_MEMORY_S3_ACCESS_KEY_ID', 'CLOUD_MEMORY_S3_SECRET_ACCESS_KEY', 'CLOUD_MEMORY_S3_BUCKET', 'CLOUD_MEMORY_S3_ENDPOINT', 'CLOUD_MEMORY_S3_REGION',
+    'TIGRIS_ACCESS_KEY_ID', 'TIGRIS_SECRET_ACCESS_KEY', 'TIGRIS_BUCKET', 'TIGRIS_ENDPOINT', 'TIGRIS_REGION']
     .some((name) => String(env[name] || '').trim());
   const provider = requestedProvider || (tigrisPresent ? 'tigris' : 'r2');
 
   if (provider === 'tigris') {
-    const access = String(env.TIGRIS_ACCESS_KEY_ID || '').trim();
-    const secret = String(env.TIGRIS_SECRET_ACCESS_KEY || '').trim();
-    const bucket = String(env.TIGRIS_BUCKET || '').trim();
-    const endpointText = String(env.TIGRIS_ENDPOINT || 'https://t3.storage.dev').trim();
-    const region = String(env.TIGRIS_REGION || 'auto').trim();
+    const access = String(env.CLOUD_MEMORY_S3_ACCESS_KEY_ID || env.TIGRIS_ACCESS_KEY_ID || '').trim();
+    const secret = String(env.CLOUD_MEMORY_S3_SECRET_ACCESS_KEY || env.TIGRIS_SECRET_ACCESS_KEY || '').trim();
+    const bucket = String(env.CLOUD_MEMORY_S3_BUCKET || env.TIGRIS_BUCKET || '').trim();
+    const endpointText = String(env.CLOUD_MEMORY_S3_ENDPOINT || env.TIGRIS_ENDPOINT || 'https://t3.storage.dev').trim();
+    const region = String(env.CLOUD_MEMORY_S3_REGION || env.TIGRIS_REGION || 'auto').trim();
     let endpoint;
     try { endpoint = new URL(endpointText); } catch { return null; }
     if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
