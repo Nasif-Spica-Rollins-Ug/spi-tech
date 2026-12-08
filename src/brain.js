@@ -1160,7 +1160,20 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       jsonMode: false,
       promptBudget: 'conversation'
     });
-    const selfLearningRequest = isMine ? null : parseConversationalLearningRequest(rawDecision, text);
+    const isShortGreeting = /^(?:hi|hey|hello|yo|hiya|heya|good morning|morning|good afternoon|good evening|evening)[!. ]*$/i.test(text.trim());
+    const hasReusableGreetingLesson = conversationalLessons.some((item) =>
+      /greet|social opening/i.test(String(item.scenario || '') + ' ' + String(item.category || ''))
+    );
+    const shouldLearnLateNightGreeting = !isMine
+      && isShortGreeting
+      && localTimeContext?.period === 'late night around midnight'
+      && !hasReusableGreetingLesson;
+    const selfLearningRequest = isMine ? null : (
+      parseConversationalLearningRequest(rawDecision, text)
+      || (shouldLearnLateNightGreeting
+        ? { query: 'late-night short greeting etiquette and appropriate response length' }
+        : null)
+    );
     const researchRequest = isMine || selfLearningRequest ? null : parseResearchRequest(rawDecision);
     if (selfLearningRequest) {
       const research = await researchQuestion({ question: selfLearningRequest.query, query: selfLearningRequest.query });
