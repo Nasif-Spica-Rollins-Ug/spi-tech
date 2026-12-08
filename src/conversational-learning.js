@@ -52,11 +52,19 @@ async function ensureSchema() {
   return p;
 }
 
-export function parseConversationalLearningRequest(value) {
+export function parseConversationalLearningRequest(value, currentMessage = '') {
   const match = String(value || '').trim().match(/^\[\[SELF_LEARN:\s*([\s\S]{3,220}?)\s*\]\]$/i);
   if (!match) return null;
   const query = match[1].replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (query.length < 3 || /@|\b(?:phone|number|address|password|secret)\b/i.test(query)) return null;
+  const normalizedQuery = normalize(query);
+  const normalizedMessage = normalize(currentMessage);
+  if (normalizedMessage.length >= 5 && normalizedQuery.includes(normalizedMessage)) return null;
+  const ordinaryCapitalizedWords = new Set(['Today', 'Tomorrow', 'Yesterday', 'Good', 'Morning', 'Evening', 'Please', 'Thanks', 'Sorry', 'Hello', 'Hey', 'Hi']);
+  const possibleNames = (String(currentMessage || '').match(/\b[A-Z][a-z]{2,}\b/g) || [])
+    .filter((word) => !ordinaryCapitalizedWords.has(word));
+  const queryWords = new Set(normalizedQuery.split(' '));
+  if (possibleNames.some((name) => queryWords.has(normalize(name)))) return null;
   return { query };
 }
 
