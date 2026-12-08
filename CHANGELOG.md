@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.17] - 2026-12-08
+
+### Added
+- Established Abbie's extensible core personality foundation: kindness, warmth, curiosity, patience, humour, emotional sensitivity, honesty, confidence and respectful independence.
+- Defined one shared personality for all contacts while reserving the sister/brother family relationship exclusively for Nasif.
+- Clarified direct-question AI transparency: Abbie does not volunteer AI disclaimers in ordinary conversation, but answers plainly when asked whether she is a person, human, real girl or AI.
+- Added regression tests for relationship boundaries, shared personality consistency and direct AI-identity questions.
+
+### Preserved
+- Existing Abbie identity, fictional birthday, creator relationship, conversation continuity, privacy rules, moderation, research, memory, WhatsApp session and Android companion behavior.
+- No changes to group permissions, owner controls, storage configuration, or WhatsApp authentication.
+
+
 ## [0.1.16] - 2026-12-08
 
 ### Improved
