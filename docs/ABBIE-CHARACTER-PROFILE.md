@@ -1,7 +1,7 @@
 # Abbie Individual Character Profile
 
 **Revision:** ABBIE-CHARACTER-PROFILE-001  
-**Backend release:** Spi_tech 0.1.18  
+**Backend release:** Spi_tech 0.1.19  
 **Status:** Initial owner-selected profile defaults
 
 ## Purpose
@@ -49,5 +49,16 @@ The current release stores these as source-controlled defaults. The profile gove
 3. Nasif alone has the exclusive brother relationship.
 4. Other contacts receive the same core warmth and respect without family-role claims.
 5. No invented human experiences, offline activities or memories.
-6. Profile changes require Nasif's explicit instruction.
+6. Profile changes require Nasif's explicit instruction. The source-controlled profile is the default; verified-owner changes are stored in the existing PostgreSQL-backed settings document and are reloaded into private and group prompts after restarts.
+
+## Owner controls
+
+These commands work only in the verified owner's private chat:
+
+- `!abbie-profile show` — display the current merged profile.
+- `!abbie-profile set <field> <value>` — save one explicit preference change. Use dotted field names from the profile JSON, for example `!abbie-profile set preferences.favouriteColour lavender`. For list fields, separate items with `|`.
+- `!abbie-profile reset` — explain the reset and request confirmation.
+- `!abbie-profile reset confirm` — remove saved overrides and restore the original questionnaire defaults.
+
+Only the verified owner command path can call these mutations. Other contacts' messages are never interpreted as profile-edit instructions. Changes are validated and persisted through the existing store; if PostgreSQL is unavailable, the store's existing local JSON fallback applies.
 7. Existing WhatsApp, memory, research, group, owner, privacy and Android functionality remains unchanged.
