@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parseConversationalLearningRequest,
+  describeConversationTime,
+  buildConversationalLearningSearchText
+} from '../src/conversational-learning.js';
+
+test('parses only a standalone generic self-learning marker', () => {
+  assert.deepEqual(
+    parseConversationalLearningRequest('[[SELF_LEARN: late-night greeting etiquette and appropriate response length]]'),
+    { query: 'late-night greeting etiquette and appropriate response length' }
+  );
+  assert.equal(parseConversationalLearningRequest('Hi there'), null);
+  assert.equal(parseConversationalLearningRequest('[[SELF_LEARN: sender phone number 256700000000]]'), null);
+});
+
+test('uses the inbound message time in the configured Uganda timezone', () => {
+  const timestamp = Date.UTC(2026, 11, 9, 21, 0);
+  const result = describeConversationTime(timestamp, 'Africa/Kampala');
+  assert.equal(result.localTime, '00:00');
+  assert.equal(result.period, 'late night around midnight');
+});
+
+test('search context recognises a short greeting and its time context', () => {
+  const query = buildConversationalLearningSearchText({
+    message: 'hi',
+    transcript: [{ role: 'user', text: 'hi' }],
+    timeContext: { period: 'late night around midnight', searchTerms: 'late night time of day' }
+  });
+  assert.match(query, /greeting/);
+  assert.match(query, /midnight/);
+});
