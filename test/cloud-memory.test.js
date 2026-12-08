@@ -7,9 +7,9 @@ const encryptionKey = 'a'.repeat(64);
 test('Tigris config uses the supplied S3 endpoint and auto region by default', () => {
   const config = resolveCloudMemoryStorageConfig({
     CLOUD_MEMORY_ENCRYPTION_KEY: encryptionKey,
-    TIGRIS_ACCESS_KEY_ID: 'access-id',
-    TIGRIS_SECRET_ACCESS_KEY: 'secret-value',
-    TIGRIS_BUCKET: 'spi-tech-cloud-memory'
+    CLOUD_MEMORY_S3_ACCESS_KEY_ID: 'access-id',
+    CLOUD_MEMORY_S3_SECRET_ACCESS_KEY: 'secret-value',
+    CLOUD_MEMORY_S3_BUCKET: 'spi-tech-cloud-memory'
   });
   assert.equal(config.provider, 'tigris');
   assert.equal(config.endpoint.href, 'https://t3.storage.dev/');
@@ -22,11 +22,11 @@ test('Tigris config uses the supplied S3 endpoint and auto region by default', (
 test('Tigris config accepts a custom HTTPS endpoint and signing region', () => {
   const config = resolveCloudMemoryStorageConfig({
     CLOUD_MEMORY_ENCRYPTION_KEY: encryptionKey,
-    TIGRIS_ACCESS_KEY_ID: 'access-id',
-    TIGRIS_SECRET_ACCESS_KEY: 'secret-value',
-    TIGRIS_BUCKET: 'spi-tech-cloud-memory',
-    TIGRIS_ENDPOINT: 'https://objects.example.test/s3/',
-    TIGRIS_REGION: 'us-east-1'
+    CLOUD_MEMORY_S3_ACCESS_KEY_ID: 'access-id',
+    CLOUD_MEMORY_S3_SECRET_ACCESS_KEY: 'secret-value',
+    CLOUD_MEMORY_S3_BUCKET: 'spi-tech-cloud-memory',
+    CLOUD_MEMORY_S3_ENDPOINT: 'https://objects.example.test/s3/',
+    CLOUD_MEMORY_S3_REGION: 'us-east-1'
   });
   assert.equal(config.endpoint.href, 'https://objects.example.test/s3');
   assert.equal(config.region, 'us-east-1');
@@ -35,13 +35,13 @@ test('Tigris config accepts a custom HTTPS endpoint and signing region', () => {
 test('Tigris rejects insecure or malformed endpoint configuration', () => {
   const base = {
     CLOUD_MEMORY_ENCRYPTION_KEY: encryptionKey,
-    TIGRIS_ACCESS_KEY_ID: 'access-id',
-    TIGRIS_SECRET_ACCESS_KEY: 'secret-value',
-    TIGRIS_BUCKET: 'spi-tech-cloud-memory'
+    CLOUD_MEMORY_S3_ACCESS_KEY_ID: 'access-id',
+    CLOUD_MEMORY_S3_SECRET_ACCESS_KEY: 'secret-value',
+    CLOUD_MEMORY_S3_BUCKET: 'spi-tech-cloud-memory'
   };
-  assert.equal(resolveCloudMemoryStorageConfig({ ...base, TIGRIS_ENDPOINT: 'http://t3.storage.dev' }), null);
-  assert.equal(resolveCloudMemoryStorageConfig({ ...base, TIGRIS_ENDPOINT: 'https://user:pass@t3.storage.dev' }), null);
-  assert.equal(resolveCloudMemoryStorageConfig({ ...base, TIGRIS_BUCKET: 'invalid bucket' }), null);
+  assert.equal(resolveCloudMemoryStorageConfig({ ...base, CLOUD_MEMORY_S3_ENDPOINT: 'http://t3.storage.dev' }), null);
+  assert.equal(resolveCloudMemoryStorageConfig({ ...base, CLOUD_MEMORY_S3_ENDPOINT: 'https://user:pass@t3.storage.dev' }), null);
+  assert.equal(resolveCloudMemoryStorageConfig({ ...base, CLOUD_MEMORY_S3_BUCKET: 'invalid bucket' }), null);
 });
 
 test('legacy R2 configuration remains readable when explicitly requested', () => {
@@ -60,7 +60,7 @@ test('legacy R2 configuration remains readable when explicitly requested', () =>
 test('incomplete Tigris credentials do not silently fall back to R2', () => {
   const config = resolveCloudMemoryStorageConfig({
     CLOUD_MEMORY_ENCRYPTION_KEY: encryptionKey,
-    TIGRIS_ACCESS_KEY_ID: 'access-id',
+    CLOUD_MEMORY_S3_ACCESS_KEY_ID: 'access-id',
     CLOUDFLARE_R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
     CLOUDFLARE_R2_ACCESS_KEY_ID: 'r2-access',
     CLOUDFLARE_R2_SECRET_ACCESS_KEY: 'r2-secret',
