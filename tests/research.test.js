@@ -40,7 +40,7 @@ test('private personality can request research without outsourcing private perso
   const prompt = privateInstructions(false);
   assert.match(prompt, /\[\[RESEARCH: a concise search query\]\]/);
   assert.match(prompt, /Do not research private personal facts/i);
-  assert.match(prompt, /do not\\s+emit the research marker again/i);
+  assert.match(prompt, /do not\s+emit the research marker again/i);
 });
 
 test('private research is limited to requested or necessary external facts', () => {
