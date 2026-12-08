@@ -171,7 +171,7 @@ export function prepareConversationalOwnerRequest(chat, input, now = Date.now())
   const parsed = matchNaturalRequest(value);
   if (!parsed) return null;
   if (parsed.help) {
-    return { handled: true, reply: 'Of course ❤️ Tell me what you need help with. I can check Spi_tech and group status, manage supported group settings and moderation, adjust my saved character preferences, check news and AI settings, manage private-vault access, and send supported actions to your paired Abbie phone. I’ll tell you when something needs your confirmation or when a feature is unavailable.' };
+    return { handled: true, reply: 'Of course ❤️ Tell me what you need help with. I can check Spi_tech, group, AI and phone status; manage supported group settings, rules and moderation; adjust my saved character preferences; manage news and private check-ins; inspect AI Core proposals; manage private-vault access; search available conversation memory; and send supported actions to your paired Abbie phone. I’ll tell you when something needs your confirmation or when a feature is unavailable.' };
   }
   if (parsed.checkins) return { checkinsCommand: parsed.checkins };
 
