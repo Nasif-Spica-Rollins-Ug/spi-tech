@@ -1171,7 +1171,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
         maxOutputTokens: 900, temperature: 0.35, jsonMode: true, promptBudget: 'conversation'
       });
       try {
-        const parsed = JSON.parse(String(learningPayload || '').trim().replace(/^\u0060\u0060\u0060(?:json)?\\s*/i, '').replace(/\\s*\u0060\u0060\u0060$/, ''));
+        const parsed = JSON.parse(String(learningPayload || '').trim().replace(/^\u0060\u0060\u0060(?:json)?\s*/i, '').replace(/\s*\u0060\u0060\u0060$/, ''));
         const reply = String(parsed.reply || '').trim().slice(0, 500);
         if (reply) rawDecision = JSON.stringify({ reply });
         if (parsed.lesson && research.sources.length) {
