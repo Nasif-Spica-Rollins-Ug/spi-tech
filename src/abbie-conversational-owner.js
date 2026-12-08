@@ -153,7 +153,7 @@ function matchNaturalRequest(value) {
   if ((match = value.match(/^(?:how many )?warnings for (?:member )?([+0-9(). -]{7,20}) in (?:the )?group (.+)$/i))) return { command: 'group ' + match[2].trim() + ' warnings ' + match[1].trim() };
   if ((match = value.match(/^warn ([+0-9(). -]{7,20}) in (?:the )?group (.+?)(?: because (.+))?$/i))) return { command: 'group ' + match[2].trim() + ' warn ' + match[1].trim() + (match[3] ? ' ' + match[3].trim() : '') };
   if ((match = value.match(/^(kick|ban|unban) (?:member )?([+0-9(). -]{7,20}) (?:in|from) (?:the )?group (.+)$/i))) return { command: 'group ' + match[3].trim() + ' ' + match[1].toLowerCase() + ' ' + match[2].trim() };
-  if ((match = value.match(/^save (nursery|primary|secondary) vault record (.+?) \\| (.+?) \\| ([\\s\\S]+)$/i))) return { command: 'vault add ' + match[1].toLowerCase() + ' ' + match[2].trim() + ' | ' + match[3].trim() + ' | ' + match[4].trim() };
+  if ((match = value.match(/^save (nursery|primary|secondary) vault record (.+?) \| (.+?) \| ([\s\S]+)$/i))) return { command: 'vault add ' + match[1].toLowerCase() + ' ' + match[2].trim() + ' | ' + match[3].trim() + ' | ' + match[4].trim() };
   if ((match = value.match(/^warn ([0-9 +()-]{7,20}) in (?:the )?group (.+?)(?: because (.+))?$/i))) return { command: 'group ' + match[2].trim() + ' warn ' + match[1].trim() + (match[3] ? ' ' + match[3].trim() : '') };
   if ((match = value.match(/^(kick|ban|unban) ([0-9 +()-]{7,20}) (?:in|from) (?:the )?group (.+)$/i))) return { command: 'group ' + match[3].trim() + ' ' + match[1].toLowerCase() + ' ' + match[2].trim() };
 
