@@ -502,8 +502,8 @@ async function askGemini(groupId, style, profile, mood, proactive, customInstruc
     },
     contents: [...history, ...(researchEvidence ? [{ role: 'user', parts: [{ text: researchEvidence }] }] : [])],
     generationConfig: {
-      maxOutputTokens: 100,
-      temperature: 0.85
+      maxOutputTokens: researchEvidence ? 350 : 100,
+      temperature: researchEvidence ? 0.45 : 0.85
     }
   };
 
