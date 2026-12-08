@@ -8,6 +8,6 @@ test('Abbie self-knowledge lists implemented capabilities and operational prereq
   assert.match(ABBIE_CAPABILITY_REGISTRY.prerequisites.join(' '), /pairing/);
   assert.match(ABBIE_CAPABILITY_REGISTRY.limits.join(' '), /unlimited storage/);
   assert.match(ABBIE_SELF_AWARENESS_INSTRUCTIONS, /verified natural-language control router/);
-  assert.match(ABBIE_SELF_AWARENESS_INSTRUCTIONS, /High-impact operations require a fresh explicit confirmation/);
+  assert.match(ABBIE_SELF_AWARENESS_INSTRUCTIONS, /High-impact operations require a fresh explicit\\s+confirmation/);
   assert.match(ABBIE_SELF_AWARENESS_INSTRUCTIONS, /Do not volunteer an AI disclaimer during ordinary conversation/);
 });
