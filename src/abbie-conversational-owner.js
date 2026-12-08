@@ -161,7 +161,7 @@ function matchNaturalRequest(value) {
   }
   if (/^(?:restore|reset) your (?:original )?(?:character )?profile$/i.test(value)) return { command: 'abbie-profile reset' };
 
-  if ((match = value.match(/^save (?:a )?(nursery|primary|secondary) vault record called (.+?) with matching phrases (.+?) and answer ([\\s\\S]+)$/i))) return { command: 'vault add ' + match[1].toLowerCase() + ' ' + match[2].trim() + ' | ' + match[3].trim() + ' | ' + match[4].trim() };
+  if ((match = value.match(/^save (?:a )?(nursery|primary|secondary) vault record called (.+?) with matching phrases (.+?) and answer ([\s\S]+)$/i))) return { command: 'vault add ' + match[1].toLowerCase() + ' ' + match[2].trim() + ' | ' + match[3].trim() + ' | ' + match[4].trim() };
   if ((match = value.match(/^show (nursery|primary|secondary) vault records$/i))) return { command: 'vault list ' + match[1].toLowerCase() };
   if ((match = value.match(/^remove (.+) from (nursery|primary|secondary) vault$/i))) return { command: 'vault remove ' + match[2].toLowerCase() + ' ' + match[1].trim() };
   if ((match = value.match(/^(?:create|generate) (?:a )?(nursery|primary|secondary) vault password$/i))) return { command: 'vault key create ' + match[1].toLowerCase() };
