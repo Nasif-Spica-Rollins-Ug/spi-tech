@@ -99,7 +99,7 @@ const lastGroupReplies = new Map();
 
 const archiveRecallPattern = /\b(remember|earlier|previous|yesterday|last (week|month|year)|what did|who said|when did|what time did|mentioned|discussed|talked about|wrote|sent|said)\b/i;
 async function getCloudArchiveContext(conversationId, question) {
-  if (!archiveRecallPattern.test(String(question || ''))) return '';
+  if (!String(question || '').trim()) return '';
   try {
     const records = await searchCloudMemoryMessages({ conversationId, query: question, limit: 8 });
     if (!records.length) return '';
