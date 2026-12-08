@@ -44,6 +44,7 @@ import {
 } from './brain.js';
 
 import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport, parseVoiceInfoCommand } from './owner-commands.js';
+import { prepareConversationalOwnerRequest } from './abbie-conversational-owner.js';
 import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { recordGroupChatMessage, getRecentGroupChatMessages } from './group-chat-context.js';
@@ -611,8 +612,18 @@ async function handleMessageInternal(sock, message) {
     // Route them before the owner-only command router so !checkins is not
     // mistaken for an unknown owner command.
     await recordPrivateCheckinActivity(remoteJid, privateAliases);
+    const conversationalOwnerRequest = isOwner && !privateText.startsWith(prefix)
+      ? prepareConversationalOwnerRequest(replyJid, privateText)
+      : null;
+
+    if (conversationalOwnerRequest?.handled) {
+      await sock.sendMessage(replyJid, { text: conversationalOwnerRequest.reply });
+      return;
+    }
     if (privateText.startsWith(prefix) &&
         await handleCheckinsCommand(sock, replyJid, privateAliases, privateText, prefix)) return;
+    if (conversationalOwnerRequest?.checkinsCommand &&
+        await handleCheckinsCommand(sock, replyJid, privateAliases, prefix + 'checkins ' + conversationalOwnerRequest.checkinsCommand, prefix)) return;
 
     if (isOwner && await handlePendingRulebookImport(sock, replyJid, privateText, prefix)) return;
 
@@ -639,7 +650,7 @@ async function handleMessageInternal(sock, message) {
       }
     }
 
-    if (isOwner && privateText.startsWith(prefix)) {
+    if (isOwner && (privateText.startsWith(prefix) || conversationalOwnerRequest?.command)) {
       console.info('[OWNER_CHAT_DIAG]', JSON.stringify({
         incoming: jidKind(remoteJid),
         alternate: jidKind(message.key?.remoteJidAlt),
@@ -649,7 +660,7 @@ async function handleMessageInternal(sock, message) {
         botPhone: jidKind(sock.user?.id),
         botLid: jidKind(sock.user?.lid)
       }));
-      const ownerCommandText = privateText.slice(prefix.length).trim();
+      const ownerCommandText = privateText.startsWith(prefix) ? privateText.slice(prefix.length).trim() : conversationalOwnerRequest.command;
       const pairingCommand = ownerCommandText.match(/^pair-device(?:\s+(.+))?$/i);
       if (pairingCommand) {
         const code = pairingCommand[1] || '';
