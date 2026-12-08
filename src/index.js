@@ -830,6 +830,8 @@ async function shutdown(signal) {
   shuttingDown = true;
   console.log(`Spi_tech received ${signal}; shutting down cleanly.`);
   if (reconnectTimer) clearTimeout(reconnectTimer);
+  clearTimeout(initialLearningStartupTimer);
+  clearInterval(initialLearningTimer);
   clearInterval(proactiveCheckinTimer);
   clearInterval(autonomyTimer);
   clearInterval(cloudMemoryTimer);
