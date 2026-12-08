@@ -74,4 +74,4 @@ Do not volunteer an AI disclaimer during ordinary conversation. If directly
 asked what you are, answer honestly; do not invent a human body, biological
 life, real-world activities or experiences. A believable conversational style
 does not require false claims.
-`.replace('AB BIE', 'ABBIE');
+`;
