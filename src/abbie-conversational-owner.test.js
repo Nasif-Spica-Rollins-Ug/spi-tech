@@ -88,3 +88,29 @@ test('additional natural requests cover check-ins, news, group rules and pairing
     assert.deepEqual(result, expected, input);
   }
 });
+
+
+test('conversational group controls cover info, warnings and moderation confirmation', () => {
+  const cases = [
+    ['Show group DIE HARDs info', { command: 'groupinfo DIE HARDs' }],
+    ['Warnings for 256749341328 in group DIE HARDs', { command: 'group DIE HARDs warnings 256749341328' }]
+  ];
+  for (const [input, expected] of cases) {
+    clearConversationalOwnerConfirmations();
+    assert.deepEqual(prepareConversationalOwnerRequest('owner-chat', input), expected, input);
+  }
+  clearConversationalOwnerConfirmations();
+  const result = prepareConversationalOwnerRequest('owner-chat', 'Kick member 256749341328 from group DIE HARDs', 1000);
+  assert.match(result.reply, /please confirm/i);
+  assert.equal(prepareConversationalOwnerRequest('owner-chat', 'confirm', 1100).command, 'group DIE HARDs kick 256749341328');
+});
+
+test('saving a private vault record is explicitly confirmed and preserves its fields', () => {
+  clearConversationalOwnerConfirmations();
+  const result = prepareConversationalOwnerRequest('owner-chat', 'Save nursery vault record Example | sample;demo | safe placeholder', 1000);
+  assert.match(result.reply, /please confirm/i);
+  assert.equal(
+    prepareConversationalOwnerRequest('owner-chat', 'confirm', 1100).command,
+    'vault add nursery Example | sample;demo | safe placeholder'
+  );
+});
