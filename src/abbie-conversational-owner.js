@@ -20,7 +20,7 @@ function cleanRequest(input) {
     .trim();
 }
 
-const dangerous = (command) => /^(?:stop(?:\s|$)|group\s+.+\s+(?:reset|kick|ban|unban|warn|rule remove|approve|reject)|resetgroup\s|core\s+(?:clear|clean|restart|approve|reject)|abbie-profile\s+reset|vault\s+(?:remove|key\s+(?:create|revoke))|phone\s+(?:lock|unlock|call|app|alarm|timer))/i.test(command);
+const dangerous = (command) => /^(?:stop(?:\s|$)|group\s+.+\s+(?:reset|kick|ban|unban|warn|rule remove|approve|reject)|resetgroup\s|core\s+(?:clear|clean|restart|approve|reject)|abbie-profile\s+reset|vault\s+(?:add|remove|key\s+(?:create|revoke))|phone\s+(?:lock|unlock|call|app|alarm|timer))/i.test(command);
 
 function confirmationLabel(command) {
   if (/^group\s+.+\s+reset/i.test(command) || /^resetgroup/i.test(command)) return 'clear the selected group’s stored records and settings';
@@ -144,6 +144,8 @@ function matchNaturalRequest(value) {
   if ((match = value.match(/^(?:show|list) pending (?:rule )?suggestions in (?:the )?group (.+)$/i))) return { command: 'group ' + match[1].trim() + ' pending' };
   if ((match = value.match(/^(?:show|check) (?:the )?group (.+?) information$/i))) return { command: 'groupinfo ' + match[1].trim() };
   if ((match = value.match(/^(?:show|check) (?:the )?memory for (?:the )?group (.+)$/i))) return { command: 'memory ' + match[1].trim() };
+  if ((match = value.match(/^(?:show|check) warnings for ([0-9 +()-]{7,20}) in (?:the )?group (.+)$/i))) return { command: 'group ' + match[2].trim() + ' warnings ' + match[1].trim() };
+  if ((match = value.match(/^how many warnings does ([0-9 +()-]{7,20}) have in (?:the )?group (.+)$/i))) return { command: 'group ' + match[2].trim() + ' warnings ' + match[1].trim() };
   if ((match = value.match(/^(?:show|check) learned words for (?:the )?group (.+)$/i))) return { command: 'learned ' + match[1].trim() };
   if ((match = value.match(/^reset (?:all )?stored data for (?:the )?group (.+)$/i))) return { command: 'group ' + match[1].trim() + ' reset' };
   if ((match = value.match(/^warn ([0-9 +()-]{7,20}) in (?:the )?group (.+?)(?: because (.+))?$/i))) return { command: 'group ' + match[2].trim() + ' warn ' + match[1].trim() + (match[3] ? ' ' + match[3].trim() : '') };
@@ -159,6 +161,7 @@ function matchNaturalRequest(value) {
   }
   if (/^(?:restore|reset) your (?:original )?(?:character )?profile$/i.test(value)) return { command: 'abbie-profile reset' };
 
+  if ((match = value.match(/^save (?:a )?(nursery|primary|secondary) vault record called (.+?) with matching phrases (.+?) and answer ([\\s\\S]+)$/i))) return { command: 'vault add ' + match[1].toLowerCase() + ' ' + match[2].trim() + ' | ' + match[3].trim() + ' | ' + match[4].trim() };
   if ((match = value.match(/^show (nursery|primary|secondary) vault records$/i))) return { command: 'vault list ' + match[1].toLowerCase() };
   if ((match = value.match(/^remove (.+) from (nursery|primary|secondary) vault$/i))) return { command: 'vault remove ' + match[2].toLowerCase() + ' ' + match[1].trim() };
   if ((match = value.match(/^(?:create|generate) (?:a )?(nursery|primary|secondary) vault password$/i))) return { command: 'vault key create ' + match[1].toLowerCase() };
