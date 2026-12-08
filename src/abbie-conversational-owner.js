@@ -137,7 +137,7 @@ function matchNaturalRequest(value) {
   if ((match = value.match(/^(?:show|check) (?:the )?group (.+?) rules$/i))) return { command: 'group ' + match[1].trim() + ' rules' };
   if ((match = value.match(/^(?:show|check) (?:the )?group (.+?) learned words$/i))) return { command: 'group ' + match[1].trim() + ' learned' };
   if ((match = value.match(/^change (?:the )?tone of (?:the )?group (.+?) to (adaptive|funny|calm|direct)$/i))) return { command: 'group ' + match[1].trim() + ' tone ' + match[2].toLowerCase() };
-  if ((match = value.match(/^add (?:this )?rule to (?:the )?group (.+?):? (.+)$/i))) return { command: 'group ' + match[1].trim() + ' rule add ' + match[2].trim() };
+  if ((match = value.match(/^add (?:this )?rule to (?:the )?group (.+?):\\s*(.+)$/i))) return { command: 'group ' + match[1].trim() + ' rule add ' + match[2].trim() };
   if ((match = value.match(/^remove rule ([a-z0-9_-]+) from (?:the )?group (.+)$/i))) return { command: 'group ' + match[2].trim() + ' rule remove ' + match[1] };
   if ((match = value.match(/^(?:import|load) (?:the )?(?:full )?rulebook for (?:the )?group (.+)$/i))) return { command: 'group ' + match[1].trim() + ' import-rules' };
   if ((match = value.match(/^(approve|reject) (?:rule )?suggestion ([a-z0-9_-]+) in (?:the )?group (.+)$/i))) return { command: 'group ' + match[3].trim() + ' ' + match[1].toLowerCase() + ' ' + match[2] };
