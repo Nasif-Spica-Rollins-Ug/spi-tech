@@ -1160,7 +1160,7 @@ export async function thinkPrivate(chatId, userText, { isOwner = false, persona 
       jsonMode: false,
       promptBudget: 'conversation'
     });
-    const selfLearningRequest = isMine ? null : parseConversationalLearningRequest(rawDecision);
+    const selfLearningRequest = isMine ? null : parseConversationalLearningRequest(rawDecision, text);
     const researchRequest = isMine || selfLearningRequest ? null : parseResearchRequest(rawDecision);
     if (selfLearningRequest) {
       const research = await researchQuestion({ question: selfLearningRequest.query, query: selfLearningRequest.query });
