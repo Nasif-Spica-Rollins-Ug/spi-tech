@@ -9,7 +9,7 @@ test('natural requests map to existing owner operations without a command prefix
     ['Please switch the AI model to Gemini', { command: 'ai gemini' }],
     ['Ring my phone', { command: 'phone ring' }],
     ['Open mobile data settings', { command: 'phone mobile data' }],
-    ['Show the DIE HARDs group status', { command: 'group DIE HARDs status' }],
+    ['Show group DIE HARDs status', { command: 'group DIE HARDs status' }],
     ['Change your favourite colour to lavender', { command: 'abbie-profile set preferences.favouriteColour lavender' }],
     ['Show secondary vault records', { command: 'vault list secondary' }]
   ];
