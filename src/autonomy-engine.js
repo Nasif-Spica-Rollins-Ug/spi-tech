@@ -177,17 +177,45 @@ async function runGroupAutonomy(sock, now) {
   return actions;
 }
 
+export function collectStatusRecipients(groups = [], ownJid = '') {
+  const recipients = new Set();
+  const add = (value) => {
+    const jid = String(value || '').trim();
+    if (/^\\d+(?::\\d+)?@s\\.whatsapp\\.net$/.test(jid) || /^[-\\w.]+@lid$/.test(jid)) recipients.add(jid);
+  };
+  add(ownJid);
+  for (const group of groups) {
+    for (const participant of group?.participants || []) {
+      if (typeof participant === 'string') add(participant);
+      else {
+        add(participant?.id);
+        add(participant?.jid);
+        add(participant?.lid);
+        const phone = String(participant?.phoneNumber || '').replace(/\\D/g, '');
+        if (phone.length >= 7 && phone.length <= 15) add(phone + '@s.whatsapp.net');
+      }
+    }
+  }
+  return [...recipients].slice(0, 1024);
+}
+
 async function runStatusAutonomy(sock, now) {
   const settings = normalizeAutonomySettings((await getBotSettings()).autonomy);
   if (!settings.statusAutoPublish) return false;
   const lastAt = new Date(settings.lastStatusAt || 0).getTime();
   if (Number.isFinite(lastAt) && now - lastAt < STATUS_COOLDOWN_MS) return false;
 
+  const groups = await getParticipatingGroups(sock);
+  const statusJidList = collectStatusRecipients(groups, sock.user?.id || '');
+  if (!statusJidList.length) {
+    await recordAudit(auditEntry('status_cycle', 'skipped_no_verified_recipients', { scope: 'status' }));
+    return false;
+  }
   const decision = await generateDecision({ scope: 'whatsapp_status' });
   if (!decision || !['status_text', 'status_image'].includes(decision.action)) return false;
   const content = await createMedia(decision);
   // Baileys status broadcast is distinct from a normal chat recipient.
-  await sock.sendMessage(STATUS_JID, content, { broadcast: true });
+  await sock.sendMessage(STATUS_JID, content, { broadcast: true, statusJidList });
   await recordAudit(auditEntry(decision.action, 'accepted_by_whatsapp', { scope: 'status' }), {
     lastStatusAt: new Date(now).toISOString()
   });
