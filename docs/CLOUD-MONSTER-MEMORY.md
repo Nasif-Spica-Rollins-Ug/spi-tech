@@ -24,7 +24,7 @@ The existing signed device protocol protects GET /api/device/spi-tech/memory/sta
 
 Search JSON fields: conversationId, query, from, to, limit. The conversationId is the WhatsApp JID. Search is bounded to 100 archive objects and 100 returned messages per request. Abbie must be paired and sign the exact request path and body.
 
-This release exposes archive retrieval to paired Abbie. It does not yet automatically inject archive search results into Spi_tech's AI replies.
+Spi_tech automatically searches the current conversation's archive for historical questions (for example, who said something or when it was mentioned) and adds a small set of timestamped excerpts to its reasoning context. The excerpts are treated as untrusted quoted evidence. Paired Abbie can also use the signed search endpoint.
 
 ## Scope and safeguards
 
