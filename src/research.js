@@ -200,6 +200,24 @@ async function ensureSchema() {
       ON public.spi_tech_knowledge USING GIN (
         to_tsvector('simple', coalesce(question, '') || ' ' || coalesce(search_query, ''))
       );
+    CREATE TABLE IF NOT EXISTS public.spi_tech_universal_learnings (
+      id text PRIMARY KEY,
+      domain text NOT NULL,
+      lesson text NOT NULL,
+      principles jsonb NOT NULL DEFAULT '[]'::jsonb,
+      conditions jsonb NOT NULL DEFAULT '[]'::jsonb,
+      exceptions jsonb NOT NULL DEFAULT '[]'::jsonb,
+      sources jsonb NOT NULL DEFAULT '[]'::jsonb,
+      confidence text NOT NULL CHECK (confidence IN ('low','medium','high')),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      last_used_at timestamptz,
+      usage_count integer NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS spi_tech_universal_learnings_search_idx
+      ON public.spi_tech_universal_learnings USING GIN (
+        to_tsvector('simple', coalesce(domain, '') || ' ' || coalesce(lesson, ''))
+      );
   `).catch((error) => { schemaReady = null; throw error; });
   await schemaReady;
   return p;
@@ -332,6 +350,77 @@ export async function saveResearchKnowledge({ question, query, answer, sources =
     [id, normalizedQuestion, String(question).slice(0, 1000), String(query || question).slice(0, 240), cleanAnswer, JSON.stringify(cleanSources), confidence, researchedAt.toISOString(), new Date(researchedAt.getTime() + CACHE_TTL_MS).toISOString()]
   );
   return true;
+}
+
+export async function saveUniversalLearning(learning) {
+  const domain = String(learning?.domain || 'general').trim().slice(0, 80);
+  const lesson = String(learning?.lesson || '').trim().slice(0, 1200);
+  if (lesson.length < 40) return false;
+  const sources = uniqueSources((Array.isArray(learning.sources) ? learning.sources : [])
+    .map((item) => typeof item === 'string' ? sourceRecord({ title: item, url: item, source: new URL(item).hostname }) : item)
+    .filter(Boolean));
+  const publishers = new Set(sources.map((item) => String(item.source || '').toLowerCase()).filter(Boolean));
+  if (publishers.size < 2) return false;
+  const p = await ensureSchema();
+  if (!p) return false;
+  const principles = (Array.isArray(learning.principles) ? learning.principles : []).map((x) => String(x).slice(0, 240)).slice(0, 6);
+  const conditions = (Array.isArray(learning.conditions) ? learning.conditions : []).map((x) => String(x).slice(0, 240)).slice(0, 6);
+  const exceptions = (Array.isArray(learning.exceptions) ? learning.exceptions : []).map((x) => String(x).slice(0, 240)).slice(0, 6);
+  const confidence = ['low', 'medium', 'high'].includes(learning.confidence) ? learning.confidence : 'low';
+  const id = sha(domain.toLowerCase() + '\n' + normalize(lesson));
+  await p.query(
+    `INSERT INTO public.spi_tech_universal_learnings
+      (id,domain,lesson,principles,conditions,exceptions,sources,confidence)
+     VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb,$8)
+     ON CONFLICT (id) DO UPDATE SET
+       lesson=EXCLUDED.lesson, principles=EXCLUDED.principles,
+       conditions=EXCLUDED.conditions, exceptions=EXCLUDED.exceptions,
+       sources=EXCLUDED.sources, confidence=EXCLUDED.confidence,
+       updated_at=now()`,
+    [id, domain, lesson, JSON.stringify(principles), JSON.stringify(conditions),
+      JSON.stringify(exceptions), JSON.stringify(sources), confidence]
+  );
+  return true;
+}
+
+export async function retrieveUniversalLearnings(query, limit = 5) {
+  const normalized = normalize(query);
+  if (!normalized) return [];
+  try {
+    const p = await ensureSchema();
+    if (!p) return [];
+    const result = await p.query(
+      `SELECT id,domain,lesson,principles,conditions,exceptions,sources,confidence
+         FROM public.spi_tech_universal_learnings
+        WHERE to_tsvector('simple', coalesce(domain, '') || ' ' || coalesce(lesson, ''))
+          @@ plainto_tsquery('simple', $1)
+        ORDER BY ts_rank_cd(
+          to_tsvector('simple', coalesce(domain, '') || ' ' || coalesce(lesson, '')),
+          plainto_tsquery('simple', $1)
+        ) DESC, updated_at DESC
+        LIMIT $2`,
+      [normalized, Math.max(1, Math.min(8, Number(limit) || 5))]
+    );
+    const ids = result.rows.map((row) => row.id);
+    if (ids.length) {
+      await p.query(
+        'UPDATE public.spi_tech_universal_learnings SET last_used_at=now(), usage_count=usage_count+1 WHERE id = ANY($1::text[])',
+        [ids]
+      );
+    }
+    return result.rows.map((row) => ({
+      domain: row.domain,
+      lesson: row.lesson,
+      principles: Array.isArray(row.principles) ? row.principles : [],
+      conditions: Array.isArray(row.conditions) ? row.conditions : [],
+      exceptions: Array.isArray(row.exceptions) ? row.exceptions : [],
+      sources: Array.isArray(row.sources) ? row.sources : [],
+      confidence: row.confidence
+    }));
+  } catch (error) {
+    console.warn('Spi_tech universal learning retrieval failed:', error.message);
+    return [];
+  }
 }
 
 export async function closeResearchKnowledgePool() {
