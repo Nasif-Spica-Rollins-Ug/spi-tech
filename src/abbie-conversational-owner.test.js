@@ -34,7 +34,7 @@ test('high-impact operations require a fresh explicit confirmation', () => {
   clearConversationalOwnerConfirmations();
   const request = prepareConversationalOwnerRequest('owner-chat', 'Pause Spi_tech everywhere', 1000);
   assert.match(request.reply, /Nothing has changed yet/);
-  assert.equal(prepareConversationalOwnerRequest('owner-chat', 'yes', 1100).command, 'stop confirm');
+  assert.equal(prepareConversationalOwnerRequest('owner-chat', 'yes', 1100).command, 'stop');
 });
 
 test('cancellation leaves a pending operation unapplied', () => {
@@ -71,7 +71,7 @@ test('confirmation is isolated to the same private chat', () => {
   clearConversationalOwnerConfirmations();
   prepareConversationalOwnerRequest('owner-chat-a', 'Pause Spi_tech everywhere', 1000);
   assert.equal(prepareConversationalOwnerRequest('owner-chat-b', 'confirm', 1100), null);
-  assert.equal(prepareConversationalOwnerRequest('owner-chat-a', 'confirm', 1200).command, 'stop confirm');
+  assert.equal(prepareConversationalOwnerRequest('owner-chat-a', 'confirm', 1200).command, 'stop');
 });
 
 test('additional natural requests cover check-ins, news, group rules and pairing', () => {
