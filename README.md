@@ -62,14 +62,10 @@ Spi_tech maintains a persistent directory for each group and records participati
 - `!event add YYYY-MM-DD HH:mm | title | details` — schedule an event using Kampala time; admin only. A reminder is scheduled one hour before.
 - `!events` — list upcoming events.
 - `!event cancel <id>` — cancel an event; admin only.
-- `!poll create question | option 1; option 2` — create a text poll; admin only.
-- `!vote <poll-id> <option-number>` — vote once per member; a vote can be changed until the poll closes.
-- `!polls` — view open and closed poll results.
-- `!poll close <id>` — close a poll; admin only.
 - `!report [YYYY-MM]` — generate or retrieve a monthly report; admin only.
 - `!protection [review id]` — review message-burst signals; admin only.
 
-Monthly reports are automatically prepared for the previous calendar month after the month changes and can be retrieved with `!report`. They include membership changes, message totals, active contributors, daily activity, top contributors, polls, decisions, events and protection signals. Daily participation history is retained for up to 400 days; monthly reports are retained for 24 months.
+Monthly reports are automatically prepared for the previous calendar month after the month changes and can be retrieved with `!report`. They include membership changes, message totals, active contributors, daily activity, top contributors, decisions, events and protection signals. Daily participation history is retained for up to 400 days; monthly reports are retained for 24 months.
 
 A message-burst signal is raised when a member sends at least 12 messages within about one minute. This is a review signal only; it does not automatically punish or remove anyone. Existing approved group rules remain the authority for moderation. Event reminders are delayed while a group is asleep and sent only after it is awake. Group sleep does not stop member tracking, directory updates, reports, or other approved background work.
 

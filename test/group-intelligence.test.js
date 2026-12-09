@@ -49,17 +49,10 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
     assert.equal((await api.getGroupLeaderboard(groupB, 30)).length, 0);
     assert.equal((await api.touchKnownMemberFromPrivateChat(['100000000001@lid'])).groupCount, 2);
 
-    const poll = await api.createGroupPoll(groupA, {
-      question: 'Which day works?',
-      options: ['Saturday', 'Sunday'],
-      createdBy: recorded.memberId
-    });
-    assert.equal((await api.castGroupPollVote(groupA, poll.id, recorded.memberId, 1)).ok, true);
-    assert.equal((await api.castGroupPollVote(groupA, poll.id, recorded.memberId, 2)).changed, true);
-    const pollView = (await api.listGroupPolls(groupA))[0];
-    assert.deepEqual(pollView.counts, [0, 1]);
-    assert.equal(await api.closeGroupPoll(groupA, poll.id), true);
-    assert.equal((await api.castGroupPollVote(groupA, poll.id, recorded.memberId, 1)).reason, 'closed');
+    assert.equal(api.createGroupPoll, undefined);
+    assert.equal(api.castGroupPollVote, undefined);
+    assert.equal(api.closeGroupPoll, undefined);
+    assert.equal(api.listGroupPolls, undefined);
 
     const decision = await api.addGroupDecision(groupA, 'The meeting will begin at 10 AM.', recorded.memberId);
     assert.equal((await api.listGroupDecisions(groupA))[0].id, decision.id);
@@ -99,6 +92,7 @@ test('persistent group intelligence preserves identity, privacy, analytics and m
 
     const report = await api.createMonthlyGroupReport(groupA, '2026-12');
     assert.ok(report.messages >= 12);
+    assert.equal(Object.hasOwn(report, 'pollCount'), false);
     assert.equal((await api.getMonthlyGroupReport(groupA, '2026-12')).month, '2026-12');
 
     // Conflicting alias sets are deliberately not merged into one person.
