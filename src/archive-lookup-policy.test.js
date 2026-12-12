@@ -33,7 +33,14 @@ test('newest and incoming-message questions are classified correctly', () => {
 
 test('explicit yesterday requests retain a Kampala-local date range', () => {
   const request = classifyHistoricalArchiveRequest('What did we discuss yesterday?', Date.UTC(2026, 11, 12, 12), 'Africa/Kampala');
+  assert.equal(request.mode, 'relevance');
+  assert.equal(request.order, 'relevance');
+  assert.equal(request.query, 'What did we discuss yesterday?');
   assert.ok(request.from);
   assert.ok(request.to);
   assert.ok(new Date(request.to) > new Date(request.from));
+  const lastWeek = classifyHistoricalArchiveRequest('What did we discuss last week?', Date.UTC(2026, 11, 12, 12), 'Africa/Kampala');
+  assert.equal(lastWeek.mode, 'relevance');
+  assert.ok(lastWeek.from);
+  assert.ok(lastWeek.to);
 });
