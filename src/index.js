@@ -321,7 +321,7 @@ const aiCoreTimer = setInterval(async () => {
       const completed = await processNextAutonomousWorkItem(async (workItem) => {
         let proposalId = String(workItem.payload?.proposalId || '');
         let proposal;
-        if (!proposalId && !workItem.payload?.researchEvidence) {
+        if (!proposalId && (!workItem.payload?.researchEvidence || (!workItem.payload?.researchSources?.length && workItem.attempts > 1))) {
           const component = String(workItem.payload?.component || 'unknown');
           const eventType = String(workItem.payload?.eventType || 'operational_failure');
           const question = 'What are documented causes and robust fixes for recurring ' + eventType +
