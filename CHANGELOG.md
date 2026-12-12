@@ -5,7 +5,7 @@
 ### Added
 - Connected Autonomous Core technical research, isolated patch verification, and durable work outcomes to the encrypted Cloud Monster Memory archive using a dedicated private journal conversation.
 - Added explicit Cloud Memory provider selection and support for the existing Cloudflare account ID variable when resolving R2 credentials.
-- Added a secret-free storage configuration diagnostic and tests for explicit R2 selection.
+- Added a secret-free storage configuration diagnostic, owner-only `!core memory` status command, and tests for explicit R2 selection.
 
 ### Safety
 - Autonomous journal entries are queued through the existing encrypted, deduplicated archive pipeline; production patches remain owner-review-only.
