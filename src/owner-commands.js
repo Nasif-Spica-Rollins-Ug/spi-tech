@@ -9,7 +9,7 @@ import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importG
 import { fetchTopUgandaNews, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
 import { getAICoreState, createAICoreProposal, clearAICoreProposals, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, queueAICoreProposalPreparation, restartAICorePlanning } from './ai-core.js';
 import { addVaultRecord, listVaultRecords, removeVaultRecord, createVaultAccessKey, revokeVaultAccessKey } from './personal-vault.js';
-import { getCloudMemoryConfigurationStatus, getCloudMemoryStatus } from './cloud-memory.js';
+import { getCloudMemoryConfigurationStatus, getCloudMemoryStatus, searchCloudMemoryMessages } from './cloud-memory.js';
 import { getAbbieCharacterProfile, setAbbieCharacterProfileField, resetAbbieCharacterProfile, formatAbbieCharacterProfile } from './abbie-profile-store.js';
 
 
@@ -670,6 +670,48 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
     const mode = requestedMode === 'clean' ? 'clear' : requestedMode;
     if (mode === 'status') {
       await send(sock, chat, formatAICoreStatus(await getAICoreState()));
+      return true;
+    }
+    if (mode === 'memory' && (args[1] || '').toLowerCase() === 'journal') {
+      try {
+        const query = args.slice(2).join(' ').trim();
+        const records = await searchCloudMemoryMessages({
+          conversationId: 'spi-tech:autonomous-core',
+          query,
+          limit: 8,
+          order: 'relevance'
+        });
+        if (!records.length) {
+          await send(sock, chat, query
+            ? 'No Autonomous Core journal entries matched that search.'
+            : 'The Autonomous Core journal has no searchable entries yet.');
+          return true;
+        }
+        const lines = records.map((record, index) => {
+          let entry = {};
+          try { entry = JSON.parse(record.text || '{}'); } catch {}
+          const details = entry.details || {};
+          const parts = [
+            (index + 1) + '. ' + String(entry.event || 'journal event'),
+            'Work item: ' + String(entry.workItemId || 'unknown')
+          ];
+          if (entry.proposalId) parts.push('Proposal: ' + String(entry.proposalId));
+          if (details.component) parts.push('Component: ' + String(details.component));
+          if (details.eventType) parts.push('Issue: ' + String(details.eventType));
+          if (details.status) parts.push('Status: ' + String(details.status));
+          if (details.verification) parts.push('Verification: ' + String(details.verification));
+          if (details.title) parts.push('Title: ' + String(details.title).slice(0, 180));
+          if (details.summary) parts.push('Summary: ' + String(details.summary).slice(0, 240));
+          if (Array.isArray(details.sources) && details.sources.length) {
+            parts.push('Sources: ' + details.sources.slice(0, 3).map((source) => String(source.title || source.url || 'source').slice(0, 100)).join('; '));
+          }
+          return parts.join('\n');
+        });
+        await send(sock, chat, 'Autonomous Core journal' + (query ? ' — ' + query : '') + '\n\n' + lines.join('\n\n'));
+      } catch (error) {
+        console.error('Autonomous Core journal search failed:', error.message);
+        await send(sock, chat, 'The Autonomous Core journal could not be searched. Existing archived records were not changed.');
+      }
       return true;
     }
     if (mode === 'memory') {
