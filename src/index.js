@@ -17,7 +17,7 @@ import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from '.
 import { closePersonalVaultPool } from './personal-vault.js';
 import { processAutonomyCycle } from './autonomy-engine.js';
 import { createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, queueCloudMemoryMessage, flushCloudMemoryArchive, closeCloudMemoryPool } from './cloud-memory.js';
-import { closeResearchKnowledgePool } from './research.js';
+import { closeResearchKnowledgePool, researchQuestion, formatResearchEvidence } from './research.js';
 
 import {
   handleMessage,
@@ -321,6 +321,34 @@ const aiCoreTimer = setInterval(async () => {
       const completed = await processNextAutonomousWorkItem(async (workItem) => {
         let proposalId = String(workItem.payload?.proposalId || '');
         let proposal;
+        if (!proposalId && !workItem.payload?.researchEvidence) {
+          const component = String(workItem.payload?.component || 'unknown');
+          const eventType = String(workItem.payload?.eventType || 'operational_failure');
+          const question = 'What are documented causes and robust fixes for recurring ' + eventType +
+            ' failures in the ' + component + ' component of a Node.js WhatsApp backend using Baileys?';
+          const query = eventType + ' ' + component + ' Node.js Baileys error troubleshooting';
+          let research = { sources: [] };
+          try {
+            research = await researchQuestion({ question, query, forceFresh: true });
+          } catch (researchError) {
+            console.warn('Autonomous Core relevant technical research was unavailable:', researchError.message);
+          }
+          const researchEvidence = formatResearchEvidence(research);
+          workItem = {
+            ...workItem,
+            payload: {
+              ...workItem.payload,
+              researchEvidence,
+              researchSources: (research.sources || []).slice(0, 6).map((source) => ({
+                title: String(source.title || '').slice(0, 240),
+                url: String(source.url || '').slice(0, 1000),
+                publisher: String(source.source || '').slice(0, 160),
+                snippet: String(source.snippet || '').slice(0, 1000)
+              }))
+            }
+          };
+          await updateAutonomousWorkPayload(workItem.id, workItem.payload);
+        }
         if (proposalId) {
           proposal = await prepareAICoreProposal(proposalId);
         } else {
