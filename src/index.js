@@ -30,7 +30,7 @@ import { MINE_CHECKIN_MESSAGE } from './mine-identity.js';
 import { findOwnerPrivateChatJid, processOwnerGreeting, recordOwnerActivity } from './owner-greetings.js';
 import { processDueSuspensions } from './moderation.js';
 import { processGroupIntelligenceSchedules } from './group-intelligence.js';
-import { createAICoreProposal, formatAICoreProposalNotification, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
+import { createAICoreProposal, findAICoreProposalForWorkItem, formatAICoreProposalNotification, getAICoreState, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
 import { observeAutonomousWorkSignals, processNextAutonomousWorkItem, updateAutonomousWorkPayload, closeAutonomousWorkPool } from './autonomous-work-engine.js';
 
 const makeWASocket =
@@ -57,8 +57,8 @@ if (!useMultiFileAuthState || !fetchLatestWaWebVersion) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = '0.1.26';
-const RELEASE_REVISION = 'REV-011-AUTONOMOUS-EVENT-WORK-ENGINE';
+const APP_VERSION = '0.1.27';
+const RELEASE_REVISION = 'REV-012-AUTONOMOUS-WORK-IDEMPOTENCY';
 
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
 const isValidPairingPhoneNumber = /^[0-9]{7,15}$/.test(phoneNumber);
@@ -349,9 +349,18 @@ const aiCoreTimer = setInterval(async () => {
           };
           await updateAutonomousWorkPayload(workItem.id, workItem.payload);
         }
-        if (proposalId) {
+        if (!proposalId) {
+          const saved = await getAICoreState();
+          const existing = findAICoreProposalForWorkItem(saved.proposals, workItem.id);
+          if (existing) {
+            proposalId = existing.id;
+            proposal = existing;
+            await updateAutonomousWorkPayload(workItem.id, { ...workItem.payload, proposalId });
+          }
+        }
+        if (proposalId && proposal?.status !== 'ready_for_review') {
           proposal = await prepareAICoreProposal(proposalId);
-        } else {
+        } else if (!proposalId) {
           proposal = await createAICoreProposal({ workItem });
           if (!proposal?.id) throw new Error('AI Core could not create an evidence-based engineering proposal.');
           proposalId = proposal.id;

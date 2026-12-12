@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildOpenAICompatibleRequestBody } from '../src/brain.js';
-import { diagnoseCoreCodePatch } from '../src/ai-core.js';
+import { createManualAICoreWorkItem, diagnoseCoreCodePatch, findAICoreProposalForWorkItem } from '../src/ai-core.js';
 
 const validDiff = [
   'diff --git a/src/example.js b/src/example.js',
@@ -75,4 +75,29 @@ test('AI Core rejects empty patches and paths outside the selected source contex
     risk: 'Unsafe.'
   }), ['src/example.js']);
   assert.equal(unsafe.ok, false);
+});
+
+
+test('AI Core finds the existing proposal for a retried work item', () => {
+  const proposals = [
+    { id: '9', workItemId: 'work-b', status: 'ready_for_review' },
+    { id: '8', workItemId: 'work-a', status: 'proposed' }
+  ];
+  assert.equal(findAICoreProposalForWorkItem(proposals, 'work-a'), proposals[1]);
+  assert.equal(findAICoreProposalForWorkItem(proposals, 'missing'), null);
+  assert.equal(findAICoreProposalForWorkItem(proposals, ''), null);
+});
+
+test('AI Core does not match proposals without a durable work-item identifier', () => {
+  assert.equal(findAICoreProposalForWorkItem([{ id: '1' }], 'work-a'), null);
+});
+
+
+test('legacy owner-requested planning creates a valid manual work item', () => {
+  const item = createManualAICoreWorkItem('unit-test', '2026-12-12T00:00:00.000Z');
+  assert.equal(item.id, 'manual-unit-test');
+  assert.equal(item.type, 'manual_owner_request');
+  assert.equal(item.payload.requestType, 'owner_requested_planning');
+  assert.equal(item.payload.component, 'owner_control');
+  assert.equal(item.payload.firstSeenAt, '2026-12-12T00:00:00.000Z');
 });
