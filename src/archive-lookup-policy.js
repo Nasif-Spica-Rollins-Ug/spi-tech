@@ -27,9 +27,9 @@ export function classifyHistoricalArchiveRequest(question, now = Date.now(), tim
 
   let direction = null;
   if (/\b(?:you|you\s+first)\b.{0,45}\b(?:sent|said|wrote|messaged)\b|\b(?:first|earliest|oldest)\b.{0,35}\byou\s+(?:sent|said|wrote|messaged)\b/i.test(text)) {
-    direction = 'incoming';
-  } else if (/\bmy\b.{0,35}\b(?:message|text|thing|words)\b|\b(?:first|earliest|oldest|initial)\b.{0,45}\b(?:i\s+(?:sent|said|wrote|messaged)|my\s+(?:message|text))\b|\bwhat\s+did\s+i\s+(?:first\s+)?(?:send|say|write|message)\b/i.test(text)) {
     direction = 'outgoing';
+  } else if (/\bmy\b.{0,35}\b(?:message|text|thing|words)\b|\b(?:first|earliest|oldest|initial)\b.{0,45}\b(?:i\s+(?:sent|said|wrote|messaged)|my\s+(?:message|text))\b|\bwhat\s+did\s+i\s+(?:first\s+)?(?:send|say|write|message)\b/i.test(text)) {
+    direction = 'incoming';
   }
 
   const current = new Date(now);
