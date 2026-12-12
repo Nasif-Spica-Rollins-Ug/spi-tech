@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseCloudMemoryKey, encryptCloudMemoryBytes, decryptCloudMemoryBytes, extractCloudMemoryText,
-  createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, resolveCloudMemoryStorageConfig
+  createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, resolveCloudMemoryStorageConfig, getCloudMemoryConfigurationStatus
 } from './cloud-memory.js';
 
 test('encryption key parser accepts 32-byte hex and base64 keys', () => {
@@ -77,4 +77,18 @@ test('explicit R2 selection overrides legacy generic S3 provider detection', () 
     CLOUDFLARE_R2_BUCKET: 'spi-tech-memory'
   };
   assert.equal(resolveCloudMemoryStorageConfig(env).provider, 'r2');
+});
+
+
+test('Cloud Memory diagnostic reports missing R2 fields without revealing secret values', () => {
+  const status = getCloudMemoryConfigurationStatus({
+    CLOUD_MEMORY_PROVIDER: 'r2',
+    CLOUDFLARE_ACCOUNT_ID: 'c'.repeat(32),
+    CLOUD_MEMORY_ENCRYPTION_KEY: Buffer.alloc(32, 3).toString('hex'),
+    DATABASE_URL: 'postgres://example.invalid/db'
+  });
+  assert.equal(status.configured, false);
+  assert.equal(status.provider, 'r2');
+  assert.deepEqual(status.missing, ['CLOUDFLARE_R2_ACCESS_KEY_ID', 'CLOUDFLARE_R2_SECRET_ACCESS_KEY', 'CLOUDFLARE_R2_BUCKET']);
+  assert.equal(JSON.stringify(status).includes('example.invalid'), false);
 });
