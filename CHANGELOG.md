@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.27] - 2026-12-12
+
+### Fixed
+- Made autonomous proposal creation idempotent per durable work-item ID, so a worker restart cannot create duplicate proposals.
+- Resumed already-verified proposals without rerunning sandbox preparation, preventing a completed patch from being incorrectly retried after a crash or notification failure.
+
+
 ## [0.1.26] - 2026-12-12
 
 ### Added
