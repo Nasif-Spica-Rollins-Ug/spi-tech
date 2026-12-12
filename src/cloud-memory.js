@@ -100,7 +100,8 @@ export function resolveCloudMemoryStorageConfig(env = process.env, requestedProv
   const tigrisPresent = ['CLOUD_MEMORY_S3_ACCESS_KEY_ID', 'CLOUD_MEMORY_S3_SECRET_ACCESS_KEY', 'CLOUD_MEMORY_S3_BUCKET', 'CLOUD_MEMORY_S3_ENDPOINT', 'CLOUD_MEMORY_S3_REGION',
     'TIGRIS_ACCESS_KEY_ID', 'TIGRIS_SECRET_ACCESS_KEY', 'TIGRIS_BUCKET', 'TIGRIS_ENDPOINT', 'TIGRIS_REGION']
     .some((name) => String(env[name] || '').trim());
-  const provider = requestedProvider || (tigrisPresent ? 'tigris' : 'r2');
+  const explicitProvider = String(env.CLOUD_MEMORY_PROVIDER || '').trim().toLowerCase();
+  const provider = requestedProvider || (['r2', 'tigris'].includes(explicitProvider) ? explicitProvider : (tigrisPresent ? 'tigris' : 'r2'));
 
   if (provider === 'tigris') {
     const access = String(env.CLOUD_MEMORY_S3_ACCESS_KEY_ID || env.TIGRIS_ACCESS_KEY_ID || '').trim();
@@ -118,7 +119,7 @@ export function resolveCloudMemoryStorageConfig(env = process.env, requestedProv
   }
 
   if (provider === 'r2') {
-    const account = String(env.CLOUDFLARE_R2_ACCOUNT_ID || '').trim();
+    const account = String(env.CLOUDFLARE_R2_ACCOUNT_ID || env.CLOUDFLARE_ACCOUNT_ID || '').trim();
     const access = String(env.CLOUDFLARE_R2_ACCESS_KEY_ID || '').trim();
     const secret = String(env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '').trim();
     const bucket = String(env.CLOUDFLARE_R2_BUCKET || '').trim();
@@ -190,7 +191,7 @@ async function objectStorage(method, key, body = null, requestedProvider = null)
 }
 export async function queueCloudMemoryMessage(record) {
   if (!record || !['group', 'private'].includes(record.scope) || !record.conversationId || !config()) return false;
-  if (record.scope === 'private' && process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE === 'false') return false;
+  if (record.scope === 'private' && process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE === 'false' && record.archiveCategory !== 'autonomous_journal') return false;
   const p = await ensure();
   const conversationHash = hash(String(record.conversationId).toLowerCase());
   const identity = record.messageId || [record.timestamp, record.senderId, record.text].join('|');
@@ -261,6 +262,27 @@ export async function flushCloudMemoryArchive({ limit = 200 } = {}) {
   }
   return uploaded;
 }
+export function getCloudMemoryConfigurationStatus(env = process.env) {
+  const key = parseCloudMemoryKey(env.CLOUD_MEMORY_ENCRYPTION_KEY);
+  const requested = String(env.CLOUD_MEMORY_PROVIDER || '').trim().toLowerCase();
+  const hasLegacyS3 = ['CLOUD_MEMORY_S3_ACCESS_KEY_ID', 'CLOUD_MEMORY_S3_SECRET_ACCESS_KEY', 'CLOUD_MEMORY_S3_BUCKET',
+    'CLOUD_MEMORY_S3_ENDPOINT', 'CLOUD_MEMORY_S3_REGION', 'TIGRIS_ACCESS_KEY_ID', 'TIGRIS_SECRET_ACCESS_KEY',
+    'TIGRIS_BUCKET', 'TIGRIS_ENDPOINT', 'TIGRIS_REGION'].some((name) => String(env[name] || '').trim());
+  const selectedProvider = ['r2', 'tigris'].includes(requested) ? requested : (hasLegacyS3 ? 'tigris' : 'r2');
+  const resolved = resolveCloudMemoryStorageConfig(env, selectedProvider);
+  const required = selectedProvider === 'tigris'
+    ? ['CLOUD_MEMORY_S3_ACCESS_KEY_ID or TIGRIS_ACCESS_KEY_ID', 'CLOUD_MEMORY_S3_SECRET_ACCESS_KEY or TIGRIS_SECRET_ACCESS_KEY', 'CLOUD_MEMORY_S3_BUCKET or TIGRIS_BUCKET', 'CLOUD_MEMORY_ENCRYPTION_KEY']
+    : ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_R2_ACCESS_KEY_ID', 'CLOUDFLARE_R2_SECRET_ACCESS_KEY', 'CLOUDFLARE_R2_BUCKET', 'CLOUD_MEMORY_ENCRYPTION_KEY'];
+  const present = (name) => {
+    if (name.includes(' or ')) return name.split(' or ').some((part) => String(env[part] || '').trim());
+    return Boolean(String(env[name] || '').trim());
+  };
+  const missing = required.filter((name) => !present(name));
+  if (!key && !missing.includes('CLOUD_MEMORY_ENCRYPTION_KEY')) missing.push('CLOUD_MEMORY_ENCRYPTION_KEY (must decode to exactly 32 bytes)');
+  if (!env.DATABASE_URL) missing.push('DATABASE_URL');
+  return { configured: Boolean(resolved && env.DATABASE_URL), provider: selectedProvider, missing };
+}
+
 export async function getCloudMemoryStatus() {
   if (!isCloudMemoryConfigured()) return { configured: false, enabled: false, pendingMessages: 0, archivedMessages: 0, archivedBytes: 0, archivePrivateChats: process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE !== 'false' };
   const p = await ensure();
@@ -326,6 +348,22 @@ export async function searchCloudMemoryMessages({
   const selected = ordered.slice(0, Math.max(1, Math.min(100, Number(limit) || 20)));
   return (order === 'relevance' ? selected.reverse() : selected).map((item) => item.record);
 }
+export async function queueAutonomousCoreJournalEntry({ event, workItemId, proposalId = null, details = {} } = {}) {
+  const safeEvent = String(event || '').trim().slice(0, 80);
+  const safeWorkItemId = String(workItemId || '').trim().slice(0, 120);
+  if (!safeEvent || !safeWorkItemId) return false;
+  const record = {
+    direction: 'outgoing', scope: 'private', conversationId: 'spi-tech:autonomous-core',
+    senderId: 'spi-tech-autonomous-core', senderName: 'Spi_tech Autonomous Core',
+    messageId: ['core-journal', safeWorkItemId, String(proposalId || 'none'), safeEvent].join(':'),
+    timestamp: new Date().toISOString(), messageType: 'autonomous_work_journal', archiveCategory: 'autonomous_journal',
+    text: JSON.stringify({ schemaVersion: 1, event: safeEvent, workItemId: safeWorkItemId,
+      proposalId: proposalId ? String(proposalId).slice(0, 120) : null, recordedAt: new Date().toISOString(), details }).slice(0, 19000),
+    media: { mimeType: '', fileName: '', fileLength: 0 }
+  };
+  return queueCloudMemoryMessage(record);
+}
+
 export async function closeCloudMemoryPool() {
   if (!pool) return;
   const active = pool;

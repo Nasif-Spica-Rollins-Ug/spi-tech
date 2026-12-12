@@ -16,7 +16,7 @@ import { getMineArchiveContext } from './mine-archive-context.js';
 import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from './device-gateway.js';
 import { closePersonalVaultPool } from './personal-vault.js';
 import { processAutonomyCycle } from './autonomy-engine.js';
-import { createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, queueCloudMemoryMessage, flushCloudMemoryArchive, closeCloudMemoryPool } from './cloud-memory.js';
+import { createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, queueCloudMemoryMessage, queueAutonomousCoreJournalEntry, flushCloudMemoryArchive, closeCloudMemoryPool } from './cloud-memory.js';
 import { closeResearchKnowledgePool, researchQuestion, formatResearchEvidence } from './research.js';
 
 import {
@@ -57,8 +57,8 @@ if (!useMultiFileAuthState || !fetchLatestWaWebVersion) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = '0.1.27';
-const RELEASE_REVISION = 'REV-012-AUTONOMOUS-WORK-IDEMPOTENCY';
+const APP_VERSION = '0.1.28';
+const RELEASE_REVISION = 'REV-013-AUTONOMOUS-CLOUD-MEMORY-JOURNAL';
 
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
 const isValidPairingPhoneNumber = /^[0-9]{7,15}$/.test(phoneNumber);
@@ -334,6 +334,12 @@ const aiCoreTimer = setInterval(async () => {
             console.warn('Autonomous Core relevant technical research was unavailable:', researchError.message);
           }
           const researchEvidence = formatResearchEvidence(research);
+          await queueAutonomousCoreJournalEntry({ event: 'technical_research_completed', workItemId: workItem.id,
+            details: { eventType, component, sources: (research.sources || []).slice(0, 6).map((source) => ({
+              title: String(source.title || '').slice(0, 240), url: String(source.url || '').slice(0, 1000),
+              publisher: String(source.source || '').slice(0, 160), snippet: String(source.snippet || '').slice(0, 1000)
+            })), evidence: researchEvidence.slice(0, 12000) }
+          }).catch((journalError) => console.warn('Autonomous Core research journal could not be queued:', journalError.message));
           workItem = {
             ...workItem,
             payload: {
@@ -370,6 +376,14 @@ const aiCoreTimer = setInterval(async () => {
         if (proposal?.status !== 'ready_for_review') {
           throw new Error('Engineering proposal did not pass isolated verification; safe retry scheduled.');
         }
+        const code = proposal.codePreparation || {};
+        await queueAutonomousCoreJournalEntry({ event: 'isolated_patch_verified', workItemId: workItem.id, proposalId: proposal.id,
+          details: { title: String(proposal.title || '').slice(0, 300), rationale: String(proposal.rationale || '').slice(0, 1200),
+            summary: String(code.summary || '').slice(0, 1000), risk: String(code.risk || '').slice(0, 1000),
+            changedFiles: (code.changedFiles || []).slice(0, 10), testExitCode: code.testExitCode ?? null,
+            testOutput: String(code.testOutput || '').slice(-5000), testErrors: String(code.testErrors || '').slice(-2500),
+            researchSources: (workItem.payload?.researchSources || []).slice(0, 6) }
+        }).catch((journalError) => console.warn('Autonomous Core verification journal could not be queued:', journalError.message));
         if (sock && isConnected) {
           const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
           if (ownerNumber.length >= 7 && ownerNumber.length <= 15) {
@@ -379,7 +393,13 @@ const aiCoreTimer = setInterval(async () => {
         }
         return { proposalId, verification: 'passed' };
       });
-      if (completed) console.info('Spi_tech Autonomous Core work item ' + completed.id + ': ' + completed.status + '.');
+      if (completed) {
+        console.info('Spi_tech Autonomous Core work item ' + completed.id + ': ' + completed.status + '.');
+        await queueAutonomousCoreJournalEntry({ event: 'work_item_' + completed.status, workItemId: completed.id,
+          proposalId: completed.result?.proposalId || null, details: { status: completed.status, verification: completed.result?.verification || null,
+            error: completed.error ? String(completed.error).slice(0, 800) : null }
+        }).catch((journalError) => console.warn('Autonomous Core completion journal could not be queued:', journalError.message));
+      }
     }
 
     if (sock && isConnected) {

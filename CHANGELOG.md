@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.28] - 2026-12-12
+
+### Added
+- Connected Autonomous Core technical research, isolated patch verification, and durable work outcomes to the encrypted Cloud Monster Memory archive using a dedicated private journal conversation.
+- Added explicit Cloud Memory provider selection and support for the existing Cloudflare account ID variable when resolving R2 credentials.
+- Added a secret-free storage configuration diagnostic, owner-only `!core memory` status command, and tests for explicit R2 selection.
+
+### Safety
+- Autonomous journal entries are queued through the existing encrypted, deduplicated archive pipeline; production patches remain owner-review-only.
+- R2 credentials must be scoped to Object Read & Write for the intended bucket and supplied as R2 S3 Access Key ID and Secret Access Key. Generic Cloudflare API tokens are not substituted for S3 credentials.
+
+
 ## [0.1.27] - 2026-12-12
 
 ### Fixed
