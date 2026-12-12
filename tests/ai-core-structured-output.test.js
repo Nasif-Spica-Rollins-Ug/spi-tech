@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildOpenAICompatibleRequestBody } from '../src/brain.js';
-import { diagnoseCoreCodePatch, findAICoreProposalForWorkItem } from '../src/ai-core.js';
+import { createManualAICoreWorkItem, diagnoseCoreCodePatch, findAICoreProposalForWorkItem } from '../src/ai-core.js';
 
 const validDiff = [
   'diff --git a/src/example.js b/src/example.js',
@@ -90,4 +90,14 @@ test('AI Core finds the existing proposal for a retried work item', () => {
 
 test('AI Core does not match proposals without a durable work-item identifier', () => {
   assert.equal(findAICoreProposalForWorkItem([{ id: '1' }], 'work-a'), null);
+});
+
+
+test('legacy owner-requested planning creates a valid manual work item', () => {
+  const item = createManualAICoreWorkItem('unit-test', '2026-12-12T00:00:00.000Z');
+  assert.equal(item.id, 'manual-unit-test');
+  assert.equal(item.type, 'manual_owner_request');
+  assert.equal(item.payload.requestType, 'owner_requested_planning');
+  assert.equal(item.payload.component, 'owner_control');
+  assert.equal(item.payload.firstSeenAt, '2026-12-12T00:00:00.000Z');
 });
