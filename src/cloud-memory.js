@@ -303,15 +303,18 @@ export function sortCloudMemoryRecords(matches = [], order = 'relevance') {
   return copy.sort((a, b) => b.score - a.score || new Date(b.record.timestamp) - new Date(a.record.timestamp));
 }
 export async function searchCloudMemoryMessages({
-  conversationId, query = '', from = null, to = null, limit = 20, order = 'relevance'
+  conversationId, query = '', from = null, to = null, limit = 20, order = 'relevance', direction = null
 } = {}) {
   const c = config();
   if (!c) throw new Error('Cloud memory is not configured.');
   if (typeof conversationId !== 'string' || !conversationId.trim() || conversationId.length > 180) throw new Error('A valid conversation ID is required.');
   if (!['relevance', 'oldest', 'newest'].includes(order)) throw new Error('Invalid cloud-memory search order.');
+  if (direction !== null && !['incoming', 'outgoing'].includes(direction)) throw new Error('Invalid cloud-memory direction filter.');
   const p = await ensure();
   const conversationHash = hash(conversationId.toLowerCase());
-  const start = from ? new Date(from) : new Date(Date.now() - 365 * DAY_MS);
+  // Chronological questions such as "my first message" must search the full
+  // retained archive. Relevance lookups keep the one-year default for cost control.
+  const start = from ? new Date(from) : new Date(order === 'relevance' ? Date.now() - 365 * DAY_MS : 0);
   const end = to ? new Date(to) : new Date(Date.now() + DAY_MS);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) throw new Error('Invalid archive date range.');
   const objectOrder = order === 'oldest' ? 'min_message_at ASC' : order === 'newest' ? 'max_message_at DESC' : 'day_key DESC';
@@ -331,6 +334,7 @@ export async function searchCloudMemoryMessages({
   for (const row of pending.rows) {
     try {
       const record = JSON.parse(decryptCloudMemoryBytes(row.ciphertext, c.key).toString('utf8'));
+      if (direction && record.direction !== direction) continue;
       const searchable = [record.text, record.senderName, record.senderId, record.messageType].join(' ').toLowerCase();
       const score = terms.filter((term) => searchable.includes(term)).length;
       if (order !== 'relevance' || !terms.length || score > 0) matches.push({ record, score });
@@ -343,6 +347,7 @@ export async function searchCloudMemoryMessages({
     for (const line of gunzipSync(compressed).toString('utf8').split('\n')) {
       if (!line) continue;
       const record = JSON.parse(line);
+      if (direction && record.direction !== direction) continue;
       const searchable = [record.text, record.senderName, record.senderId, record.messageType].join(' ').toLowerCase();
       const score = terms.filter((term) => searchable.includes(term)).length;
       if (order === 'relevance' && terms.length && score === 0) continue;
