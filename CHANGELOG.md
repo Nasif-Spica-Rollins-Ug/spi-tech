@@ -5,6 +5,7 @@
 ### Fixed
 - Made autonomous proposal creation idempotent per durable work-item ID, so a worker restart cannot create duplicate proposals.
 - Resumed already-verified proposals without rerunning sandbox preparation, preventing a completed patch from being incorrectly retried after a crash or notification failure.
+- Preserved the existing owner `!core plan` command by creating an explicit, privacy-safe manual planning work item when no automatic event is supplied.
 
 
 ## [0.1.26] - 2026-12-12
