@@ -97,6 +97,7 @@ export function parseWhatsAppTextExport(input, {
 export async function importWhatsAppTextExport(input, {
   conversationId,
   ownSenderName = '',
+  sourceChatName = 'Imported WhatsApp chat',
   timeZone = 'Africa/Kampala',
   dateOrder = 'DMY',
   maxMessages = MAX_MESSAGES,
@@ -119,7 +120,7 @@ export async function importWhatsAppTextExport(input, {
       scope: conversationId.endsWith('@g.us') ? 'group' : 'private',
       conversationId,
       senderId: 'historical-export:' + createHash('sha256').update(message.sender).digest('hex').slice(0, 24),
-      senderName: message.sender.slice(0, 120),
+      senderName: (String(sourceChatName || 'Imported WhatsApp chat').slice(0, 80) + ' — ' + message.sender).slice(0, 120),
       messageId: 'historical:' + identity,
       timestamp: message.timestamp,
       text: message.text,
@@ -130,5 +131,5 @@ export async function importWhatsAppTextExport(input, {
     if (!accepted) throw new Error('Import paused because the encrypted archive queue rejected a record. Already staged records are safe to retry.');
     staged += 1;
   }
-  return { parsedMessages: parsed.length, stagedMessages: staged, conversationId, dateOrder, timeZone };
+  return { parsedMessages: parsed.length, stagedMessages: staged, conversationId, sourceChatName: String(sourceChatName || 'Imported WhatsApp chat').slice(0, 120), dateOrder, timeZone };
 }
