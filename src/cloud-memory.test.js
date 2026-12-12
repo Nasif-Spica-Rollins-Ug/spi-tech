@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseCloudMemoryKey, encryptCloudMemoryBytes, decryptCloudMemoryBytes, extractCloudMemoryText,
-  createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord
+  createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, resolveCloudMemoryStorageConfig
 } from './cloud-memory.js';
 
 test('encryption key parser accepts 32-byte hex and base64 keys', () => {
@@ -44,4 +44,37 @@ test('outgoing replies are archived and status broadcasts are excluded', () => {
   assert.equal(record.senderName, 'Spi_tech');
   assert.equal(record.text, 'I remember.');
   assert.equal(createOutgoingMessageArchiveRecord({ recipient: 'status@broadcast', payload: { text: 'status' } }), null);
+});
+
+
+test('R2 config accepts the existing Cloudflare account ID and explicit provider selection', () => {
+  const env = {
+    CLOUD_MEMORY_PROVIDER: 'r2',
+    CLOUD_MEMORY_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+    CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+    CLOUDFLARE_R2_ACCESS_KEY_ID: 'r2-access-key',
+    CLOUDFLARE_R2_SECRET_ACCESS_KEY: 'r2-secret-key',
+    CLOUDFLARE_R2_BUCKET: 'spi-tech-memory'
+  };
+  const config = resolveCloudMemoryStorageConfig(env);
+  assert.equal(config.provider, 'r2');
+  assert.equal(config.endpoint.origin, 'https://' + 'a'.repeat(32) + '.r2.cloudflarestorage.com');
+  assert.equal(config.bucket, 'spi-tech-memory');
+  assert.equal(config.region, 'auto');
+});
+
+test('explicit R2 selection overrides legacy generic S3 provider detection', () => {
+  const env = {
+    CLOUD_MEMORY_PROVIDER: 'r2',
+    CLOUD_MEMORY_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString('hex'),
+    CLOUD_MEMORY_S3_ENDPOINT: 'https://legacy-storage.example',
+    CLOUD_MEMORY_S3_ACCESS_KEY_ID: 'legacy-access',
+    CLOUD_MEMORY_S3_SECRET_ACCESS_KEY: 'legacy-secret',
+    CLOUD_MEMORY_S3_BUCKET: 'legacy-bucket',
+    CLOUDFLARE_ACCOUNT_ID: 'b'.repeat(32),
+    CLOUDFLARE_R2_ACCESS_KEY_ID: 'r2-access',
+    CLOUDFLARE_R2_SECRET_ACCESS_KEY: 'r2-secret',
+    CLOUDFLARE_R2_BUCKET: 'spi-tech-memory'
+  };
+  assert.equal(resolveCloudMemoryStorageConfig(env).provider, 'r2');
 });
