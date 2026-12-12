@@ -9,6 +9,7 @@ import { getGroupRules, getPendingRuleSuggestions, addApprovedGroupRule, importG
 import { fetchTopUgandaNews, createUgandaNewsBriefing, formatUgandaNewsStatus } from './world-news.js';
 import { getAICoreState, createAICoreProposal, clearAICoreProposals, decideAICoreProposal, formatAICoreStatus, formatAICoreProposalDiff, getAICoreProposal, isAICoreCodePreparationConfigured, queueAICoreProposalPreparation, restartAICorePlanning } from './ai-core.js';
 import { addVaultRecord, listVaultRecords, removeVaultRecord, createVaultAccessKey, revokeVaultAccessKey } from './personal-vault.js';
+import { getCloudMemoryConfigurationStatus, getCloudMemoryStatus } from './cloud-memory.js';
 import { getAbbieCharacterProfile, setAbbieCharacterProfileField, resetAbbieCharacterProfile, formatAbbieCharacterProfile } from './abbie-profile-store.js';
 
 
@@ -624,7 +625,7 @@ export async function handleOwnerCommand(sock, chat, commandText, prefix = '!') 
     await send(sock, chat, `Spi_tech owner control centre
 1. Global controls: ${prefix}start, ${prefix}stop, ${prefix}start private, ${prefix}stop private, ${prefix}status
 2. Groups: ${prefix}groups, ${prefix}group <group name>
-3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|plan|proposals|restart confirm|clear confirm (or clean confirm)|diff <id>|retry <id>|approve <id>|reject <id> (sandbox-tested patches; owner approval required)
+3. AI: ${prefix}ai auto|groq|gemini|status\n4. AI Core: ${prefix}core status|memory|plan|proposals|restart confirm|clear confirm (or clean confirm)|diff <id>|retry <id>|approve <id>|reject <id> (sandbox-tested patches; owner approval required)
 5. Information: ${prefix}groupinfo <name>, ${prefix}memory <name>, ${prefix}learned <name>, ${prefix}features
 6. World news: ${prefix}news status|on|off|now (daily private briefing at 8:00 AM Kampala time)
 7. Private check-ins: ${prefix}checkins on|off|status (available to every member in private chat)
@@ -669,6 +670,29 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
     const mode = requestedMode === 'clean' ? 'clear' : requestedMode;
     if (mode === 'status') {
       await send(sock, chat, formatAICoreStatus(await getAICoreState()));
+      return true;
+    }
+    if (mode === 'memory') {
+      try {
+        const [configuration, archive] = await Promise.all([
+          Promise.resolve(getCloudMemoryConfigurationStatus()),
+          getCloudMemoryStatus()
+        ]);
+        const missing = configuration.missing.length ? '\nMissing: ' + configuration.missing.join(', ') : '';
+        const bytes = Number(archive.archivedBytes || 0);
+        await send(sock, chat, [
+          'Cloud Monster Memory — Autonomous Core journal',
+          'Provider: ' + (configuration.provider || 'not selected'),
+          'Storage configured: ' + (archive.configured ? 'YES' : 'NO'),
+          'Archived messages: ' + Number(archive.archivedMessages || 0),
+          'Pending encrypted messages: ' + Number(archive.pendingMessages || 0),
+          'Archive size: ' + bytes + ' bytes',
+          'Private chat archive: ' + (archive.archivePrivateChats ? 'ON' : 'OFF')
+        ].join('\n') + missing);
+      } catch (error) {
+        console.error('Cloud memory status failed:', error.message);
+        await send(sock, chat, 'Cloud memory status could not be read. Check the storage configuration and database connection.');
+      }
       return true;
     }
     if (mode === 'restart') {
@@ -762,7 +786,7 @@ Group overrides: ${overrides.filter(Boolean).length} ON, ${overrides.filter(v =>
         : `I could not find a pending proposal [${id}].`);
       return true;
     }
-    await send(sock, chat, `Use: ${prefix}core status|plan|proposals|restart confirm|clear confirm|diff <id>|retry <id>|approve <id>|reject <id>`);
+    await send(sock, chat, `Use: ${prefix}core status|memory|plan|proposals|restart confirm|clear confirm|diff <id>|retry <id>|approve <id>|reject <id>`);
     return true;
   }
   if (action === 'ai') {
