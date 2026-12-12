@@ -51,7 +51,7 @@ export function classifyHistoricalArchiveRequest(question, now = Date.now(), tim
     to = end.toISOString();
   }
 
-  const wantsNewest = /\\b(?:last|latest|newest)\\b/i.test(text) && !/\\b(?:last time|last week)\\b/i.test(text);
+  const wantsNewest = /\\b(?:latest|newest|last message|last text|last thing)\\b/i.test(text) || (/\\blast\\b/i.test(text) && !/\\b(?:last time|last week)\\b/i.test(text));
   return { mode: 'chronological', order: wantsNewest ? 'newest' : 'oldest', from, to, direction, query: '' };
 }
 
