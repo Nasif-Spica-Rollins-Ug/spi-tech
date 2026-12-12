@@ -20,7 +20,10 @@ function localMidnightUtc(year, month, day, timeZone) {
 export function classifyHistoricalArchiveRequest(question, now = Date.now(), timeZone = process.env.BOT_TIME_ZONE || 'Africa/Kampala') {
   const text = String(question || '').trim();
   if (!text || !HISTORICAL_REFERENCE_CUES.test(text)) return null;
-  if (!CHRONOLOGICAL_CUES.test(text)) return { mode: 'relevance', query: text };
+  const hasExplicitPeriod = /\\b(?:today|yesterday|last week)\\b/i.test(text);
+  const chronological = CHRONOLOGICAL_CUES.test(text)
+    && !(/\\blast week\\b/i.test(text) && !/\\blast (?:message|text|thing)\\b/i.test(text));
+  if (!chronological && !hasExplicitPeriod) return { mode: 'relevance', query: text };
 
   let direction = null;
   if (/\b(?:you|you\s+first)\b.{0,45}\b(?:sent|said|wrote|messaged)\b|\b(?:first|earliest|oldest)\b.{0,35}\byou\s+(?:sent|said|wrote|messaged)\b/i.test(text)) {
@@ -52,7 +55,12 @@ export function classifyHistoricalArchiveRequest(question, now = Date.now(), tim
   }
 
   const wantsNewest = /\b(?:latest|newest|last message|last text|last thing)\b/i.test(text) || (/\blast\b/i.test(text) && !/\b(?:last time|last week)\b/i.test(text));
-  return { mode: 'chronological', order: wantsNewest ? 'newest' : 'oldest', from, to, direction, query: '' };
+  return {
+    mode: chronological ? 'chronological' : 'relevance',
+    order: chronological ? (wantsNewest ? 'newest' : 'oldest') : 'relevance',
+    from, to, direction: chronological ? direction : null,
+    query: chronological ? '' : text
+  };
 }
 
 export function shouldSearchCloudArchive(question) {
