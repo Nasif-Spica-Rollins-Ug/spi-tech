@@ -40,6 +40,6 @@ jobs:
             yarn install --frozen-lockfile --non-interactive --no-progress
           fi
       - name: Audit dependencies
-        run: yarn audit --level high
+        run: node scripts/audit-dependencies.js
       - name: Run tests
         run: yarn test

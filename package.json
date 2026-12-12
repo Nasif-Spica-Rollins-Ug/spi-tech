@@ -1,13 +1,13 @@
 {
   "name": "whatsapp-group-ai",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "test": "node --test",
-    "test:db": "node scripts/check-store-concurrency.js",
+    "test:db": "node scripts/check-store-concurrency.js && node scripts/check-autonomous-work-queue.js",
     "test:device": "node scripts/check-device-replay.js"
   },
   "engines": {

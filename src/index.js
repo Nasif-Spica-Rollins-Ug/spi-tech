@@ -17,7 +17,7 @@ import { registerDeviceGateway, closeDeviceGateway, recordSpiTechEvent } from '.
 import { closePersonalVaultPool } from './personal-vault.js';
 import { processAutonomyCycle } from './autonomy-engine.js';
 import { createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, queueCloudMemoryMessage, flushCloudMemoryArchive, closeCloudMemoryPool } from './cloud-memory.js';
-import { closeResearchKnowledgePool } from './research.js';
+import { closeResearchKnowledgePool, researchQuestion, formatResearchEvidence } from './research.js';
 
 import {
   handleMessage,
@@ -30,7 +30,8 @@ import { MINE_CHECKIN_MESSAGE } from './mine-identity.js';
 import { findOwnerPrivateChatJid, processOwnerGreeting, recordOwnerActivity } from './owner-greetings.js';
 import { processDueSuspensions } from './moderation.js';
 import { processGroupIntelligenceSchedules } from './group-intelligence.js';
-import { claimAICorePlanningWindow, createAICoreProposal, formatAICoreProposalNotification, getAICoreProposalsNeedingPreparation, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
+import { createAICoreProposal, formatAICoreProposalNotification, getPendingAICoreNotifications, isAICoreCodePreparationConfigured, markAICoreProposalNotified, prepareAICoreProposal } from './ai-core.js';
+import { observeAutonomousWorkSignals, processNextAutonomousWorkItem, updateAutonomousWorkPayload, closeAutonomousWorkPool } from './autonomous-work-engine.js';
 
 const makeWASocket =
   typeof baileys.default === 'function'
@@ -56,8 +57,8 @@ if (!useMultiFileAuthState || !fetchLatestWaWebVersion) {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_VERSION = '0.1.22';
-const RELEASE_REVISION = 'REV-010-PRODUCTION-STABILIZATION';
+const APP_VERSION = '0.1.26';
+const RELEASE_REVISION = 'REV-011-AUTONOMOUS-EVENT-WORK-ENGINE';
 
 const phoneNumber = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
 const isValidPairingPhoneNumber = /^[0-9]{7,15}$/.test(phoneNumber);
@@ -308,62 +309,88 @@ ownerGreetingTimer.unref?.();
 // unsent notifications remain queued and are retried after reconnection.
 let aiCoreRunning = false;
 const aiCoreTimer = setInterval(async () => {
-  if (!sock || !isConnected || aiCoreRunning || shuttingDown) return;
+  if (aiCoreRunning || shuttingDown || !process.env.DATABASE_URL) return;
   aiCoreRunning = true;
   try {
-    const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
-    if (ownerNumber.length < 7 || ownerNumber.length > 15) return;
-    if (!isAICoreCodePreparationConfigured()) return;
-    const ownerJid = getOwnerChatJid(sock, ownerNumber);
+    const observed = await observeAutonomousWorkSignals();
+    if (observed.queued) console.info('Spi_tech Autonomous Core queued ' + observed.queued + ' recurring operational issue(s).');
 
-    const pending = await getPendingAICoreNotifications();
-    if (pending.length) {
-      const proposal = pending[0];
-      await sock.sendMessage(ownerJid, {
-        text: formatAICoreProposalNotification(proposal)
+    // The engineering worker is backend-only; WhatsApp is needed only to
+    // deliver a completed proposal notification.
+    if (isAICoreCodePreparationConfigured()) {
+      const completed = await processNextAutonomousWorkItem(async (workItem) => {
+        let proposalId = String(workItem.payload?.proposalId || '');
+        let proposal;
+        if (!proposalId && (!workItem.payload?.researchEvidence || (!workItem.payload?.researchSources?.length && workItem.attempts > 1))) {
+          const component = String(workItem.payload?.component || 'unknown');
+          const eventType = String(workItem.payload?.eventType || 'operational_failure');
+          const question = 'What are documented causes and robust fixes for recurring ' + eventType +
+            ' failures in the ' + component + ' component of a Node.js WhatsApp backend using Baileys?';
+          const query = eventType + ' ' + component + ' Node.js Baileys error troubleshooting';
+          let research = { sources: [] };
+          try {
+            research = await researchQuestion({ question, query, forceFresh: true });
+          } catch (researchError) {
+            console.warn('Autonomous Core relevant technical research was unavailable:', researchError.message);
+          }
+          const researchEvidence = formatResearchEvidence(research);
+          workItem = {
+            ...workItem,
+            payload: {
+              ...workItem.payload,
+              researchEvidence,
+              researchSources: (research.sources || []).slice(0, 6).map((source) => ({
+                title: String(source.title || '').slice(0, 240),
+                url: String(source.url || '').slice(0, 1000),
+                publisher: String(source.source || '').slice(0, 160),
+                snippet: String(source.snippet || '').slice(0, 1000)
+              }))
+            }
+          };
+          await updateAutonomousWorkPayload(workItem.id, workItem.payload);
+        }
+        if (proposalId) {
+          proposal = await prepareAICoreProposal(proposalId);
+        } else {
+          proposal = await createAICoreProposal({ workItem });
+          if (!proposal?.id) throw new Error('AI Core could not create an evidence-based engineering proposal.');
+          proposalId = proposal.id;
+          await updateAutonomousWorkPayload(workItem.id, { ...workItem.payload, proposalId });
+          proposal = await prepareAICoreProposal(proposalId);
+        }
+        if (proposal?.status !== 'ready_for_review') {
+          throw new Error('Engineering proposal did not pass isolated verification; safe retry scheduled.');
+        }
+        if (sock && isConnected) {
+          const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
+          if (ownerNumber.length >= 7 && ownerNumber.length <= 15) {
+            await sock.sendMessage(getOwnerChatJid(sock, ownerNumber), { text: formatAICoreProposalNotification(proposal) });
+            await markAICoreProposalNotified(proposal.id);
+          }
+        }
+        return { proposalId, verification: 'passed' };
       });
-      await markAICoreProposalNotified(proposal.id);
-      console.info('Spi_tech AI Core sent a tested code-patch notification.');
-      return;
+      if (completed) console.info('Spi_tech Autonomous Core work item ' + completed.id + ': ' + completed.status + '.');
     }
 
-    const queued = await getAICoreProposalsNeedingPreparation();
-    if (queued.length) {
-      const prepared = await prepareAICoreProposal(queued[queued.length - 1].id);
-      if (prepared?.status === 'ready_for_review') {
-        await sock.sendMessage(ownerJid, {
-          text: formatAICoreProposalNotification(prepared)
-        });
-        await markAICoreProposalNotified(prepared.id);
-        console.info('Spi_tech AI Core completed queued sandbox tests and notified its owner.');
-      }
-      return;
-    }
-
-    if (await claimAICorePlanningWindow()) {
-      const proposal = await createAICoreProposal();
-      if (!proposal) {
-        console.warn('Spi_tech AI Core planning cycle completed without a valid proposal.');
-        return;
-      }
-      const prepared = await prepareAICoreProposal(proposal.id);
-      if (prepared?.status === 'ready_for_review') {
-        await sock.sendMessage(ownerJid, {
-          text: formatAICoreProposalNotification(prepared)
-        });
-        await markAICoreProposalNotified(prepared.id);
-        console.info('Spi_tech AI Core completed sandbox tests and notified its owner.');
-      } else {
-        console.warn('Spi_tech AI Core patch did not pass isolated preparation; no approval notification was sent.');
+    if (sock && isConnected) {
+      const pending = await getPendingAICoreNotifications();
+      if (pending.length) {
+        const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
+        if (ownerNumber.length >= 7 && ownerNumber.length <= 15) {
+          const proposal = pending[0];
+          await sock.sendMessage(getOwnerChatJid(sock, ownerNumber), { text: formatAICoreProposalNotification(proposal) });
+          await markAICoreProposalNotified(proposal.id);
+        }
       }
     }
   } catch (error) {
-    recordRuntimeError('AI Core scheduler', error);
+    recordRuntimeError('Autonomous Core worker', error);
   } finally {
     aiCoreRunning = false;
   }
 }, 60 * 1000);
-aiCoreTimer.unref?.();
+
 
 function scheduleReconnect(delay = null) {
   if (reconnectTimer || shuttingDown) return;
@@ -484,8 +511,8 @@ async function startWhatsApp() {
         // emitted inside the isolated owner test-mode async context.
         try {
           const context = getMineArchiveContext();
-          const mineDigits = String(process.env.MINE_WHATSAPP_NUMBER || '').replace(/\\D/g, '');
-          const recipientDigits = typeof recipient === 'string' ? recipient.replace(/\\D/g, '') : '';
+          const mineDigits = String(process.env.MINE_WHATSAPP_NUMBER || '').replace(/\D/g, '');
+          const recipientDigits = typeof recipient === 'string' ? recipient.replace(/\D/g, '') : '';
           const isGirlfriendChat = Boolean(mineDigits && recipientDigits === mineDigits);
           const archiveContext = isGirlfriendChat
             ? { conversationId: 'mine:girlfriend', persona: 'girlfriend' }
@@ -773,7 +800,7 @@ async function shutdown(signal) {
     }
   }
   const closeServer = new Promise((resolve) => server.close(() => resolve()));
-  const closeTasks = [closeServer, closeStore(), closeDeviceGateway(), closePersonalVaultPool(), closeCloudMemoryPool(), closeResearchKnowledgePool()];
+  const closeTasks = [closeServer, closeStore(), closeDeviceGateway(), closePersonalVaultPool(), closeCloudMemoryPool(), closeResearchKnowledgePool(), closeAutonomousWorkPool()];
   if (globalThis.spiTechSupabasePool) {
     const pool = globalThis.spiTechSupabasePool;
     globalThis.spiTechSupabasePool = null;
