@@ -1,5 +1,5 @@
-const HISTORICAL_REFERENCE_CUES = /\\b(?:remember|recall|earlier|previous(?:ly)?|before|last time|last week|yesterday|today|what did (?:i|we|you)|what was (?:i|we|you)|you said|we discussed|we talked about|as i said|same (?:thing|one|topic)|that message|that conversation|what happened|who said|what did i miss|continue from|pick up where|where did we leave off|go back to|bring back|first message|first one|very first|first ever|earliest one|oldest message|most earlier|first thing (?:i|we) (?:sent|said)|earliest thing|earliest message|last message|latest message|at what time did i send|what time did i send|when did i send|timestamp|beginning of (?:our|the) chat|start of (?:our|the) chat)\\b/i;
-const CHRONOLOGICAL_CUES = /\\b(?:first|earliest|initial|oldest|last|latest|newest|most earlier|first ever|chronolog(?:y|ical)|at what time did i send|what time did i send|when did i send|timestamp)\\b/i;
+const HISTORICAL_REFERENCE_CUES = /\b(?:remember|recall|earlier|previous(?:ly)?|before|last time|last week|yesterday|today|what did (?:i|we|you)|what was (?:i|we|you)|you said|we discussed|we talked about|as i said|same (?:thing|one|topic)|that message|that conversation|what happened|who said|what did i miss|continue from|pick up where|where did we leave off|go back to|bring back|first message|first one|very first|first ever|earliest one|oldest message|most earlier|first thing (?:i|we) (?:sent|said)|earliest thing|earliest message|last message|latest message|at what time did i send|what time did i send|when did i send|timestamp|beginning of (?:our|the) chat|start of (?:our|the) chat)\b/i;
+const CHRONOLOGICAL_CUES = /\b(?:first|earliest|initial|oldest|last|latest|newest|most earlier|first ever|chronolog(?:y|ical)|at what time did i send|what time did i send|when did i send|timestamp)\b/i;
 
 function zonedParts(date, timeZone) {
   const values = new Intl.DateTimeFormat('en-CA', {
@@ -23,9 +23,9 @@ export function classifyHistoricalArchiveRequest(question, now = Date.now(), tim
   if (!CHRONOLOGICAL_CUES.test(text)) return { mode: 'relevance', query: text };
 
   let direction = null;
-  if (/\\b(?:you|you\\s+first)\\b.{0,45}\\b(?:sent|said|wrote|messaged)\\b|\\b(?:first|earliest|oldest)\\b.{0,35}\\byou\\s+(?:sent|said|wrote|messaged)\\b/i.test(text)) {
+  if (/\b(?:you|you\s+first)\b.{0,45}\b(?:sent|said|wrote|messaged)\b|\b(?:first|earliest|oldest)\b.{0,35}\byou\s+(?:sent|said|wrote|messaged)\b/i.test(text)) {
     direction = 'incoming';
-  } else if (/\\bmy\\b.{0,35}\\b(?:message|text|thing|words)\\b|\\b(?:first|earliest|oldest|initial)\\b.{0,45}\\b(?:i\\s+(?:sent|said|wrote|messaged)|my\\s+(?:message|text))\\b|\\bwhat\\s+did\\s+i\\s+(?:first\\s+)?(?:send|say|write|message)\\b/i.test(text)) {
+  } else if (/\bmy\b.{0,35}\b(?:message|text|thing|words)\b|\b(?:first|earliest|oldest|initial)\b.{0,45}\b(?:i\s+(?:sent|said|wrote|messaged)|my\s+(?:message|text))\b|\bwhat\s+did\s+i\s+(?:first\s+)?(?:send|say|write|message)\b/i.test(text)) {
     direction = 'outgoing';
   }
 
@@ -36,9 +36,9 @@ export function classifyHistoricalArchiveRequest(question, now = Date.now(), tim
 
   let from = null;
   let to = null;
-  const dayOffset = /\\byesterday\\b/i.test(text) ? -1 : 0;
-  const explicitDay = /\\b(?:today|yesterday)\\b/i.test(text);
-  const lastWeek = /\\blast\\s+week\\b/i.test(text);
+  const dayOffset = /\byesterday\b/i.test(text) ? -1 : 0;
+  const explicitDay = /\b(?:today|yesterday)\b/i.test(text);
+  const lastWeek = /\blast\s+week\b/i.test(text);
   if (explicitDay || lastWeek) {
     const localDate = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + (explicitDay ? dayOffset : -7)));
     const year = localDate.getUTCFullYear();
@@ -51,7 +51,7 @@ export function classifyHistoricalArchiveRequest(question, now = Date.now(), tim
     to = end.toISOString();
   }
 
-  const wantsNewest = /\\b(?:latest|newest|last message|last text|last thing)\\b/i.test(text) || (/\\blast\\b/i.test(text) && !/\\b(?:last time|last week)\\b/i.test(text));
+  const wantsNewest = /\b(?:latest|newest|last message|last text|last thing)\b/i.test(text) || (/\blast\b/i.test(text) && !/\b(?:last time|last week)\b/i.test(text));
   return { mode: 'chronological', order: wantsNewest ? 'newest' : 'oldest', from, to, direction, query: '' };
 }
 
