@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.26] - 2026-12-12
+
+### Added
+- Added a PostgreSQL-backed autonomous work queue that derives engineering tasks from recurring operational failures, stores privacy-minimized evidence, claims tasks safely across restarts, and retries failed work with bounded backoff.
+- Connected the AI Core engineering planner to observed backend failures and moved its worker loop off the WhatsApp connection requirement; WhatsApp is needed only to deliver owner notifications.
+- Added tests for recurring-failure classification and exclusion of private message content.
+
+### Safety
+- The worker does not deploy code or modify production automatically. Generated patches remain subject to isolated sandbox tests and owner review.
+- Ordinary messages and isolated transient failures do not create engineering tasks.
+
+### Verification
+- GitHub Actions Node 20/22 test matrix and live Render configuration verification are pending.
+
+
 ## [0.1.22] - 2026-12-08
 
 ### Fixed
