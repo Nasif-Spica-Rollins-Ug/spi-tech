@@ -7,7 +7,7 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "test": "node --test",
-    "test:db": "node scripts/check-store-concurrency.js",
+    "test:db": "node scripts/check-store-concurrency.js && node scripts/check-autonomous-work-queue.js",
     "test:device": "node scripts/check-device-replay.js"
   },
   "engines": {
