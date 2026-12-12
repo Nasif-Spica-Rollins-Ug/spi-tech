@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.29] - 2026-12-12
+
+### Fixed
+- Kept new chat and Autonomous Core journal records encrypted in the PostgreSQL staging queue even when object-storage credentials are temporarily missing, so they can upload after storage is configured.
+- Made Cloud Memory status report pending encrypted records even while the remote object store is unavailable.
+
+### Safety
+- Staging still requires the configured 32-byte encryption key and PostgreSQL; the existing 50,000-row ceiling remains in force.
+
+
 ## [0.1.28] - 2026-12-12
 
 ### Added
