@@ -191,7 +191,7 @@ async function objectStorage(method, key, body = null, requestedProvider = null)
 }
 export async function queueCloudMemoryMessage(record) {
   if (!record || !['group', 'private'].includes(record.scope) || !record.conversationId || !config()) return false;
-  if (record.scope === 'private' && process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE === 'false') return false;
+  if (record.scope === 'private' && process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE === 'false' && record.archiveCategory !== 'autonomous_journal') return false;
   const p = await ensure();
   const conversationHash = hash(String(record.conversationId).toLowerCase());
   const identity = record.messageId || [record.timestamp, record.senderId, record.text].join('|');
@@ -356,7 +356,7 @@ export async function queueAutonomousCoreJournalEntry({ event, workItemId, propo
     direction: 'outgoing', scope: 'private', conversationId: 'spi-tech:autonomous-core',
     senderId: 'spi-tech-autonomous-core', senderName: 'Spi_tech Autonomous Core',
     messageId: ['core-journal', safeWorkItemId, String(proposalId || 'none'), safeEvent].join(':'),
-    timestamp: new Date().toISOString(), messageType: 'autonomous_work_journal',
+    timestamp: new Date().toISOString(), messageType: 'autonomous_work_journal', archiveCategory: 'autonomous_journal',
     text: JSON.stringify({ schemaVersion: 1, event: safeEvent, workItemId: safeWorkItemId,
       proposalId: proposalId ? String(proposalId).slice(0, 120) : null, recordedAt: new Date().toISOString(), details }).slice(0, 19000),
     media: { mimeType: '', fileName: '', fileLength: 0 }
