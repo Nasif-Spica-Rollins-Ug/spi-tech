@@ -528,7 +528,7 @@ export async function createAICoreProposal({ workItem } = {}) {
     'If evidence is insufficient for a safe code change, propose a diagnostic test rather than guessing.',
     recentTitles.length ? 'Avoid repeating these recent proposals: ' + recentTitles.join(' | ') : 'No previous proposals are available.',
     'Return JSON only.'
-  ].join('\\n\\n');
+  ].join('\n\n');
 
   const answer = await generateAIText({
     systemPrompt,
