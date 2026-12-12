@@ -31,6 +31,12 @@ function normalizeState(value = {}) {
   };
 }
 
+export function findAICoreProposalForWorkItem(proposals, workItemId) {
+  const wanted = String(workItemId || '').trim();
+  if (!wanted || !Array.isArray(proposals)) return null;
+  return proposals.find((proposal) => String(proposal?.workItemId || '') === wanted) || null;
+}
+
 export function parseCoreProposal(raw) {
   const text = String(raw || '').trim();
   if (!text) return null;
@@ -511,6 +517,8 @@ export function formatAICoreProposalDiff(proposal) {
 export async function createAICoreProposal({ workItem } = {}) {
   if (!workItem?.payload || workItem.type !== 'recurring_operational_failure') return null;
   const current = await getAICoreState();
+  const existing = findAICoreProposalForWorkItem(current.proposals, workItem.id);
+  if (existing) return existing;
   const proposalGeneration = current.proposalGeneration;
   const recentTitles = current.proposals.slice(0, 8).map((item) => item.title);
   const systemPrompt = [
@@ -558,6 +566,7 @@ export async function createAICoreProposal({ workItem } = {}) {
     if (state.proposalGeneration !== proposalGeneration) return settings;
     savedProposal = {
       id: String(state.nextId),
+      workItemId: String(workItem.id),
       ...parsed,
       status: 'proposed',
       createdAt: new Date().toISOString()
