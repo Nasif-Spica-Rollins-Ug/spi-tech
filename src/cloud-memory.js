@@ -189,9 +189,14 @@ async function objectStorage(method, key, body = null, requestedProvider = null)
   if (!response.ok) throw new Error(c.provider.toUpperCase() + ' ' + method + ' failed (HTTP ' + response.status + '): ' + (await response.text().catch(() => '')).slice(0, 180));
   return method === 'GET' ? Buffer.from(await response.arrayBuffer()) : true;
 }
+export function isCloudMemoryQueueAvailable(env = process.env) {
+  return Boolean(env.DATABASE_URL && parseCloudMemoryKey(env.CLOUD_MEMORY_ENCRYPTION_KEY));
+}
+
 export async function queueCloudMemoryMessage(record) {
-  if (!record || !['group', 'private'].includes(record.scope) || !record.conversationId || !config()) return false;
+  if (!record || !['group', 'private'].includes(record.scope) || !record.conversationId || !isCloudMemoryQueueAvailable()) return false;
   if (record.scope === 'private' && process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE === 'false' && record.archiveCategory !== 'autonomous_journal') return false;
+  const encryptionKey = parseCloudMemoryKey();
   const p = await ensure();
   const conversationHash = hash(String(record.conversationId).toLowerCase());
   const identity = record.messageId || [record.timestamp, record.senderId, record.text].join('|');
@@ -204,7 +209,7 @@ export async function queueCloudMemoryMessage(record) {
     }
     return false;
   }
-  const payload = encrypt(JSON.stringify({ ...record, archiveId: id }), config().key);
+  const payload = encrypt(JSON.stringify({ ...record, archiveId: id }), encryptionKey);
   await p.query('INSERT INTO public.spi_tech_cloud_memory_pending (id,scope,conversation_hash,message_at,ciphertext,size_bytes) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING', [id, record.scope, conversationHash, record.timestamp, payload, payload.length]);
   return true;
 }
@@ -284,11 +289,12 @@ export function getCloudMemoryConfigurationStatus(env = process.env) {
 }
 
 export async function getCloudMemoryStatus() {
-  if (!isCloudMemoryConfigured()) return { configured: false, enabled: false, pendingMessages: 0, archivedMessages: 0, archivedBytes: 0, archivePrivateChats: process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE !== 'false' };
+  const configured = isCloudMemoryConfigured();
+  if (!process.env.DATABASE_URL) return { configured: false, enabled: false, pendingMessages: 0, archivedMessages: 0, archivedBytes: 0, archivePrivateChats: process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE !== 'false' };
   const p = await ensure();
   const result = await p.query('SELECT (SELECT COUNT(*)::int FROM public.spi_tech_cloud_memory_pending) AS pending,(SELECT COALESCE(SUM(message_count),0)::bigint FROM public.spi_tech_cloud_memory_objects) AS messages,(SELECT COALESCE(SUM(compressed_bytes),0)::bigint FROM public.spi_tech_cloud_memory_objects) AS bytes,(SELECT COUNT(*)::int FROM public.spi_tech_cloud_memory_objects) AS objects');
   const row = result.rows[0] || {};
-  return { configured: true, enabled: true, pendingMessages: Number(row.pending || 0), archivedMessages: Number(row.messages || 0), archivedBytes: Number(row.bytes || 0), archiveObjects: Number(row.objects || 0), archivePrivateChats: process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE !== 'false' };
+  return { configured, enabled: configured, pendingMessages: Number(row.pending || 0), archivedMessages: Number(row.messages || 0), archivedBytes: Number(row.bytes || 0), archiveObjects: Number(row.objects || 0), archivePrivateChats: process.env.CLOUD_MEMORY_ARCHIVE_PRIVATE !== 'false' };
 }
 export function sortCloudMemoryRecords(matches = [], order = 'relevance') {
   const copy = [...matches];

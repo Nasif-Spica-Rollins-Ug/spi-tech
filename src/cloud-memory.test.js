@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseCloudMemoryKey, encryptCloudMemoryBytes, decryptCloudMemoryBytes, extractCloudMemoryText,
-  createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, resolveCloudMemoryStorageConfig, getCloudMemoryConfigurationStatus
+  createIncomingMessageArchiveRecord, createOutgoingMessageArchiveRecord, resolveCloudMemoryStorageConfig, getCloudMemoryConfigurationStatus, isCloudMemoryQueueAvailable
 } from './cloud-memory.js';
 
 test('encryption key parser accepts 32-byte hex and base64 keys', () => {
@@ -91,4 +91,15 @@ test('Cloud Memory diagnostic reports missing R2 fields without revealing secret
   assert.equal(status.provider, 'r2');
   assert.deepEqual(status.missing, ['CLOUDFLARE_R2_ACCESS_KEY_ID', 'CLOUDFLARE_R2_SECRET_ACCESS_KEY', 'CLOUDFLARE_R2_BUCKET']);
   assert.equal(JSON.stringify(status).includes('example.invalid'), false);
+});
+
+
+test('encrypted Cloud Memory staging remains available without object-storage credentials', () => {
+  const env = {
+    DATABASE_URL: 'postgres://example.invalid/db',
+    CLOUD_MEMORY_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('hex')
+  };
+  assert.equal(isCloudMemoryQueueAvailable(env), true);
+  assert.equal(isCloudMemoryQueueAvailable({ ...env, CLOUD_MEMORY_ENCRYPTION_KEY: 'invalid' }), false);
+  assert.equal(isCloudMemoryQueueAvailable({ CLOUD_MEMORY_ENCRYPTION_KEY: env.CLOUD_MEMORY_ENCRYPTION_KEY }), false);
 });
