@@ -110,6 +110,7 @@ async function getCloudArchiveContext(conversationId, question) {
       from: request.from || null,
       to: request.to || null,
       order: request.order || 'relevance',
+      direction: request.direction || null,
       limit: request.mode === 'chronological' ? 12 : 8
     });
     if (!records.length) return '\n\nHistorical cloud archive lookup ran, but no matching archived messages were found for the requested period. Do not guess a message or timestamp.';
