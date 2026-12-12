@@ -25,10 +25,12 @@ test('isolated or successful events do not create autonomous work', () => {
   ]), []);
 });
 
-test('invalid component identifiers are ignored', () => {
-  assert.deepEqual(summarizeAutonomousWorkSignals([
+test('normalizes human-readable component labels without retaining unsafe characters', () => {
+  const [item] = summarizeAutonomousWorkSignals([
     { event_type: 'runtime_error', outcome: 'failed', component: 'bad component name' },
     { event_type: 'runtime_error', outcome: 'failed', component: 'bad component name' },
     { event_type: 'runtime_error', outcome: 'failed', component: 'bad component name' }
-  ]), []);
+  ]);
+  assert.equal(item.payload.component, 'bad_component_name');
+  assert.equal(item.payload.occurrences, 3);
 });
