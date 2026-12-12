@@ -334,7 +334,7 @@ const aiCoreTimer = setInterval(async () => {
           throw new Error('Engineering proposal did not pass isolated verification; safe retry scheduled.');
         }
         if (sock && isConnected) {
-          const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\\D/g, '');
+          const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
           if (ownerNumber.length >= 7 && ownerNumber.length <= 15) {
             await sock.sendMessage(getOwnerChatJid(sock, ownerNumber), { text: formatAICoreProposalNotification(proposal) });
             await markAICoreProposalNotified(proposal.id);
@@ -348,7 +348,7 @@ const aiCoreTimer = setInterval(async () => {
     if (sock && isConnected) {
       const pending = await getPendingAICoreNotifications();
       if (pending.length) {
-        const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\\D/g, '');
+        const ownerNumber = String(process.env.OWNER_PHONE_NUMBER || '').replace(/\D/g, '');
         if (ownerNumber.length >= 7 && ownerNumber.length <= 15) {
           const proposal = pending[0];
           await sock.sendMessage(getOwnerChatJid(sock, ownerNumber), { text: formatAICoreProposalNotification(proposal) });
@@ -483,8 +483,8 @@ async function startWhatsApp() {
         // emitted inside the isolated owner test-mode async context.
         try {
           const context = getMineArchiveContext();
-          const mineDigits = String(process.env.MINE_WHATSAPP_NUMBER || '').replace(/\\D/g, '');
-          const recipientDigits = typeof recipient === 'string' ? recipient.replace(/\\D/g, '') : '';
+          const mineDigits = String(process.env.MINE_WHATSAPP_NUMBER || '').replace(/\D/g, '');
+          const recipientDigits = typeof recipient === 'string' ? recipient.replace(/\D/g, '') : '';
           const isGirlfriendChat = Boolean(mineDigits && recipientDigits === mineDigits);
           const archiveContext = isGirlfriendChat
             ? { conversationId: 'mine:girlfriend', persona: 'girlfriend' }
