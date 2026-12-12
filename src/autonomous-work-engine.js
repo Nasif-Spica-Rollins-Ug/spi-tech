@@ -50,7 +50,7 @@ export function summarizeAutonomousWorkSignals(rows = []) {
   const grouped = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     const eventType = String(row.event_type || '');
-    const component = String(row.component || 'unknown').slice(0, 80);
+    const component = String(row.component || 'unknown').trim().toLowerCase().replace(/[^a-z0-9_.-]+/g, '_').slice(0, 80);
     if (!/failed|error/i.test(eventType) && String(row.outcome || '') !== 'failed') continue;
     if (!/^[a-z0-9_.-]{2,80}$/i.test(component)) continue;
     const key = eventType.slice(0, 80) + ':' + component;
