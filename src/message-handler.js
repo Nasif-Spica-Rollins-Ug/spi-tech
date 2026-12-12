@@ -45,7 +45,7 @@ import {
 
 import { handleOwnerCommand, handleOwnerVoiceModerationCommand, handlePendingRulebookImport, parseVoiceInfoCommand } from './owner-commands.js';
 import { prepareConversationalOwnerRequest } from './abbie-conversational-owner.js';
-import { processIncomingMedia, downloadMineArchiveMedia } from './media.js';
+import { processIncomingMedia, downloadMineArchiveMedia, downloadWhatsAppTextExport } from './media.js';
 import { parseGenerateCommand, isImageEditPrompt, generateAndSendImage } from './image-generation.js';
 import { recordGroupChatMessage, getRecentGroupChatMessages } from './group-chat-context.js';
 import { renderGroupChatImage } from './group-chat-image.js';
@@ -77,6 +77,7 @@ import { handleVaultIncomingMessage } from './personal-vault.js';
 import { notifyOwnerOfContactRequest } from './owner-inbox.js';
 import { searchCloudMemoryMessages, isCloudMemoryConfigured } from './cloud-memory.js';
 import { classifyHistoricalArchiveRequest } from './archive-lookup-policy.js';
+import { importWhatsAppTextExport } from './historical-whatsapp-import.js';
 
 const prefix = process.env.BOT_PREFIX || '!';
 
@@ -702,6 +703,36 @@ async function handleMessageInternal(sock, message) {
         botLid: jidKind(sock.user?.lid)
       }));
       const ownerCommandText = privateText.startsWith(prefix) ? privateText.slice(prefix.length).trim() : conversationalOwnerRequest.command;
+      const historicalImport = ownerCommandText.match(/^core\\s+memory\\s+import\\s+(.+?)(?:\\s*\\|\\s*(.+))?$/i);
+      if (historicalImport) {
+        const document = unwrapMessage(message).documentMessage;
+        if (!document) {
+          await sock.sendMessage(replyJid, { text: 'To import history, attach a WhatsApp-exported .txt file and use this caption: !core memory import Chat Name | Your Name In The Export. Export the chat without media.' });
+          return;
+        }
+        try {
+          const exportText = await downloadWhatsAppTextExport(sock, message);
+          const result = await importWhatsAppTextExport(exportText, {
+            conversationId: replyJid,
+            sourceChatName: historicalImport[1].trim().slice(0, 120),
+            ownSenderName: String(historicalImport[2] || '').trim(),
+            timeZone: process.env.BOT_TIME_ZONE || 'Africa/Kampala',
+            dateOrder: process.env.WHATSAPP_EXPORT_DATE_ORDER || 'DMY'
+          });
+          await sock.sendMessage(replyJid, {
+            text: 'Historical WhatsApp import staged securely.\\nChat: ' + result.sourceChatName +
+              '\\nMessages recognized: ' + result.parsedMessages +
+              '\\nEncrypted records staged: ' + result.stagedMessages +
+              '\\nDates interpreted as: ' + result.dateOrder +
+              '\\nTimezone: ' + result.timeZone +
+              '\\nThe archive worker will upload them to the existing private cloud archive. Re-imports are idempotent.'
+          });
+        } catch (error) {
+          console.error('Historical WhatsApp import failed:', error.message);
+          await sock.sendMessage(replyJid, 'Historical import did not complete: ' + error.message + ' Any records already staged are safe to retry; duplicates are suppressed.');
+        }
+        return;
+      }
       const pairingCommand = ownerCommandText.match(/^pair-device(?:\s+(.+))?$/i);
       if (pairingCommand) {
         const code = pairingCommand[1] || '';

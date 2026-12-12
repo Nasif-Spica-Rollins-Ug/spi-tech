@@ -321,3 +321,21 @@ export async function downloadMineArchiveMedia(sock, message) {
     bytes
   };
 }
+
+
+const MAX_WHATSAPP_EXPORT_BYTES = 10 * 1024 * 1024;
+export async function downloadWhatsAppTextExport(sock, message) {
+  const content = unwrap(message);
+  const document = content.documentMessage;
+  if (!document) throw new Error('Attach a WhatsApp .txt chat export document.');
+  const fileName = String(document.fileName || '').toLowerCase();
+  const mimeType = String(document.mimetype || '').toLowerCase();
+  if (!fileName.endsWith('.txt') || !['text/plain', 'application/octet-stream'].includes(mimeType)) {
+    throw new Error('Only a plain-text WhatsApp chat export (.txt) is supported. Export without media; ZIP archives are not accepted.');
+  }
+  if (Number(document.fileLength || 0) > MAX_WHATSAPP_EXPORT_BYTES) {
+    throw new Error('The chat export exceeds the 10 MB safety limit.');
+  }
+  const bytes = await download(sock, message, MAX_WHATSAPP_EXPORT_BYTES);
+  return bytes.toString('utf8');
+}
