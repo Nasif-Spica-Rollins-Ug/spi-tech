@@ -264,11 +264,14 @@ export async function flushCloudMemoryArchive({ limit = 200 } = {}) {
 }
 export function getCloudMemoryConfigurationStatus(env = process.env) {
   const key = parseCloudMemoryKey(env.CLOUD_MEMORY_ENCRYPTION_KEY);
-  const provider = String(env.CLOUD_MEMORY_PROVIDER || '').trim().toLowerCase();
-  const resolved = resolveCloudMemoryStorageConfig(env, provider || null);
-  const selectedProvider = resolved?.provider || (provider || null);
+  const requested = String(env.CLOUD_MEMORY_PROVIDER || '').trim().toLowerCase();
+  const hasLegacyS3 = ['CLOUD_MEMORY_S3_ACCESS_KEY_ID', 'CLOUD_MEMORY_S3_SECRET_ACCESS_KEY', 'CLOUD_MEMORY_S3_BUCKET',
+    'CLOUD_MEMORY_S3_ENDPOINT', 'CLOUD_MEMORY_S3_REGION', 'TIGRIS_ACCESS_KEY_ID', 'TIGRIS_SECRET_ACCESS_KEY',
+    'TIGRIS_BUCKET', 'TIGRIS_ENDPOINT', 'TIGRIS_REGION'].some((name) => String(env[name] || '').trim());
+  const selectedProvider = ['r2', 'tigris'].includes(requested) ? requested : (hasLegacyS3 ? 'tigris' : 'r2');
+  const resolved = resolveCloudMemoryStorageConfig(env, selectedProvider);
   const required = selectedProvider === 'tigris'
-    ? ['CLOUD_MEMORY_S3_ACCESS_KEY_ID or TIGRIS_ACCESS_KEY_ID', 'CLOUD_MEMORY_S3_SECRET_ACCESS_KEY or TIGRIS_SECRET_ACCESS_KEY', 'CLOUD_MEMORY_S3_BUCKET or TIGRIS_BUCKET', 'CLOUD_MEMORY_S3_ENDPOINT or TIGRIS_ENDPOINT', 'CLOUD_MEMORY_ENCRYPTION_KEY']
+    ? ['CLOUD_MEMORY_S3_ACCESS_KEY_ID or TIGRIS_ACCESS_KEY_ID', 'CLOUD_MEMORY_S3_SECRET_ACCESS_KEY or TIGRIS_SECRET_ACCESS_KEY', 'CLOUD_MEMORY_S3_BUCKET or TIGRIS_BUCKET', 'CLOUD_MEMORY_ENCRYPTION_KEY']
     : ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_R2_ACCESS_KEY_ID', 'CLOUDFLARE_R2_SECRET_ACCESS_KEY', 'CLOUDFLARE_R2_BUCKET', 'CLOUD_MEMORY_ENCRYPTION_KEY'];
   const present = (name) => {
     if (name.includes(' or ')) return name.split(' or ').some((part) => String(env[part] || '').trim());
@@ -277,7 +280,7 @@ export function getCloudMemoryConfigurationStatus(env = process.env) {
   const missing = required.filter((name) => !present(name));
   if (!key && !missing.includes('CLOUD_MEMORY_ENCRYPTION_KEY')) missing.push('CLOUD_MEMORY_ENCRYPTION_KEY (must decode to exactly 32 bytes)');
   if (!env.DATABASE_URL) missing.push('DATABASE_URL');
-  return { configured: Boolean(resolved && env.DATABASE_URL), provider: resolved?.provider || selectedProvider || (String(env.CLOUD_MEMORY_S3_ENDPOINT || '').includes('r2.cloudflarestorage.com') ? 'r2' : null), missing };
+  return { configured: Boolean(resolved && env.DATABASE_URL), provider: selectedProvider, missing };
 }
 
 export async function getCloudMemoryStatus() {
